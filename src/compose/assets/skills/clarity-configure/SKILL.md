@@ -107,10 +107,25 @@ The person must be able to see every document they could still add.
    - every path exists in the manifest or under `documents`;
    - every custom template exists;
    - no `never_na` document is removed or N/A;
+   - every key under `areas` names an area of a document in the effective manifest, and
+     its `ask` is `person` or `default`;
    - every N/A has a non-empty reason.
 5. **Confirm.** Show the final file, or its effect in plain words, and move on once the user
    confirms. Record the confirmation by adding a one-line entry in `.clarity/notes.md`:
    `Setup agreed <date>: <summary>`.
+
+## Areas
+
+The manifest gives every document a list of `areas`, each with an `ask` rule: `person`
+(asked when nothing states it) or `default` (inferred, never asked). `/clarity` uses them
+in its unattended phases to decide what becomes a question. A project changes a rule
+under `areas` in `.clarity/config.yml`, as `<document path>#<area id>: {ask: person}`,
+and a custom document under `documents` may declare its own `areas`; without them, each
+of its required sections is one `default` area.
+
+Keep the `areas` the file already has when you rewrite it. Change a rule only when the
+user asks for it ("always ask me about performance targets", "don't ask about
+retention"). Never change one on your own, and never in `auto` or `draft`.
 
 ## `auto` mode
 

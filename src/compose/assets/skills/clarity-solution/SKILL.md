@@ -110,6 +110,16 @@ and propose any N/A only as a note. Never set `status: complete` or `n/a`, and n
 `reviewed` hashes. Return the draft and its list of gaps: `/clarity` turns them into
 questions for a person.
 
+**Areas.** The manifest lists this document's `areas`, each with an `ask` rule (the
+project's `.clarity/config.yml` may change one). Return your gaps keyed by area id
+(`<document path>#<area id>`), at most one per area, and none for an area you could fill.
+A `default` area is always filled: when nothing states it and nothing supports an
+inference, say so in plain words ("No availability target is set.") and add the practice a
+builder should follow, inventing nothing. Leave a `[TBD — …]` note only in a `person` area
+that no source, code or earlier answer states. When `/clarity` passes this document's
+coverage entries, keep the text of every `settled` and `inferred` area as it is and work
+only on the rest.
+
 Don't stop for a `Blocking: yes` question, or for goal documents that are still drafts
 (step 3 of **Before you start**). Draft on the likeliest answer, state it under the risks
 and assumptions, and say what changes if the answer is different. A fork that is the user's

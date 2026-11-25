@@ -149,6 +149,11 @@ from, and name it in your summary so the person can correct it. `/clarity` sets 
 - Unattended (`/clarity` passed `auto`, `COMPOSE_RUN_ID` is set, or nobody is present): ask nothing. Draft each plan from the most
   defensible strategy, without waiting for the user's view, and list every unconfirmed
   strategy and accepted risk as an open gap.
+- Unattended, the manifest lists the `areas` of `failures/failures.md`. Return your open
+  gaps keyed by area id (`failures/failures.md#<area id>`), at most one per area. They are
+  `default` areas: fill each one, mark what you inferred, and never leave a `[TBD — …]`
+  note. When `/clarity` passes the document's coverage entries, keep the text of every
+  `settled` and `inferred` area as it is.
 
 ## Finish
 

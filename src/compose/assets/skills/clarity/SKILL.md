@@ -65,6 +65,10 @@ skills can still be run on their own to rework one document.
   It's the only way to compute a hash.
 - **Document states** (missing, n/a, draft, edited, blocked, unapproved, complete, stale) are
   exactly the ones `clarity-validate` defines. Use its rules, and don't invent your own.
+- **Areas**: the manifest lists the `areas` each document must settle, each with an `ask`
+  rule, and a `question_cap`. `.clarity/coverage.yml` records how every area stands. The
+  unattended phases decide their questions from both (see **Areas and the coverage
+  record**).
 
 ## The flow
 
@@ -260,6 +264,8 @@ these fields:
   file plus one (1 for an empty file), so rounds keep counting across runs.
 - `kind`: `setup`, `gap`, `conflict`, `review` or `approval`.
 - `document`: the path relative to `.clarity/`, or null for setup questions.
+- `area`: gap and conflict questions only, the full id of the area the question settles
+  (`<document path>#<area id>`, see **Areas and the coverage record**); null otherwise.
 - `question`: one or two sentences, in plain language, for a person who hasn't seen the
   files: what you need them to decide. No manifest, hash or stage talk.
 - `details`: the supporting points, one short item each, shown as bullets: what is known and
@@ -292,6 +298,103 @@ leading comment block, and write questions in this order: setup, then gaps from 
 yes` questions, then conflicts, then other gaps, then review, then approval. Never delete a
 question.
 
+### Areas and the coverage record
+
+In `draft` and `apply`, what becomes a question is decided by rules in the manifest, the
+same on every run, and not by how this run happens to read the material.
+
+**Areas.** Every document in the manifest has `areas`: the points it must settle, each
+with an `id`, a one-line `what` and an `ask` rule. An area's full id is
+`<document path>#<id>`, for example `goal/requirements.md#stack`. The project's
+`.clarity/config.yml` may change a rule under `areas`. A custom document with no `areas`
+has one `default` area per required section (the heading in lower case, words joined with
+`-`).
+
+**Rate every area** of every document in the effective manifest, in manifest order, by its
+`ask` rule:
+
+| `ask` | A source, the code or an earlier answer states it | Nothing states it |
+|---|---|---|
+| `person` | `settled` | `needs-person`: raise a `gap` question |
+| `default` | `settled` | `inferred`: fill it, never ask |
+
+- `settled` means stated, not likely. The stack is stated by the build files, testing by
+  the test suite and CI, a target by the document that gives the number.
+- `inferred` is worked out from the code, the other documents or established practice. Mark
+  the rule as inferred in the document, as always. When nothing states a `default` area and
+  nothing in the project supports an inference, say so in plain words in the document ("No
+  availability target is set.") and add the practice a builder should follow if one
+  applies. Invent no number, tool or rule. Its basis is "nothing stated".
+- A `default` area becomes `needs-person` in one case only: two sources, or a source and
+  the code, contradict each other. Raise a `conflict` question.
+- The areas of a document that is N/A, or an N/A candidate, are `not-applicable`.
+- A placeholder or `[TBD …]` note may remain only in a `needs-person` area.
+
+**Write the rating** to `.clarity/coverage.yml`, one entry per area:
+
+```yaml
+areas:
+  - area: "goal/requirements.md#stack"
+    status: settled            # settled | inferred | needs-person | not-applicable
+    basis: "pyproject.toml: Python 3.12, FastAPI, SQLAlchemy"
+    questions: []              # the Q-### ids raised for it while it needs a person
+    round: 1                   # the round that last changed this entry
+documents:
+  goal/requirements.md: "<body hash>"
+```
+
+`basis` says where a `settled` area is stated, what an `inferred` one was worked out from,
+or what is missing or conflicting in a `needs-person` one. Keep the file's leading comment
+block. Under `documents`, write the body hash of every document of the effective manifest,
+computed with the `hash_command`, as the **last** thing the phase does, after every body
+edit.
+
+**The record is sticky.** Read `coverage.yml` before you rate anything, and keep every
+entry as it is unless one of these happened:
+
+- **New material.** This run's inputs summary lists a source that informs the area's
+  document. Rate that document's areas again.
+- **An answer.** `apply` applied a question that names the area.
+- **A person's edit.** The document's body hash differs from the one recorded under
+  `documents`. Rate that document's areas again.
+
+An entry you change gets this round's number. An unchanged `settled` or `inferred` area is
+not judged again and its text in the document stays as it is: when you invoke a document
+skill for a document that already has entries, pass them, and the skill works only on the
+rest. With no `coverage.yml` yet (a project started before areas existed), rate every area
+from the documents as they stand; the areas of a `complete` document are `settled` with
+basis "confirmed document".
+
+**One pass.** Rate once, after the documents are drafted. Don't re-read the documents or
+the record to look for more gaps: that manufactures questions.
+
+**Questions from the record.** A `gap` or `conflict` question can only come from an area
+rated `needs-person`, and names it in `area`. An area has at most one question that is
+pending or answered and not yet applied.
+
+- A conflict that touches several areas (the PRD says three roles, the code has two) is one
+  question: its `area` is the first affected area in manifest order, and every affected
+  area's entry is `needs-person` and lists it.
+- Several conflicts in one area are one question, each conflict a `details` item.
+- New material that would change a `complete` document sets the areas it would change to
+  `needs-person` and raises the conflict question on the first of them. The document is not
+  changed.
+- Two areas hold several items, one question each (`multiple: true` in the manifest):
+  `goal/open-questions.md#blocking-unknowns`, one per unresolved `**Blocking:** yes`
+  question, and `decisions/index.md#decisions`, one per `proposed` or `reconsider` ADR. The
+  area is `needs-person` while any item is open, and its entry lists every item's question.
+
+**The cap.** Raise at most `question_cap` (in the manifest) gap and conflict questions in
+one round, in this order: conflicts, blocking unknowns, ADRs, then the other gaps in
+manifest order. An area over the cap stays `needs-person` with no question, and the next
+round raises it. Setup, review and approval questions don't count.
+
+**Check before you finish.** As the last action of `draft` and of `apply`, run
+`compose clarity check`. It lists every place the record or the questions break these
+rules. Fix what it reports and run it again, at most twice; name anything it still reports
+in your closing line. If the command isn't available, check the rules of this section
+yourself.
+
 ### `draft`
 
 Unattended: never ask anything. Run steps 0–5 in drafting-only form:
@@ -320,36 +423,41 @@ Unattended: never ask anything. Run steps 0–5 in drafting-only form:
 4. **Step 5, drafting only.** Run each stage's skills unattended, failures included: pass
    `auto`, and each skill follows its **Unattended** rules. Skip the confirmations. Hold
    every drafted document to **The quality bar** and fix what fails. Then raise questions:
-   - first, fill every gap you can answer yourself (see **Ask a person only what needs a
-     person**), marked as inferred. Then a `gap` or `conflict` question for each gap or
-     conflict that is left and stops a **mandatory** document of the effective manifest from
-     being completed. That includes **every** required section of a mandatory document still
-     holding a placeholder, template text or a `[TBD …]` note. Offer leaving it out, or
-     recording it as not known, as an option when the sources can't fill it.
-     Raise them all now, in this round: one found later costs the person a whole extra round;
-   - a `gap` question (document `goal/open-questions.md`) for each unresolved question with
+   - first, rate every area and write `coverage.yml`, as **Areas and the coverage record**
+     says: fill every `default` area, marked as inferred, and leave a placeholder only in an
+     area that needs a person. Then a `gap` question for each `needs-person` area and a
+     `conflict` question for each conflict, each naming its `area`, up to the cap. Offer
+     leaving it out, or recording it as not known, as an option when the sources can't fill
+     it. Raise them all now, in this round: one found later costs the person a whole extra
+     round;
+   - a `gap` question (document `goal/open-questions.md`, area
+     `goal/open-questions.md#blocking-unknowns`) for each unresolved question with
      `**Blocking:** yes`, instead of running its strategy skill with the user. Offer
      `it doesn't have to block` as an option when solution work can go on without the
      answer;
-   - a `gap` question (document: the ADR's path, such as `decisions/ADR-002-store.md`) for
-     each ADR that is `proposed` or `reconsider`, when `decisions/index.md` is mandatory.
+   - a `gap` question (document: the ADR's path, such as `decisions/ADR-002-store.md`; area
+     `decisions/index.md#decisions`) for each ADR that is `proposed` or `reconsider`, when
+     `decisions/index.md` is mandatory.
      The question is the ADR's question, the options are its options, and `recommended` is
      its recommendation.
 
-   Ask about what the foundation exists to settle, and only where it needs a person:
-   anything that, left open, each feature would decide for itself (the stack and what may be
-   added to it, how data is kept safe, what is tested and how, who it is for). Where the
-   sources, the code or a sensible default settle a point, don't ask: write it as a rule,
-   marked as inferred, and name it in the review question so the person can correct it.
+   The `person` areas are what the foundation exists to settle and only a person can
+   supply: anything that, left open, each feature would decide for itself (the stack and
+   what may be added to it, how data is kept safe, what is tested and how, who it is for).
+   Everything else is written as a rule, marked as inferred, and named in the review
+   question so the person can correct it.
 
    Gaps in non-mandatory documents stay as placeholder notes and are not asked. Put the
    question's id in its placeholder note (`[TBD — … (Q-007)]`) so `apply` finds the spot.
 5. **Carry over.** Before adding new questions, go through the older pending ones. Keep those
    that still apply, with their id and round. Mark the rest `obsolete: true`. Don't raise a
-   question that is already pending, or answered and not yet applied.
+   question that is already pending, or answered and not yet applied. Give a pending gap or
+   conflict question that has no `area` (raised before areas existed) the area it settles.
 
 `draft` never marks anything complete or n/a, writes no `reviewed` hashes and records no
-approvals. End with one line: how many questions are pending, by kind.
+approvals. Finish with the check (**Check before you finish**). End with one line: how
+many questions are pending, by kind, then the areas by status, for example "Areas: 31
+settled, 18 inferred, 4 need a person, 2 not applicable", and any area left over the cap.
 
 ### `apply`
 
@@ -362,6 +470,9 @@ Unattended: never ask anything. Apply every answered question that isn't `obsole
   which may raise new gap questions.
 - **gap** and **conflict**: apply the answer to its document, replacing the placeholder that
   names the question. Add `Q-### (answered_by)` to the document's `sources:`. It stays draft.
+  In `coverage.yml`, every area that lists the question becomes `settled` with basis
+  `Q-### (answered_by)`; an answer of "not known" or "leave it out" settles it too. An area
+  of several items stays `needs-person` while another of its items is open.
   Two kinds of gap have no placeholder:
   - **A blocking open question** (document `goal/open-questions.md`). Add the answer to the
     question's Findings. When it settles the question, move it to
@@ -396,8 +507,10 @@ Then, in a new round:
    asking it now would only add a round. Hold the documents to **The quality bar** once
    more before you ask: the review is the last look a person gets. The
    question asks to confirm the foundation or say what to correct. Its `details` summarize it,
-   one item per mandatory document: what it says, and each rule that was inferred rather
-   than stated, with where it came from; then one item for the N/A list with reasons. Options: `confirm` (recommended), plus a named
+   one item per mandatory document: what it says, and every area of it that `coverage.yml`
+   rates `inferred`, with what was assumed and its basis; then one item for the N/A list
+   with reasons. Take the inferred areas from the record, all of them, not from memory.
+   Options: `confirm` (recommended), plus a named
    correction for each weak inference worth a look (for example `NFR-001: make it 5 s, not
    1 s`), at most three.
 3. **Approvals.** After a confirmed review, when every mandatory document is complete or n/a,
@@ -407,8 +520,11 @@ Then, in a new round:
 
 `apply` marks documents complete **only** from a recorded `confirm` review answer, accepts an
 ADR **only** from an answer that chooses one of its options, and records
-approvals **only** from an approval question answered by its approver. End with one line: what
-was applied, and how many questions are pending, by kind.
+approvals **only** from an approval question answered by its approver. New gap and conflict
+questions follow **Areas and the coverage record**: raise first the `needs-person` areas an
+earlier round left over the cap. Finish with the check (**Check before you finish**). End
+with one line: what was applied, how many questions are pending, by kind, and the areas by
+status.
 
 ### `mixed` (the default)
 
@@ -434,14 +550,16 @@ Finish with step 8.
 ### `interactive`
 
 The stage-by-stage conversation of **The flow**, steps 0–8, exactly as written above. It
-doesn't use the questions file.
+doesn't use the questions file, and neither reads nor writes `coverage.yml`: the areas
+and their rules are for the unattended phases.
 
 ### `auto`
 
 Use `auto` when the user says "just draft everything". It runs `draft`, never asks, and
 then runs step 8: invoke `clarity-validate` and end with its last line, which is always
 `CLARITY: FAIL (<n> incomplete)` because nothing is confirmed. Before that line, report the
-pending questions briefly. They stay in the file, for a later `/clarity` (mixed) run, or for
+pending questions briefly, and name any area that needs a person and was left over the
+cap: `auto` has one round, so the next run raises it. They stay in the file, for a later `/clarity` (mixed) run, or for
 `compose clarity answer`. (`draft`, which compose uses, does not validate: compose runs the
 validator as its own step.)
 
@@ -498,6 +616,9 @@ Ask a person only for what nobody else can supply:
   itself can't settle.
 - **Confirmations and approvals**: setup, review and sign-off always need a person.
 
+In `draft` and `apply` the area's `ask` rule decides which of the two a point is; this
+section is the intent behind those rules, and the guide for everything they don't cover.
+
 Never ask what a file you can read answers, what the code already decided, a detail a builder
 would settle with any reasonable default, or a question just to have it on record. When you're
 unsure whether a point needs a person, infer it and name it in the review.
@@ -509,6 +630,9 @@ unsure whether a point needs a person, infer it and name it in the review.
 - Never mark a document complete or N/A without the user's confirmation: in `draft` and
   `apply`, only a recorded `confirm` review answer is one. Never decide N/A alone, and never N/A
   a `never_na` document.
+- In `draft` and `apply`, raise a gap or conflict question only from an area that
+  `coverage.yml` rates `needs-person`, and never rate a `default` area that way unless
+  sources conflict.
 - In `draft` and `apply`, never ask anything. Never accept an ADR except from an answer that
   chooses one of its options, and never record an approval except from an approval question
   answered by its approver.

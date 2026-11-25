@@ -129,6 +129,12 @@ note. Never accept an ADR except as the next section allows, never set the index
 `complete`, and never write its `reviewed` hashes. Return each `proposed` ADR with its
 question, its options and your recommendation: `/clarity` asks a person.
 
+**Areas.** Every `proposed` or `reconsider` ADR is returned under the area
+`decisions/index.md#decisions`, which holds one question per ADR. Before you write
+a new ADR, read the ones that exist: a fork that already has an ADR, in any status,
+is not written again, and an `accepted` ADR is not reopened unless a document it
+depends on changed.
+
 ## Answers in the questions file
 
 An answered question in `.clarity/questions.yml` is the person's choice, with nobody in the

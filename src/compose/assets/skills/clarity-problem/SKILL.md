@@ -147,7 +147,9 @@ Write each fundamental unknown into `goal/open-questions.md` under `## Questions
 - **Status**: `open` or `investigating`.
 - **Strategy**: `prototyping` (try it to see if it works), `research` (gather information that
   doesn't exist yet) or `thinking` (reachable by discussing what is already known).
-- **Blocking**: `yes` when solution work must wait for the answer, otherwise `no`. Be honest:
+- **Blocking**: `yes` only when the possible answers lead to different approaches in
+  `solution/solution.md`, so solution work must wait for the answer; otherwise `no`. A
+  question whose answers all fit the same approach is never blocking. Be honest:
   a blocking question stops the project from passing until it is resolved.
 - **Why it matters**: the decisions or solution paths it holds up.
 - **Findings**: what has been learned so far.
@@ -231,12 +233,24 @@ and propose any N/A only as a note. Never set `status: complete` or `n/a`, and n
 `reviewed` hashes. Return the draft and its list of gaps: `/clarity` turns them into
 questions for a person.
 
+**Areas.** The manifest lists this document's `areas`, each with an `ask` rule (the
+project's `.clarity/config.yml` may change one). Return your gaps keyed by area id
+(`<document path>#<area id>`), at most one per area, and none for an area you could fill.
+A `default` area is always filled: when nothing states it and nothing supports an
+inference, say so in plain words ("No availability target is set.") and add the practice a
+builder should follow, inventing nothing. Leave a `[TBD — …]` note only in a `person` area
+that no source, code or earlier answer states. When `/clarity` passes this document's
+coverage entries, keep the text of every `settled` and `inferred` area as it is and work
+only on the rest.
+
 Do the thinking of steps 1–9 yourself, from the sources, instead of asking: what they imply,
 what they leave out, who else is affected. Where they name an artifact as the goal while the
 why names an outcome, keep their framing and note the higher goal as a `[TBD — …]` for a
 person to choose; otherwise say nothing about the framing. Sweep every category of
 **Covering the requirements**: write the rules the sources imply, marked as inferred, and
-leave a `[TBD — …]` for each one that needs a person's choice. Skip step 11:
+leave a `[TBD — …]` only for one in a `person` area that nothing states. Each
+unresolved `**Blocking:** yes` question is returned under the area
+`goal/open-questions.md#blocking-unknowns`. Skip step 11:
 `clarity-message` drafts the summary.
 
 ## Finish

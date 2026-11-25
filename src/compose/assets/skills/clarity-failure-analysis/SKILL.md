@@ -201,6 +201,11 @@ from, and name it in your summary so the person can correct it. `/clarity` sets 
 - Unattended (`/clarity` passed `auto`, `COMPOSE_RUN_ID` is set, or nobody is present): ask nothing. Don't wait for an answer in
   step 4 and skip step 5: make your best grouping, give every remaining raw failure a mode
   or a reason for rejecting it, and list the uncertain calls as open gaps.
+- Unattended, the manifest lists the `areas` of `failures/failures.md`. Return your open
+  gaps keyed by area id (`failures/failures.md#<area id>`), at most one per area. They are
+  `default` areas: fill each one, mark what you inferred, and never leave a `[TBD — …]`
+  note. When `/clarity` passes the document's coverage entries, keep the text of every
+  `settled` and `inferred` area as it is.
 - **When `/clarity` called you**: don't mark anything complete. Return the draft, the modes
   with no plan, and the open gaps; `clarity-failure-management` runs next.
 - **When run directly**: show a short summary and the gaps. If every mode already has a

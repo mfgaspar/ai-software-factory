@@ -617,7 +617,7 @@ def test_no_builtin_workflow_runs_the_old_constitution_step() -> None:
 def test_skills_ask_a_person_only_what_needs_one() -> None:
     body = skill_body("clarity")
     assert "## Ask a person only what needs a person" in body
-    assert "fill every gap you can answer yourself" in body
+    assert "the area's `ask` rule decides" in body
     for name in (
         "clarity-api-contracts",
         "clarity-architecture",
@@ -638,3 +638,80 @@ def test_skills_ask_a_person_only_what_needs_one() -> None:
         skill = skill_body(name)
         assert "## Questions" in skill, name
         assert "Ask a person only what a person must answer" in skill, name
+
+
+# ---------------------------------------------------------------------- areas in the skills
+
+AREA_SKILLS = [
+    "clarity-problem",
+    "clarity-solution",
+    "clarity-architecture",
+    "clarity-prd",
+    "clarity-ux-standards",
+    "clarity-api-contracts",
+    "clarity-data-model",
+    "clarity-setup-guide",
+    "clarity-fmea",
+    "clarity-message",
+    "clarity-failure-analysis",
+    "clarity-failure-management",
+]
+
+
+def test_orchestrator_decides_questions_from_the_areas() -> None:
+    body = skill_body("clarity")
+    assert "### Areas and the coverage record" in body
+    section = body.split("### Areas and the coverage record")[1].split("### `draft`")[0]
+    for text in (
+        "`.clarity/coverage.yml`",
+        "`person`",
+        "`default`",
+        "`needs-person`",
+        "`not-applicable`",
+        "nothing stated",
+        "**The record is sticky.**",
+        "**New material.**",
+        "**An answer.**",
+        "**A person's edit.**",
+        "**One pass.**",
+        "**The cap.**",
+        "`question_cap`",
+        "`compose clarity check`",
+        "confirmed document",
+        "goal/open-questions.md#blocking-unknowns",
+        "decisions/index.md#decisions",
+    ):
+        assert text in section, text
+    assert "- `area`: gap and conflict questions only" in body
+    draft = body.split("### `draft`")[1].split("### `apply`")[0]
+    apply = body.split("### `apply`")[1].split("### `mixed`")[0]
+    for phase in (draft, apply):
+        assert "**Check before you finish**" in phase
+        assert "**Areas and the coverage record**" in phase
+    assert "`coverage.yml`\n   rates `inferred`" in apply  # the review lists them from the record
+    interactive = body.split("### `interactive`")[1].split("### `auto`")[0]
+    assert "neither reads nor writes `coverage.yml`" in interactive
+
+
+@pytest.mark.parametrize("skill", AREA_SKILLS)
+def test_document_skills_return_gaps_by_area(skill: str) -> None:
+    body = " ".join(skill_body(skill).split())
+    assert "keyed by area id" in body, skill
+    assert "at most one per area" in body, skill
+    assert "`settled` and `inferred` area as it is" in body, skill
+
+
+def test_blocking_unknowns_and_decisions_are_steadied() -> None:
+    problem = " ".join(skill_body("clarity-problem").split())
+    assert "`yes` only when the possible answers lead to different approaches" in problem
+    assert "goal/open-questions.md#blocking-unknowns" in problem
+    decision = " ".join(skill_body("clarity-decision").split())
+    assert "decisions/index.md#decisions" in decision
+    assert "is not written again" in decision
+
+
+def test_configure_keeps_area_rules() -> None:
+    body = " ".join(skill_body("clarity-configure").split())
+    assert "## Areas" in skill_body("clarity-configure")
+    assert "Keep the `areas` the file already has" in body
+    assert "never in `auto` or `draft`" in body
