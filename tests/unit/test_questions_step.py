@@ -266,3 +266,38 @@ async def test_clarity_run_commits_when_it_aborts(env: Env) -> None:
     assert run.status is RunStatus.ABORTED
     subject = git.git(env.worktree(run), "log", "-1", "--format=%s")
     assert subject == f"clarity: mixed run {run.id} (aborted)"
+
+
+CHECK_STEPS = """
+workflow: {id: clarity, name: Clarity, scope: repo}
+steps:
+  - {id: write, prompt: write-docs}
+  - {id: check, type: clarity, action: check-questions}
+"""
+
+
+async def test_check_questions_reports_and_never_fails(env: Env) -> None:
+    from compose.clarity import coverage
+
+    env.fake.scripts = {"write-docs": Script(edit(".clarity/product/prd.md", "# PRD\n"))}
+    run = await env.runner().start(env.repo, _builtin(env, CHECK_STEPS))
+    assert run.status is RunStatus.COMPLETED, run.error
+    assert _output(env, run, "check") == {"count": 1, "problems": [coverage.MISSING]}
+    (event,) = [e for e in env.events if e["type"] == "clarity_question_checks"]
+    assert event["count"] == 1 and event["problems"] == [coverage.MISSING]
+
+
+async def test_check_questions_passes_a_record_that_follows_the_areas(env: Env) -> None:
+    import yaml
+
+    from compose.clarity import coverage
+
+    areas = coverage.effective(env.tmp / "nowhere").areas
+    record = {
+        "areas": [{"area": a.id, "status": "settled", "basis": "README.md"} for a in areas],
+        "documents": {},
+    }
+    env.fake.scripts = {"write-docs": Script(edit(".clarity/coverage.yml", yaml.safe_dump(record)))}
+    run = await env.runner().start(env.repo, _builtin(env, CHECK_STEPS))
+    assert run.status is RunStatus.COMPLETED, run.error
+    assert _output(env, run, "check") == {"count": 0, "problems": []}

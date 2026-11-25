@@ -2,7 +2,7 @@ schema_version: "1.0"
 workflow:
   id: clarity
   name: Clarity foundation
-  version: 1.1.0
+  version: 1.2.0
   scope: repo
   description: >
     Drafts the clarity foundation from the sources, asks and applies the questions it
@@ -29,8 +29,14 @@ steps:
     # drafting the whole foundation is the largest single step compose runs
     limits: {max_cost_usd: 25}
     engine_options:
-      # the body-hash command from the clarity manifest, which headless steps must run
-      allowed_tools: ["Bash(awk:*)", "Bash(git hash-object:*)"]
+      # the body-hash command from the clarity manifest, which headless steps must run, and
+      # the check the skill runs on its own coverage record and questions before it ends
+      allowed_tools: ["Bash(awk:*)", "Bash(git hash-object:*)", "Bash(compose clarity check:*)"]
+  # reports a coverage record or questions that don't follow the manifest's areas; never fails
+  - id: check-draft
+    quiet: true
+    type: clarity
+    action: check-questions
 
   - id: ask-check
     type: if
@@ -53,7 +59,12 @@ steps:
               args: apply
             limits: {max_cost_usd: 10}
             engine_options:
-              allowed_tools: ["Bash(awk:*)", "Bash(git hash-object:*)"]
+              allowed_tools:
+                ["Bash(awk:*)", "Bash(git hash-object:*)", "Bash(compose clarity check:*)"]
+          - id: check-apply
+            quiet: true
+            type: clarity
+            action: check-questions
           - id: count
             quiet: true
             type: questions

@@ -15,7 +15,15 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from compose.clarity import branch, constitution, fingerprint, preflight, questions, summary
+from compose.clarity import (
+    branch,
+    constitution,
+    coverage,
+    fingerprint,
+    preflight,
+    questions,
+    summary,
+)
 from compose.clarity import verdict as verdicts
 from compose.core import store
 from compose.core.db import Database
@@ -151,6 +159,7 @@ def status(db: Database, home: Home, repo: Repo, clarity_branch: str) -> dict[st
         "verdict": None,
         "questions": {"pending": 0, "holding": 0, "ids": []},
         "constitution": {"fingerprint": None, "current": False},
+        "coverage": None,
         "active_run": views.run_brief(db, run) if run else None,
         "build": {
             "ok": checked.ok,
@@ -188,6 +197,7 @@ def status(db: Database, home: Home, repo: Repo, clarity_branch: str) -> dict[st
     file = root / constitution.CONSTITUTION_FILE
     stamped = constitution.read_text(file.read_text(encoding="utf-8")) if file.is_file() else None
     data["constitution"] = {"fingerprint": stamped, "current": stamped == fp}
+    data["coverage"] = coverage.counts(root / fingerprint.CLARITY_DIR)
     return data
 
 

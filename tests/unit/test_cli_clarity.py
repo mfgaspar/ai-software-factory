@@ -221,3 +221,61 @@ def test_interactive_runs_in_copilot_when_it_is_the_default_engine(
     monkeypatch.setattr(copilot_installer, "cli_path", lambda: None)
     with pytest.raises(clarity_cli.RunError, match="Copilot CLI"):
         clarity_cli._conversation(ensure_home(), [])
+
+
+# ---------------------------------------------------------------------- check
+
+
+def test_check_reads_the_folder_without_a_registered_repo(
+    cli: Callable[..., Result], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from tests.unit.test_clarity_coverage import scaffold
+
+    scaffold(tmp_path)
+    result = cli("clarity", "check", "--dir", str(tmp_path))
+    assert result.exit_code == 0, result.output
+    assert "Question checks: ok" in result.output and "Areas: " in result.output
+
+    monkeypatch.chdir(tmp_path)  # the default folder is the current one
+    data = as_json(cli("clarity", "check", "--json"))
+    assert data["ok"] is True and data["problems"] == []
+    assert data["counts"]["needs-person"] == 0 and data["counts"]["settled"] > 0
+
+
+def test_check_lists_problems_and_exits_1(cli: Callable[..., Result], tmp_path: Path) -> None:
+    from tests.unit.test_clarity_coverage import STACK, change, scaffold
+
+    change(scaffold(tmp_path), STACK, status="settled", basis="")
+    result = cli("clarity", "check", "--dir", str(tmp_path))
+    assert result.exit_code == 1, result.output
+    assert "Question checks: 1 problem" in result.output and STACK in result.output
+
+    as_data = cli("clarity", "check", "--dir", str(tmp_path), "--json")
+    assert as_data.exit_code == 1
+    data = as_json(as_data)
+    assert data["ok"] is False and len(data["problems"]) == 1
+
+
+def test_check_exits_2_without_a_clarity_folder(cli: Callable[..., Result], tmp_path: Path) -> None:
+    assert cli("clarity", "check", "--dir", str(tmp_path)).exit_code == 2
+
+
+def test_a_run_reports_question_checks_and_status_counts_areas(
+    cli: Callable[..., Result], fake: FakeEngine, repo: Path
+) -> None:
+    from compose.clarity import coverage
+
+    result = cli("clarity", "--mode", "auto")  # the fake skills write no coverage record
+    assert result.exit_code == 0, result.output
+    assert "Question checks: 1 problem" in result.output
+    assert "no coverage record" in result.output
+    status = as_json(cli("clarity", "status", "--json"))
+    assert status["coverage"] is None
+
+    worktree = Path(status["worktree"])
+    areas = coverage.effective(worktree / ".clarity").areas
+    record = {"areas": [{"area": a.id, "status": "inferred", "basis": "x"} for a in areas]}
+    (worktree / ".clarity" / "coverage.yml").write_text(yaml.safe_dump(record))
+    status = as_json(cli("clarity", "status", "--json"))
+    assert status["coverage"]["inferred"] == len(areas)
+    assert f"Areas: 0 settled, {len(areas)} inferred" in cli("clarity", "status").output

@@ -1,8 +1,8 @@
 """``compose clarity``: the clarity foundation, as tracked runs on the clarity branch.
 
 ``compose clarity [SOURCES…]`` starts a run; a first word that isn't a subcommand
-(``status``, ``questions``, ``answer``, ``validate``, ``merge``) is taken as a source, so a
-source named like a subcommand needs ``./`` (``compose clarity ./status``).
+(``status``, ``questions``, ``answer``, ``check``, ``validate``, ``merge``) is taken as a
+source, so a source named like a subcommand needs ``./`` (``compose clarity ./status``).
 """
 
 from __future__ import annotations
@@ -18,7 +18,8 @@ from rich.table import Table
 from typer.core import TyperGroup
 
 from compose.clarity import branch as clarity_branch
-from compose.clarity import service
+from compose.clarity import coverage, service
+from compose.clarity.fingerprint import CLARITY_DIR
 from compose.cli.common import console, err_console, handle_errors, open_store, print_json
 from compose.cli.runs import (
     JSON_HELP,
@@ -86,9 +87,9 @@ def _branch(home: Home) -> str:
 
 
 def _verdict(db: Database, run_id: str) -> dict[str, Any]:
-    """The outputs of the run's last ``verdict`` and ``merge`` steps."""
+    """The outputs of the run's last ``verdict``, ``merge`` and question-check steps."""
     found: dict[str, Any] = {}
-    for step in ("verdict", "merge"):
+    for step in ("verdict", "merge", "check-draft", "check-apply"):
         rows = store.select(
             db, StepExec, "run_id = ? AND step_id = ?", (run_id, step), "started_at DESC"
         )
@@ -115,9 +116,20 @@ def _after(db: Database, as_json: bool, *, fail_exit: bool) -> Any:
             elif result == "PASS" and merged.get("pending_reason"):
                 line += f"\nNot merged yet: {merged['pending_reason']}"
             console.print(line, highlight=False, soft_wrap=True)
+        # the latest check: the one after the last apply when there was one
+        checks = found.get("check-apply") or found.get("check-draft") or {}
+        if not as_json and checks.get("count"):
+            _print_problems(checks["problems"])
         return 1 if fail_exit and result != "PASS" else None
 
     return after
+
+
+def _print_problems(problems: list[str]) -> None:
+    count = len(problems)
+    console.print(f"Question checks: {count} problem{'' if count == 1 else 's'}", style="yellow")
+    for problem in problems:
+        console.print(f"  - {problem}", highlight=False, soft_wrap=True, markup=False)
 
 
 def _start_validate(
@@ -260,6 +272,8 @@ def status(
         console.print(f"Questions: {q['pending']} pending", highlight=False)
         stamp = "current" if data["constitution"]["current"] else "out of date"
         console.print(f"Constitution: {stamp}", highlight=False)
+        if data["coverage"]:
+            console.print(coverage.counts_line(data["coverage"]), highlight=False)
     if data["active_run"]:
         run = data["active_run"]
         console.print(f"Active run {run['id']}: ", styled(run["status"]), highlight=False)
@@ -352,6 +366,35 @@ def answer(
             console.print(f"Recorded {question_id}; resuming run {run.id}", highlight=False)
         run_foreground(runner, run.id, progress)
         _finish(db, home, run.id, as_json, after=_after(db, as_json, fail_exit=False))
+
+
+@app.command("check")
+@handle_errors
+def check(
+    directory: Path = typer.Option(
+        Path("."), "--dir", help="The project folder that holds .clarity/ (default: here)."
+    ),
+    as_json: bool = typer.Option(False, "--json", help=JSON_HELP),
+) -> None:
+    """Check the coverage record and the pending questions against the manifest's areas
+    (no model call). Reads the folder as it is on disk: no registered repo is needed.
+    Exits 1 when there are problems, 2 when there is no .clarity/ folder."""
+    clarity = directory / CLARITY_DIR
+    if not clarity.is_dir():
+        err_console.print(f"No {CLARITY_DIR}/ folder in {directory.resolve()}", highlight=False)
+        raise typer.Exit(2)
+    problems = coverage.check(clarity)
+    found = coverage.counts(clarity)
+    if as_json:
+        print_json({"ok": not problems, "problems": problems, "counts": found})
+    elif problems:
+        _print_problems(problems)
+    else:
+        console.print("Question checks: ok")
+    if found and not as_json:
+        console.print(coverage.counts_line(found), highlight=False)
+    if problems:
+        raise typer.Exit(1)
 
 
 @app.command("validate")

@@ -284,14 +284,14 @@ class QuestionsStep(BaseStep):
         return set(self.holding_kinds)
 
 
-CLARITY_ACTIONS = ("record-verdict", "publish-memory", "commit", "merge")
+CLARITY_ACTIONS = ("record-verdict", "publish-memory", "check-questions", "commit", "merge")
 
 
 class ClarityStep(BaseStep):
     """compose's own clarity bookkeeping; allowed only in built-in workflows."""
 
     type: Literal["clarity"] = "clarity"
-    action: Literal["record-verdict", "publish-memory", "commit", "merge"]
+    action: Literal["record-verdict", "publish-memory", "check-questions", "commit", "merge"]
     from_step: str | None = None
 
     @model_validator(mode="after")

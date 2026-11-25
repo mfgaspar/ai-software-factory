@@ -225,3 +225,16 @@ def test_engine_steps_may_run_the_hash_command() -> None:
                 continue
             tools = step.engine_options["allowed_tools"]  # type: ignore[attr-defined]
             assert "Bash(awk:*)" in tools and "Bash(git hash-object:*)" in tools, step.id
+
+
+def test_draft_and_apply_are_checked_and_may_run_the_check() -> None:
+    """The skill checks its own record with ``compose clarity check``; compose checks it
+    again after ``draft`` and after each ``apply``."""
+    steps = {step.id: step for _, step, _ in _workflow().definition.iter_steps()}
+    for engine_step, check in (("draft", "check-draft"), ("apply", "check-apply")):
+        tools = steps[engine_step].engine_options["allowed_tools"]  # type: ignore[attr-defined]
+        assert "Bash(compose clarity check:*)" in tools
+        assert steps[check].action == "check-questions"  # type: ignore[attr-defined]
+    order = list(steps)
+    assert order.index("check-draft") == order.index("draft") + 1
+    assert order.index("apply") < order.index("check-apply") < order.index("count")
