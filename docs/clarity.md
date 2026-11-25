@@ -157,7 +157,8 @@ full id is `<document>#<area>`, for example `goal/requirements.md#stack`. Each a
 The `person` areas are what only a person can supply: the problem, scope and success
 criteria, the primary users, the stack, data protection, compliance, testing, the approach,
 the deployment target, product goals and scope boundaries, the design system, API
-authentication and versioning, and data retention. Everything else is a `default` area.
+authentication and versioning, data retention, and what an AI agent may not do without
+approval. Everything else is a `default` area.
 When nothing states a `default` area and nothing supports an inference, the document says
 so in plain words ("No availability target is set.") and nothing is invented. A `default`
 area gets a question in one case only: a conflict.
@@ -428,6 +429,7 @@ what needs a person.
 | `goal/stakeholders.md` | clarity-problem | |
 | `goal/requirements.md` | clarity-problem | Non-functional requirements `NFR-###`, constraints `CON-###`, standards `STD-###`. No functional requirements. Can't be N/A or removed |
 | `goal/open-questions.md` | clarity-problem | Each question has Status, Strategy, **Blocking** |
+| `goal/glossary.md` | clarity-glossary | Optional. The domain terms, one name and one meaning each |
 | `solution/solution.md` | clarity-solution | |
 | `failures/failures.md` | clarity-failure-brainstorm → -analysis → -management | Six "thinkers" brainstorm in parallel |
 | `failures/fmea.md` | clarity-fmea | Optional. An FMEA worksheet built from the failure documents: function, failure mode, effect, cause, current controls, severity and recommended action per row. Add it with `mandatory.add` |
@@ -435,9 +437,16 @@ what needs a person.
 | `decisions/index.md` + `ADR-NNN-*.md` | clarity-decision | One file per decision |
 | `product/prd.md` | clarity-prd | Product brief: users, goals `G-###`, scope boundaries, product principles. No features |
 | `product/ux-standards.md` | clarity-ux-standards | Navigation, interaction patterns, accessibility, design system, state conventions. No screens |
+| `product/ai-behaviour.md` | clarity-ai-behaviour | Optional. Where the application itself calls a model, how output is evaluated, limits and fallbacks |
 | `contracts/api.md` | clarity-api-contracts | API conventions. An optional `spec:` names a published OpenAPI/GraphQL contract the app must keep |
+| `contracts/integrations.md` | clarity-integrations | Optional. The external systems the application calls, their limits and failure handling |
 | `data/data-model.md` | clarity-data-model | Core entities (`erDiagram`) and data rules. No feature tables |
 | `ops/setup-guide.md` | clarity-setup-guide | Never contains secret values |
+| `engineering/conventions.md` | clarity-conventions | Repository layout, patterns to follow (each with a real file) and to avoid, naming and style |
+| `quality/test-strategy.md` | clarity-test-strategy | Test levels, what each change must include, test data, quality gates, definition of done |
+| `engineering/security-standards.md` | clarity-security-standards | Optional. Secure coding rules, access rules, dependency and licence policy, security testing |
+| `ops/delivery.md` | clarity-delivery | Optional. Branching, release, rollback, observability, alerts and runbook |
+| `engineering/agent-guardrails.md` | clarity-guardrails | What an AI agent may do alone, what needs a person, protected paths, limits and review |
 | `solution/solution-summary.md` | clarity-architecture | |
 | `summary.md` | clarity-message | |
 
@@ -501,9 +510,16 @@ areas:                           # change which points /clarity asks a person ab
 stale_fails: false
 ```
 
+### Optional documents
+
+Six shipped documents are left out unless the config adds them under `mandatory.add`:
+`failures/fmea.md`, `goal/glossary.md`, `product/ai-behaviour.md`,
+`contracts/integrations.md`, `engineering/security-standards.md` and `ops/delivery.md`.
+`clarity-configure` proposes each one when the material calls for it.
+
 ### FMEA
 
-`failures/fmea.md` is the one optional shipped document: a Failure Mode and Effects
+`failures/fmea.md` is an optional shipped document: a Failure Mode and Effects
 Analysis worksheet, for regulated or safety-related work and audits that expect the classic
 table. It is left out unless the config adds it:
 

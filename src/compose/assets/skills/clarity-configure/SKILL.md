@@ -74,7 +74,17 @@ The person must be able to see every document they could still add.
      `mandatory.add`. Propose `failures/fmea.md`, the FMEA worksheet built from the failure
      documents, when the material points to regulated or safety-related work, an audit, or
      a quality process that expects one; otherwise show it unticked. Set `fmea.scores: true`
-     only when the user asks for scored rows.
+     only when the user asks for scored rows. Propose each of the others on its evidence,
+     and show it unticked without it:
+     - `goal/glossary.md` when the sources or the code use domain terms a newcomer would
+       not know, or two names for one thing;
+     - `product/ai-behaviour.md` when the application itself calls a model;
+     - `contracts/integrations.md` when the code or the sources name an external system the
+       application calls;
+     - `engineering/security-standards.md` when the application handles personal or
+       sensitive data, is exposed to untrusted users, or a source asks for security rules;
+     - `ops/delivery.md` when the application is deployed as a running service, or has a
+       release process.
    - Custom documents the material or the user implies, such as a runbook or a compliance
      checklist. Each needs a template, its required headings, what it depends on, which
      skill writes it (`produced_by: clarity` when none does) and where it comes in the order

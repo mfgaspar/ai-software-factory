@@ -43,6 +43,7 @@ walk_order:
   - goal/stakeholders.md
   - goal/requirements.md
   - goal/open-questions.md
+  - goal/glossary.md
   - solution/solution.md
   - failures/failures.md
   - failures/fmea.md
@@ -50,16 +51,23 @@ walk_order:
   - decisions/index.md
   - product/prd.md
   - product/ux-standards.md
+  - product/ai-behaviour.md
   - contracts/api.md
+  - contracts/integrations.md
   - data/data-model.md
   - ops/setup-guide.md
+  - engineering/conventions.md
+  - quality/test-strategy.md
+  - engineering/security-standards.md
+  - ops/delivery.md
+  - engineering/agent-guardrails.md
   - solution/solution-summary.md
   - summary.md
 
 # Confirmation batches used by /clarity, in order. Each validated document is in exactly one.
 stages:
   - name: goal
-    documents: [goal/problem.md, goal/stakeholders.md, goal/requirements.md, goal/open-questions.md]
+    documents: [goal/problem.md, goal/stakeholders.md, goal/requirements.md, goal/open-questions.md, goal/glossary.md]
   - name: solution
     documents: [solution/solution.md]
   - name: failures
@@ -67,9 +75,11 @@ stages:
   - name: architecture
     documents: [solution/architecture.md, decisions/index.md]
   - name: product
-    documents: [product/prd.md, product/ux-standards.md]
+    documents: [product/prd.md, product/ux-standards.md, product/ai-behaviour.md]
   - name: technical
-    documents: [contracts/api.md, data/data-model.md, ops/setup-guide.md]
+    documents: [contracts/api.md, contracts/integrations.md, data/data-model.md, ops/setup-guide.md]
+  - name: engineering
+    documents: [engineering/conventions.md, quality/test-strategy.md, engineering/security-standards.md, ops/delivery.md, engineering/agent-guardrails.md]
   - name: summaries
     documents: [solution/solution-summary.md, summary.md]
 
@@ -176,6 +186,20 @@ documents:
       summary: "Questions about the application that are still open, and whether each one blocks work."
       read_at: [analyze]
       read_when: "the feature touches an area an open question covers"
+
+  goal/glossary.md:
+    template: goal/glossary.md
+    mandatory: false
+    allow_na: true
+    required_sections: [Terms]
+    depends_on: [goal/problem.md]
+    produced_by: clarity-glossary
+    areas:
+      - {id: terms, ask: default, what: "The domain terms, one name and one meaning each, and the names not to use."}
+    memory:
+      summary: "The domain terms and the one name used for each."
+      read_at: [specify, clarify, analyze]
+      read_when: ""
 
   solution/solution.md:
     template: solution/solution.md
@@ -307,6 +331,23 @@ documents:
       read_at: [analyze]
       read_when: "the feature has a user interface"
 
+  product/ai-behaviour.md:
+    template: product/ai-behaviour.md
+    mandatory: false
+    allow_na: true
+    required_sections: [Where models are used, Models and prompts, Evaluation, Limits and fallbacks]
+    depends_on: [product/prd.md, solution/architecture.md]
+    produced_by: clarity-ai-behaviour
+    areas:
+      - {id: uses, ask: default, what: "Each place the application calls a model, and what the model decides there."}
+      - {id: models, ask: default, what: "Which models are used, where prompts live and how they are changed."}
+      - {id: evaluation, ask: default, what: "How model output is checked: the evaluation sets, the measures and the pass mark."}
+      - {id: limits, ask: default, what: "Cost and latency limits, what the model must never do, and what happens when it fails."}
+    memory:
+      summary: "Where the application calls a model, the models and prompts, how output is evaluated, and the limits and fallbacks."
+      read_at: [analyze]
+      read_when: "the feature adds or changes a model call"
+
   contracts/api.md:
     template: contracts/api.md
     kind: contract           # optional front matter `spec:`; when set, an existing, well-formed spec file
@@ -327,6 +368,23 @@ documents:
       summary: "API conventions: authentication, naming, errors and versioning, and any published spec to keep."
       read_at: [analyze]
       read_when: "the feature adds, changes or calls an API"
+
+  contracts/integrations.md:
+    template: contracts/integrations.md
+    mandatory: false
+    allow_na: true
+    required_sections: [External systems, Contracts and limits, Test environments, Failure handling]
+    depends_on: [solution/architecture.md]
+    produced_by: clarity-integrations
+    areas:
+      - {id: systems, ask: default, what: "Each external system the application calls, what it is used for and who owns it."}
+      - {id: contracts, ask: default, what: "The contract with each system: the interface, authentication, rate limits and quotas."}
+      - {id: test-environments, ask: default, what: "How each system is stood in for in tests and development."}
+      - {id: failure-handling, ask: default, what: "What the application does when a system is slow, down or returns errors."}
+    memory:
+      summary: "The external systems the application calls, their contracts and limits, how they are stood in for in tests, and what happens when one fails."
+      read_at: [analyze]
+      read_when: "the feature calls an external system or changes such a call"
 
   data/data-model.md:
     template: data/data-model.md
@@ -363,6 +421,95 @@ documents:
     memory:
       summary: "Environments, local setup, configuration and how secrets are handled."
       read_at: [plan, tasks, analyze]
+      read_when: ""
+
+  engineering/conventions.md:
+    template: engineering/conventions.md
+    mandatory: true
+    allow_na: true
+    required_sections: [Repository layout, Patterns to follow, Patterns to avoid, Naming and style]
+    depends_on: [goal/requirements.md, solution/architecture.md]
+    produced_by: clarity-conventions
+    areas:
+      - {id: layout, ask: default, what: "What each top-level folder holds and where each kind of code goes."}
+      - {id: patterns, ask: default, what: "The patterns new code copies, each with a real file as its example."}
+      - {id: anti-patterns, ask: default, what: "What new code must not do, and what to do instead."}
+      - {id: style, ask: default, what: "Naming, formatting and comment rules, and the tools that enforce them."}
+    memory:
+      summary: "Where each kind of code goes, the patterns to copy and to avoid, and the naming and style rules."
+      read_at: [plan, tasks, implement, analyze]
+      read_when: ""
+
+  quality/test-strategy.md:
+    template: quality/test-strategy.md
+    mandatory: true
+    allow_na: true
+    required_sections: [Test levels, What a change must include, Test data, Quality gates, Definition of done]
+    depends_on: [goal/requirements.md, solution/architecture.md]
+    produced_by: clarity-test-strategy
+    areas:
+      - {id: test-levels, ask: default, what: "The kinds of test the project has, what each covers and how each is run."}
+      - {id: change-rules, ask: default, what: "The tests each kind of change must add or update."}
+      - {id: test-data, ask: default, what: "Where test data and fixtures come from, and what must never be used."}
+      - {id: quality-gates, ask: default, what: "The checks that must pass before a merge, and where they run."}
+      - {id: definition-of-done, ask: default, what: "The checklist a piece of work must meet to count as done."}
+    memory:
+      summary: "The test levels, the tests each change must include, test data, the quality gates and the definition of done."
+      read_at: [plan, tasks, implement, analyze]
+      read_when: ""
+
+  engineering/security-standards.md:
+    template: engineering/security-standards.md
+    mandatory: false
+    allow_na: true
+    required_sections: [Secure coding rules, Access rules, Dependencies and licences, Security testing]
+    depends_on: [goal/requirements.md, solution/architecture.md]
+    produced_by: clarity-security-standards
+    areas:
+      - {id: secure-coding, ask: default, what: "The rules every change follows: input handling, output encoding, secrets, logging."}
+      - {id: access, ask: default, what: "How code checks who may do what."}
+      - {id: dependencies, ask: default, what: "What may be added as a dependency, who approves it, and the licences allowed."}
+      - {id: security-testing, ask: default, what: "The security checks that run, and when."}
+    memory:
+      summary: "Secure coding rules, how access is checked, the dependency and licence policy, and the security checks that run."
+      read_at: [plan, implement, analyze]
+      read_when: ""
+
+  ops/delivery.md:
+    template: ops/delivery.md
+    mandatory: false
+    allow_na: true
+    required_sections: [Branching and review, Build and release, Rollback, Observability, Alerts and runbook]
+    depends_on: [solution/architecture.md, ops/setup-guide.md]
+    produced_by: clarity-delivery
+    areas:
+      - {id: branching, ask: default, what: "How branches are named and merged, and who reviews."}
+      - {id: release, ask: default, what: "How a version is built, numbered and released to each environment."}
+      - {id: rollback, ask: default, what: "How a release is undone, including data changes."}
+      - {id: observability, ask: default, what: "What is logged, measured and traced, and the conventions for each."}
+      - {id: alerts, ask: default, what: "Which conditions raise an alert, who receives it, and the first steps."}
+    memory:
+      summary: "Branching and review, build and release, rollback, observability conventions, and alerts with their first steps."
+      read_at: [analyze]
+      read_when: "the feature changes how the application is built, released, deployed or observed"
+
+  engineering/agent-guardrails.md:
+    template: engineering/agent-guardrails.md
+    mandatory: true
+    allow_na: true
+    required_sections: [What an agent may do alone, What needs a person, Protected paths, Limits, Review]
+    depends_on: [goal/requirements.md]
+    produced_by: clarity-guardrails
+    areas:
+      - {id: autonomy, ask: default, what: "The work an agent does without asking: the kinds of change and the commands it may run."}
+      - {id: approval, ask: person, what: "The changes an agent may not make without a person's approval.",
+         stated: "A source or the project's agent configuration says what an agent may not do without a person's approval."}
+      - {id: protected-paths, ask: default, what: "The files and folders an agent must not change."}
+      - {id: limits, ask: default, what: "The limits on a run: cost, time, size of change, and external calls."}
+      - {id: review, ask: default, what: "How an agent's work is reviewed before it is merged."}
+    memory:
+      summary: "What an agent may do alone, what needs a person's approval, protected paths, run limits and how agent work is reviewed."
+      read_at: [tasks, implement, analyze]
       read_when: ""
 
   solution/solution-summary.md:

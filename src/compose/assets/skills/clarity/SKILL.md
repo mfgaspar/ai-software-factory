@@ -129,7 +129,7 @@ Create `.clarity/` and every document in the effective manifest (companions incl
 copying its template. **Skip any file that already exists.** A document the config removes
 from the mandatory set is not in the effective manifest: don't create it, and don't draft
 it later. The same holds for an optional shipped document (`mandatory: false` in the
-manifest, such as `failures/fmea.md`) unless the config names it under `mandatory.add`. An untouched template left in `.clarity/` reads as a draft to everything that
+manifest, such as `failures/fmea.md` or `goal/glossary.md`) unless the config names it under `mandatory.add`. An untouched template left in `.clarity/` reads as a draft to everything that
 follows. The exceptions:
 
 - A document that the config marks N/A is still created from its template, with `status: n/a`
@@ -167,7 +167,8 @@ the user accepts, apply the change and set the document back to `status: draft`.
 
 Go through the manifest's `stages` in order:
 
-goal → solution → failures → architecture (with ADRs) → product → technical → summaries.
+goal → solution → failures → architecture (with ADRs) → product → technical → engineering →
+summaries.
 
 Custom documents join the stage of the document they `walk_after`. For each stage:
 

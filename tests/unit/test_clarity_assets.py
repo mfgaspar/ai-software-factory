@@ -134,6 +134,7 @@ SECTION_AREAS: dict[str, dict[str, list[str]]] = {
         "Standards": ["testing", "coding-standards"],
     },
     "goal/open-questions.md": {"Questions": ["blocking-unknowns"]},
+    "goal/glossary.md": {"Terms": ["terms"]},
     "solution/solution.md": {
         "Approach": ["approach"],
         "Why this approach": ["approach"],
@@ -174,12 +175,24 @@ SECTION_AREAS: dict[str, dict[str, list[str]]] = {
         "Design system": ["design-system"],
         "State conventions": ["states"],
     },
+    "product/ai-behaviour.md": {
+        "Where models are used": ["uses"],
+        "Models and prompts": ["models"],
+        "Evaluation": ["evaluation"],
+        "Limits and fallbacks": ["limits"],
+    },
     "contracts/api.md": {
         "Overview": ["overview"],
         "Authentication": ["authentication"],
         "Conventions": ["conventions"],
         "Errors": ["errors"],
         "Versioning": ["versioning"],
+    },
+    "contracts/integrations.md": {
+        "External systems": ["systems"],
+        "Contracts and limits": ["contracts"],
+        "Test environments": ["test-environments"],
+        "Failure handling": ["failure-handling"],
     },
     "data/data-model.md": {
         "Core entities": ["entities"],
@@ -195,6 +208,39 @@ SECTION_AREAS: dict[str, dict[str, list[str]]] = {
         "Configuration": ["configuration"],
         "Secrets handling": ["secrets"],
         "Troubleshooting": ["troubleshooting"],
+    },
+    "engineering/conventions.md": {
+        "Repository layout": ["layout"],
+        "Patterns to follow": ["patterns"],
+        "Patterns to avoid": ["anti-patterns"],
+        "Naming and style": ["style"],
+    },
+    "quality/test-strategy.md": {
+        "Test levels": ["test-levels"],
+        "What a change must include": ["change-rules"],
+        "Test data": ["test-data"],
+        "Quality gates": ["quality-gates"],
+        "Definition of done": ["definition-of-done"],
+    },
+    "engineering/security-standards.md": {
+        "Secure coding rules": ["secure-coding"],
+        "Access rules": ["access"],
+        "Dependencies and licences": ["dependencies"],
+        "Security testing": ["security-testing"],
+    },
+    "ops/delivery.md": {
+        "Branching and review": ["branching"],
+        "Build and release": ["release"],
+        "Rollback": ["rollback"],
+        "Observability": ["observability"],
+        "Alerts and runbook": ["alerts"],
+    },
+    "engineering/agent-guardrails.md": {
+        "What an agent may do alone": ["autonomy"],
+        "What needs a person": ["approval"],
+        "Protected paths": ["protected-paths"],
+        "Limits": ["limits"],
+        "Review": ["review"],
     },
     "solution/solution-summary.md": {"Summary": ["summary"]},
     "summary.md": {},
@@ -266,7 +312,17 @@ def test_fmea_is_optional_and_built_from_the_failure_documents() -> None:
     entry = DOCUMENTS["failures/fmea.md"]
     assert entry["mandatory"] is False and entry["depends_on"] == ["failures/failures.md"]
     optional = [path for path, doc in DOCUMENTS.items() if not doc["mandatory"]]
-    assert optional == ["failures/fmea.md"]
+    assert optional == [
+        "goal/glossary.md",
+        "failures/fmea.md",
+        "product/ai-behaviour.md",
+        "contracts/integrations.md",
+        "engineering/security-standards.md",
+        "ops/delivery.md",
+    ]
+    configure = skill_body("clarity-configure")
+    for path in optional:  # the setup skill knows when to propose each one
+        assert f"`{path}`" in configure, path
     config = (TEMPLATES / "config.yml").read_text()
     assert "#   add: [failures/fmea.md]" in config and "#   scores: false" in config
     fmea = skill_body("clarity-fmea")
@@ -639,6 +695,14 @@ def test_skills_ask_a_person_only_what_needs_one() -> None:
         "clarity-setup-guide",
         "clarity-solution",
         "clarity-ux-standards",
+        "clarity-glossary",
+        "clarity-ai-behaviour",
+        "clarity-integrations",
+        "clarity-conventions",
+        "clarity-test-strategy",
+        "clarity-security-standards",
+        "clarity-delivery",
+        "clarity-guardrails",
     ):
         skill = skill_body(name)
         assert "## Questions" in skill, name
@@ -660,6 +724,14 @@ AREA_SKILLS = [
     "clarity-message",
     "clarity-failure-analysis",
     "clarity-failure-management",
+    "clarity-glossary",
+    "clarity-ai-behaviour",
+    "clarity-integrations",
+    "clarity-conventions",
+    "clarity-test-strategy",
+    "clarity-security-standards",
+    "clarity-delivery",
+    "clarity-guardrails",
 ]
 
 

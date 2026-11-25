@@ -12,6 +12,7 @@
 #   goal/stakeholders.md            who is affected and who decides
 #   goal/requirements.md            non-functional requirements, constraints and standards
 #   goal/open-questions.md          questions still to settle
+#   goal/glossary.md                optional: the domain terms, one name for each
 #   solution/solution.md            the chosen solution and the alternatives considered
 #   failures/failures.md            what can go wrong and how each failure is handled
 #   failures/fmea.md                optional: an FMEA worksheet built from the failures
@@ -19,9 +20,16 @@
 #   decisions/index.md              the list of decision records (ADRs)
 #   product/prd.md                  product requirements
 #   product/ux-standards.md         UI conventions
+#   product/ai-behaviour.md         optional: rules for the application's own model calls
 #   contracts/api.md                API conventions and the published API
+#   contracts/integrations.md       optional: the external systems the application calls
 #   data/data-model.md              entities, storage and data rules
 #   ops/setup-guide.md              how to install, run and test the project
+#   engineering/conventions.md      where code goes and the patterns to copy
+#   quality/test-strategy.md        how work is tested, and the definition of done
+#   engineering/security-standards.md optional: secure coding, dependency and licence rules
+#   ops/delivery.md                 optional: release, rollback, observability and alerts
+#   engineering/agent-guardrails.md what an AI agent may do alone and what needs a person
 #   solution/solution-summary.md    a short summary of the solution
 #   summary.md                      a one-page summary of the whole foundation
 # goal/problem.md and goal/requirements.md are always required.
@@ -44,7 +52,7 @@
 # ---------------------------------------------------------------------------------------
 # mandatory: change which documents are required.
 #   remove  stop requiring shipped documents. They are not created and not checked.
-#   add     require an optional shipped document (failures/fmea.md) or a custom document
+#   add     require an optional shipped document (marked optional above) or a custom document
 #           (declared under `documents` below).
 #
 # Example: a small command-line tool. No UI, no API and no stored data, so those
@@ -69,12 +77,19 @@
 #     - contracts/api.md
 #     - data/data-model.md
 #     - ops/setup-guide.md
+#     - engineering/conventions.md
+#     - quality/test-strategy.md
+#     - engineering/agent-guardrails.md
 #     - solution/solution-summary.md
 #     - summary.md
 #
 # Example: a regulated product that must show a Failure Mode and Effects Analysis.
 # mandatory:
 #   add: [failures/fmea.md]
+#
+# Example: a hosted service that calls a payment provider.
+# mandatory:
+#   add: [contracts/integrations.md, ops/delivery.md, engineering/security-standards.md]
 #
 # Example: a service that also needs a runbook (a custom document, see `documents`).
 # mandatory:
