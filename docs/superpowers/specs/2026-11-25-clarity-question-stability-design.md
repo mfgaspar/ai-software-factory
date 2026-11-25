@@ -367,3 +367,16 @@ areas asked differ by at most two between any two runs. Then run `draft` a secon
 `.clarity/` folders with no new material. Target: no new gap or conflict question, and no
 `settled` or `inferred` entry changed. Both are manual checks with the live tests' sample
 project, not automated tests, because they cost real runs.
+
+## 9. Tightened rules (after the fuller-sample test)
+
+Three Haiku `auto` runs on a snapshot of this repository still differed by 5 to 9 asked
+areas. Three judgements caused it, and each now has a written rule:
+
+- **Stated.** Every single `person` area has a `stated` line in the manifest. The area is
+  settled only when that test is met.
+- **Conflict.** Only a source describing the present state that says the opposite of the
+  code, or of another such source. Plans, roadmaps, design notes and changelogs don't
+  count. The question goes on the area that covers the disputed fact.
+- **Decision.** An ADR is written and asked only for an open fork. A choice the code
+  already makes is a rule in the document that owns it and is never asked.

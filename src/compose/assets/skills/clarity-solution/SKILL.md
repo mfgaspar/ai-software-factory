@@ -116,7 +116,7 @@ project's `.clarity/config.yml` may change one). Return your gaps keyed by area 
 A `default` area is always filled: when nothing states it and nothing supports an
 inference, say so in plain words ("No availability target is set.") and add the practice a
 builder should follow, inventing nothing. Leave a `[TBD — …]` note only in a `person` area
-that no source, code or earlier answer states. When `/clarity` passes this document's
+whose `stated` test in the manifest is not met. When `/clarity` passes this document's
 coverage entries, keep the text of every `settled` and `inferred` area as it is and work
 only on the rest.
 

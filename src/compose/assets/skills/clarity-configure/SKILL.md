@@ -117,7 +117,8 @@ The person must be able to see every document they could still add.
 ## Areas
 
 The manifest gives every document a list of `areas`, each with an `ask` rule: `person`
-(asked when nothing states it) or `default` (inferred, never asked). `/clarity` uses them
+(asked when nothing states it; its `stated` line says what counts as stated) or `default`
+(inferred, never asked). `/clarity` uses them
 in its unattended phases to decide what becomes a question. A project changes a rule
 under `areas` in `.clarity/config.yml`, as `<document path>#<area id>: {ask: person}`,
 and a custom document under `documents` may declare its own `areas`; without them, each

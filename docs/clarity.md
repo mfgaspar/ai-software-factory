@@ -160,7 +160,23 @@ the deployment target, product goals and scope boundaries, the design system, AP
 authentication and versioning, and data retention. Everything else is a `default` area.
 When nothing states a `default` area and nothing supports an inference, the document says
 so in plain words ("No availability target is set.") and nothing is invented. A `default`
-area gets a question in one case only: two sources contradict each other.
+area gets a question in one case only: a conflict.
+
+Three rules keep the questions the same from run to run:
+
+- **What counts as stated.** Each `person` area has a `stated` test in the manifest, for
+  example "a source gives at least one criterion with a measurable target or a pass/fail
+  check" for the success criteria. The area is settled only when the test is met; a good
+  guess is not enough.
+- **What a conflict is.** A source that describes the application as it is now says the
+  opposite of the code, or of another such source, about the same fact. A plan, roadmap,
+  design note or changelog that differs from the code is not a conflict, and neither is a
+  source that is silent or less detailed. The question is raised on the area that covers
+  the disputed fact.
+- **What a decision is.** An ADR is written, and asked about, only for an open fork: nothing
+  is built on any option yet, the options lead to materially different builds, and a source
+  raises the choice or a feature can't be planned without it. A choice the code already
+  makes is a rule in the document that owns it and is never asked.
 
 In `draft` and `apply`, `/clarity` rates every area and writes the result to
 `.clarity/coverage.yml`:

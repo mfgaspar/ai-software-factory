@@ -318,15 +318,19 @@ has one `default` area per required section (the heading in lower case, words jo
 | `person` | `settled` | `needs-person`: raise a `gap` question |
 | `default` | `settled` | `inferred`: fill it, never ask |
 
-- `settled` means stated, not likely. The stack is stated by the build files, testing by
-  the test suite and CI, a target by the document that gives the number.
+- `settled` means stated, not likely. A `person` area carries a `stated` test in the
+  manifest: it is `settled` only when that test is met, and the `basis` names the file
+  that meets it. When the test is not met it is `needs-person`, however good a guess the
+  material allows. A `default` area is stated when a source or the code gives the rule
+  itself: a target by the document that gives the number, a convention by the code that
+  follows it throughout.
 - `inferred` is worked out from the code, the other documents or established practice. Mark
   the rule as inferred in the document, as always. When nothing states a `default` area and
   nothing in the project supports an inference, say so in plain words in the document ("No
   availability target is set.") and add the practice a builder should follow if one
   applies. Invent no number, tool or rule. Its basis is "nothing stated".
-- A `default` area becomes `needs-person` in one case only: two sources, or a source and
-  the code, contradict each other. Raise a `conflict` question.
+- A `default` area becomes `needs-person` in one case only: a conflict, as defined below.
+  Raise a `conflict` question.
 - The areas of a document that is N/A, or an N/A candidate, are `not-applicable`.
 - A placeholder or `[TBD …]` note may remain only in a `needs-person` area.
 
@@ -368,6 +372,22 @@ basis "confirmed document".
 **One pass.** Rate once, after the documents are drafted. Don't re-read the documents or
 the record to look for more gaps: that manufactures questions.
 
+**What a conflict is.** A conflict exists only when a source that describes the
+application as it is now says one thing and the code, or another such source, plainly
+says the opposite about the same fact. The README says two engines are supported and the
+code ships three: a conflict. These are not conflicts, and the code or the newer source
+is simply followed:
+
+- a plan, roadmap, proposal, design note or changelog that differs from the code: it
+  describes the future or the past, not the present;
+- a source that is silent, vaguer or less detailed than the code;
+- a source that is out of date on a detail nobody would have to decide (a renamed file, an
+  old version number).
+
+Raise a conflict on the area whose `what` covers the disputed fact, in the document that
+will hold the rule once it is answered. When more than one area qualifies, take the first
+in manifest order. Don't raise it on an area that only mentions the fact.
+
 **Questions from the record.** A `gap` or `conflict` question can only come from an area
 rated `needs-person`, and names it in `area`. An area has at most one question that is
 pending or answered and not yet applied.
@@ -383,6 +403,7 @@ pending or answered and not yet applied.
   `goal/open-questions.md#blocking-unknowns`, one per unresolved `**Blocking:** yes`
   question, and `decisions/index.md#decisions`, one per `proposed` or `reconsider` ADR. The
   area is `needs-person` while any item is open, and its entry lists every item's question.
+  With no open item the area is `settled`, with basis "no open item".
 
 **The cap.** Raise at most `question_cap` (in the manifest) gap and conflict questions in
 one round, in this order: conflicts, blocking unknowns, ADRs, then the other gaps in
@@ -439,7 +460,8 @@ Unattended: never ask anything. Run steps 0–5 in drafting-only form:
      `decisions/index.md#decisions`) for each ADR that is `proposed` or `reconsider`, when
      `decisions/index.md` is mandatory.
      The question is the ADR's question, the options are its options, and `recommended` is
-     its recommendation.
+     its recommendation. Only an open fork has such an ADR: a choice the code or a source
+     already makes is a rule in the document that owns it and is never asked.
 
    The `person` areas are what the foundation exists to settle and only a person can
    supply: anything that, left open, each feature would decide for itself (the stack and

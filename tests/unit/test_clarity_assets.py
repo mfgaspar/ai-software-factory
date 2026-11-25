@@ -215,6 +215,11 @@ def test_every_document_lists_its_areas() -> None:
             if area.get("multiple"):
                 assert area["ask"] == "person"
                 multiple.add(f"{path}#{area['id']}")
+            # a person area says what counts as stated; a multiple one counts its items
+            single = area["ask"] == "person" and not area.get("multiple")
+            assert ("stated" in area) == single, (path, area)
+            if single:
+                assert area["stated"].endswith("."), (path, area)
         covers = SECTION_AREAS[path]
         assert sorted(covers) == sorted(entry["required_sections"]), path
         covered = {name for names in covers.values() for name in names}
@@ -680,8 +685,16 @@ def test_orchestrator_decides_questions_from_the_areas() -> None:
         "confirmed document",
         "goal/open-questions.md#blocking-unknowns",
         "decisions/index.md#decisions",
+        "`stated` test",
+        "**What a conflict is.**",
+        "a plan, roadmap, proposal, design note or changelog",
+        "whose `what` covers the disputed fact",
+        'basis "no open item"',
     ):
         assert text in section, text
+    decision = " ".join(skill_body("clarity-decision").split())
+    assert "Write an ADR only for an **open fork**" in decision
+    assert "Write no ADR for it and ask nothing about it" in decision
     assert "- `area`: gap and conflict questions only" in body
     draft = body.split("### `draft`")[1].split("### `apply`")[0]
     apply = body.split("### `apply`")[1].split("### `mixed`")[0]

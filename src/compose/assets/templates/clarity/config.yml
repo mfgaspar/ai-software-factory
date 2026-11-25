@@ -121,7 +121,8 @@
 #       read_at: [tasks, analyze]
 #       read_when: "the feature changes how the application is deployed or operated"
 #     areas:
-#       - {id: alerts, ask: person, what: "Which conditions page someone, and whom."}
+#       - {id: alerts, ask: person, what: "Which conditions page someone, and whom.",
+#          stated: "A source names at least one alert and who receives it."}
 #       - {id: rollback, ask: default, what: "How a release is rolled back."}
 
 # ---------------------------------------------------------------------------------------

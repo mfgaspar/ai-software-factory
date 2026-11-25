@@ -122,10 +122,21 @@ from, and name it in your summary so the person can correct it. `/clarity` sets 
 
 `/clarity` runs this skill unattended in its `auto`, `draft` and `apply` phases, and passes
 `auto`. Work the same way whenever `COMPOSE_RUN_ID` is set or no person is present. Ask
-nothing. Write an ADR for each real fork the sources and the other documents show, with its
-criteria, options and your recommendation, and leave it `proposed`. A choice the sources or
-the code already made is recorded as context, not reopened. Leave each gap as a `[TBD — …]`
-note. Never accept an ADR except as the next section allows, never set the index
+nothing. Write an ADR only for an **open fork**, with its criteria, options and your
+recommendation, and leave it `proposed`. A fork is open when all three hold:
+
+- neither the code nor a source has chosen: nothing is built on one of the options yet;
+- the options lead to materially different builds, not to a different name or detail;
+- a source raises the choice, or a feature could not be planned until it is made.
+
+A choice the code or a source already makes (the language, the database in use, the
+framework, a structure the code follows) is a decision already taken. Write no ADR for it
+and ask nothing about it: it is a rule in the document that owns it (the stack in
+`goal/requirements.md`, a structure in `solution/architecture.md`), with the code as its
+basis. Don't write an ADR that asks a person to accept what is already there. When no fork
+is open, replace the index's "none recorded yet" sentence with one line saying that no
+decision is open and where the choices already made are recorded. Leave each gap as a
+`[TBD — …]` note. Never accept an ADR except as the next section allows, never set the index
 `complete`, and never write its `reviewed` hashes. Return each `proposed` ADR with its
 question, its options and your recommendation: `/clarity` asks a person.
 

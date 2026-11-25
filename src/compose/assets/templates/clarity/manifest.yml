@@ -88,6 +88,8 @@ question_strategies:
 #   default  a builder can settle it. Settled when stated; otherwise inferred from the code,
 #            the other documents or established practice, and never asked. It gets a
 #            question only when two sources contradict each other.
+# `stated` on a `person` area says what counts as stated: the area is settled only when
+# that test is met, and needs a person otherwise.
 # `multiple: true` marks an area that holds several items, each with its own question.
 # The order here is the priority order: walk_order, then the order within a document.
 # A project changes a rule in .clarity/config.yml (`areas`). A document with no `areas` (a
@@ -106,10 +108,13 @@ documents:
     depends_on: []
     produced_by: clarity-problem
     areas:
-      - {id: problem, ask: person, what: "What is wrong today, and for whom."}
+      - {id: problem, ask: person, what: "What is wrong today, and for whom.",
+         stated: "A source says in words what is wrong today and for whom. A description of what the application does is not enough."}
       - {id: why-it-matters, ask: default, what: "What it costs to leave the problem unsolved, and why now."}
-      - {id: scope, ask: person, what: "What the application covers and what it deliberately leaves out."}
-      - {id: success-criteria, ask: person, what: "How anyone will know the problem is solved, each criterion checkable."}
+      - {id: scope, ask: person, what: "What the application covers and what it deliberately leaves out.",
+         stated: "A source says what the application covers. What it leaves out may be inferred."}
+      - {id: success-criteria, ask: person, what: "How anyone will know the problem is solved, each criterion checkable.",
+         stated: "A source gives at least one criterion with a measurable target or a pass/fail check."}
     memory:
       summary: "The problem being solved, why it matters, what is in and out of scope, and the success criteria."
       read_at: [specify, clarify, analyze]
@@ -123,7 +128,8 @@ documents:
     depends_on: [goal/problem.md]
     produced_by: clarity-problem
     areas:
-      - {id: primary-users, ask: person, what: "Who uses the application and what each of them needs from it."}
+      - {id: primary-users, ask: person, what: "Who uses the application and what each of them needs from it.",
+         stated: "A source names the users or roles the application is for."}
       - {id: others-affected, ask: default, what: "Who else is affected by it or decides about it."}
       - {id: misuse, ask: default, what: "Who might misuse it, and how."}
     memory:
@@ -139,10 +145,14 @@ documents:
     depends_on: [goal/problem.md, goal/stakeholders.md]
     produced_by: clarity-problem
     areas:
-      - {id: stack, ask: person, what: "The languages, frameworks and services the application is built on, and what may be added."}
-      - {id: data-protection, ask: person, what: "What data is sensitive and the rules that keep it safe."}
-      - {id: compliance, ask: person, what: "The laws, regulations, contracts or company policies the application must meet."}
-      - {id: testing, ask: person, what: "What must be tested, at which level, and what a change needs before it is merged."}
+      - {id: stack, ask: person, what: "The languages, frameworks and services the application is built on, and what may be added.",
+         stated: "The build or dependency files name the languages and frameworks. What may be added is inferred."}
+      - {id: data-protection, ask: person, what: "What data is sensitive and the rules that keep it safe.",
+         stated: "A source names the sensitive data or a rule for handling it. Protective code with no written rule is not enough."}
+      - {id: compliance, ask: person, what: "The laws, regulations, contracts or company policies the application must meet.",
+         stated: "A source names a law, regulation, contract or policy the application must meet, or says none applies."}
+      - {id: testing, ask: person, what: "What must be tested, at which level, and what a change needs before it is merged.",
+         stated: "A test suite exists, and CI or a contributor guide says what must pass before a merge."}
       - {id: performance, ask: default, what: "Response time, throughput and scale targets."}
       - {id: availability, ask: default, what: "Uptime, recovery and data-loss targets."}
       - {id: accessibility, ask: default, what: "The accessibility level the application must meet."}
@@ -175,7 +185,8 @@ documents:
     depends_on: [goal/problem.md, goal/requirements.md, goal/open-questions.md]
     produced_by: clarity-solution
     areas:
-      - {id: approach, ask: person, what: "The chosen approach and why it was chosen."}
+      - {id: approach, ask: person, what: "The chosen approach and why it was chosen.",
+         stated: "A source describes how the application solves the problem, or the code already implements one approach."}
       - {id: alternatives, ask: default, what: "The alternatives considered and why each was set aside."}
       - {id: risks, ask: default, what: "The risks and assumptions the approach rests on."}
     memory:
@@ -231,7 +242,8 @@ documents:
       - {id: context, ask: default, what: "The systems and people the application talks to."}
       - {id: components, ask: default, what: "The components, what each is responsible for and the structural rules between them."}
       - {id: data-flows, ask: default, what: "How data moves between the components and across trust boundaries."}
-      - {id: deployment-target, ask: person, what: "Where the application runs: the cloud, platform or hardware, and who operates it."}
+      - {id: deployment-target, ask: person, what: "Where the application runs: the cloud, platform or hardware, and who operates it.",
+         stated: "A source, or the packaging or deployment files, name where the application runs."}
       - {id: cross-cutting, ask: default, what: "Logging, configuration, error handling and the other concerns every component shares."}
       - {id: threat-model, ask: default, what: "The assets, the threats to them and the mitigations."}
     memory:
@@ -266,8 +278,10 @@ documents:
     areas:
       - {id: overview, ask: default, what: "What the product is, in a few sentences."}
       - {id: personas, ask: default, what: "The personas the product is designed for."}
-      - {id: goals-and-metrics, ask: person, what: "The product goals and the metric that shows each one is met."}
-      - {id: scope-boundaries, ask: person, what: "What the product will and will not do."}
+      - {id: goals-and-metrics, ask: person, what: "The product goals and the metric that shows each one is met.",
+         stated: "A source gives at least one goal together with its metric."}
+      - {id: scope-boundaries, ask: person, what: "What the product will and will not do.",
+         stated: "A source says what the product will not do."}
       - {id: principles, ask: default, what: "The product principles that settle trade-offs between features."}
     memory:
       summary: "Product overview, personas, goals and metrics (G), scope boundaries and product principles."
@@ -285,7 +299,8 @@ documents:
       - {id: surfaces, ask: default, what: "The surfaces the product has and how people move between them."}
       - {id: interaction, ask: default, what: "The interaction patterns every screen follows."}
       - {id: accessibility-localization, ask: default, what: "The accessibility rules, and the languages and formats supported."}
-      - {id: design-system, ask: person, what: "The design system or component library the UI is built with."}
+      - {id: design-system, ask: person, what: "The design system or component library the UI is built with.",
+         stated: "A source or the UI code's dependencies name it."}
       - {id: states, ask: default, what: "How loading, empty, error and success states are shown."}
     memory:
       summary: "UI rules: surfaces and navigation, interaction patterns, accessibility, design system and states."
@@ -302,10 +317,12 @@ documents:
     produced_by: clarity-api-contracts
     areas:
       - {id: overview, ask: default, what: "What the API is for and who calls it."}
-      - {id: authentication, ask: person, what: "How callers are authenticated and authorized."}
+      - {id: authentication, ask: person, what: "How callers are authenticated and authorized.",
+         stated: "A source or the code shows how callers are authenticated, or that no authentication is used."}
       - {id: conventions, ask: default, what: "Naming, pagination, filtering and format conventions."}
       - {id: errors, ask: default, what: "The error format and the status codes used."}
-      - {id: versioning, ask: person, what: "How the API is versioned and what counts as a breaking change."}
+      - {id: versioning, ask: person, what: "How the API is versioned and what counts as a breaking change.",
+         stated: "A source states the versioning scheme, or the code carries a version in the path, a header or the schema."}
     memory:
       summary: "API conventions: authentication, naming, errors and versioning, and any published spec to keep."
       read_at: [analyze]
@@ -322,7 +339,8 @@ documents:
       - {id: entities, ask: default, what: "The core entities and how they relate."}
       - {id: data-rules, ask: default, what: "The integrity, ownership and validation rules for stored data."}
       - {id: migrations, ask: default, what: "How the schema is changed and rolled back."}
-      - {id: retention, ask: person, what: "How long each kind of data is kept, and how it is deleted."}
+      - {id: retention, ask: person, what: "How long each kind of data is kept, and how it is deleted.",
+         stated: "A source or the code gives a retention period or a deletion rule."}
     memory:
       summary: "Core entities and their relationships, data rules, migrations and retention."
       read_at: [analyze]
