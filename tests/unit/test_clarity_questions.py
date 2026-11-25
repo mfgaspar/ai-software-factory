@@ -252,3 +252,12 @@ def test_an_invalid_question_says_to_quote(tmp_path: Path) -> None:
     path = _write(tmp_path, _q("Q-1", options=[{"a": 1}]))
     with pytest.raises(InputError, match="double quotes"):
         questions.load(path)
+
+
+def test_area_survives_recording_an_answer(tmp_path: Path) -> None:
+    path = _write(tmp_path, _q("Q-1", area="goal/requirements.md#stack"), _q("Q-2", "review"))
+    first, second = questions.load(path)
+    assert first.area == "goal/requirements.md#stack"
+    assert second.area is None
+    questions.record(path, {"Q-1": "Python"}, "ana", AT)
+    assert questions.load(path)[0].area == "goal/requirements.md#stack"

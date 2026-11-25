@@ -113,6 +113,137 @@ def test_contract_and_adr_templates() -> None:
         assert field in questions
 
 
+# Which areas settle each required section. Every section must be covered, so an area list
+# can't drift away from the template it rates.
+SECTION_AREAS: dict[str, dict[str, list[str]]] = {
+    "goal/problem.md": {
+        "Problem": ["problem"],
+        "Why This Matters": ["why-it-matters"],
+        "Scope": ["scope"],
+        "Success Criteria": ["success-criteria"],
+    },
+    "goal/stakeholders.md": {"Stakeholders": ["primary-users", "others-affected", "misuse"]},
+    "goal/requirements.md": {
+        "Non-functional requirements": [
+            "data-protection",
+            "performance",
+            "availability",
+            "accessibility",
+        ],
+        "Constraints": ["stack", "compliance"],
+        "Standards": ["testing", "coding-standards"],
+    },
+    "goal/open-questions.md": {"Questions": ["blocking-unknowns"]},
+    "solution/solution.md": {
+        "Approach": ["approach"],
+        "Why this approach": ["approach"],
+        "Alternatives considered": ["alternatives"],
+        "Risks and assumptions": ["risks"],
+    },
+    "failures/failures.md": {
+        "Failure modes": ["failure-modes"],
+        "Cross-cutting patterns": ["cross-cutting-patterns"],
+        "Management plans": ["management-plans"],
+    },
+    "failures/fmea.md": {
+        "Scope": ["scope"],
+        "Scales": ["scales"],
+        "Worksheet": ["worksheet"],
+        "Actions": ["actions"],
+    },
+    "solution/architecture.md": {
+        "Context": ["context"],
+        "Components": ["components"],
+        "Data flows": ["data-flows"],
+        "Deployment": ["deployment-target"],
+        "Cross-cutting concerns": ["cross-cutting"],
+        "Threat model": ["threat-model"],
+    },
+    "decisions/index.md": {"Decisions": ["decisions"]},
+    "product/prd.md": {
+        "Overview": ["overview"],
+        "Users and personas": ["personas"],
+        "Goals and metrics": ["goals-and-metrics"],
+        "Scope boundaries": ["scope-boundaries"],
+        "Product principles": ["principles"],
+    },
+    "product/ux-standards.md": {
+        "Surfaces and navigation": ["surfaces"],
+        "Interaction patterns": ["interaction"],
+        "Accessibility and localization": ["accessibility-localization"],
+        "Design system": ["design-system"],
+        "State conventions": ["states"],
+    },
+    "contracts/api.md": {
+        "Overview": ["overview"],
+        "Authentication": ["authentication"],
+        "Conventions": ["conventions"],
+        "Errors": ["errors"],
+        "Versioning": ["versioning"],
+    },
+    "data/data-model.md": {
+        "Core entities": ["entities"],
+        "Entity relationship diagram": ["entities"],
+        "Data rules": ["data-rules"],
+        "Migrations": ["migrations"],
+        "Retention": ["retention"],
+    },
+    "ops/setup-guide.md": {
+        "Prerequisites": ["prerequisites"],
+        "Environments": ["environments"],
+        "Local setup": ["local-setup"],
+        "Configuration": ["configuration"],
+        "Secrets handling": ["secrets"],
+        "Troubleshooting": ["troubleshooting"],
+    },
+    "solution/solution-summary.md": {"Summary": ["summary"]},
+    "summary.md": {},
+}
+MULTIPLE_AREAS = {"goal/open-questions.md#blocking-unknowns", "decisions/index.md#decisions"}
+
+
+def test_every_document_lists_its_areas() -> None:
+    multiple = set()
+    for path, entry in DOCUMENTS.items():
+        areas = entry["areas"]
+        ids = [area["id"] for area in areas]
+        assert ids and len(ids) == len(set(ids)), path
+        for area in areas:
+            assert re.fullmatch(r"[a-z]+(-[a-z]+)*", area["id"]), (path, area)
+            assert area["ask"] in ("person", "default"), (path, area)
+            assert area["what"].endswith("."), (path, area)
+            if area.get("multiple"):
+                assert area["ask"] == "person"
+                multiple.add(f"{path}#{area['id']}")
+        covers = SECTION_AREAS[path]
+        assert sorted(covers) == sorted(entry["required_sections"]), path
+        covered = {name for names in covers.values() for name in names}
+        assert covered <= set(ids), path
+        if covers:
+            assert covered == set(ids), f"{path}: an area settles no required section"
+    assert multiple == MULTIPLE_AREAS
+    assert isinstance(MANIFEST["question_cap"], int) and MANIFEST["question_cap"] > 0
+
+
+def test_coverage_file_is_a_companion() -> None:
+    assert MANIFEST["companions"]["coverage.yml"] == "coverage.yml"
+    text = (TEMPLATES / "coverage.yml").read_text()
+    assert yaml.safe_load(text) == {"areas": [], "documents": {}}
+    for status in ("settled", "inferred", "needs-person", "not-applicable"):
+        assert status in text
+    assert "`area`" in (TEMPLATES / "questions.yml").read_text()
+
+
+def test_starter_config_shows_how_to_change_an_area() -> None:
+    text = (TEMPLATES / "config.yml").read_text()
+    assert "# areas:" in text
+    known = {f"{path}#{area['id']}" for path, entry in DOCUMENTS.items() for area in entry["areas"]}
+    named = re.findall(r"^#   ([a-z/-]+\.md#[a-z-]+): \{ask: (person|default)\}", text, re.M)
+    assert len(named) == 2
+    for area, _ask in named:
+        assert area in known, area
+
+
 def test_starter_config_is_valid_and_names_real_documents() -> None:
     text = (TEMPLATES / "config.yml").read_text()
     assert yaml.safe_load(text) is None  # everything commented out

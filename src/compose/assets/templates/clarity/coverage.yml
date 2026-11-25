@@ -1,0 +1,15 @@
+# Clarity coverage: how each area of the foundation stands. Written by /clarity in its
+# unattended phases (draft and apply); compose only reads it (`compose clarity check`).
+# See docs/clarity.md ("Areas and the coverage record") for every field and rule.
+#
+# One entry per area of every document, in manifest order:
+#   - area: "goal/requirements.md#stack"
+#     status: settled        # settled | inferred | needs-person | not-applicable
+#     basis: "pyproject.toml: Python 3.12, FastAPI"
+#     questions: []          # the Q-### ids raised for it while it needs a person
+#     round: 1               # the round that last changed this entry
+# settled: a source, the code or an answer states it. inferred: worked out, not stated.
+# `documents` holds each document's body hash when the last run ended; a different hash
+# means a person edited the document, and its areas are rated again.
+areas: []
+documents: {}

@@ -15,11 +15,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-import yaml
-
 from compose.clarity import constitution
+from compose.clarity import manifest as manifests
 from compose.clarity.summary import CLARITY_DIR, front_matter
-from compose.engines.claude.install import ASSETS
 from compose.runner.state import atomic_write
 
 MEMORY_DIR = ".compose/memory"
@@ -28,8 +26,7 @@ PUBLISHED_NAME = ".published"
 FEATURE_IDEAS = "feature-ideas.md"
 STEPS = ("specify", "clarify", "plan", "tasks", "implement", "analyze")
 
-_MANIFEST = ASSETS / "templates" / "clarity" / "manifest.yml"
-_CONFIG = "config.yml"
+_CONFIG = manifests.CONFIG_NAME
 # Working files the clarity skills keep that aren't documents (as in summary.py).
 _SKIPPED = ("failures/brainstorm/", "prototypes/", "templates/")
 _ADR = re.compile(r"^decisions/ADR-(\d+)[^/]*\.md$")
@@ -69,18 +66,6 @@ class _Row:
     holds: str
     read: str
     standing: str
-
-
-def _load_yaml(path: Path, what: str) -> dict[str, Any]:
-    try:
-        data = yaml.safe_load(path.read_text(encoding="utf-8"))
-    except yaml.YAMLError as exc:
-        raise PublishError(f"{what} is not valid YAML: {exc}") from exc
-    if data is None:
-        return {}
-    if not isinstance(data, dict):
-        raise PublishError(f"{what} must be a YAML mapping")
-    return data
 
 
 def _body(text: str) -> str:
@@ -214,9 +199,7 @@ def publish(root: Path, fingerprint: str) -> PublishResult:
     clarity = root / CLARITY_DIR
     if not clarity.is_dir():
         raise PublishError(f"no {CLARITY_DIR}/ folder to publish")
-    manifest = _load_yaml(_MANIFEST, "the clarity manifest")
-    config_file = clarity / _CONFIG
-    config = _load_yaml(config_file, f"{CLARITY_DIR}/{_CONFIG}") if config_file.is_file() else {}
+    manifest, config = manifests.load(clarity, PublishError)
     shipped: dict[str, Any] = manifest.get("documents") or {}
     custom = config.get("documents") or {}
     if not isinstance(custom, dict):

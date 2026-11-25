@@ -98,6 +98,9 @@
 #   depends_on         documents it builds on (a change there marks this one stale)
 #   produced_by        the skill that writes it; `clarity` means /clarity drafts it itself
 #   walk_after         where it comes in the order
+#   areas              optional: the points the document must settle, as in the shipped
+#                      manifest (see `areas` below). Without it, each required section
+#                      is one area that is never asked about.
 #   memory             what feature work is told about it. compose publishes the document
 #                      to .compose/memory/ and lists it in the index
 #                      (.compose/memory/constitution.md) with this summary. read_at names
@@ -117,6 +120,23 @@
 #       summary: "Alerts, on-call steps and how to roll back a release."
 #       read_at: [tasks, analyze]
 #       read_when: "the feature changes how the application is deployed or operated"
+#     areas:
+#       - {id: alerts, ask: person, what: "Which conditions page someone, and whom."}
+#       - {id: rollback, ask: default, what: "How a release is rolled back."}
+
+# ---------------------------------------------------------------------------------------
+# areas: change which points /clarity asks a person about. Every document has a list of
+# areas in the shipped manifest, each with a rule:
+#   person   asked when no source, code or earlier answer states it.
+#   default  never asked: inferred, marked as inferred, and listed in the review so a
+#            person can correct it.
+# Name an area as <document>#<area id>.
+#
+# Example: this project has a contractual response-time target, so ask for it; and its
+# data retention follows the platform's default, so don't ask.
+# areas:
+#   goal/requirements.md#performance: {ask: person}
+#   data/data-model.md#retention: {ask: default}
 
 # ---------------------------------------------------------------------------------------
 # fmea: options for failures/fmea.md (used only when `mandatory.add` includes it).

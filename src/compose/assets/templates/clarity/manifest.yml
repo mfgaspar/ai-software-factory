@@ -79,6 +79,24 @@ question_strategies:
   research: clarity-discovery-research
   thinking: clarity-problem
 
+# Areas: the points each document must settle. In the unattended phases (/clarity draft and
+# apply) every area is rated in .clarity/coverage.yml as settled, inferred, needs-person or
+# not-applicable, and a gap or conflict question can only come from an area that needs a
+# person. `ask` is the rule that decides, the same on every run:
+#   person   only a person can supply it. Settled when a source, the code or an earlier
+#            answer states it; otherwise it needs a person and gets a question.
+#   default  a builder can settle it. Settled when stated; otherwise inferred from the code,
+#            the other documents or established practice, and never asked. It gets a
+#            question only when two sources contradict each other.
+# `multiple: true` marks an area that holds several items, each with its own question.
+# The order here is the priority order: walk_order, then the order within a document.
+# A project changes a rule in .clarity/config.yml (`areas`). A document with no `areas` (a
+# custom one) gets one `default` area per required section.
+
+# The most gap and conflict questions raised in one round. Areas over the cap keep waiting
+# and are raised in the next round. Setup, review and approval questions don't count.
+question_cap: 10
+
 documents:
   goal/problem.md:
     template: goal/problem.md
@@ -87,6 +105,11 @@ documents:
     required_sections: [Problem, Why This Matters, Scope, Success Criteria]
     depends_on: []
     produced_by: clarity-problem
+    areas:
+      - {id: problem, ask: person, what: "What is wrong today, and for whom."}
+      - {id: why-it-matters, ask: default, what: "What it costs to leave the problem unsolved, and why now."}
+      - {id: scope, ask: person, what: "What the application covers and what it deliberately leaves out."}
+      - {id: success-criteria, ask: person, what: "How anyone will know the problem is solved, each criterion checkable."}
     memory:
       summary: "The problem being solved, why it matters, what is in and out of scope, and the success criteria."
       read_at: [specify, clarify, analyze]
@@ -99,6 +122,10 @@ documents:
     required_sections: [Stakeholders]
     depends_on: [goal/problem.md]
     produced_by: clarity-problem
+    areas:
+      - {id: primary-users, ask: person, what: "Who uses the application and what each of them needs from it."}
+      - {id: others-affected, ask: default, what: "Who else is affected by it or decides about it."}
+      - {id: misuse, ask: default, what: "Who might misuse it, and how."}
     memory:
       summary: "Who uses the application, who is affected by it and who might misuse it."
       read_at: [specify, clarify, analyze]
@@ -111,6 +138,15 @@ documents:
     required_sections: [Non-functional requirements, Constraints, Standards]
     depends_on: [goal/problem.md, goal/stakeholders.md]
     produced_by: clarity-problem
+    areas:
+      - {id: stack, ask: person, what: "The languages, frameworks and services the application is built on, and what may be added."}
+      - {id: data-protection, ask: person, what: "What data is sensitive and the rules that keep it safe."}
+      - {id: compliance, ask: person, what: "The laws, regulations, contracts or company policies the application must meet."}
+      - {id: testing, ask: person, what: "What must be tested, at which level, and what a change needs before it is merged."}
+      - {id: performance, ask: default, what: "Response time, throughput and scale targets."}
+      - {id: availability, ask: default, what: "Uptime, recovery and data-loss targets."}
+      - {id: accessibility, ask: default, what: "The accessibility level the application must meet."}
+      - {id: coding-standards, ask: default, what: "Style, structure, naming and review rules for the code."}
     memory:
       summary: "The rules every feature must meet: non-functional requirements (NFR), constraints (CON) and standards (STD)."
       read_at: [specify, clarify, plan, tasks, implement, analyze]
@@ -124,6 +160,8 @@ documents:
     required_sections: [Questions]
     depends_on: [goal/problem.md]
     produced_by: clarity-problem
+    areas:
+      - {id: blocking-unknowns, ask: person, multiple: true, what: "Each unknown whose answer changes the solution approach."}
     memory:
       summary: "Questions about the application that are still open, and whether each one blocks work."
       read_at: [analyze]
@@ -136,6 +174,10 @@ documents:
     required_sections: [Approach, Why this approach, Alternatives considered, Risks and assumptions]
     depends_on: [goal/problem.md, goal/requirements.md, goal/open-questions.md]
     produced_by: clarity-solution
+    areas:
+      - {id: approach, ask: person, what: "The chosen approach and why it was chosen."}
+      - {id: alternatives, ask: default, what: "The alternatives considered and why each was set aside."}
+      - {id: risks, ask: default, what: "The risks and assumptions the approach rests on."}
     memory:
       summary: "The chosen approach, why it was chosen, the alternatives set aside, and the risks and assumptions."
       read_at: [plan, analyze]
@@ -148,6 +190,10 @@ documents:
     required_sections: [Failure modes, Cross-cutting patterns, Management plans]
     depends_on: [solution/solution.md, solution/architecture.md]
     produced_by: clarity-failure-analysis
+    areas:
+      - {id: failure-modes, ask: default, what: "What can go wrong, with cause, effect and severity."}
+      - {id: cross-cutting-patterns, ask: default, what: "The patterns that recur across the failure modes."}
+      - {id: management-plans, ask: default, what: "How each failure is prevented, detected or recovered from."}
     stage_skills: [clarity-failure-brainstorm, clarity-failure-analysis, clarity-failure-management]
     memory:
       summary: "Failure modes, the patterns across them, and the mitigations features must implement."
@@ -164,6 +210,11 @@ documents:
     required_sections: [Scope, Scales, Worksheet, Actions]
     depends_on: [failures/failures.md]
     produced_by: clarity-fmea
+    areas:
+      - {id: scope, ask: default, what: "The functions the worksheet covers."}
+      - {id: scales, ask: default, what: "The severity scale, and the scoring scales when scores are on."}
+      - {id: worksheet, ask: default, what: "One row per failure mode, built from the failure documents."}
+      - {id: actions, ask: default, what: "The recommended action for each row that needs one."}
     memory:
       summary: "FMEA worksheet: each function's failure modes with effect, cause, current controls, severity and the recommended action."
       read_at: [analyze]
@@ -176,6 +227,13 @@ documents:
     required_sections: [Context, Components, Data flows, Deployment, Cross-cutting concerns, Threat model]
     depends_on: [solution/solution.md, failures/failures.md]
     produced_by: clarity-architecture
+    areas:
+      - {id: context, ask: default, what: "The systems and people the application talks to."}
+      - {id: components, ask: default, what: "The components, what each is responsible for and the structural rules between them."}
+      - {id: data-flows, ask: default, what: "How data moves between the components and across trust boundaries."}
+      - {id: deployment-target, ask: person, what: "Where the application runs: the cloud, platform or hardware, and who operates it."}
+      - {id: cross-cutting, ask: default, what: "Logging, configuration, error handling and the other concerns every component shares."}
+      - {id: threat-model, ask: default, what: "The assets, the threats to them and the mitigations."}
     memory:
       summary: "Components, data flows, deployment, cross-cutting concerns and the threat model."
       read_at: [plan, implement, analyze]
@@ -191,6 +249,8 @@ documents:
     required_sections: [Decisions]
     depends_on: []
     produced_by: clarity-decision
+    areas:
+      - {id: decisions, ask: person, multiple: true, what: "Each architecture decision that is proposed or under reconsideration."}
     memory:
       summary: "The list of architecture decisions (ADRs) and the status of each."
       read_at: [plan, analyze]
@@ -203,6 +263,12 @@ documents:
     required_sections: [Overview, Users and personas, Goals and metrics, Scope boundaries, Product principles]
     depends_on: [goal/problem.md, goal/stakeholders.md, goal/requirements.md, solution/solution.md]
     produced_by: clarity-prd
+    areas:
+      - {id: overview, ask: default, what: "What the product is, in a few sentences."}
+      - {id: personas, ask: default, what: "The personas the product is designed for."}
+      - {id: goals-and-metrics, ask: person, what: "The product goals and the metric that shows each one is met."}
+      - {id: scope-boundaries, ask: person, what: "What the product will and will not do."}
+      - {id: principles, ask: default, what: "The product principles that settle trade-offs between features."}
     memory:
       summary: "Product overview, personas, goals and metrics (G), scope boundaries and product principles."
       read_at: [specify, clarify, analyze]
@@ -215,6 +281,12 @@ documents:
     required_sections: [Surfaces and navigation, Interaction patterns, Accessibility and localization, Design system, State conventions]
     depends_on: [product/prd.md, goal/requirements.md]
     produced_by: clarity-ux-standards
+    areas:
+      - {id: surfaces, ask: default, what: "The surfaces the product has and how people move between them."}
+      - {id: interaction, ask: default, what: "The interaction patterns every screen follows."}
+      - {id: accessibility-localization, ask: default, what: "The accessibility rules, and the languages and formats supported."}
+      - {id: design-system, ask: person, what: "The design system or component library the UI is built with."}
+      - {id: states, ask: default, what: "How loading, empty, error and success states are shown."}
     memory:
       summary: "UI rules: surfaces and navigation, interaction patterns, accessibility, design system and states."
       read_at: [analyze]
@@ -228,6 +300,12 @@ documents:
     required_sections: [Overview, Authentication, Conventions, Errors, Versioning]
     depends_on: [solution/architecture.md, goal/requirements.md]
     produced_by: clarity-api-contracts
+    areas:
+      - {id: overview, ask: default, what: "What the API is for and who calls it."}
+      - {id: authentication, ask: person, what: "How callers are authenticated and authorized."}
+      - {id: conventions, ask: default, what: "Naming, pagination, filtering and format conventions."}
+      - {id: errors, ask: default, what: "The error format and the status codes used."}
+      - {id: versioning, ask: person, what: "How the API is versioned and what counts as a breaking change."}
     memory:
       summary: "API conventions: authentication, naming, errors and versioning, and any published spec to keep."
       read_at: [analyze]
@@ -240,6 +318,11 @@ documents:
     required_sections: [Core entities, Entity relationship diagram, Data rules, Migrations, Retention]
     depends_on: [solution/architecture.md, goal/requirements.md]
     produced_by: clarity-data-model
+    areas:
+      - {id: entities, ask: default, what: "The core entities and how they relate."}
+      - {id: data-rules, ask: default, what: "The integrity, ownership and validation rules for stored data."}
+      - {id: migrations, ask: default, what: "How the schema is changed and rolled back."}
+      - {id: retention, ask: person, what: "How long each kind of data is kept, and how it is deleted."}
     memory:
       summary: "Core entities and their relationships, data rules, migrations and retention."
       read_at: [analyze]
@@ -252,6 +335,13 @@ documents:
     required_sections: [Prerequisites, Environments, Local setup, Configuration, Secrets handling, Troubleshooting]
     depends_on: [solution/architecture.md, contracts/api.md, data/data-model.md]
     produced_by: clarity-setup-guide
+    areas:
+      - {id: prerequisites, ask: default, what: "What must be installed before the project can run."}
+      - {id: environments, ask: default, what: "The environments that exist and what each is for."}
+      - {id: local-setup, ask: default, what: "The steps to run and test the project locally."}
+      - {id: configuration, ask: default, what: "The settings the application reads and where they come from."}
+      - {id: secrets, ask: default, what: "Where secrets are kept and how they reach the application."}
+      - {id: troubleshooting, ask: default, what: "The usual problems and their fixes."}
     memory:
       summary: "Environments, local setup, configuration and how secrets are handled."
       read_at: [plan, tasks, analyze]
@@ -264,6 +354,8 @@ documents:
     required_sections: [Summary]
     depends_on: [solution/solution.md, solution/architecture.md]
     produced_by: clarity-architecture
+    areas:
+      - {id: summary, ask: default, what: "The solution and its architecture on one page."}
     memory:
       summary: "A one-page summary of the solution and its architecture."
       read_at: [analyze]
@@ -276,6 +368,8 @@ documents:
     required_sections: []
     depends_on: [goal/problem.md, goal/stakeholders.md, solution/solution.md]
     produced_by: clarity-message
+    areas:
+      - {id: summary, ask: default, what: "The project in a few sentences, for someone new."}
     memory:
       summary: "The project in a few sentences, as told to someone new."
       read_at: [analyze]
@@ -303,6 +397,7 @@ companions:
   observations.md: observations.md
   goal/resolved-questions.md: goal/resolved-questions.md
   questions.yml: questions.yml
+  coverage.yml: coverage.yml
 
 # Templates skills copy when they need them (not documents on their own).
 helpers:

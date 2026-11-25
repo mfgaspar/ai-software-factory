@@ -49,6 +49,7 @@ class Question(BaseModel):
     round: int = 1
     kind: Kind
     document: str | None = None
+    area: str | None = None  # gap and conflict questions: "<document>#<area id>"
     question: str
     details: list[str] = Field(default_factory=list)  # supporting points, one per item
     options: list[str] = Field(default_factory=list)
