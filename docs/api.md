@@ -99,6 +99,7 @@ person in a Claude Code session, so the API offers `mixed` and `auto` only.
               "run_id": "run_…", "at": "2026-11-23T10:00:00+00:00", "current": true},
   "questions": {"pending": 2, "holding": 1, "ids": ["Q-007", "Q-012"]},
   "constitution": {"fingerprint": "3f9c…", "current": true},
+  "coverage": {"settled": 31, "inferred": 18, "needs-person": 4, "not-applicable": 2},
   "active_run": {"id": "run_…", "status": "paused", "...": "..."},
   "build": {"ok": false, "warnings": [],
             "problems": [{"message": "Clarity is in progress on branch `clarity` and hasn't passed yet.",

@@ -341,8 +341,9 @@ The child runs in the same feature and worktree as a linked child run. Its decla
 `outputs` become this step's output. Calls nest up to 16 deep; a workflow cannot call
 itself directly or through others.
 
-`type: clarity` steps (recording the verdict, publishing the memory files, committing on the
-clarity branch and merging) are compose's own bookkeeping, internal to the built-in clarity
+`type: clarity` steps (recording the verdict, publishing the memory files, checking the
+coverage record and the questions with `check-questions`, committing on the clarity branch
+and merging) are compose's own bookkeeping, internal to the built-in clarity
 workflows. A workflow outside compose that uses one is rejected.
 
 ### Step outputs

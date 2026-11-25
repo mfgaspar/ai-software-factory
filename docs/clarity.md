@@ -64,18 +64,20 @@ A `mixed` run is the built-in `clarity` workflow:
 
 1. **draft** (`/clarity <sources> draft`): reads every source and the code once, proposes the
    setup (`.clarity/config.yml`: which documents are mandatory, which don't apply, who
-   approves), scaffolds and drafts every document, and writes questions for what it can't
-   settle. Only **mandatory** documents raise questions; gaps in the others stay as
-   placeholder notes.
+   approves), scaffolds and drafts every document, rates every area of every document, and
+   writes questions for the areas only a person can settle (see
+   [Areas and the coverage record](#areas-and-the-coverage-record)). Only **mandatory**
+   documents raise questions. compose then checks the record and the questions, and reports
+   what it finds in the run summary without failing the run.
 2. **Rounds**, at most 4: the `questions` step asks the pending questions, then **apply**
    (`/clarity apply`) applies the answers and raises the next ones. The loop repeats while
    questions other than approvals are pending. The questions come in this order:
    - **setup**: confirm or correct the proposed mandatory set, N/A list and approvers;
-   - **gap** and **conflict**: what stops a mandatory document from being completed,
-     unresolved blocking open questions, and decisions (ADRs) still to be made. Your answer
-     to a decision question accepts the ADR in your name;
-   - **review**: once nothing else is pending, one summary of the whole foundation, answered
-     `confirm` or with corrections. `confirm` marks every mandatory document complete (or
+   - **gap** and **conflict**: the areas that need a person, sources that contradict each
+     other, unresolved blocking open questions, and decisions (ADRs) still to be made, at
+     most 10 per round. Your answer to a decision question accepts the ADR in your name;
+   - **review**: once nothing else is pending, one summary of the whole foundation, listing
+     everything that was inferred and not asked, answered `confirm` or with corrections. `confirm` marks every mandatory document complete (or
      n/a with its reason);
    - **approval**: after a confirmed review, one per configured approver.
 3. **memory**: compose publishes the documents to `.compose/memory/` and writes its index,
@@ -108,6 +110,7 @@ questions:
     round: 2                       # the draft/apply pass that raised it
     kind: gap                      # setup | gap | conflict | review | approval
     document: product/prd.md       # null for setup questions
+    area: "product/prd.md#personas"  # gap and conflict questions: the area it settles
     question: "The PRD says 3 user roles; the code has 2. Which is right?"
     details:                       # optional: supporting points, shown as bullets
       - "prd.md lists admin, editor and viewer."
@@ -133,6 +136,79 @@ questions:
   Setup, gap, conflict and review questions are free text. Approval questions take `approve`
   or `reject`, and only from their `approver`. A batch of answers is recorded all or nothing.
 - The skills may add their own keys (`applied`, `hashes`); compose keeps them.
+- A gap or conflict question names the **area** it settles, and an area has one pending
+  question at a time (see below).
+
+### Areas and the coverage record
+
+Two runs over the same project should ask about the same things. So what becomes a question
+is decided by rules in the manifest, the same on every run, and not by how one run happens
+to read the material.
+
+Every document in the manifest lists its **areas**: the points it must settle. An area's
+full id is `<document>#<area>`, for example `goal/requirements.md#stack`. Each area has an
+`ask` rule:
+
+| `ask` | When a source, the code or an earlier answer states it | When nothing states it |
+|---|---|---|
+| `person` | settled | needs a person: a gap question is raised |
+| `default` | settled | inferred, marked as inferred, and never asked |
+
+The `person` areas are what only a person can supply: the problem, scope and success
+criteria, the primary users, the stack, data protection, compliance, testing, the approach,
+the deployment target, product goals and scope boundaries, the design system, API
+authentication and versioning, and data retention. Everything else is a `default` area.
+When nothing states a `default` area and nothing supports an inference, the document says
+so in plain words ("No availability target is set.") and nothing is invented. A `default`
+area gets a question in one case only: two sources contradict each other.
+
+In `draft` and `apply`, `/clarity` rates every area and writes the result to
+`.clarity/coverage.yml`:
+
+```yaml
+areas:
+  - area: "goal/requirements.md#stack"
+    status: settled            # settled | inferred | needs-person | not-applicable
+    basis: "pyproject.toml: Python 3.12, FastAPI, SQLAlchemy"
+    questions: []              # the questions raised for it while it needs a person
+    round: 1                   # the round that last changed this entry
+documents:                     # each document's body hash when the run ended
+  goal/requirements.md: "3b18e5…"
+```
+
+- **The record is kept between runs.** A later run rates an area again only when new
+  material informs its document, an answer was applied to it, or a person edited the
+  document (its body hash changed). What an earlier run settled or inferred is not reopened.
+- **Inferred areas are shown in the review question**, so you see every assumption once and
+  can correct it.
+- **At most 10 gap and conflict questions are raised per round** (`question_cap` in the
+  manifest): conflicts first, then blocking open questions, decisions, and the other areas
+  in manifest order. An area over the cap is raised in the next round; an `auto` run names
+  the ones it left.
+- **Two areas hold several items**, with one question each: blocking open questions and
+  decisions (ADRs).
+- The file is a companion, like the questions file: created from a template, committed on
+  the clarity branch, never validated, not published to `.compose/memory/` and not part of
+  the fingerprint. `interactive` mode doesn't use it.
+
+To change what is asked in a project, set the rule in `.clarity/config.yml`:
+
+```yaml
+areas:
+  goal/requirements.md#performance: {ask: person}    # always ask for the target
+  data/data-model.md#retention: {ask: default}       # don't ask
+```
+
+A custom document may declare its own `areas`; without them, each of its required sections
+is one `default` area.
+
+`compose clarity check` checks the record and the pending questions against these rules, with
+no model call: every area is rated, a `settled` or `inferred` area says where it comes from,
+every gap and conflict question names an area that needs a person, an area has one pending
+question, the cap holds, and every document has its hash. `/clarity` runs it before it
+finishes and fixes what it reports. compose runs the same check after `draft` and after each
+`apply`; problems are listed in the run summary ("Question checks: 2 problems") and never
+fail the run. `compose clarity status` shows the areas by rating.
 
 ### Answering
 
@@ -404,6 +480,8 @@ documents:                       # project-specific documents
 approvals:
   product/prd.md: [Ana Silva]
   decisions/*: [Rui Costa]       # every ADR
+areas:                           # change which points /clarity asks a person about
+  goal/requirements.md#performance: {ask: person}
 stale_fails: false
 ```
 

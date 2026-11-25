@@ -109,6 +109,7 @@ compose clarity [SOURCES...] [--mode mixed|auto|interactive] [--repo r] [-d]
 compose clarity status [--repo r]
 compose clarity questions [--repo r]
 compose clarity answer ID ANSWER [--by NAME] [--no-resume] [--repo r] [-d] [-v]
+compose clarity check [--dir PATH]
 compose clarity validate [--repo r] [-d] [-v]
 compose clarity merge [--repo r]
 compose build DESCRIPTION [--workflow id] [-i name=value ...] [--feature NNN-name] [--repo r]
@@ -118,9 +119,10 @@ compose build DESCRIPTION [--workflow id] [-i name=value ...] [--feature NNN-nam
 | command | what it does |
 |---|---|
 | `compose clarity [SOURCES…]` | start a clarity run on the `clarity` branch, from the given paths or URLs. `--mode` is `mixed` (default: draft, then ask and apply up to 4 rounds), `auto` (draft only, never asks) or `interactive` (Claude Code, or Copilot when it is the default engine, attached to this terminal, then a tracked validate). On a terminal a mixed run asks its questions there; with `-d` or `--no-interactive` it pauses for answers. A source named like a subcommand needs `./` (`compose clarity ./status`); `compose clarity start --help` lists the options |
-| `compose clarity status` | each document's status, the verdict and whether it's current, the pending questions, whether the constitution is current, the active clarity run, and whether `compose build` would start. No model call |
+| `compose clarity status` | each document's status, the verdict and whether it's current, the pending questions, whether the constitution is current, the areas by rating (`Areas: 31 settled, 18 inferred, 4 need a person, 2 not applicable`, once a run has written the coverage record), the active clarity run, and whether `compose build` would start. No model call |
 | `compose clarity questions` | the pending questions in the order they're asked: id, kind, document, question, options (with the approver) and recommendation |
 | `compose clarity answer ID ANSWER` | record an answer in the questions file. `--by` defaults to the git user name (an approval needs its approver). Resumes the paused clarity run once nothing it asked is pending, unless `--no-resume`; `-d` resumes it in the background |
+| `compose clarity check` | check `.clarity/coverage.yml` and the pending questions against the manifest's areas (see [Areas and the coverage record](clarity.md#areas-and-the-coverage-record)). Reads the `.clarity/` folder of the current directory, or of `--dir`, as it is on disk: no registered repo is needed, so the clarity skills can run it wherever they work. Prints each problem and the areas by rating; `--json` gives `ok`, `problems` and `counts`. Exits 1 when there are problems, 2 when there is no `.clarity/` folder. No model call |
 | `compose clarity validate` | run `/clarity-validate` as a tracked run: records the verdict; on PASS publishes the foundation to `.compose/memory/`, commits and merges. Exits 1 on FAIL |
 | `compose clarity merge` | retry merging a passing `clarity` branch into the default branch. Exits 1 while the merge is pending, with the reason |
 | `compose build DESCRIPTION` | run the default workflow (or `--workflow`) on a new feature (or `--feature`) with DESCRIPTION as its spec, after the pre-run check. A refusal exits 1 with each problem and its fix; warnings go to stderr and under `warnings` in the JSON. `-i` sets other inputs, as in `compose run`. `--auto-approve` (`-y`) takes `approve` (or `install`, as at the skills gate) at every gate that has a `reject` option, printing `✓ auto-approved: <gate message> → <choice>` for each, and says yes to hook confirmations, so the run doesn't wait for a person there (clarity questions still wait for their approver) |
