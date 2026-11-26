@@ -82,8 +82,8 @@ class RunState:
     gate_choices: dict[str, str] = field(default_factory=dict)  # key -> decision given on resume
     # key -> a person's message given on resume ({text, by}), kept until its turn succeeds
     messages: dict[str, dict[str, str]] = field(default_factory=dict)
-    # a message given while the run had failed ({text, by}): the next person's turn after
-    # the rerun turn takes it, and it is kept until that turn succeeds
+    # a message given while the run had failed ({text, by}): the next person's turn takes it
+    # (into ``messages``); dropped, with a queued_message_dropped event, if the run ends first
     queued_message: dict[str, str] | None = None
     # conversation step id -> {session_id, turn, fixes, approved_by, reply, file, logged_turn}
     conversations: dict[str, dict[str, Any]] = field(default_factory=dict)

@@ -851,6 +851,11 @@ class Runner:
             run.started_at = utcnow()
         if status in (RunStatus.COMPLETED, RunStatus.FAILED, RunStatus.ABORTED, RunStatus.PAUSED):
             run.ended_at = utcnow()
+        if status in (RunStatus.COMPLETED, RunStatus.FAILED, RunStatus.ABORTED) and (
+            state.queued_message is not None
+        ):
+            dropped, state.queued_message = state.queued_message, None  # no turn took it
+            files.append_event({"type": "queued_message_dropped", "run_id": run.id, **dropped})
         store.update(self.db, run)
         files.write_state(state)
 
@@ -1240,6 +1245,9 @@ class Runner:
             )
         if not message.strip():
             raise RunError("A message can't be empty")
+        if state.queued_message is not None:
+            queued = state.queued_message["text"]
+            raise RunError(f'A message is already queued for brainstorm {run_id}: "{queued}"')
         state.queued_message = {"text": message, "by": by or self._answerer(run, state)}
         files.write_state(state)
         return run

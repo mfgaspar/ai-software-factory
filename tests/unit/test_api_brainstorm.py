@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import time
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -44,6 +45,8 @@ def _script(task: EngineTask, cwd: Path, options: EngineOptions) -> Script:
         return CLARITY(task, cwd, options)
     if task.text == "slow":
         return Script([Act(say="thinking"), Act(sleep=30), Act(say="never")])
+    if task.text.startswith("m") and task.text[1:2].isdigit():  # concurrent messages
+        return Script([Act(sleep=0.2)], final_text=f"Noted: {task.text}.")
     if task.text == "approve":
         approved = SUMMARY.replace("{status}", "approved")
         return Script(edit(design.DESIGN_FILE, approved), final_text="Done.")
@@ -207,6 +210,37 @@ def test_blank_message_is_422(client: TestClient, repo: str) -> None:
         sent = client.post(f"/repos/{repo}/brainstorm/messages", json=body)
         assert sent.status_code == 422, body
     assert client.post(f"/repos/{repo}/brainstorm", json={"message": " "}).status_code == 422
+    interactive = client.post(f"/repos/{repo}/brainstorm", json={"mode": "interactive"})
+    assert interactive.status_code == 422
+
+
+def test_concurrent_messages_each_take_their_own_turn(client: TestClient, repo: str) -> None:
+    """Two messages posted at once: each one accepted starts its own turn; none is lost."""
+    run_id = ok(client.post(f"/repos/{repo}/brainstorm", json={}), 202)["run_id"]
+    wait_turn(client, run_id, 1)
+    turn, accepted = 1, []
+    for i in range(10):
+        with ThreadPoolExecutor(2) as pool:
+            posts = [
+                pool.submit(
+                    client.post,
+                    f"/repos/{repo}/brainstorm/messages",
+                    json={"message": f"m{i}{who}", "by": who},
+                )
+                for who in "AB"
+            ]
+            responses = [(f"m{i}{who}", p.result()) for who, p in zip("AB", posts, strict=True)]
+        for text, response in responses:
+            if response.status_code == 202:
+                accepted.append((response.json()["turn"], text))
+            else:
+                assert (response.status_code, response.json()) == (409, NONE_WAITING)
+        turn = max(t for t, _ in accepted)
+        wait_turn(client, run_id, turn)
+    persons = [(m[0], m[3]) for m in said(client, repo) if m[1] == "person"]
+    assert persons == sorted(accepted)
+    assert [t for t, _ in persons] == list(range(2, turn + 1))
+    assert ok(client.get("/health"))["active_runs"] == []
 
 
 def test_start_while_clarity_paused_is_409(client: TestClient, repo: str) -> None:

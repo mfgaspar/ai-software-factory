@@ -235,17 +235,25 @@ async def test_failed_fixes_leave_a_draft_and_the_next_brainstorm_starts_over(en
 # ------------------------------------------------------------- queued messages
 
 
-async def _failed_at_turn_two(env: Env) -> str:
-    """A brainstorm whose turn 2 ("Use Postgres") failed once; the rerun succeeds."""
+FIX = "Fix only the format"
+
+
+async def _failed_at_turn_two(env: Env, rerun: Script | None = None) -> str:
+    """A brainstorm whose turn 2 ("Use Postgres") failed once; the rerun gives ``rerun``
+    (default: a reply). A fix turn makes the summary clean and approved."""
     calls = {"Use Postgres": 0}
 
     def scripts(task: EngineTask, cwd: Path, options: EngineOptions) -> Script:
         if task.text == SKILL:
             return Script(edit(design.DESIGN_FILE, _summary("draft")), final_text="What for?")
+        if task.text.startswith(FIX):
+            return Script(edit(design.DESIGN_FILE, _summary("approved")), final_text="Fixed.")
         if task.text == "Use Postgres":
             calls["Use Postgres"] += 1
             if calls["Use Postgres"] == 1:
                 return Script(fail="engine crashed")
+            if rerun is not None:
+                return rerun
         return Script(final_text=f"Noted: {task.text}.")
 
     env.fake.scripts = scripts
@@ -300,3 +308,48 @@ async def test_queue_refuses_a_run_that_is_not_a_brainstorm(env: Env) -> None:
     assert failed.status is RunStatus.FAILED
     with pytest.raises(RunError, match="not a brainstorm"):
         env.runner().queue_message(failed.id, "x", "Ana")
+
+
+async def test_a_second_queued_message_is_refused(env: Env) -> None:
+    failed = await _failed_at_turn_two(env)
+    runner = env.runner()
+    runner.queue_message(failed, "Keep it small", "Ana")
+    with pytest.raises(RunError) as refused:
+        runner.queue_message(failed, "Or large", "Rui")
+    assert (
+        str(refused.value)
+        == f'A message is already queued for brainstorm {failed}: "Keep it small"'
+    )
+    state = env.files(views.get_run(env.db, failed)).read_state()
+    assert state.queued_message == {"text": "Keep it small", "by": "Ana"}
+
+
+async def test_a_queued_message_is_dropped_when_the_rerun_completes(env: Env) -> None:
+    approve = Script(edit(design.DESIGN_FILE, _summary("approved")), final_text="Done.")
+    failed = await _failed_at_turn_two(env, rerun=approve)
+    runner = env.runner()
+    runner.queue_message(failed, "Keep it small", "Ana")
+    runner.prepare_resume(failed)
+    run = await runner.execute(failed)
+    assert run.status is RunStatus.COMPLETED, run.error
+    assert "Keep it small" not in _prompts(env)
+    events = env.files(run).read_events()
+    dropped = [e for e in events if e["type"] == "queued_message_dropped"]
+    assert [(e["text"], e["by"]) for e in dropped] == [("Keep it small", "Ana")]
+    assert env.files(run).read_state().queued_message is None
+    assert all(m["text"] != "Keep it small" for m in views.conversation(env.home, run))
+
+
+async def test_a_queued_message_is_not_used_for_a_fix_turn(env: Env) -> None:
+    approve = Script(
+        edit(design.DESIGN_FILE, _summary("approved", DUPLICATE)), final_text="Approved."
+    )
+    failed = await _failed_at_turn_two(env, rerun=approve)
+    runner = env.runner()
+    runner.queue_message(failed, "Keep it small", "Ana")
+    runner.prepare_resume(failed)
+    run = await runner.execute(failed)
+    assert run.status is RunStatus.COMPLETED, run.error
+    prompts = _prompts(env)
+    assert prompts[:3] == [SKILL, "Use Postgres", "Use Postgres"]
+    assert prompts[3].startswith(FIX) and "Keep it small" not in prompts

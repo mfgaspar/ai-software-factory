@@ -145,6 +145,7 @@
         "type": "object"
       },
       "StartBrainstorm": {
+        "additionalProperties": false,
         "properties": {
           "by": {
             "anyOf": [
@@ -155,7 +156,7 @@
                 "type": "null"
               }
             ],
-            "description": "Who says the message (default: the git user).",
+            "description": "Who says the message, for a paused or failed brainstorm (default: the git user). A new brainstorm's opening message is credited to the run's starter.",
             "title": "By"
           },
           "message": {
@@ -876,6 +877,9 @@
             },
             "description": "Successful Response"
           },
+          "409": {
+            "description": "Another foundation run is active, the brainstorm is running, or a message is already queued for it."
+          },
           "422": {
             "content": {
               "application/json": {
@@ -1010,7 +1014,7 @@
             "description": "Successful Response"
           },
           "409": {
-            "description": "No brainstorm is waiting for a message"
+            "description": "No brainstorm is waiting for a message, or a message is already queued for it."
           },
           "422": {
             "content": {

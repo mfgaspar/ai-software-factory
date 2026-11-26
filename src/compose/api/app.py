@@ -17,7 +17,7 @@ from typing import Annotated, Any, Literal
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, StreamingResponse
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from compose import __version__
 from compose.api import events as run_events
@@ -48,6 +48,7 @@ RunStatusName = Literal["created", "running", "paused", "completed", "failed", "
 GroupByName = Literal["step", "run", "feature", "repo", "day", "user"]
 NONE_WAITING = "No brainstorm is waiting for a message"
 TALK = "talk"  # the brainstorm workflow's conversation step
+SETTLE_SECONDS = 5.0  # how long to wait for a run's task that has paused to return
 
 
 # ------------------------------------------------------------------ bodies
@@ -104,6 +105,8 @@ def _not_blank(value: str | None) -> str | None:
 
 
 class StartBrainstorm(BaseModel):
+    model_config = ConfigDict(extra="forbid")  # no mode: interactive needs a terminal
+
     sources: list[str] = Field(
         default_factory=list,
         description="Paths or URLs to start from, passed to /clarity-brainstorm. No"
@@ -115,7 +118,11 @@ class StartBrainstorm(BaseModel):
         description="A new brainstorm's opening message, sent with the skill on turn 1; for a"
         " paused or failed one, the person's next message.",
     )
-    by: str | None = Field(None, description="Who says the message (default: the git user).")
+    by: str | None = Field(
+        None,
+        description="Who says the message, for a paused or failed brainstorm (default: the"
+        " git user). A new brainstorm's opening message is credited to the run's starter.",
+    )
 
     not_blank = field_validator("message", "by")(_not_blank)
 
@@ -198,8 +205,28 @@ class Server:
         """Execute a run in the background. Returns once it holds its feature lock."""
         task = asyncio.create_task(self._execute(runner, run_id), name=f"run {run_id}")
         self.tasks[run_id] = task
-        task.add_done_callback(lambda _: self.tasks.pop(run_id, None))
+        task.add_done_callback(lambda _: self._forget(run_id, task))
         await asyncio.sleep(0)  # let it take the feature lock before we answer
+
+    def _forget(self, run_id: str, task: asyncio.Task[None]) -> None:
+        if self.tasks.get(run_id) is task:  # not a later task for the same run
+            del self.tasks[run_id]
+
+    def busy(self, run_id: str) -> bool:
+        """Whether a task executing the run here hasn't returned yet."""
+        task = self.tasks.get(run_id)
+        return task is not None and not task.done()
+
+    async def settle(self, run_id: str) -> None:
+        """Wait (briefly) for a task whose run has stopped running, paused or failed, but
+        that hasn't returned yet. A run still running is left alone: the caller refuses it."""
+        task = self.tasks.get(run_id)
+        if task is None or task.done():
+            return
+        run = store.get(self.db, Run, run_id)
+        if run is None or run.status in (RunStatus.CREATED, RunStatus.RUNNING):
+            return
+        await asyncio.wait({task}, timeout=SETTLE_SECONDS)
 
     async def _execute(self, runner: Runner, run_id: str) -> None:
         try:
@@ -632,10 +659,23 @@ def create_app(
         held = clarity.foundation_run(server.db, found)
         return held if held is not None and held.workflow_id == clarity.BRAINSTORM else None
 
+    async def claimable(server: Server, found: Repo) -> Run | None:
+        """The repo's brainstorm, once a task here that has just paused it has returned.
+
+        Callers decide and launch without awaiting anything after this: a handler runs on
+        the event loop, so no other request can act on the run in between (a second one
+        then sees the first's task and is refused)."""
+        held = brainstorm_run(server, found)
+        if held is not None:
+            await server.settle(held.id)
+        return brainstorm_run(server, found)
+
     async def send(server: Server, run: Run, message: str, by: str | None) -> int:
         """Give a paused or failed brainstorm its next message and run it; the turn the
         message starts. A failed one reruns its failed turn first: the message is queued
-        for the turn after it."""
+        for the turn after it. 409 when a task here is still executing it."""
+        if server.busy(run.id):
+            raise HTTPException(409, NONE_WAITING)
         runner = server.runner()
         if run.status is RunStatus.FAILED:
             state = RunFiles(server.home.run_dir(run.id)).read_state()
@@ -652,18 +692,32 @@ def create_app(
         await server.launch(runner, run.id)
         return turn
 
-    @app.post("/repos/{repo}/brainstorm", tags=["brainstorm"], dependencies=auth, status_code=202)
+    @app.post(
+        "/repos/{repo}/brainstorm",
+        tags=["brainstorm"],
+        dependencies=auth,
+        status_code=202,
+        responses={
+            409: {
+                "description": "Another foundation run is active, the brainstorm is running,"
+                " or a message is already queued for it."
+            }
+        },
+    )
     async def start_brainstorm(repo: str, body: StartBrainstorm, server: S) -> dict[str, Any]:
         """Start a brainstorm, or continue the repo's paused or failed one: a failed one
         reruns its failed turn; ``message`` is then the next turn (a new one's opening).
         409 while another foundation run is active."""
         found = registry.get_repo(server.db, repo)
-        current = brainstorm_run(server, found)
+        current = await claimable(server, found)
+        # no await from here until a launch has registered its task
         if current is None:
             runner = server.runner()
             inputs = {"sources": " ".join(body.sources), "opening": body.message or ""}
             run = runner.create_run(found, clarity.BRAINSTORM, {**inputs, "reasoning": ""})
             return await started(server, runner, run.id)
+        if server.busy(current.id):
+            raise HTTPException(409, NONE_WAITING)
         if body.message is not None:
             await send(server, current, body.message, body.by)
         elif current.status is RunStatus.FAILED:
@@ -706,14 +760,15 @@ def create_app(
         tags=["brainstorm"],
         dependencies=auth,
         status_code=202,
-        responses={409: {"description": NONE_WAITING}},
+        responses={409: {"description": f"{NONE_WAITING}, or a message is already queued for it."}},
     )
     async def brainstorm_message(repo: str, body: BrainstormMessage, server: S) -> dict[str, Any]:
         """Send the next message to the brainstorm waiting for one: ``turn`` is the turn it
         starts. A failed brainstorm reruns its failed turn first, then takes the message.
         409 when no brainstorm is waiting for a message (none, or it is running)."""
         found = registry.get_repo(server.db, repo)
-        run = brainstorm_run(server, found)
+        run = await claimable(server, found)
+        # no await from here until send's launch has registered its task
         if run is None or run.status not in (RunStatus.PAUSED, RunStatus.FAILED):
             raise HTTPException(409, NONE_WAITING)
         turn = await send(server, run, body.message, body.by)
