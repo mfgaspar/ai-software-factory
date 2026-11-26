@@ -47,6 +47,63 @@ def called(fake: FakeEngine) -> list[str]:
     return [f"{task.text} {task.args or ''}".strip() for task, _, _ in fake.calls]
 
 
+def commit_summary(repo: Path, *, recorded: bool) -> None:
+    """A design summary on the clarity branch, recorded by compose or only a draft."""
+    who = (
+        "approved_by: Rui\napproved_at: 2026-11-26T10:00:00+00:00"
+        if recorded
+        else ("approved_by: null\napproved_at: null")
+    )
+    status = "approved" if recorded else "draft"
+    text = f"---\nstatus: {status}\nrevision: 1\n{who}\n---\n# D\n\n## Goals\n\n- **G-1** Go.\n"
+    git.git(repo, "checkout", "-b", "clarity")
+    (repo / ".clarity").mkdir()
+    (repo / ".clarity" / "design-summary.md").write_text(text)
+    git.git(repo, "add", ".clarity")
+    git.git(repo, "commit", "-m", "summary")
+    git.git(repo, "checkout", "main")
+
+
+def test_approved_summary_is_the_first_source(
+    cli: Callable[..., Result], fake: FakeEngine, repo: Path
+) -> None:
+    commit_summary(repo, recorded=True)
+    result = cli("clarity", "docs/", "--mode", "auto", "--json")
+    assert result.exit_code == 0, result.output
+    data = as_json(result)
+    assert data["inputs"]["sources"] == ".clarity/design-summary.md docs/"
+    assert data["warnings"] == []
+    assert called(fake)[0].startswith("clarity .clarity/design-summary.md docs/")
+
+
+def test_draft_summary_is_skipped_with_a_warning(
+    cli: Callable[..., Result], fake: FakeEngine, repo: Path
+) -> None:
+    commit_summary(repo, recorded=False)
+    result = cli("clarity", "docs/", "--mode", "auto")
+    assert result.exit_code == 0, result.output
+    assert "unapproved design summary" in result.output
+    assert called(fake)[0] == "clarity docs/ draft"
+
+
+def test_status_reports_the_brainstorm(
+    cli: Callable[..., Result], fake: FakeEngine, repo: Path
+) -> None:
+    before = as_json(cli("clarity", "status", "--json"))
+    assert before["brainstorm"] == {
+        "summary": {"exists": False},
+        "accounted": False,
+        "active_run": None,
+        "turn": None,
+    }
+    assert "Brainstorm: none" in cli("clarity", "status").output
+    commit_summary(repo, recorded=True)
+    data = as_json(cli("clarity", "status", "--json"))["brainstorm"]
+    assert data["summary"]["revision"] == 1 and data["accounted"] is False
+    text = cli("clarity", "status").output
+    assert "Brainstorm: approved revision 1, not yet accounted for by clarity" in text
+
+
 def test_bare_sources_route_to_start(
     cli: Callable[..., Result], fake: FakeEngine, repo: Path
 ) -> None:
@@ -101,6 +158,26 @@ def test_interactive_is_refused_while_a_failed_brainstorm_holds_the_repo(
     assert result.exit_code == 1
     assert "active foundation run (run_failed_brainstorm, brainstorm)" in result.output
     assert "compose abort run_failed_brainstorm" in result.output
+
+
+def test_status_shows_a_brainstorm_in_progress(
+    cli: Callable[..., Result], fake: FakeEngine, repo: Path
+) -> None:
+    with open_store() as (_, db):
+        target = registry.resolve_repo(db, None, repo)
+        store.insert(
+            db,
+            Run(
+                id="run_brain",
+                repo_id=target.id,
+                workflow_id="brainstorm",
+                workflow_version="1.0.0",
+                status=RunStatus.FAILED,
+            ),
+        )
+    data = as_json(cli("clarity", "status", "--json"))["brainstorm"]
+    assert data["active_run"]["id"] == "run_brain" and data["turn"] is None
+    assert "Brainstorm: in progress (run run_brain)" in cli("clarity", "status").output
 
 
 def test_interactive_starts_claude_in_the_worktree_then_validates(

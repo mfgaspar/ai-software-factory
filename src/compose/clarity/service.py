@@ -19,6 +19,7 @@ from compose.clarity import (
     branch,
     constitution,
     coverage,
+    design,
     fingerprint,
     preflight,
     questions,
@@ -31,12 +32,17 @@ from compose.core.home import Home
 from compose.core.models import Repo, Run, RunStatus
 from compose.repos import git
 from compose.runner.errors import InputError, RunError
+from compose.runner.state import RunFiles
 from compose.tracking import views
 from compose.workflows.schema import InputType, Workflow
 
 QUESTIONS_PATH = f"{fingerprint.CLARITY_DIR}/{questions.QUESTIONS_FILE}"
 NOT_HOLDING = frozenset({"approval"})
 BRAINSTORM = "brainstorm"  # the workflow whose failed runs still hold the foundation lock
+DRAFT_WARNING = (
+    "An unapproved design summary from an unfinished brainstorm is not used;"
+    " finish it with compose brainstorm or remove it"
+)
 
 
 @dataclass(frozen=True)
@@ -163,6 +169,56 @@ def merge(db: Database, home: Home, repo: Repo, clarity_branch: str) -> branch.M
     return merge_if_passing(repo, where)
 
 
+def clarity_sources(
+    home: Home, repo: Repo, clarity_branch: str, sources: list[str]
+) -> tuple[list[str], list[str]]:
+    """``sources`` with the recorded design summary first, and any warnings.
+
+    A summary that isn't recorded (a brainstorm that never finished) is left out, with a
+    warning. Without a clarity worktree there is nothing to read.
+    """
+    where = workdir(home, repo, clarity_branch)
+    if where is None:
+        return sources, []
+    path = where / design.DESIGN_FILE
+    if design.is_recorded(path):
+        return [design.DESIGN_FILE, *(s for s in sources if s != design.DESIGN_FILE)], []
+    if path.exists():
+        return sources, [DRAFT_WARNING]
+    return sources, []
+
+
+def _brainstorm_turn(home: Home, run: Run) -> int | None:
+    """The paused run's waiting turn, else the turns completed so far."""
+    waiting = views.waiting_message(home, run)
+    if waiting is not None and waiting.get("turn") is not None:
+        return int(waiting["turn"])
+    try:
+        state = RunFiles(home.run_dir(run.id)).read_state()
+    except (OSError, ValueError):
+        return None
+    turn = state.conversations.get("talk", {}).get("turn")
+    return int(turn) if turn is not None else None
+
+
+def brainstorm_status(db: Database, home: Home, repo: Repo, clarity_branch: str) -> dict[str, Any]:
+    """The design summary, the brainstorm run in progress and whether clarity accounts for it."""
+    found = foundation_run(db, repo)
+    running = found if found is not None and found.workflow_id == BRAINSTORM else None
+    where = workdir(home, repo, clarity_branch)
+    if where is None:
+        data: dict[str, Any] = {"summary": {"exists": False}, "accounted": False}
+    else:
+        recorded = design.is_recorded(where / design.DESIGN_FILE)
+        data = {
+            "summary": design.brief(where),
+            "accounted": recorded and not coverage.design_problems(where / fingerprint.CLARITY_DIR),
+        }
+    data["active_run"] = views.run_brief(db, running) if running else None
+    data["turn"] = _brainstorm_turn(home, running) if running else None
+    return data
+
+
 def status(db: Database, home: Home, repo: Repo, clarity_branch: str) -> dict[str, Any]:
     """Free, no model call: documents, verdict, questions, constitution and build readiness."""
     is_started = started(repo, clarity_branch)
@@ -182,6 +238,7 @@ def status(db: Database, home: Home, repo: Repo, clarity_branch: str) -> dict[st
         "constitution": {"fingerprint": None, "current": False},
         "coverage": None,
         "active_run": views.run_brief(db, run) if run else None,
+        "brainstorm": brainstorm_status(db, home, repo, clarity_branch),
         "build": {
             "ok": checked.ok,
             "problems": [{"message": p.message, "fix": p.fix} for p in checked.problems],

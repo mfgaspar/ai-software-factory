@@ -526,9 +526,13 @@ def create_app(
         """Start a clarity run (mixed or auto). 409 while another one is active."""
         found = registry.get_repo(server.db, repo)
         runner = server.runner()
-        inputs = {"sources": " ".join(body.sources), "mode": body.mode}
+        given, notes = clarity.clarity_sources(
+            server.home, found, clarity_branch(server), list(body.sources)
+        )
+        inputs = {"sources": " ".join(given), "mode": body.mode}
         run = runner.create_run(found, "clarity", inputs)
-        return await started(server, runner, run.id)
+        brief = await started(server, runner, run.id)
+        return {**brief, "warnings": [*notes, *brief["warnings"]]}
 
     @app.get("/repos/{repo}/clarity", tags=["clarity"], dependencies=auth)
     def clarity_status(repo: str, server: S) -> dict[str, Any]:

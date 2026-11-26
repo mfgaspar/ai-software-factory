@@ -178,3 +178,32 @@ def test_builds_on_a_current_pass(client: TestClient, repo: str, git_repo: Path)
     brief = ok(client.post(f"/repos/{repo}/builds", json={"spec": "a todo app"}), 202)
     assert brief["warnings"] == []
     wait(client, brief["run_id"], "completed")
+
+
+def test_status_without_brainstorm(client: TestClient, repo: str) -> None:
+    assert ok(client.get(f"/repos/{repo}/clarity"))["brainstorm"] == {
+        "summary": {"exists": False},
+        "accounted": False,
+        "active_run": None,
+        "turn": None,
+    }
+
+
+def test_status_reports_brainstorm(client: TestClient, repo: str, git_repo: Path) -> None:
+    git.git(git_repo, "checkout", "-b", "clarity")
+    (git_repo / ".clarity").mkdir()
+    text = (
+        "---\nstatus: approved\nrevision: 1\napproved_by: Rui\n"
+        "approved_at: 2026-11-26T10:00:00+00:00\n---\n# D\n\n## Goals\n\n- **G-1** Go.\n"
+    )
+    (git_repo / ".clarity" / "design-summary.md").write_text(text)
+    git.git(git_repo, "add", ".clarity")
+    git.git(git_repo, "commit", "-m", "summary")
+    git.git(git_repo, "checkout", "main")
+    brainstorm = ok(client.get(f"/repos/{repo}/clarity"))["brainstorm"]
+    assert brainstorm["summary"]["revision"] == 1
+    assert brainstorm["accounted"] is False
+    started = ok(client.post(f"/repos/{repo}/clarity", json={"sources": ["docs/"]}), 202)
+    assert wait(client, started["run_id"], "paused")["inputs"]["sources"] == (
+        ".clarity/design-summary.md docs/"
+    )

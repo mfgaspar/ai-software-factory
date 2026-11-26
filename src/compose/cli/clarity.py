@@ -181,7 +181,8 @@ def start(
     with open_store() as (home, db):
         target = registry.resolve_repo(db, repo, Path.cwd())
         runner = _make_runner(db, home, interactive=ask, progress=progress)
-        inputs = {"sources": " ".join(words), "mode": mode.value}
+        given, notes = service.clarity_sources(home, target, _branch(home), words)
+        inputs = {"sources": " ".join(given), "mode": mode.value}
         created = runner.create_run(target, "clarity", inputs)
         follow(
             db,
@@ -192,7 +193,7 @@ def start(
             detach=detach,
             as_json=as_json,
             progress=progress,
-            warnings=runner.last_warnings,
+            warnings=[*notes, *runner.last_warnings],
             after=_after(db, as_json, fail_exit=False),
         )
 
@@ -234,11 +235,28 @@ def _interactive(
                 f" ({active.id}, {active.workflow_id}); answer it, or compose abort {active.id}"
             )
         worktree = clarity_branch.ensure_worktree(home, target, branch=_branch(home))
+        given, notes = service.clarity_sources(home, target, _branch(home), sources)
+        for note in notes:
+            err_console.print(f"warning: {note}", highlight=False)
+        program, argv = _conversation(home, given)
         installer.install(worktree, worktree=True)
         if not as_json:
             console.print(f"Starting {program} in {worktree}", highlight=False)
         _attached(argv, worktree)
         _start_validate(db, home, target, detach=False, as_json=as_json, verbose=verbose)
+
+
+def _brainstorm_line(info: dict[str, Any]) -> str:
+    run = info.get("active_run")
+    if run:
+        turn = info.get("turn")
+        where = f"run {run['id']}" + (f", turn {turn}" if turn is not None else "")
+        return f"Brainstorm: in progress ({where})"
+    summary = info["summary"]
+    if not summary["exists"] or not summary.get("recorded"):
+        return "Brainstorm: none"
+    done = "accounted for" if info["accounted"] else "not yet accounted for by clarity"
+    return f"Brainstorm: approved revision {summary['revision']}, {done}"
 
 
 @app.command("status")
@@ -277,6 +295,7 @@ def status(
     if data["active_run"]:
         run = data["active_run"]
         console.print(f"Active run {run['id']}: ", styled(run["status"]), highlight=False)
+    console.print(_brainstorm_line(data["brainstorm"]), highlight=False)
     build = data["build"]
     if build["ok"]:
         console.print("compose build: ready", style="green")
