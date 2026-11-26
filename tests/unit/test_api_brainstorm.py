@@ -1,0 +1,280 @@
+"""The brainstorm routes, over fake-engine runs executing in the server."""
+
+from __future__ import annotations
+
+import time
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+
+from compose.api.app import create_app
+from compose.clarity import design
+from compose.core.home import Home
+from compose.engines.base import EngineOptions, EngineTask
+from compose.engines.fake import Act, FakeEngine, Script, edit
+from compose.engines.registry import EngineRegistry
+from tests.unit.clarity_helpers import skills
+
+SKILL = "clarity-brainstorm"
+FIRST_REPLY = "What should it store?"
+NONE_WAITING = {"detail": "No brainstorm is waiting for a message"}
+SUMMARY = """---
+status: {status}
+revision: 1
+approved_by: null
+approved_at: null
+---
+# Demo: design summary
+
+## Goals
+
+- **G-1** Count words.
+"""
+CLARITY = skills()
+
+
+def _script(task: EngineTask, cwd: Path, options: EngineOptions) -> Script:
+    if task.text == SKILL:
+        draft = SUMMARY.replace("{status}", "draft")
+        return Script(edit(design.DESIGN_FILE, draft), final_text=FIRST_REPLY)
+    if task.text.startswith("clarity"):
+        return CLARITY(task, cwd, options)
+    if task.text == "slow":
+        return Script([Act(say="thinking"), Act(sleep=30), Act(say="never")])
+    if task.text == "approve":
+        approved = SUMMARY.replace("{status}", "approved")
+        return Script(edit(design.DESIGN_FILE, approved), final_text="Done.")
+    return Script(final_text=f"Noted: {task.text}.")
+
+
+@pytest.fixture
+def fake(compose_home: Path) -> FakeEngine:
+    (compose_home / "config.yml").write_text("defaults: {engine: fake}\n")
+    return FakeEngine(_script)
+
+
+@pytest.fixture
+def client(home: Home, fake: FakeEngine) -> Iterator[TestClient]:
+    app = create_app(home, engines=EngineRegistry({"fake": fake}))
+    with TestClient(app) as c:
+        yield c
+
+
+@pytest.fixture
+def repo(client: TestClient, git_repo: Path) -> str:
+    response = client.post("/repos", json={"path": str(git_repo), "name": "app"})
+    assert response.status_code == 201, response.text
+    return "app"
+
+
+def ok(response: Any, status: int = 200) -> Any:
+    assert response.status_code == status, response.text
+    return response.json()
+
+
+def wait(client: TestClient, run_id: str, *statuses: str, timeout: float = 20) -> dict[str, Any]:
+    deadline = time.monotonic() + timeout
+    while True:
+        detail: dict[str, Any] = ok(client.get(f"/runs/{run_id}"))
+        if detail["status"] in statuses:
+            return detail
+        assert time.monotonic() < deadline, detail
+        time.sleep(0.05)
+
+
+def wait_turn(client: TestClient, run_id: str, turn: int, timeout: float = 20) -> dict[str, Any]:
+    """Wait until the run is paused for the message after ``turn``."""
+    deadline = time.monotonic() + timeout
+    while True:
+        detail = wait(client, run_id, "paused", "failed", "completed", timeout=timeout)
+        waiting = detail["waiting"] or {}
+        if waiting.get("kind") == "message" and waiting.get("turn") == turn:
+            return detail
+        assert detail["status"] != "completed", detail
+        assert time.monotonic() < deadline, detail
+        time.sleep(0.05)
+
+
+def said(client: TestClient, repo: str) -> list[tuple[int, str, str | None, str]]:
+    return [
+        (m["turn"], m["from"], m.get("by"), m["text"])
+        for m in ok(client.get(f"/repos/{repo}/brainstorm/messages"))
+    ]
+
+
+def fail_next_message(fake: FakeEngine) -> None:
+    """The next person's turn fails once."""
+    armed = [True]
+
+    def script(task: EngineTask, cwd: Path, options: EngineOptions) -> Script:
+        if task.text != SKILL and armed[0]:
+            armed[0] = False
+            return Script(fail="engine crashed")
+        return _script(task, cwd, options)
+
+    fake.scripts = script
+
+
+def failed_brainstorm(client: TestClient, repo: str, fake: FakeEngine) -> str:
+    """A brainstorm whose turn 2 ("Postgres") failed."""
+    fail_next_message(fake)
+    run_id = ok(client.post(f"/repos/{repo}/brainstorm", json={}), 202)["run_id"]
+    wait_turn(client, run_id, 1)
+    message = {"message": "Postgres", "by": "Rui"}
+    assert ok(client.post(f"/repos/{repo}/brainstorm/messages", json=message), 202)["turn"] == 2
+    wait(client, run_id, "failed")
+    return str(run_id)
+
+
+def test_start_then_message_then_conversation(
+    client: TestClient, repo: str, fake: FakeEngine
+) -> None:
+    assert ok(client.get(f"/repos/{repo}/brainstorm/messages")) == []
+    brief = ok(client.post(f"/repos/{repo}/brainstorm", json={"sources": ["docs/idea.md"]}), 202)
+    assert brief["workflow_id"] == "brainstorm" and brief["warnings"] == []
+    run_id = brief["run_id"]
+    detail = wait_turn(client, run_id, 1)
+    assert detail["waiting"]["reply"] == FIRST_REPLY
+    assert detail["inputs"]["sources"] == "docs/idea.md"
+    assert fake.calls[0][0].args == "docs/idea.md"
+
+    status = ok(client.get(f"/repos/{repo}/brainstorm"))
+    assert status["active_run"]["id"] == run_id and status["turn"] == 1
+
+    sent = ok(
+        client.post(
+            f"/repos/{repo}/brainstorm/messages", json={"message": "Postgres", "by": "Rui"}
+        ),
+        202,
+    )
+    assert sent == {"run_id": run_id, "turn": 2}
+    wait_turn(client, run_id, 2)
+    assert said(client, repo) == [
+        (1, "agent", None, FIRST_REPLY),
+        (2, "person", "Rui", "Postgres"),
+        (2, "agent", None, "Noted: Postgres."),
+    ]
+
+
+def test_start_with_a_message_opens_or_continues(
+    client: TestClient, repo: str, fake: FakeEngine
+) -> None:
+    run_id = ok(client.post(f"/repos/{repo}/brainstorm", json={"message": "A word counter"}), 202)[
+        "run_id"
+    ]
+    wait_turn(client, run_id, 1)
+    assert (fake.calls[0][0].args or "").strip() == "A word counter"
+    assert ok(client.get(f"/runs/{run_id}"))["inputs"]["opening"] == "A word counter"
+
+    again = ok(client.post(f"/repos/{repo}/brainstorm", json={}), 202)  # waits: nothing to run
+    assert again["run_id"] == run_id and again["status"] == "paused"
+    body = {"message": "Postgres", "by": "Rui"}
+    assert ok(client.post(f"/repos/{repo}/brainstorm", json=body), 202)["run_id"] == run_id
+    wait_turn(client, run_id, 2)
+    assert said(client, repo)[1] == (2, "person", "Rui", "Postgres")
+    assert len(fake.calls) == 2
+
+
+def test_message_while_running_is_409(client: TestClient, repo: str) -> None:
+    run_id = ok(client.post(f"/repos/{repo}/brainstorm", json={}), 202)["run_id"]
+    wait_turn(client, run_id, 1)
+    ok(
+        client.post(f"/repos/{repo}/brainstorm/messages", json={"message": "slow", "by": "Rui"}),
+        202,
+    )
+    wait(client, run_id, "running")
+    busy = client.post(f"/repos/{repo}/brainstorm/messages", json={"message": "x", "by": "Rui"})
+    assert busy.status_code == 409 and busy.json() == NONE_WAITING
+    ok(client.post(f"/runs/{run_id}/abort"))
+    wait(client, run_id, "aborted")
+
+
+def test_message_with_no_brainstorm_is_409(client: TestClient, repo: str) -> None:
+    sent = client.post(f"/repos/{repo}/brainstorm/messages", json={"message": "x", "by": "Rui"})
+    assert sent.status_code == 409 and sent.json() == NONE_WAITING
+
+
+def test_blank_message_is_422(client: TestClient, repo: str) -> None:
+    for body in (
+        {"message": "  ", "by": "Rui"},
+        {"message": "", "by": "Rui"},
+        {"message": "Postgres", "by": " "},
+        {"message": "Postgres"},
+    ):
+        sent = client.post(f"/repos/{repo}/brainstorm/messages", json=body)
+        assert sent.status_code == 422, body
+    assert client.post(f"/repos/{repo}/brainstorm", json={"message": " "}).status_code == 422
+
+
+def test_start_while_clarity_paused_is_409(client: TestClient, repo: str) -> None:
+    clarity = ok(client.post(f"/repos/{repo}/clarity", json={}), 202)["run_id"]
+    wait(client, clarity, "paused")
+    refused = client.post(f"/repos/{repo}/brainstorm", json={})
+    assert refused.status_code == 409
+    assert "already has an active foundation run" in refused.json()["detail"]
+    sent = client.post(f"/repos/{repo}/brainstorm/messages", json={"message": "x", "by": "Rui"})
+    assert sent.status_code == 409 and sent.json() == NONE_WAITING
+
+
+def test_start_resumes_a_failed_brainstorm(client: TestClient, repo: str, fake: FakeEngine) -> None:
+    run_id = failed_brainstorm(client, repo, fake)
+    brief = ok(client.post(f"/repos/{repo}/brainstorm", json={}), 202)
+    assert brief["run_id"] == run_id
+    wait_turn(client, run_id, 2)
+    assert said(client, repo)[-1] == (2, "agent", None, "Noted: Postgres.")
+    prompts = [task.text for task, _, _ in fake.calls]
+    assert prompts == [SKILL, "Postgres", "Postgres"]
+
+
+def test_message_to_a_failed_brainstorm_is_queued(
+    client: TestClient, repo: str, fake: FakeEngine
+) -> None:
+    run_id = failed_brainstorm(client, repo, fake)
+    sent = ok(
+        client.post(f"/repos/{repo}/brainstorm/messages", json={"message": "Small", "by": "Ana"}),
+        202,
+    )
+    assert sent == {"run_id": run_id, "turn": 3}
+    wait_turn(client, run_id, 3)
+    assert said(client, repo) == [
+        (1, "agent", None, FIRST_REPLY),
+        (2, "person", "Rui", "Postgres"),
+        (2, "agent", None, "Noted: Postgres."),
+        (3, "person", "Ana", "Small"),
+        (3, "agent", None, "Noted: Small."),
+    ]
+
+
+def test_start_with_a_message_on_a_failed_brainstorm_queues_it(
+    client: TestClient, repo: str, fake: FakeEngine
+) -> None:
+    run_id = failed_brainstorm(client, repo, fake)
+    body = {"message": "Small", "by": "Ana"}
+    assert ok(client.post(f"/repos/{repo}/brainstorm", json=body), 202)["run_id"] == run_id
+    wait_turn(client, run_id, 3)
+    assert said(client, repo)[-2:] == [
+        (3, "person", "Ana", "Small"),
+        (3, "agent", None, "Noted: Small."),
+    ]
+
+
+def test_messages_show_the_latest_brainstorm(client: TestClient, repo: str) -> None:
+    run_id = ok(client.post(f"/repos/{repo}/brainstorm", json={}), 202)["run_id"]
+    wait_turn(client, run_id, 1)
+    body = {"message": "approve", "by": "Rui"}
+    ok(client.post(f"/repos/{repo}/brainstorm/messages", json=body), 202)
+    wait(client, run_id, "completed")
+    assert said(client, repo)[-1] == (2, "agent", None, "Done.")
+    status = ok(client.get(f"/repos/{repo}/brainstorm"))
+    assert status["summary"]["status"] == "approved" and status["active_run"] is None
+
+
+def test_openapi_lists_brainstorm_routes(client: TestClient) -> None:
+    paths = ok(client.get("/openapi.json"))["paths"]
+    assert set(paths["/repos/{repo}/brainstorm"]) == {"get", "post"}
+    assert set(paths["/repos/{repo}/brainstorm/messages"]) == {"get", "post"}
+    schemas = ok(client.get("/openapi.json"))["components"]["schemas"]
+    assert {"StartBrainstorm", "BrainstormMessage"} <= set(schemas)

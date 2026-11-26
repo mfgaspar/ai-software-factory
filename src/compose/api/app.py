@@ -28,7 +28,7 @@ from compose.core.config import Config, ConfigError, load_config
 from compose.core.db import Database, open_database, utcnow
 from compose.core.home import Home, ensure_home
 from compose.core.locks import LockHeld
-from compose.core.models import Feature, Run, RunStatus, StepExec
+from compose.core.models import Feature, Repo, Run, RunStatus, StepExec
 from compose.engines.registry import EngineError, EngineRegistry, default_registry
 from compose.repos import features, git, registry
 from compose.repos.features import FeatureError
@@ -46,6 +46,8 @@ from compose.workflows.loader import WorkflowError
 log = logging.getLogger("compose.api")
 RunStatusName = Literal["created", "running", "paused", "completed", "failed", "aborted"]
 GroupByName = Literal["step", "run", "feature", "repo", "day", "user"]
+NONE_WAITING = "No brainstorm is waiting for a message"
+TALK = "talk"  # the brainstorm workflow's conversation step
 
 
 # ------------------------------------------------------------------ bodies
@@ -93,6 +95,36 @@ class StartClarity(BaseModel):
                 " (compose clarity --mode interactive); use mixed or auto"
             )
         return value
+
+
+def _not_blank(value: str | None) -> str | None:
+    if value is not None and not value.strip():
+        raise ValueError("can't be blank")
+    return value
+
+
+class StartBrainstorm(BaseModel):
+    sources: list[str] = Field(
+        default_factory=list,
+        description="Paths or URLs to start from, passed to /clarity-brainstorm. No"
+        " interactive mode here: a person in a Claude Code session uses"
+        " compose brainstorm --mode interactive.",
+    )
+    message: str | None = Field(
+        None,
+        description="A new brainstorm's opening message, sent with the skill on turn 1; for a"
+        " paused or failed one, the person's next message.",
+    )
+    by: str | None = Field(None, description="Who says the message (default: the git user).")
+
+    not_blank = field_validator("message", "by")(_not_blank)
+
+
+class BrainstormMessage(BaseModel):
+    message: str = Field(min_length=1, description="The person's next message.")
+    by: str = Field(min_length=1, description="Who says it.")
+
+    not_blank = field_validator("message", "by")(_not_blank)
 
 
 class Answers(BaseModel):
@@ -592,6 +624,100 @@ def create_app(
                 {"detail": reason, "merged": False, "pending_reason": reason}, status_code=409
             )
         return {"merged": True}
+
+    # -------------------------------------------------------- brainstorm
+
+    def brainstorm_run(server: Server, found: Repo) -> Run | None:
+        """The run holding the foundation lock when it is a brainstorm."""
+        held = clarity.foundation_run(server.db, found)
+        return held if held is not None and held.workflow_id == clarity.BRAINSTORM else None
+
+    async def send(server: Server, run: Run, message: str, by: str | None) -> int:
+        """Give a paused or failed brainstorm its next message and run it; the turn the
+        message starts. A failed one reruns its failed turn first: the message is queued
+        for the turn after it."""
+        runner = server.runner()
+        if run.status is RunStatus.FAILED:
+            state = RunFiles(server.home.run_dir(run.id)).read_state()
+            rerun = int((state.conversations.get(TALK) or {}).get("turn") or 0) + 1
+            runner.queue_message(run.id, message, by)
+            runner.prepare_resume(run.id)
+            turn = rerun + 1
+        else:
+            waiting = views.waiting_message(server.home, run)
+            if waiting is None:
+                raise HTTPException(409, NONE_WAITING)
+            runner.prepare_resume(run.id, message=message, by=by)
+            turn = int(waiting.get("turn") or 0) + 1
+        await server.launch(runner, run.id)
+        return turn
+
+    @app.post("/repos/{repo}/brainstorm", tags=["brainstorm"], dependencies=auth, status_code=202)
+    async def start_brainstorm(repo: str, body: StartBrainstorm, server: S) -> dict[str, Any]:
+        """Start a brainstorm, or continue the repo's paused or failed one: a failed one
+        reruns its failed turn; ``message`` is then the next turn (a new one's opening).
+        409 while another foundation run is active."""
+        found = registry.get_repo(server.db, repo)
+        current = brainstorm_run(server, found)
+        if current is None:
+            runner = server.runner()
+            inputs = {"sources": " ".join(body.sources), "opening": body.message or ""}
+            run = runner.create_run(found, clarity.BRAINSTORM, {**inputs, "reasoning": ""})
+            return await started(server, runner, run.id)
+        if body.message is not None:
+            await send(server, current, body.message, body.by)
+        elif current.status is RunStatus.FAILED:
+            runner = server.runner()
+            runner.prepare_resume(current.id)
+            await server.launch(runner, current.id)
+        elif views.waiting_message(server.home, current) is None:
+            server.runner().prepare_resume(current.id)  # refuses a running one (409)
+        # waiting for a message: nothing to run until one is given
+        now = views.get_run(server.db, current.id)
+        return {**views.run_brief(server.db, now), "run_id": now.id, "warnings": []}
+
+    @app.get("/repos/{repo}/brainstorm", tags=["brainstorm"], dependencies=auth)
+    def brainstorm_status(repo: str, server: S) -> dict[str, Any]:
+        """The design summary, the brainstorm in progress (and its turn) and whether clarity
+        accounts for the summary. No model call."""
+        found = registry.get_repo(server.db, repo)
+        return clarity.brainstorm_status(server.db, server.home, found, clarity_branch(server))
+
+    @app.get("/repos/{repo}/brainstorm/messages", tags=["brainstorm"], dependencies=auth)
+    def brainstorm_messages(repo: str, server: S) -> list[dict[str, Any]]:
+        """The conversation of the active brainstorm, else the latest one, in the order it
+        was said: ``[{turn, from: person|agent, by?, text, at}]``. Replies stream through
+        ``GET /runs/{run_id}/events?stream=true``."""
+        found = registry.get_repo(server.db, repo)
+        run = brainstorm_run(server, found)
+        if run is None:
+            latest = store.select(
+                server.db,
+                Run,
+                "repo_id = ? AND workflow_id = ? AND parent_run_id IS NULL",
+                (found.id, clarity.BRAINSTORM),
+                "created_at DESC",
+            )
+            run = latest[0] if latest else None
+        return views.conversation(server.home, run) if run is not None else []
+
+    @app.post(
+        "/repos/{repo}/brainstorm/messages",
+        tags=["brainstorm"],
+        dependencies=auth,
+        status_code=202,
+        responses={409: {"description": NONE_WAITING}},
+    )
+    async def brainstorm_message(repo: str, body: BrainstormMessage, server: S) -> dict[str, Any]:
+        """Send the next message to the brainstorm waiting for one: ``turn`` is the turn it
+        starts. A failed brainstorm reruns its failed turn first, then takes the message.
+        409 when no brainstorm is waiting for a message (none, or it is running)."""
+        found = registry.get_repo(server.db, repo)
+        run = brainstorm_run(server, found)
+        if run is None or run.status not in (RunStatus.PAUSED, RunStatus.FAILED):
+            raise HTTPException(409, NONE_WAITING)
+        turn = await send(server, run, body.message, body.by)
+        return {"run_id": run.id, "turn": turn}
 
     # ------------------------------------------------------------- costs
 

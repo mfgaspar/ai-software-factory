@@ -1224,6 +1224,26 @@ class Runner:
             target_files.write_state(target_state)
         return run
 
+    def queue_message(self, run_id: str, message: str, by: str | None = None) -> Run:
+        """Keep a person's message for a brainstorm's next person turn (no execution).
+
+        For a failed brainstorm: its resume reruns the failed turn, then the turn after it
+        takes this message instead of pausing. A brainstorm paused for a message takes it on
+        resume, as ``prepare_resume(message=)`` would give it."""
+        run, files, state, _ = self._load(run_id)
+        if run.parent_run_id is not None or run.workflow_id != clarity_service.BRAINSTORM:
+            raise RunError(f"Run {run_id} is not a brainstorm; only a brainstorm takes messages")
+        if not (run.status is RunStatus.FAILED or self._waits_for_message(run)):
+            raise RunError(
+                f"Run {run_id} is {run.status.value}; only a failed brainstorm or one waiting"
+                " for a message takes a message"
+            )
+        if not message.strip():
+            raise RunError("A message can't be empty")
+        state.queued_message = {"text": message, "by": by or self._answerer(run, state)}
+        files.write_state(state)
+        return run
+
     def _waits_for_message(self, run: Run) -> bool:
         """Whether a run is paused at a conversation step, waiting for a person's message."""
         from compose.tracking import views  # tracking reads the runner's files

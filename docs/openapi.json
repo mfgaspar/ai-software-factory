@@ -73,6 +73,28 @@
         "title": "Answers",
         "type": "object"
       },
+      "BrainstormMessage": {
+        "properties": {
+          "by": {
+            "description": "Who says it.",
+            "minLength": 1,
+            "title": "By",
+            "type": "string"
+          },
+          "message": {
+            "description": "The person's next message.",
+            "minLength": 1,
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "message",
+          "by"
+        ],
+        "title": "BrainstormMessage",
+        "type": "object"
+      },
       "GateDecision": {
         "properties": {
           "choice": {
@@ -120,6 +142,44 @@
           }
         },
         "title": "ResumeRun",
+        "type": "object"
+      },
+      "StartBrainstorm": {
+        "properties": {
+          "by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who says the message (default: the git user).",
+            "title": "By"
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A new brainstorm's opening message, sent with the skill on turn 1; for a paused or failed one, the person's next message.",
+            "title": "Message"
+          },
+          "sources": {
+            "description": "Paths or URLs to start from, passed to /clarity-brainstorm. No interactive mode here: a person in a Claude Code session uses compose brainstorm --mode interactive.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Sources",
+            "type": "array"
+          }
+        },
+        "title": "StartBrainstorm",
         "type": "object"
       },
       "StartBuild": {
@@ -700,6 +760,272 @@
         "summary": "Get Repo",
         "tags": [
           "repos"
+        ]
+      }
+    },
+    "/repos/{repo}/brainstorm": {
+      "get": {
+        "description": "The design summary, the brainstorm in progress (and its turn) and whether clarity\naccounts for the summary. No model call.",
+        "operationId": "brainstorm_status_repos__repo__brainstorm_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "repo",
+            "required": true,
+            "schema": {
+              "title": "Repo",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Brainstorm Status Repos  Repo  Brainstorm Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Brainstorm Status",
+        "tags": [
+          "brainstorm"
+        ]
+      },
+      "post": {
+        "description": "Start a brainstorm, or continue the repo's paused or failed one: a failed one\nreruns its failed turn; ``message`` is then the next turn (a new one's opening).\n409 while another foundation run is active.",
+        "operationId": "start_brainstorm_repos__repo__brainstorm_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "repo",
+            "required": true,
+            "schema": {
+              "title": "Repo",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartBrainstorm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Start Brainstorm Repos  Repo  Brainstorm Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Start Brainstorm",
+        "tags": [
+          "brainstorm"
+        ]
+      }
+    },
+    "/repos/{repo}/brainstorm/messages": {
+      "get": {
+        "description": "The conversation of the active brainstorm, else the latest one, in the order it\nwas said: ``[{turn, from: person|agent, by?, text, at}]``. Replies stream through\n``GET /runs/{run_id}/events?stream=true``.",
+        "operationId": "brainstorm_messages_repos__repo__brainstorm_messages_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "repo",
+            "required": true,
+            "schema": {
+              "title": "Repo",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "title": "Response Brainstorm Messages Repos  Repo  Brainstorm Messages Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Brainstorm Messages",
+        "tags": [
+          "brainstorm"
+        ]
+      },
+      "post": {
+        "description": "Send the next message to the brainstorm waiting for one: ``turn`` is the turn it\nstarts. A failed brainstorm reruns its failed turn first, then takes the message.\n409 when no brainstorm is waiting for a message (none, or it is running).",
+        "operationId": "brainstorm_message_repos__repo__brainstorm_messages_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "repo",
+            "required": true,
+            "schema": {
+              "title": "Repo",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BrainstormMessage"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Brainstorm Message Repos  Repo  Brainstorm Messages Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "409": {
+            "description": "No brainstorm is waiting for a message"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Brainstorm Message",
+        "tags": [
+          "brainstorm"
         ]
       }
     },

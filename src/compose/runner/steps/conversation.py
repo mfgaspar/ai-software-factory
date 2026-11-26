@@ -2,10 +2,11 @@
 
 Turn 1 runs the step's skill. After it, each execution of the step is one turn: a fix turn
 when the ``check`` step before it found problems in the design summary, else a person's
-message (given on resume, or asked on a terminal). Without a message the run pauses. The
-conversation's own state (session, turn count, last reply) lives in
-``RunState.conversations[step id]``; a message waits in ``RunState.messages[key]`` until
-its turn succeeds, so a failed turn reruns with the same message.
+message (given on resume, queued while the run had failed, or asked on a terminal). Without
+a message the run pauses. The conversation's own state (session, turn count, last reply)
+lives in ``RunState.conversations[step id]``; a message waits in ``RunState.messages[key]`` until
+its turn succeeds, so a failed turn reruns with the same message; so does a message queued
+in ``RunState.queued_message``.
 """
 
 from __future__ import annotations
@@ -54,10 +55,13 @@ def _check_problems(rc: RunContext) -> list[str]:
 
 
 async def _message(rc: RunContext, key: str, reply: str) -> dict[str, str] | None:
-    """The person's message for this turn: given on resume, else asked on a terminal."""
+    """The person's message for this turn: given on resume, else queued while the run had
+    failed, else asked on a terminal."""
     message = rc.state.messages.get(key)
     if message is not None:
         return message
+    if rc.state.queued_message is not None:
+        return rc.state.queued_message
     interaction = rc.runner.interaction
     ask = interaction.ask_message
     if not (interaction.interactive and ask is not None):
@@ -75,7 +79,7 @@ async def execute(rc: RunContext, step: ConversationStep, row: StepExec, scope: 
     conv = _conversation(rc, step)
     turn = conv["turn"] + 1
     first = conv["turn"] == 0
-    fixing = False
+    fixing = queued = False
     if first:
         settings = rc.engine_settings(step, scope)
         if not rc.runner.engines.get(settings.engine).resumes_sessions:
@@ -113,6 +117,7 @@ async def execute(rc: RunContext, step: ConversationStep, row: StepExec, scope: 
                 )
                 raise RunPaused(step.id, "waiting for your message")
             text, by = message["text"], message["by"]
+            queued = message is rc.state.queued_message
         if conv["logged_turn"] != turn:  # once per turn, even when the turn is retried
             rc.emit("person_message", exec_id=row.id, turn=turn, by=by, text=text)
             conv["logged_turn"] = turn
@@ -134,6 +139,8 @@ async def execute(rc: RunContext, step: ConversationStep, row: StepExec, scope: 
         return Outcome.failed(result.error or "failed", session_id=result.session_id)
 
     rc.state.messages.pop(key, None)
+    if queued:
+        rc.state.queued_message = None
     conv["session_id"] = result.session_id or conv["session_id"]
     conv["turn"] = turn
     reply = result.final_text or ""

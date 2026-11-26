@@ -230,3 +230,73 @@ async def test_failed_fixes_leave_a_draft_and_the_next_brainstorm_starts_over(en
     summary = design.load(workdir / design.DESIGN_FILE)
     assert summary is not None
     assert (summary.revision, summary.approved_by) == (1, "Ana")
+
+
+# ------------------------------------------------------------- queued messages
+
+
+async def _failed_at_turn_two(env: Env) -> str:
+    """A brainstorm whose turn 2 ("Use Postgres") failed once; the rerun succeeds."""
+    calls = {"Use Postgres": 0}
+
+    def scripts(task: EngineTask, cwd: Path, options: EngineOptions) -> Script:
+        if task.text == SKILL:
+            return Script(edit(design.DESIGN_FILE, _summary("draft")), final_text="What for?")
+        if task.text == "Use Postgres":
+            calls["Use Postgres"] += 1
+            if calls["Use Postgres"] == 1:
+                return Script(fail="engine crashed")
+        return Script(final_text=f"Noted: {task.text}.")
+
+    env.fake.scripts = scripts
+    runner = env.runner()
+    run = await runner.start(env.repo, _brainstorm())
+    runner.prepare_resume(run.id, message="Use Postgres", by="Rui")
+    run = await runner.execute(run.id)
+    assert run.status is RunStatus.FAILED, run.error
+    return run.id
+
+
+async def test_a_queued_message_follows_the_rerun_turn(env: Env) -> None:
+    run_id = await _failed_at_turn_two(env)
+    runner = env.runner()
+    runner.queue_message(run_id, "Keep it small", "Ana")
+    assert env.files(views.get_run(env.db, run_id)).read_state().queued_message == {
+        "text": "Keep it small",
+        "by": "Ana",
+    }
+    runner.prepare_resume(run_id)
+    run = await runner.execute(run_id)
+    assert run.status is RunStatus.PAUSED, run.error
+    assert _prompts(env) == [SKILL, "Use Postgres", "Use Postgres", "Keep it small"]
+    said = [
+        (m["turn"], m["from"], m.get("by"), m["text"]) for m in views.conversation(env.home, run)
+    ]
+    assert said[-4:] == [
+        (2, "person", "Rui", "Use Postgres"),
+        (2, "agent", None, "Noted: Use Postgres."),
+        (3, "person", "Ana", "Keep it small"),
+        (3, "agent", None, "Noted: Keep it small."),
+    ]
+    state = env.files(run).read_state()
+    assert state.queued_message is None and state.messages == {}
+    assert views.waiting_message(env.home, run)["turn"] == 3  # type: ignore[index]
+
+
+async def test_queue_refuses_a_completed_run_and_an_empty_message(env: Env) -> None:
+    run_id = await _approved_once(env)
+    runner = env.runner()
+    with pytest.raises(RunError, match="completed"):
+        runner.queue_message(run_id, "more", "Ana")
+    failed = await _failed_at_turn_two(env)
+    with pytest.raises(RunError, match="can't be empty"):
+        runner.queue_message(failed, "  ", "Ana")
+    assert env.files(views.get_run(env.db, failed)).read_state().queued_message is None
+
+
+async def test_queue_refuses_a_run_that_is_not_a_brainstorm(env: Env) -> None:
+    env.fake.scripts = {"clarity": Script(fail="engine crashed")}
+    failed = await env.runner().start(env.repo, "clarity")
+    assert failed.status is RunStatus.FAILED
+    with pytest.raises(RunError, match="not a brainstorm"):
+        env.runner().queue_message(failed.id, "x", "Ana")
