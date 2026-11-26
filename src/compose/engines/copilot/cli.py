@@ -66,7 +66,10 @@ def build_command(options: CopilotOptions) -> list[str]:
         "--no-color",
         "--no-ask-user",  # nobody is there to answer a question form
         "--no-auto-update",
-        "--trust-folder",  # load the worktree's skills and instructions, for this run only
+        # load the worktree's skills and instructions, for this run only. A resumed session
+        # keeps the trust it started with, and Copilot (1.0.115) refuses the flag with
+        # --resume: "the argument '--trust-folder' cannot be used with '--resume'"
+        *([] if options.resume_session else ["--trust-folder"]),
         *PERMISSION_FLAGS[options.permission_mode],
     ]
 

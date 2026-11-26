@@ -185,7 +185,7 @@ def test_command_line(tmp_path: Path) -> None:
         "--no-color",
         "--no-ask-user",
         "--no-auto-update",
-        "--trust-folder",
+        "--trust-folder",  # a fresh session; a resumed one leaves it out
         "--allow-all-tools",
         "--allow-all-paths",
         "--model=gpt-5.5",
@@ -450,5 +450,9 @@ def test_copilot_passes_resume(tmp_path: Path) -> None:
 
     argv = build_command(CopilotOptions(cwd=tmp_path, cli_path="copilot", resume_session="s-9"))
     assert "--resume=s-9" in argv
+    # Copilot refuses --trust-folder with --resume; the resumed session keeps its trust
+    assert "--trust-folder" not in argv
+    fresh = build_command(CopilotOptions(cwd=tmp_path, cli_path="copilot"))
+    assert "--trust-folder" in fresh and not any(a.startswith("--resume") for a in fresh)
     assert CopilotEngine.resumes_sessions is True
     assert build_options(tmp_path, EngineOptions(resume_session="s-9")).resume_session == "s-9"
