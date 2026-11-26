@@ -3,20 +3,26 @@
 # compose
 
 A spec-driven software factory for coding engines: Claude Code and GitHub Copilot. It works in
-two steps:
+three phases:
 
-1. **`compose clarity`: the foundation.** compose drafts the application's why, rules and how
+1. **`compose brainstorm`: the idea (optional).** A conversation, one question at a time,
+   that turns a rough idea into an approved design summary (`.clarity/design-summary.md`):
+   the why, goals, non-goals, anti-goals, constraints and decisions, each with a stable ID.
+   A project that already has good documents skips it.
+2. **`compose clarity`: the foundation.** compose drafts the application's why, rules and how
    (problem, non-functional requirements and standards, architecture, ADRs, product brief,
-   conventions, setup) from your documents and code, then asks people only what is still
-   open, in batches. Once someone confirms it and the approvers sign off, it passes
+   conventions, setup) from the approved design summary, your documents and code, then asks
+   people only what is still open, in batches. Every item of the design summary must be
+   accounted for. Once someone confirms the foundation and the approvers sign off, it passes
    validation and is merged into your default branch, published to `.compose/memory/` for
    feature work to read.
-2. **`compose build`: delivery.** You describe a feature in a sentence; compose has the
+3. **`compose build`: delivery.** You describe a feature in a sentence; compose has the
    engine specify, plan, break down and implement it on its own branch and worktree, inside
    that foundation. A repo that started clarity only builds on a foundation that passed.
 
 ```bash
-compose clarity docs/                 # draft from docs/, then answer the open questions
+compose brainstorm                    # talk the idea through, until you approve a summary
+compose clarity docs/                 # draft from the summary and docs/, then answer what's open
 compose build "Add a CSV export to the reports page"
 ```
 
@@ -40,8 +46,8 @@ command line, from an HTTP API, or by hand inside Claude Code with the same skil
   each feature within those rules. See [Clarity and build](docs/clarity.md).
 - **Workflows**, the engine underneath, chain those skills with shell steps, review gates,
   question steps, loops, branches and hooks. `automated` (what `compose build` runs),
-  `quick`, `full-cycle` and `bugfix` are built in, plus `clarity` and `clarity-validate`,
-  and you can write your own.
+  `quick`, `full-cycle` and `bugfix` are built in, plus `brainstorm`, `brainstorm-check`,
+  `clarity` and `clarity-validate`, and you can write your own.
 - **Traceability:** every message, tool call and result per step, with hooks nested.
 - **Cost and change tracking** per step, run, feature, repo, day or user, hooks included.
 - **OpenTelemetry export** (optional, off by default): one trace per run with a span per step,
@@ -116,13 +122,28 @@ This installs the skills into `.claude/skills/`, the templates into
 `.compose/memory/constitution.md`, adds compose's local folders to `.gitignore` and registers
 the repo. Commit those files so your team gets the skills.
 
-### 1. The foundation: compose clarity
+### 1. The idea: compose brainstorm (optional)
+
+```bash
+compose brainstorm docs/idea.md             # sources are optional; so is the whole phase
+```
+
+compose reads the repo and the sources, then asks one question at a time at a `you>` prompt,
+plays back what it understood, lays out two or three approaches and writes the design
+summary. When you approve it in the conversation, compose checks its format, records who
+approved it and commits it on the `clarity` branch. Empty input leaves the brainstorm paused;
+`compose brainstorm` continues it later, or answer from another terminal with
+`compose brainstorm say "…"`. Running it again on an approved summary revises it, and the
+next clarity run accounts for what changed. See [Brainstorm](docs/clarity.md#brainstorm).
+
+### 2. The foundation: compose clarity
 
 ```bash
 compose clarity docs/prd.md docs/notes.md   # mixed (the default): draft, then ask what's open
 ```
 
-compose drafts every document unattended on a `clarity` branch, then asks the questions it
+compose drafts every document unattended on a `clarity` branch (an approved design summary
+is read first, without being named), then asks the questions it
 couldn't settle, most important first: the proposed setup, gaps in mandatory documents, one
 review of the whole foundation and the approvals. On a terminal it asks them there; with
 `--detach`, or through the API, the run pauses until they're answered:
@@ -138,7 +159,7 @@ the clarity documents and the published memory files on the `clarity` branch as 
 when validation passes (`CLARITY: PASS`) it fast-forwards your local default branch to it. It
 never pushes.
 
-### 2. Delivery: compose build
+### 3. Delivery: compose build
 
 ```bash
 compose build "Add a CSV export to the reports page" -i allowed_tools="Bash(npm test)"
@@ -226,15 +247,24 @@ skill starts and follows runs for you, and leaves gate decisions to you.
 The clarity skills work by hand too, in your own checkout (you commit yourself):
 
 ```text
+/clarity-brainstorm docs/idea.md        # talk the idea through into a design summary
 /clarity docs/prd.md docs/notes.md      # mixed: draft, ask only about what's open, apply
 /clarity docs/ interactive              # or the stage-by-stage conversation
 /clarity-validate                       # ends with CLARITY: PASS or CLARITY: FAIL (n incomplete)
 ```
 
+A summary approved by hand counts only once compose records the approval; clarity leaves
+it out, with a warning, until then. `compose brainstorm --mode interactive` holds the same
+conversation in Claude Code and records it when the session ends.
+
 ## HTTP API
 
 ```bash
 compose serve                        # http://127.0.0.1:8765, docs at /docs
+curl -X POST localhost:8765/repos/myrepo/brainstorm \
+  -H 'content-type: application/json' -d '{"message": "A word count tool for writers"}'
+curl -X POST localhost:8765/repos/myrepo/brainstorm/messages \
+  -H 'content-type: application/json' -d '{"message": "Only me, on my laptop", "by": "Ana"}'
 curl -X POST localhost:8765/repos/myrepo/clarity \
   -H 'content-type: application/json' -d '{"sources": ["docs/"]}'
 curl localhost:8765/repos/myrepo/clarity/questions
@@ -253,14 +283,17 @@ other's. Live progress streams as Server-Sent Events from `/runs/{id}/events?str
 - [HTTP API](docs/api.md)
 - [Writing workflows and hooks](docs/custom-workflows.md)
 - [Workflow reference](docs/workflow-reference.md): every field and behavior
-- [Clarity and build](docs/clarity.md): modes, the questions file, the clarity branch, the
+- [Clarity and build](docs/clarity.md): the brainstorm and its design summary, modes, the
+  questions file, the clarity branch, the
   pre-run check, and the clarity skills (documents, flow, config, approvals, validation)
 - [Design](docs/superpowers/specs/2026-11-21-compose-design.md) and
   [implementation plan](docs/superpowers/plans/2026-11-21-compose-plan.md); clarity
   [design](docs/superpowers/specs/2026-11-22-clarity-skills-design.md) and
   [plan](docs/superpowers/plans/2026-11-22-clarity-skills-plan.md); clarity and build
   [design](docs/superpowers/specs/2026-11-23-clarity-and-build-design.md) and
-  [plan](docs/superpowers/plans/2026-11-23-clarity-and-build-plan.md)
+  [plan](docs/superpowers/plans/2026-11-23-clarity-and-build-plan.md); brainstorm
+  [design](docs/superpowers/specs/2026-11-26-brainstorm-phase-design.md) and
+  [plan](docs/superpowers/plans/2026-11-26-brainstorm-phase-plan.md)
 
 ## Where things are kept
 

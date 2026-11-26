@@ -95,13 +95,16 @@ compose abort <run>
   resumed. Only one run at a time per feature.
 - Feature runs go through the clarity pre-run check first: a repo that started clarity
   needs a current PASS on its default branch (see [Clarity and build](clarity.md#compose-build)).
-  Repo-scoped workflows (`clarity`, `clarity-validate`) run on the clarity branch instead
-  and take no `--feature`.
+  Repo-scoped workflows (`brainstorm`, `brainstorm-check`, `clarity`, `clarity-validate`)
+  run on the clarity branch instead and take no `--feature`.
+- A brainstorm paused for the person's next message shows it in `compose status <run>`:
+  `Waiting for your message (turn 3): compose brainstorm say "…"`.
 
 ## Clarity and build
 
-The two steps of the factory: settle the foundation with `compose clarity`, then build
-features on it with `compose build`. See [Clarity and build](clarity.md).
+The three phases of the factory: optionally talk the idea through with `compose brainstorm`,
+settle the foundation with `compose clarity`, then build features on it with
+`compose build`. See [Clarity and build](clarity.md).
 
 ```bash
 compose brainstorm [SOURCES...] [--mode chat|interactive] [--repo r] [-d] [-v]
@@ -121,20 +124,21 @@ compose build DESCRIPTION [--workflow id] [-i name=value ...] [--feature NNN-nam
 
 | command | what it does |
 |---|---|
-| `compose brainstorm [SOURCES…]` | talk the design through before clarity, as a tracked run that writes `.clarity/design-summary.md` on the `clarity` branch, or continue the repo's paused or failed brainstorm. `chat` (default) prints each reply (`agent>`) and reads your next message at `you>`; empty input or Ctrl-D leaves the run paused, `/abort` aborts it; it needs a terminal unless `-d`, which returns once the reply is in. `interactive` attaches Claude Code (or Copilot) with `/clarity-brainstorm`, then compose checks, approves and commits the summary (no per-turn tracking) |
-| `compose brainstorm say MESSAGE` | send your next message to the brainstorm waiting for one, run that turn and print the reply. A failed brainstorm reruns its failed turn first |
-| `compose brainstorm status` | the design summary (none, draft, approved revision N), the brainstorm in progress and its turn, and whether clarity accounts for the approved revision. No model call |
-| `compose clarity [SOURCES…]` | start a clarity run on the `clarity` branch, from the given paths or URLs. `--mode` is `mixed` (default: draft, then ask and apply up to 4 rounds), `auto` (draft only, never asks) or `interactive` (Claude Code, or Copilot when it is the default engine, attached to this terminal, then a tracked validate). On a terminal a mixed run asks its questions there; with `-d` or `--no-interactive` it pauses for answers. A source named like a subcommand needs `./` (`compose clarity ./status`); `compose clarity start --help` lists the options |
-| `compose clarity status` | each document's status, the verdict and whether it's current, the pending questions, whether the constitution is current, the areas by rating (`Areas: 31 settled, 18 inferred, 4 need a person, 2 not applicable`, once a run has written the coverage record), the active clarity run, and whether `compose build` would start. No model call |
+| `compose brainstorm [SOURCES…]` | talk the design through before clarity: a tracked run of the built-in `brainstorm` workflow, on the `clarity` branch, that writes `.clarity/design-summary.md` (or, when an approved summary is recorded, revises it in `.clarity/design-summary.next.md`). Continues the repo's paused or failed brainstorm instead of starting another (a failed one reruns its failed turn); refused while a clarity run holds the [foundation lock](clarity.md#the-foundation-lock). `chat` (default) runs one engine turn per message: it prints each reply (`agent>`) and reads your next message at `you>`; empty input or Ctrl-D leaves the run paused, `/abort` aborts it. It needs a terminal unless `-d`, which returns once the reply is in (answer with `say`). `interactive` attaches Claude Code (or Copilot) with `/clarity-brainstorm`, with no per-turn tracking, then runs `brainstorm-check` as a tracked run, which checks the summary, records the approval and commits it; a summary with problems or not approved stays a draft (exit 1). Sources are passed to the skill as given; a source named like a subcommand needs `./`. `--json` on a run left waiting gives `{run_id, turn, reply, status}` |
+| `compose brainstorm say MESSAGE` | send your next message (credited to your git user name) to the brainstorm waiting for one, run that turn and print the reply. A failed brainstorm reruns its failed turn first, and your message is the turn after it. Exits 1 with `No brainstorm is waiting for a message in <repo>` when there is none |
+| `compose brainstorm status` | the design summary (none, draft, or approved revision N with who approved it), whether a revision is in progress, the brainstorm in progress and its turn, and whether clarity accounts for the approved revision (`accounted`). No model call |
+| `compose clarity [SOURCES…]` | start a clarity run on the `clarity` branch, from the given paths or URLs. `--mode` is `mixed` (default: draft, then ask and apply up to 4 rounds), `auto` (draft only, never asks) or `interactive` (Claude Code, or Copilot when it is the default engine, attached to this terminal, then a tracked validate). On a terminal a mixed run asks its questions there; with `-d` or `--no-interactive` it pauses for answers. A recorded design summary is passed to `/clarity` first; a draft one is left out, with a warning. Refused while another foundation run (a clarity run, or a brainstorm running, paused or failed) is active. A source named like a subcommand needs `./` (`compose clarity ./status`); `compose clarity start --help` lists the options |
+| `compose clarity status` | each document's status, the verdict and whether it's current, the pending questions, whether the constitution is current, the areas by rating (`Areas: 31 settled, 18 inferred, 4 need a person, 2 not applicable`, once a run has written the coverage record), the active clarity run, the brainstorm line (`Brainstorm: none`, `in progress (run …, turn n)`, `draft, not approved (finish it with compose brainstorm)`, or `approved revision N, accounted for` / `not yet accounted for by clarity`; `brainstorm` in the JSON, as `compose brainstorm status --json`), and whether `compose build` would start. No model call |
 | `compose clarity questions` | the pending questions in the order they're asked: id, kind, document, question, options (with the approver) and recommendation |
 | `compose clarity answer ID ANSWER` | record an answer in the questions file. `--by` defaults to the git user name (an approval needs its approver). Resumes the paused clarity run once nothing it asked is pending, unless `--no-resume`; `-d` resumes it in the background |
-| `compose clarity check` | check `.clarity/coverage.yml` and the pending questions against the manifest's areas (see [Areas and the coverage record](clarity.md#areas-and-the-coverage-record)). Reads the `.clarity/` folder of the current directory, or of `--dir`, as it is on disk: no registered repo is needed, so the clarity skills can run it wherever they work. Prints each problem and the areas by rating; `--json` gives `ok`, `problems` and `counts`. Exits 1 when there are problems, 2 when there is no `.clarity/` folder. No model call |
+| `compose clarity check` | check `.clarity/coverage.yml` and the pending questions against the manifest's areas (see [Areas and the coverage record](clarity.md#areas-and-the-coverage-record)). Reads the `.clarity/` folder of the current directory, or of `--dir`, as it is on disk: no registered repo is needed, so the clarity skills can run it wherever they work. Prints each problem and the areas by rating; `--json` gives `ok`, `problems` and `counts`. With a recorded design summary, its items' design problems are among them (`design: G-1: no entry in coverage.yml design`; see [the `design:` section](clarity.md#the-design-coverage-section-and-the-verdict)). Exits 1 when there are problems, 2 when there is no `.clarity/` folder. No model call |
 | `compose clarity validate` | run `/clarity-validate` as a tracked run: records the verdict; on PASS publishes the foundation to `.compose/memory/`, commits and merges. Exits 1 on FAIL |
 | `compose clarity merge` | retry merging a passing `clarity` branch into the default branch. Exits 1 while the merge is pending, with the reason |
 | `compose build DESCRIPTION` | run the default workflow (or `--workflow`) on a new feature (or `--feature`) with DESCRIPTION as its spec, after the pre-run check. A refusal exits 1 with each problem and its fix; warnings go to stderr and under `warnings` in the JSON. `-i` sets other inputs, as in `compose run`. `--auto-approve` (`-y`) takes `approve` (or `install`, as at the skills gate) at every gate that has a `reject` option, printing `✓ auto-approved: <gate message> → <choice>` for each, and says yes to hook confirmations, so the run doesn't wait for a person there (clarity questions still wait for their approver) |
 
 Every one takes `--json`. Exit codes of runs started here are those of `compose run` (0
-completed or detached, 1 failed or aborted, 3 paused).
+completed or detached, 1 failed or aborted, 3 paused), except that a brainstorm left waiting
+for your next message exits 0: waiting is the normal end of a turn.
 
 ## Reports
 

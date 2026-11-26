@@ -23,8 +23,8 @@ Errors are JSON `{"detail": "..."}`:
 |---|---|
 | 401 | missing or wrong token |
 | 404 | unknown repo, workflow, feature, run or step |
-| 409 | the feature already has an active run; the repo already has an active foundation run (a clarity run, or a brainstorm running, paused or failed); the run is in the wrong state (e.g. resuming a completed run, answering a gate it is not waiting at); the pre-run check refused a feature run (see below); a clarity merge is still pending |
-| 422 | missing or invalid inputs, an invalid workflow, an unknown engine, a bad query value, an invalid clarity answer, `mode: interactive` |
+| 409 | the feature already has an active run; the repo already has an active foundation run (a clarity run, or a brainstorm running, paused or failed); the run is in the wrong state (e.g. resuming a completed run, answering a gate it is not waiting at); the pre-run check refused a feature run (see below); a clarity merge is still pending; no brainstorm is waiting for a message, or a message is already queued for it |
+| 422 | missing or invalid inputs, an invalid workflow, an unknown engine, a bad query value, an invalid clarity answer, `mode: interactive`, a blank brainstorm message or `by`, an unknown field in a brainstorm body |
 
 When the [pre-run check](clarity.md#compose-build) refuses a feature run (`POST
 /repos/{repo}/runs` or `/builds`), the 409 body lists each problem with its fix:
@@ -41,7 +41,7 @@ When the [pre-run check](clarity.md#compose-build) refuses a feature run (`POST
 
 A run that starts returns 202 with the run brief plus `run_id` and `warnings`: the pre-run
 check's warnings (for example "No clarity foundation: building on a guessed constitution…"),
-empty when there are none and always empty for clarity runs.
+empty when there are none. For clarity runs the only one is the draft design summary warning (see [Brainstorm](clarity.md#how-clarity-uses-the-summary)).
 
 ## Routes
 
@@ -57,7 +57,7 @@ empty when there are none and always empty for clarity runs.
 | `GET /repos/{repo}/features/{feature}` | paths, which spec files exist, worktree, runs, totals |
 | `POST /repos/{repo}/runs` | `{workflow, feature?, inputs}`: start a run (202, with the pre-run check's `warnings`) |
 | `GET /runs?repo=&feature=&status=&since=&limit=` | root runs, newest first, with cost |
-| `GET /runs/{run}` | status, current step, `waiting` (the gate or questions step it's paused at; at a questions step, `waiting.questions` lists the pending questions it waits for), every step, totals, `worktree` (the clarity worktree for repo-scoped runs) |
+| `GET /runs/{run}` | status, current step, `waiting` (the gate or questions step it's paused at; at a questions step, `waiting.questions` lists the pending questions it waits for; a brainstorm waiting for a message has `waiting.kind: "message"`, see [Brainstorm](#brainstorm)), every step, totals, `worktree` (the clarity worktree for repo-scoped runs) |
 | `GET /runs/{run}/steps/{exec_id}` | one step execution: totals, hooks, files, actions |
 | `GET /runs/{run}/trace?step=` | actions per step, hooks nested |
 | `GET /runs/{run}/changes?step=` | files and lines per step |
@@ -70,14 +70,80 @@ empty when there are none and always empty for clarity runs.
 
 Response bodies have the same shape as the matching CLI command's `--json` output.
 
+## Brainstorm
+
+The optional first phase, [Brainstorm](clarity.md#brainstorm), over HTTP: a client sends one
+message at a time and streams the replies. Interactive mode needs a person in a Claude Code
+session, so the API offers the tracked conversation only.
+
+| method and path | body | response |
+|---|---|---|
+| `POST /repos/{repo}/brainstorm` | `{sources?: [str], message?: str, by?: str}` | 202, the run brief with `run_id` and `warnings` (always empty). Starts a brainstorm, with `message` as the person's opening idea, sent with the skill on turn 1 (credited to the run's starter). With a paused or failed brainstorm, continues it instead: a failed one reruns its failed turn, and `message` (by `by`, default the git user) is the next turn. 409 while another foundation run is active, or the brainstorm is running. Unknown fields (such as `mode`) give 422 |
+| `GET /repos/{repo}/brainstorm` | — | `{summary, active_run, turn, accounted}`, as `compose brainstorm status --json` (below). No model call |
+| `GET /repos/{repo}/brainstorm/messages` | — | the conversation of the active brainstorm, else the latest one, in order: `[{turn, from: "person" \| "agent", by?, text, at}]` (fix turns have `by: "compose"`) |
+| `POST /repos/{repo}/brainstorm/messages` | `{message: str, by: str}` | 202 `{run_id, turn}`, where `turn` is the turn the message starts; the turn then runs in the background. 409 `No brainstorm is waiting for a message` when none is paused for one (none, or it is running). 422 for a blank `message` or `by` |
+
+A brainstorm waiting for a message shows it in `GET /runs/{run}`. `turn` is the last turn that
+finished, `reply` its last message; the next message starts turn `turn + 1`:
+
+```json
+{"status": "paused",
+ "waiting": {"step_id": "talk", "kind": "message", "turn": 3,
+             "reply": "Who will run this: just you, or the whole team?", "...": "..."}}
+```
+
+`GET /repos/{repo}/brainstorm`:
+
+```json
+{
+  "summary": {"exists": true, "status": "approved", "revision": 2,
+              "approved_by": "Ana Silva", "approved_at": "2026-11-26T10:00:00+00:00",
+              "recorded": true, "revising": false,
+              "items": {"G": 4, "N": 2, "A": 1, "C": 3, "D": 2, "O": 1}},
+  "active_run": null,
+  "turn": null,
+  "accounted": false
+}
+```
+
+`recorded` is true once compose recorded the approval (only then does clarity use the
+summary); `revising` is true while a revision is in progress in `design-summary.next.md`;
+`items` counts the items that aren't withdrawn. Without a clarity branch, `summary` is
+`{"exists": false}`. The same object is the `brainstorm` key of `GET /repos/{repo}/clarity`.
+
+- **A failed brainstorm** (the engine failed, the server stopped) takes a message too: the
+  failed turn is rerun first, and the message is queued for the turn after it (the 202's
+  `turn`). The queued message survives the rerun failing again. A second message while one is
+  queued gets 409, naming the queued text. A queued message no turn took when the run completes
+  or is aborted is dropped, with a `queued_message_dropped` event in its log.
+- **Replies stream** through `GET /runs/{run}/events?stream=true`: each turn's
+  `person_message` and `agent_reply` events, and the stream ends when the run pauses for the
+  next message (`run_paused`); reconnect after sending it.
+
+```bash
+API=http://127.0.0.1:8765
+RUN=$(curl -s -X POST $API/repos/shop/brainstorm -H 'content-type: application/json' \
+  -d '{"message": "A wishlist service for our shop"}' | jq -r .run_id)
+
+curl -s $API/runs/$RUN | jq '.waiting | {turn, reply}'
+curl -s -X POST $API/repos/shop/brainstorm/messages -H 'content-type: application/json' \
+  -d '{"message": "Signed-in customers only", "by": "Rui Costa"}'
+# {"run_id": "run_…", "turn": 2}
+
+# … until the reply shows the summary and asks for approval:
+curl -s -X POST $API/repos/shop/brainstorm/messages -H 'content-type: application/json' \
+  -d '{"message": "I approve the design summary.", "by": "Rui Costa"}'
+curl -s $API/repos/shop/brainstorm | jq '.summary | {status, revision, approved_by}'
+```
+
 ## Clarity and build
 
-The two steps of [Clarity and build](clarity.md), over HTTP. Interactive clarity needs a
+The two later phases of [Clarity and build](clarity.md), over HTTP. Interactive clarity needs a
 person in a Claude Code session, so the API offers `mixed` and `auto` only.
 
 | method and path | body | response |
 |---|---|---|
-| `POST /repos/{repo}/clarity` | `{sources?: [str], mode?: "mixed" \| "auto"}` (default `mixed`) | 202, the run brief with `run_id` and `warnings`. 409 while another clarity run is running or paused; 422 for `interactive` |
+| `POST /repos/{repo}/clarity` | `{sources?: [str], mode?: "mixed" \| "auto"}` (default `mixed`) | 202, the run brief with `run_id` and `warnings` (the draft design summary warning, when the summary isn't recorded). A recorded design summary is passed first. 409 while another foundation run is active (a clarity run running or paused, or a brainstorm running, paused or failed); 422 for `interactive` |
 | `GET /repos/{repo}/clarity` | — | the clarity status, as `compose clarity status --json` (below). No model call |
 | `GET /repos/{repo}/clarity/questions` | — | the pending questions, in the order they're asked: a list of question objects (the fields of [the questions file](clarity.md#the-questions-file)) |
 | `POST /repos/{repo}/clarity/answers` | `{answers: {id: answer}, by: str, resume?: bool = true}` | `{recorded: [id], resumed_run: id \| null}`. All or nothing: any invalid answer (unknown or answered question, not one of the options, an approval from someone other than its approver) gives 422 and records nothing. With `resume`, the paused clarity run is resumed when nothing it asked is still pending (approvals aside) |
@@ -101,6 +167,7 @@ person in a Claude Code session, so the API offers `mixed` and `auto` only.
   "constitution": {"fingerprint": "3f9c…", "current": true},
   "coverage": {"settled": 31, "inferred": 18, "needs-person": 4, "not-applicable": 2},
   "active_run": {"id": "run_…", "status": "paused", "...": "..."},
+  "brainstorm": {"summary": {"exists": false}, "active_run": null, "turn": null, "accounted": false},
   "build": {"ok": false, "warnings": [],
             "problems": [{"message": "Clarity is in progress on branch `clarity` and hasn't passed yet.",
                           "fix": "compose clarity"}]}

@@ -1,18 +1,22 @@
 # Clarity and build
 
-compose is a software factory with two steps:
+compose is a software factory with three phases:
 
-1. **`compose clarity`, the foundation.** It settles the application's **why**, its **rules**
+1. **`compose brainstorm`, the idea (optional).** A conversation, one question at a time,
+   that turns a rough idea into an approved design summary, `.clarity/design-summary.md`,
+   whose every item clarity then accounts for. See [Brainstorm](#brainstorm).
+2. **`compose clarity`, the foundation.** It settles the application's **why**, its **rules**
    and its **how** once: the problem, stakeholders, non-functional requirements, constraints
    and standards, open questions, solution, failure analysis, architecture, ADRs, product
    brief, UX standards, API conventions, domain model and data rules, setup guide and
    summaries, in `.clarity/`. This is where people are involved: they answer questions,
    confirm the foundation and approve it.
-2. **`compose build`, delivery.** It specifies and builds features autonomously, one at a
+3. **`compose build`, delivery.** It specifies and builds features autonomously, one at a
    time, inside that foundation.
 
 ```bash
-compose clarity docs/            # draft from your documents, then answer what's still open
+compose brainstorm               # optional: talk the idea through into a design summary
+compose clarity docs/            # draft from the summary and your documents, then answer what's open
 compose clarity status           # documents, verdict, questions, whether a build can start
 compose build "Wishlist for signed-in users"
 ```
@@ -29,6 +33,234 @@ doesn't reimplement them. They also work by hand in Claude Code (see
 [The clarity skills by hand](#the-clarity-skills-by-hand)). compose installs them alongside its
 own skills, with `compose init` and in every run's worktree.
 
+## Brainstorm
+
+```bash
+compose brainstorm [SOURCES...] [--mode chat|interactive] [-d] [--json]
+compose brainstorm say "<message>"
+compose brainstorm status
+```
+
+An optional first phase, for a team with an idea but no documents yet. A brainstorm is a
+conversation, one question at a time, that turns a rough idea into an approved **design
+summary**, `.clarity/design-summary.md`. Clarity then reads that summary as its first source,
+and compose checks that every item in it made it into the foundation. A project with good
+documents skips it and starts at `compose clarity`.
+
+The conversation is the `/clarity-brainstorm` skill, adapted from the `brainstorming` skill of
+[obra/superpowers](https://github.com/obra/superpowers) (MIT). It reads the repo and the
+sources first, asks one question per message, plays back each part it understood, lays out
+two or three approaches for the person to pick from, has a fresh reader check the summary for
+what a clarity author would have to guess, and asks for approval. It writes nothing but the
+summary: no code, no scaffolding, no other clarity document.
+
+### How a brainstorm runs
+
+A brainstorm is a run of the built-in `brainstorm` workflow, on the clarity branch and
+worktree like a clarity run, and shows in `compose status`, `compose trace` and
+`compose cost`. Its `talk` step (`type: conversation`) and `check` step sit in a do-while,
+followed by `commit`:
+
+- **One turn per message.** Turn 1 runs `/clarity-brainstorm` with the sources (and, over the
+  API, the opening message). Every later turn sends the person's next message and resumes the
+  same engine session. Each turn is a step execution with its own cost, tokens, transcript and
+  trace. Both sides are in the run's event log: `person_message` (with `by` and the turn) and
+  `agent_reply`.
+- **Between turns the run is paused**, waiting for a message:
+  `waiting: {step_id: "talk", kind: "message", turn, reply}`, where `turn` is the last turn
+  that finished and `reply` its last message. `compose status <run>` shows
+  `Waiting for your message (turn n): compose brainstorm say "…"`.
+- **Approval.** When the person approves the summary in the conversation, the skill sets
+  `status: approved` in its front matter. Turn 1 never counts as approved: no person has
+  spoken yet. The `check` step then checks the file (no model involved): the front matter,
+  the IDs, and that no ID of the approved revision has gone. When it's clean, compose records
+  the approval itself (`approved_by`, who sent the approving message, `approved_at` and
+  `revision`) and the run commits the summary on the clarity branch and completes.
+- **Fix turns.** When the check finds problems in an approved summary, compose sends them to
+  the engine as the next turn, with no person (`by: compose`): "Fix only the format of the
+  design summary; change no item's meaning", followed by the problems. The person's approval
+  stands. After 3 fix turns that leave problems, the run fails with them and the working file
+  is set back to `draft`; resuming it gets 3 more.
+- **Stopping.** A paused brainstorm waits as long as needed: come back the next day with
+  `compose brainstorm` or `compose brainstorm say "…"`. `compose abort <run>` ends it; the
+  draft stays on the clarity branch and the next brainstorm continues from it.
+- **A failed turn** (the engine failed, the server stopped) is rerun with the same message
+  and the last good session when the brainstorm is resumed. `compose brainstorm`,
+  `compose brainstorm say` and the API's `POST /repos/{repo}/brainstorm` and
+  `…/brainstorm/messages` resume a failed brainstorm by themselves; a message sent then is the
+  turn after the rerun one.
+
+The engine must be able to continue a session (Claude Code and Copilot both can); an engine
+that can't fails turn 1 and points to `--mode interactive`.
+
+### Chat and interactive
+
+| Mode | What happens |
+|---|---|
+| `chat` (default) | prints each reply (`agent>`) and reads your next message at `you>`, one turn per message. Empty input or Ctrl-D leaves the run paused; `/abort` aborts it. Needs a terminal unless `-d`, which returns once the reply is in: answer with `compose brainstorm say "…"` |
+| `interactive` | starts Claude Code (or Copilot, when `defaults.engine` is `copilot`) in the clarity worktree with `/clarity-brainstorm <sources>`, attached to your terminal, with no per-turn tracking. When the session ends, compose runs the built-in `brainstorm-check` workflow as a tracked run: it checks the summary, records the approval when it is clean, and commits. A summary with problems, or one not approved, is kept as a draft (exit 1) |
+
+`compose brainstorm` continues the repo's paused or failed brainstorm rather than starting
+another. A run left waiting for a message exits 0, like a completed one; `--json` gives
+`{run_id, turn, reply, status}`. On the CLI, `by` is the repo's git user name (else the OS
+user).
+
+`compose brainstorm status` (and `GET /repos/{repo}/brainstorm`) shows the summary (whether it
+exists, `draft` or `approved`, its revision, who approved it and when, whether compose
+`recorded` the approval, whether a revision is in progress, and how many items of each kind),
+the brainstorm in progress and its turn, and `accounted`: whether clarity's coverage record
+accounts for the approved revision. `compose clarity status` has the same as its
+`brainstorm` key, and one line:
+
+```text
+Brainstorm: none
+Brainstorm: in progress (run run_…, turn 3)
+Brainstorm: draft, not approved (finish it with compose brainstorm)
+Brainstorm: approved revision 2, not yet accounted for by clarity
+Brainstorm: approved revision 2, accounted for
+```
+
+### The design summary
+
+```markdown
+---
+status: draft            # draft | approved
+revision: 1
+approved_by: null        # who approved, as compose recorded it
+approved_at: null
+---
+# Word count: design summary
+
+## Intent
+Writers want a quick word count for Markdown drafts without opening an editor. …
+
+## Goals
+- **G-1** Count the words of a 10 MB Markdown file in under a second.
+## Non-goals
+- **N-1** No PDF or Word files.
+## Anti-goals
+- **A-1** Counting Markdown syntax as words.
+## Constraints
+- **C-1** Python 3.11, standard library only.
+## Approaches
+A single script, a package with a CLI entry point, or an editor plugin. …
+- **D-1** Chose a package with a CLI entry point because it installs with pipx.
+## Open for clarity
+- **O-1** Whether code blocks count as words.
+```
+
+- **The front matter** has four keys, in this order: `status`, `revision`, `approved_by`,
+  `approved_at`. The skill only ever sets `status`. compose alone writes `revision`,
+  `approved_by` and `approved_at`, so the record of who approved comes from compose, not the
+  model.
+- **An approval counts only when compose recorded it**: `status: approved` with `approved_by`
+  and `approved_at` set. A file the skill marked approved that compose never recorded (a
+  conversation stopped right after approval, or a summary approved by hand outside compose)
+  is treated as a draft.
+- **Items** are goals (`G-`), non-goals (`N-`), anti-goals (`A-`), constraints (`C-`),
+  decisions (`D-`) and open points left for clarity (`O-`), plus a number, written exactly
+  `- **G-1** The text.`: a `-` bullet, the ID alone in bold, then the text. compose reads only
+  that shape. The check reports a duplicate ID, an unknown prefix, and near misses that look
+  meant as items: a malformed ID (`**G1**`), punctuation inside the bold (`**G-1:**`), or
+  another list marker (`* **G-1**`, `1. **G-1**`).
+- **IDs are never renumbered, reused or deleted.** A dropped item keeps its line, marked
+  `(withdrawn: <reason>)`; clarity doesn't account for withdrawn items. A new item takes the
+  next free number.
+- **It is part of the clarity fingerprint**, so editing an approved summary after a PASS makes
+  the verdict not current. It isn't published to `.compose/memory/`: feature work reads the
+  clarity documents, which carry the substance.
+
+### Going back
+
+Run `compose brainstorm` again on a repo whose summary is approved and recorded, even after
+clarity passed, and it revises the summary:
+
+- The revision is worked on in `.clarity/design-summary.next.md`, a copy of the approved file
+  set to `draft`. The approved `design-summary.md` stays untouched while the conversation
+  goes on. The conversation starts by playing back what the summary holds and asking what is
+  changing.
+- `design-summary.next.md` is **excluded from the fingerprint**, so an unfinished revision
+  doesn't invalidate a PASS. Clarity never reads it.
+- On approval, compose checks that every ID of the approved revision is still there (withdrawn
+  is fine, deleted is not), moves the file over `design-summary.md` and sets `revision` to the
+  previous one plus 1. The fingerprint changes, the verdict is no longer current, and the
+  coverage record's `design.revision` no longer matches, so the next clarity run must account
+  for the new and changed items.
+- An abandoned revision (`compose abort <run>`) leaves the approved file as it was; the next
+  brainstorm continues from `design-summary.next.md`.
+
+### The foundation lock
+
+Brainstorm and clarity both write the clarity branch, so a repo has one active **foundation
+run** at a time: a brainstorm or a clarity run that is running or paused, or a brainstorm that
+failed (until it is resumed or aborted). Starting a brainstorm, a clarity run or a validation
+while another holds the lock is refused (exit 1, or 409 over the API) with the fix:
+
+```text
+Repo shop already has an active foundation run (run_…, clarity); answer it, or compose abort run_…
+Brainstorm run_… stopped with an error; continue it with compose brainstorm, or compose abort run_…
+```
+
+### How clarity uses the summary
+
+- **As the first source.** When the clarity worktree has a recorded `design-summary.md`,
+  `compose clarity` passes it to `/clarity` before the sources you give, without being told
+  to. A draft summary (a brainstorm that never finished) is left out, with a warning: "An
+  unapproved design summary from an unfinished brainstorm is not used; finish it with compose
+  brainstorm or remove it".
+- **As stated by a person.** A person approved it, so a `G-`, `N-`, `A-` or `C-` item meets
+  the manifest's "stated" test for the area it informs: the area is settled with
+  `basis: "design-summary.md G-3"` and isn't asked again, unless the item is too vague for it.
+  Where an item describes something the code doesn't do yet, that's direction, not a
+  conflict; where a `G-`, `N-`, `A-` or `C-` item contradicts what the code already does, it's
+  a conflict, raised like any other.
+- **Decisions (`D-`)** are choices a person made, not open forks. Each becomes a rule in the
+  document that owns it, even where the code does otherwise. An architecture-level decision
+  (stack, structure, an integration) is also written as an ADR with status `accepted` that
+  cites the item.
+- **Open points (`O-`)** on a `person` area become gap questions, unless the sources settle
+  them. On a `default` area they're inferred, like any default area, and shown in the review
+  question.
+
+### The `design:` coverage section and the verdict
+
+With a recorded summary, `/clarity` writes a `design:` section in `.clarity/coverage.yml`, in
+`draft`, `apply` and interactive mode, with one entry per item that isn't withdrawn:
+
+```yaml
+design:
+  revision: 1                  # the summary revision this accounts for
+  items:
+    - id: G-1
+      covered_by: ["goal/requirements.md#performance"]   # a manifest area
+    - id: D-1
+      covered_by: ["decisions/ADR-001-packaging.md"]     # a document under .clarity/
+    - id: O-1
+      questions: ["Q-014"]     # raised, not yet settled
+    - id: N-1
+      not_applicable: "a non-goal; recorded in goal/problem.md#scope"   # reason required
+```
+
+- **`covered_by`** names areas or documents. A target with `#` must be an area ID of the
+  effective manifest (the shipped one with `.clarity/config.yml` applied); one without must
+  be a document that exists under `.clarity/`. compose's own bookkeeping never counts: `design-summary.md`,
+  `design-summary.next.md`, `coverage.yml`, `questions.yml` and `verdict.yml`.
+- **A design problem** (compose code, no model judgement) is: an item with no entry; an entry
+  with none of `covered_by`, `questions` and `not_applicable`; an entry with only `questions`
+  (raised, not yet covered); a `covered_by` target or a question that doesn't exist; or a
+  `design.revision` that isn't the summary's (a problem of the record as a whole).
+- **The verdict.** `record-verdict`, in both the `clarity` and `clarity-validate` workflows,
+  records FAIL while there is any design problem, even when `/clarity-validate` said PASS.
+  `incomplete` is the model's count plus the number of items with a problem (the record's own
+  problems count as one, under the id `-`), and `verdict.yml` lists them as
+  `design_problems: [{id, problem}]`.
+- **Not the drafting.** The checks after `draft` and `apply` report design problems with the
+  other coverage findings and keep going, so a mixed run still asks the questions `O-` items
+  need. `compose clarity check` reports them (`design: G-1: no entry in coverage.yml design`)
+  and exits 1.
+- **A repo without a recorded summary sees no change**: the same checks, verdict, messages
+  and API shapes as before, apart from the `brainstorm` status key.
+
 ## compose clarity
 
 ```bash
@@ -37,9 +269,11 @@ compose clarity [SOURCES...] [--mode mixed|auto|interactive] [-d] [--json]
 
 Sources are paths or URLs (documents, folders, issues), passed to `/clarity` as given. A
 clarity run is a run like any other: it shows in `compose status`, `compose trace` and
-`compose cost`, and through the [HTTP API](api.md). There is one active clarity run per repo,
-paused ones included: starting another is refused until you answer it, or
-`compose abort <run>`. Every clarity command takes `--repo`; the [CLI reference](cli.md#clarity-and-build)
+`compose cost`, and through the [HTTP API](api.md). There is one active foundation run per
+repo, a clarity run or a brainstorm, paused ones included (and a failed brainstorm): starting
+another is refused until you answer it, or `compose abort <run>` (see
+[The foundation lock](#the-foundation-lock)). With a recorded design summary, it is read
+first. Every clarity command takes `--repo`; the [CLI reference](cli.md#clarity-and-build)
 lists all options.
 
 ### Modes
@@ -277,12 +511,15 @@ Builds branch from the default branch, so they only ever see a foundation that p
 ### Verdict and fingerprint
 
 - The **clarity fingerprint** is a hash over the files under `.clarity/`, leaving out
-  `verdict.yml`, `questions.yml`, `failures/brainstorm/` and `prototypes/`. It's the same for
+  `verdict.yml`, `questions.yml`, `coverage.yml`, `design-summary.next.md` (a revision of the
+  design summary in progress), `failures/brainstorm/` and `prototypes/`. It's the same for
   a branch and a worktree with the same content.
 - After `/clarity-validate`, compose reads its last line (`CLARITY: PASS` or
   `CLARITY: FAIL (<n> incomplete)`; anything else counts as FAIL) and records
   `.clarity/verdict.yml`: `{result, incomplete, fingerprint, run_id, at}`. A verdict is
-  **current** while its fingerprint matches the documents.
+  **current** while its fingerprint matches the documents. With a recorded design summary,
+  any design problem turns it into FAIL and adds `design_problems` (see
+  [The `design:` coverage section and the verdict](#the-design-coverage-section-and-the-verdict)).
 - `compose clarity validate` (`POST /repos/{repo}/clarity/validate`) runs `/clarity-validate`
   as a tracked run, records the verdict and, on PASS, publishes the memory files, commits
   and merges. It exits 1 on FAIL.

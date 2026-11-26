@@ -25,7 +25,7 @@ repo. This page is the authoritative description of the format and its behavior.
 | file | any path passed to `compose run` | e.g. `compose run ./my-flow.yml` |
 
 An id is looked up in the repo, then your user folder, then the built-ins. Workflows
-outside the built-ins cannot use `type: clarity` steps.
+outside the built-ins cannot use `type: clarity` or `type: conversation` steps.
 
 A workflow folder can contain companion files (scripts, prompts, README). Its path is
 available to steps as `context.workflow_dir`. A run keeps a copy of the definition it
@@ -101,7 +101,9 @@ Unknown keys anywhere are errors, so typos are caught by `compose workflow valid
   (`~/.compose/worktrees/<repo>/clarity`, on the `clarity` branch). It has no feature
   (`--feature` is refused, `context.feature` is null, `COMPOSE_FEATURE` is unset and
   `COMPOSE_SCOPE=repo`), skips the pre-run check, and only one repo-scoped run per repo can be
-  running or paused at a time. The built-in `clarity` and `clarity-validate` workflows are
+  running or paused at a time; a failed `brainstorm` run also holds the repo until it is
+  resumed or aborted (see [the foundation lock](clarity.md#the-foundation-lock)). The
+  built-in `brainstorm`, `brainstorm-check`, `clarity` and `clarity-validate` workflows are
   repo-scoped.
 
 ## Inputs
@@ -342,9 +344,13 @@ The child runs in the same feature and worktree as a linked child run. Its decla
 itself directly or through others.
 
 `type: clarity` steps (recording the verdict, publishing the memory files, checking the
-coverage record and the questions with `check-questions`, committing on the clarity branch
-and merging) are compose's own bookkeeping, internal to the built-in clarity
-workflows. A workflow outside compose that uses one is rejected.
+coverage record and the questions with `check-questions`, checking and recording the design
+summary with `check-design-summary`, committing on the clarity branch and merging) are
+compose's own bookkeeping, internal to the built-in clarity and brainstorm workflows. So is
+`type: conversation`, the brainstorm's talk step: one engine turn per execution, resuming the
+previous turn's session, pausing for the person's next message (see
+[Brainstorm](clarity.md#brainstorm)). A workflow outside compose that uses either is
+rejected.
 
 ### Step outputs
 
@@ -633,10 +639,13 @@ Run states: `created → running → completed | paused | failed | aborted`.
 | `full-cycle` | constitution (if missing) → specify → clarify (if `clarify`) → spec review gate → plan → plan review gate → tasks → analyze → implement → converge | `spec`, `feature_name`, `clarify`, `review_spec_verdict`, `review_plan_verdict`, `converge`, `allowed_tools` |
 | `clarity` (repo-scoped) | draft → (questions → apply), while non-approval questions are pending, at most 4 rounds, mixed only → publish memory → validate → record verdict, commit, merge on PASS | `sources`, `mode` (`mixed` or `auto`) |
 | `clarity-validate` (repo-scoped) | validate → record verdict → publish memory (on PASS) → commit, merge on PASS | none |
+| `brainstorm` (repo-scoped) | (talk → check design summary), one turn per message, until the person has approved a summary that passes the check → commit | `sources`, `opening`, `reasoning` |
+| `brainstorm-check` (repo-scoped) | check design summary (records the approval when clean) → commit; run after `compose brainstorm --mode interactive` | none |
 | `bugfix` | bug assess → assessment review gate → (bug fix → test) until the tests pass, at most 3 times and only while the fix changes files → bug test (verify) | `report`, `test_command`, `feature_name`, `review_assessment_verdict`, `allowed_tools` |
 
-Start the clarity workflows with `compose clarity` and `compose clarity validate` (see
-[Clarity and build](clarity.md)); `compose run clarity` works too. `compose build` starts
+Start the clarity workflows with `compose clarity` and `compose clarity validate`, and the
+brainstorm with `compose brainstorm` (see [Clarity and build](clarity.md)); `compose run
+clarity` works too. `compose build` starts
 `defaults.workflow` with the description as its first required string input.
 
 In a background run, implement (and bugfix's fix step) can only run the commands you allow:
