@@ -1,0 +1,154 @@
+"""``conversation`` steps: one engine turn per message, each resuming the last turn's session.
+
+Turn 1 runs the step's skill. After it, each execution of the step is one turn: a fix turn
+when the ``check`` step before it found problems in the design summary, else a person's
+message (given on resume, or asked on a terminal). Without a message the run pauses. The
+conversation's own state (session, turn count, last reply) lives in
+``RunState.conversations[step id]``; a message waits in ``RunState.messages[key]`` until
+its turn succeeds, so a failed turn reruns with the same message.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from typing import TYPE_CHECKING, Any
+
+from compose.clarity import design
+from compose.core.models import StepExec
+from compose.engines.base import EngineTask
+from compose.runner.context import Scope
+from compose.runner.errors import RunPaused
+from compose.runner.steps.base import Outcome
+from compose.runner.steps.engine import run_engine
+from compose.runner.steps.questions import answerer
+from compose.workflows.schema import ConversationStep
+
+if TYPE_CHECKING:
+    from compose.runner.runner import RunContext
+
+CHECK_STEP = "check"
+FIX_PROMPT = "Fix only the format of the design summary; change no item's meaning:\n- "
+FIX_BY = "compose"
+
+
+def _conversation(rc: RunContext, step: ConversationStep) -> dict[str, Any]:
+    return rc.state.conversations.setdefault(
+        step.id,
+        {
+            "session_id": None,
+            "turn": 0,
+            "fixes": 0,
+            "approved_by": None,
+            "reply": None,
+            "file": None,
+            "logged_turn": 0,
+        },
+    )
+
+
+def _check_problems(rc: RunContext) -> list[str]:
+    """What the ``check`` step last found; none when there is no check step (yet)."""
+    check = rc.results.get(CHECK_STEP) or {}
+    found = (check.get("output") or {}).get("problems") or []
+    return [str(p) for p in found]
+
+
+async def _message(rc: RunContext, key: str, reply: str) -> dict[str, str] | None:
+    """The person's message for this turn: given on resume, else asked on a terminal."""
+    message = rc.state.messages.get(key)
+    if message is not None:
+        return message
+    interaction = rc.runner.interaction
+    ask = interaction.ask_message
+    if not (interaction.interactive and ask is not None):
+        return None
+    text = await asyncio.to_thread(ask, reply)
+    if text is None or not text.strip():
+        return None
+    message = {"text": text, "by": answerer(rc.worktree)}
+    rc.state.messages[key] = message  # a failed turn reruns with it
+    return message
+
+
+async def execute(rc: RunContext, step: ConversationStep, row: StepExec, scope: Scope) -> Outcome:
+    key = scope.key(step.id)
+    conv = _conversation(rc, step)
+    turn = conv["turn"] + 1
+    first = conv["turn"] == 0
+    fixing = False
+    if first:
+        settings = rc.engine_settings(step, scope)
+        if not rc.runner.engines.get(settings.engine).resumes_sessions:
+            return Outcome.failed(
+                f"{settings.engine} can't continue a session; "
+                "use compose brainstorm --mode interactive"
+            )
+        path = design.prepare(rc.worktree)
+        conv["file"] = str(path.relative_to(rc.worktree))
+        args = (rc.render_text(step.input.args, scope).strip() or None) if step.input.args else None
+        task = EngineTask.skill(step.command, args)
+        by = rc.run.started_by or answerer(rc.worktree)
+    elif problems := _check_problems(rc):
+        if conv["fixes"] >= step.max_fix_turns:
+            listed = "\n- ".join(problems)
+            return Outcome.failed(
+                f"the design summary still has problems after {conv['fixes']} fix turn(s):\n"
+                f"- {listed}"
+            )
+        task = EngineTask.prompt(FIX_PROMPT + "\n- ".join(problems))
+        by = FIX_BY
+        fixing = True
+    else:
+        message = await _message(rc, key, conv["reply"] or "")
+        if message is None:
+            rc.emit(
+                "message_waiting",
+                exec_id=row.id,
+                step_id=step.id,
+                key=key,
+                turn=conv["turn"],
+                reply=conv["reply"] or "",
+            )
+            raise RunPaused(step.id, "waiting for your message")
+        if conv["logged_turn"] != turn:  # once per message, even when its turn is retried
+            rc.emit(
+                "person_message", exec_id=row.id, turn=turn, by=message["by"], text=message["text"]
+            )
+            conv["logged_turn"] = turn
+        rc.save_state()
+        task = EngineTask.prompt(message["text"])
+        by = message["by"]
+
+    result = await run_engine(
+        rc,
+        task,
+        step,
+        step.limits,
+        row,
+        step_exec_id=row.id,
+        scope=scope,
+        resume_session=conv["session_id"],
+    )
+    if not result.ok:
+        # the message stays for the rerun, and so does the last good session
+        return Outcome.failed(result.error or "failed", session_id=result.session_id)
+
+    rc.state.messages.pop(key, None)
+    conv["session_id"] = result.session_id or conv["session_id"]
+    conv["turn"] = turn
+    reply = result.final_text or ""
+    conv["reply"] = reply
+    rc.emit("agent_reply", exec_id=row.id, turn=turn, text=reply)
+
+    path = rc.worktree / (conv["file"] or design.working_path(rc.worktree))
+    approved = design.is_approved(path)
+    if first:
+        if approved:  # turn 1 can't be approved: no person has spoken yet
+            design.set_draft(path)
+            approved = False
+    elif fixing:
+        conv["fixes"] += 1  # the person's approval (approved_by) stands
+    else:
+        conv["fixes"] = 0
+        conv["approved_by"] = by if approved else None
+    return Outcome.ok(turn=turn, approved=approved, session_id=conv["session_id"], reply=reply)

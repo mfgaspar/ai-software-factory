@@ -211,6 +211,23 @@ class CommandStep(BaseStep, EngineSettings):
         return self.input.args
 
 
+class ConversationStep(BaseStep, EngineSettings):
+    """A conversation with a person: one engine turn per message, each resuming the last
+    turn's session. Turn 1 runs ``command``; allowed only in built-in workflows."""
+
+    TEMPLATE_FIELDS: ClassVar[tuple[str, ...]] = ("args",)
+
+    type: Literal["conversation"] = "conversation"
+    command: str = Field(min_length=1)
+    input: CommandInput = Field(default_factory=CommandInput)
+    limits: Limits = Field(default_factory=Limits)
+    max_fix_turns: int = Field(default=3, ge=0)
+
+    @property
+    def args(self) -> str | None:
+        return self.input.args
+
+
 class PromptStep(BaseStep, EngineSettings):
     """Send an inline prompt to the engine."""
 
@@ -392,6 +409,7 @@ def _default_step_type(value: Any) -> Any:
 Step = Annotated[
     Annotated[
         CommandStep
+        | ConversationStep
         | PromptStep
         | ShellStep
         | GateStep
@@ -409,7 +427,7 @@ Step = Annotated[
     BeforeValidator(_default_step_type),
 ]
 
-ENGINE_STEP_TYPES = (CommandStep, PromptStep)
+ENGINE_STEP_TYPES = (CommandStep, PromptStep, ConversationStep)
 
 for _model in (IfStep, SwitchStep, WhileStep, DoWhileStep, FanOutStep):
     _model.model_rebuild()

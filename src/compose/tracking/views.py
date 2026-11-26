@@ -133,15 +133,21 @@ def _paused_target(home: Home, run: Run) -> tuple[RunFiles, str | None, str] | N
     return files, key, owner
 
 
-def _questions_event(files: RunFiles, key: str | None) -> dict[str, Any] | None:
-    """The ``questions_waiting`` event of the step paused at ``key``, if it's a questions
-    step."""
+def _waiting_event(files: RunFiles, key: str | None, kind: str) -> dict[str, Any] | None:
+    """The ``kind`` event (``questions_waiting``, ``message_waiting``) of the step paused at
+    ``key``, if that step wrote one since the run last started."""
     for event in reversed(files.read_events()):
-        if event.get("type") == "questions_waiting":
+        if event.get("type") == kind:
             return event if key and event.get("key") == key else None
         if event.get("type") == "run_started":
             return None
     return None
+
+
+def _questions_event(files: RunFiles, key: str | None) -> dict[str, Any] | None:
+    """The ``questions_waiting`` event of the step paused at ``key``, if it's a questions
+    step."""
+    return _waiting_event(files, key, "questions_waiting")
 
 
 def waiting_gate(home: Home, run: Run) -> dict[str, Any] | None:
@@ -150,7 +156,7 @@ def waiting_gate(home: Home, run: Run) -> dict[str, Any] | None:
     if target is None:
         return None
     files, key, owner = target
-    asked = _questions_event(files, key)
+    asked = _questions_event(files, key) or _waiting_event(files, key, "message_waiting")
     waiting = (
         None
         if asked is not None
@@ -185,6 +191,51 @@ def waiting_questions(home: Home, run: Run) -> list[dict[str, Any]] | None:
     return [
         found[qid].model_dump(mode="json") for qid in ids if qid in found and found[qid].is_pending
     ]
+
+
+def waiting_message(home: Home, run: Run) -> dict[str, Any] | None:
+    """What a run paused at a ``conversation`` step waits for: the person's next message
+    after turn ``turn``, whose reply was ``reply``. None when it waits for anything else."""
+    target = _paused_target(home, run)
+    if target is None:
+        return None
+    files, key, _ = target
+    event = _waiting_event(files, key, "message_waiting")
+    if event is None:
+        return None
+    return {
+        "step_id": event.get("step_id"),
+        "kind": "message",
+        "turn": event.get("turn"),
+        "reply": event.get("reply"),
+    }
+
+
+def conversation(home: Home, run: Run) -> list[dict[str, Any]]:
+    """Both sides of a run's conversation, in the order they were said."""
+    said: list[dict[str, Any]] = []
+    for event in RunFiles(home.run_dir(run.id)).read_events():
+        kind = event.get("type")
+        if kind == "person_message":
+            said.append(
+                {
+                    "turn": event.get("turn"),
+                    "from": "person",
+                    "by": event.get("by"),
+                    "text": event.get("text"),
+                    "at": event.get("ts"),
+                }
+            )
+        elif kind == "agent_reply":
+            said.append(
+                {
+                    "turn": event.get("turn"),
+                    "from": "agent",
+                    "text": event.get("text"),
+                    "at": event.get("ts"),
+                }
+            )
+    return said
 
 
 def run_brief(db: Database, run: Run) -> dict[str, Any]:
@@ -227,6 +278,7 @@ def _waiting(home: Home, run: Run) -> dict[str, Any] | None:
     waiting = waiting_gate(home, run)
     if waiting is not None:
         waiting["questions"] = waiting_questions(home, run)
+        waiting.update(waiting_message(home, run) or {})
     return waiting
 
 

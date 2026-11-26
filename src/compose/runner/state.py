@@ -80,6 +80,10 @@ class RunState:
     retry_gates: list[str] = field(default_factory=list)
     children: dict[str, str] = field(default_factory=dict)  # key -> child run id
     gate_choices: dict[str, str] = field(default_factory=dict)  # key -> decision given on resume
+    # key -> a person's message given on resume ({text, by}), kept until its turn succeeds
+    messages: dict[str, dict[str, str]] = field(default_factory=dict)
+    # conversation step id -> {session_id, turn, fixes, approved_by, reply, file, logged_turn}
+    conversations: dict[str, dict[str, Any]] = field(default_factory=dict)
     snapshots: dict[str, str] = field(default_factory=dict)  # exec id -> tree at step start
     workflow_dir: str | None = None
     workflow_source: str | None = None

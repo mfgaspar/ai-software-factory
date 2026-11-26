@@ -30,7 +30,9 @@ log = logging.getLogger(__name__)
 
 # Steps whose usage is their own (control steps' totals are their children's, so counting
 # them would count twice).
-LEAF_TYPES = frozenset({"command", "prompt", "shell", "gate", "questions", "clarity"})
+LEAF_TYPES = frozenset(
+    {"command", "prompt", "shell", "gate", "questions", "clarity", "conversation"}
+)
 
 
 def _id(label: str, bits: int) -> int:

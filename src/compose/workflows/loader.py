@@ -96,13 +96,21 @@ def load_path(path: Path, source: Source = "file") -> LoadedWorkflow:
     return LoadedWorkflow(definition, file, source)
 
 
+INTERNAL_STEP_KINDS = ("clarity", "conversation")
+
+
 def _reject_internal_steps(definition: Workflow, file: Path) -> None:
-    """``type: clarity`` steps are compose's own: only built-in workflows may use them."""
-    internal = [where for where, step, _ in definition.iter_steps() if step.kind == "clarity"]
+    """``type: clarity`` and ``type: conversation`` steps are compose's own: only built-in
+    workflows may use them."""
+    internal = [
+        (where, step.kind)
+        for where, step, _ in definition.iter_steps()
+        if step.kind in INTERNAL_STEP_KINDS
+    ]
     if internal:
         details = "\n".join(
-            f"  {where}: type clarity is internal to compose's built-in workflows"
-            for where in internal
+            f"  {where}: type {kind} is internal to compose's built-in workflows"
+            for where, kind in internal
         )
         raise WorkflowError(f"{file}: invalid workflow:\n{details}")
 

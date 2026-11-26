@@ -246,7 +246,7 @@ def ask_question(q: Question, out: Console | None = None) -> str:
 # tools that write a file: Claude Code's, then Copilot's
 WRITE_TOOLS = frozenset({"Write", "Edit", "MultiEdit", "NotebookEdit", "create", "edit"})
 PATH_KEYS = ("file_path", "notebook_path", "path")
-ENGINE_STEPS = frozenset({"command", "prompt"})
+ENGINE_STEPS = frozenset({"command", "prompt", "conversation"})
 HINT_KEYS = (
     "file_path",
     "notebook_path",

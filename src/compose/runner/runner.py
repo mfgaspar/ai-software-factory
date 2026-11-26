@@ -54,7 +54,16 @@ from compose.runner.errors import (
     StepFailed,
 )
 from compose.runner.state import CompletedStep, RunFiles, RunState, check_transition
-from compose.runner.steps import clarity, control, engine, gate, questions, shell, subworkflow
+from compose.runner.steps import (
+    clarity,
+    control,
+    conversation,
+    engine,
+    gate,
+    questions,
+    shell,
+    subworkflow,
+)
 from compose.runner.steps.base import Outcome
 from compose.tracking import journal, records
 from compose.tracking.aggregate import LEAF
@@ -82,6 +91,7 @@ LEAF_EXECUTORS: dict[str, LeafExecutor] = {
     "gate": gate.execute,
     "questions": questions.execute,
     "clarity": clarity.execute,
+    "conversation": conversation.execute,
 }
 CONTROL_EXECUTORS: dict[str, LeafExecutor] = {
     "if": control.execute_if,
@@ -114,6 +124,8 @@ class Interaction:
     ask_gate: Callable[[str, list[str]], str] | None = None
     ask_confirm: Callable[[str], bool] | None = None
     ask_question: Callable[[Question], str] | None = None
+    # the last reply -> the person's next message, or None to leave the run paused
+    ask_message: Callable[[str], str | None] | None = None
 
 
 @dataclass
@@ -852,7 +864,7 @@ class Runner:
         default = meta.engine or self.config.defaults.engine
         names = {default}
         for _, step, _ in definition.iter_steps():
-            if step.kind in ("command", "prompt"):
+            if step.kind in ("command", "prompt", "conversation"):
                 names.add(getattr(step, "engine", None) or default)
         for hooks_list in definition.hooks.values():
             for hook in hooks_list:
@@ -1066,6 +1078,8 @@ class Runner:
         from compose.tracking import views  # tracking reads the runner's files
 
         try:
+            if views.waiting_message(self.home, rc.run) is not None:
+                return "is waiting for your message"
             asked = views.waiting_questions(self.home, rc.run)
             if asked:
                 return f"is waiting for your answers ({', '.join(q['id'] for q in asked)})"
@@ -1154,16 +1168,30 @@ class Runner:
         return await self.execute(run.id)
 
     async def resume(
-        self, run_id: str, inputs: dict[str, Any] | None = None, *, choice: str | None = None
+        self,
+        run_id: str,
+        inputs: dict[str, Any] | None = None,
+        *,
+        choice: str | None = None,
+        message: str | None = None,
+        by: str | None = None,
     ) -> Run:
-        """Continue a paused or failed run, optionally with new inputs or a gate choice."""
-        self.prepare_resume(run_id, inputs, choice=choice)
+        """Continue a paused or failed run, optionally with new inputs, a gate choice or a
+        person's message for a conversation step."""
+        self.prepare_resume(run_id, inputs, choice=choice, message=message, by=by)
         return await self.execute(run_id)
 
     def prepare_resume(
-        self, run_id: str, inputs: dict[str, Any] | None = None, *, choice: str | None = None
+        self,
+        run_id: str,
+        inputs: dict[str, Any] | None = None,
+        *,
+        choice: str | None = None,
+        message: str | None = None,
+        by: str | None = None,
     ) -> Run:
-        """Check a run can be resumed and record new inputs or a gate choice (no execution)."""
+        """Check a run can be resumed and record new inputs, a gate choice or a message
+        (no execution)."""
         run, files, state, definition = self._load(run_id)
         if run.parent_run_id is not None:
             raise RunError(f"{run_id} is a child run; resume its parent {run.parent_run_id}")
@@ -1182,7 +1210,22 @@ class Runner:
             target_files, target_state = self._deepest_paused(run_id, state)
             target_state.gate_choices[target_state.paused_at or ""] = choice
             target_files.write_state(target_state)
+        if message is not None:
+            self._record_message(run, state, message, by)
         return run
+
+    def _record_message(self, run: Run, state: RunState, text: str, by: str | None) -> None:
+        """Keep a person's message for the conversation step the run is paused at."""
+        from compose.tracking import views  # tracking reads the runner's files
+
+        if run.status is not RunStatus.PAUSED or views.waiting_message(self.home, run) is None:
+            raise RunError(f"Run {run.id} is not waiting for a message")
+        if not text.strip():
+            raise RunError("A message can't be empty")
+        target_files, target_state = self._deepest_paused(run.id, state)
+        speaker = by or run.started_by or getpass.getuser()
+        target_state.messages[target_state.paused_at or ""] = {"text": text, "by": speaker}
+        target_files.write_state(target_state)
 
     def _deepest_paused(self, run_id: str, state: RunState) -> tuple[RunFiles, RunState]:
         """The run (this one or a child) whose gate is waiting."""
