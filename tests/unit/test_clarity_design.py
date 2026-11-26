@@ -114,3 +114,36 @@ def test_next_file_is_not_fingerprinted(git_repo: Path) -> None:
     before = fingerprint.of_dir(git_repo)
     write(git_repo / design.NEXT_FILE, SAMPLE)
     assert fingerprint.of_dir(git_repo) == before
+
+
+CRLF = SAMPLE.replace("\n", "\r\n").replace("Fast", "Rápido ✓")
+
+
+def _body(data: bytes) -> bytes:
+    return data.split(b"---\r\n", 2)[2]
+
+
+def test_approve_keeps_crlf_and_non_ascii_body_bytes(tmp_path: Path) -> None:
+    path = tmp_path / design.DESIGN_FILE
+    path.parent.mkdir(parents=True)
+    path.write_bytes(CRLF.encode())
+    done = design.approve(tmp_path, "Rui", datetime(2026, 11, 26, tzinfo=UTC))
+    assert done.status == "approved" and done.items[0].text == "Rápido ✓"
+    assert _body(path.read_bytes()) == _body(CRLF.encode())
+
+
+def test_set_draft_keeps_crlf_and_non_ascii_body_bytes(tmp_path: Path) -> None:
+    path = tmp_path / design.DESIGN_FILE
+    path.parent.mkdir(parents=True)
+    path.write_bytes(CRLF.replace("status: draft", "status: approved").encode())
+    design.set_draft(path)
+    assert not design.is_approved(path)
+    assert _body(path.read_bytes()) == _body(CRLF.encode())
+
+
+def test_malformed_ids_are_problems() -> None:
+    text = SAMPLE + "- **G1** a\n- **g-1** b\n- **G-** c\n"
+    found = design.problems(text, None)
+    for bad in ("G1", "g-1", "G-"):
+        assert any(p.startswith(f"{bad} ") for p in found), bad
+    assert len(found) == 3

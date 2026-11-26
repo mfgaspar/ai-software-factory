@@ -13,8 +13,10 @@ ever rewritten, the body is kept byte for byte.
 
 from __future__ import annotations
 
+import os
 import re
 import shutil
+import tempfile
 from collections import Counter
 from dataclasses import dataclass
 from datetime import datetime
@@ -24,7 +26,6 @@ from typing import Any, Literal
 import yaml
 
 from compose.runner.errors import InputError
-from compose.runner.state import atomic_write
 
 DESIGN_FILE = ".clarity/design-summary.md"
 NEXT_FILE = ".clarity/design-summary.next.md"
@@ -32,6 +33,27 @@ PREFIXES = ("G", "N", "A", "C", "D", "O")
 _KEYS = ("status", "revision", "approved_by", "approved_at")
 _FRONT = re.compile(r"\A---[ \t]*\r?\n(.*?)\r?\n---[ \t]*(?:\r?\n|\Z)", re.DOTALL)
 _ITEM = re.compile(r"^\s*-\s+\*\*([A-Z])-(\d+)\*\*\s*(.*)$")
+_BOLD_LED = re.compile(r"^\s*-\s+\*\*(\S+?)\*\*")
+
+
+def _read(path: Path) -> str:
+    """The file as UTF-8 text with its line endings untouched."""
+    return path.read_bytes().decode("utf-8")
+
+
+def _write(path: Path, text: str) -> None:
+    """Write UTF-8 text byte for byte (no newline translation) via a temp file and rename."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(text.encode("utf-8"))
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(tmp, path)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
 
 
 @dataclass(frozen=True)
@@ -81,6 +103,9 @@ def _items(text: str) -> tuple[list[Item], list[str]]:
     for line in text.splitlines():
         match = _ITEM.match(line)
         if match is None:
+            bold = _BOLD_LED.match(line)
+            if bold is not None:
+                found.append(f"{bold.group(1)} is not a valid item ID (write it like G-1)")
             continue
         letter, number, rest = match.groups()
         item_id = f"{letter}-{number}"
@@ -123,7 +148,7 @@ def parse(text: str) -> tuple[Summary | None, list[str]]:
 def load(path: Path) -> Summary | None:
     """The summary in ``path``, or None when it's missing or unusable."""
     try:
-        text = path.read_text()
+        text = _read(path)
     except (OSError, UnicodeDecodeError):
         return None
     return parse(text)[0]
@@ -177,18 +202,21 @@ def _rewrite_front(text: str, changes: dict[str, Any]) -> str | None:
     ordered = {key: data[key] for key in _KEYS if key in data}
     ordered.update({key: value for key, value in data.items() if key not in ordered})
     front = yaml.safe_dump(ordered, sort_keys=False)
+    if "\r\n" in text[: match.end()]:
+        front = front.replace("\n", "\r\n")
+        return f"---\r\n{front}---\r\n{text[match.end() :]}"
     return f"---\n{front}---\n{text[match.end() :]}"
 
 
 def set_draft(path: Path) -> None:
     """Set ``status: draft``; a file without usable front matter is left for the check."""
     try:
-        text = path.read_text()
+        text = _read(path)
     except (OSError, UnicodeDecodeError):
         return
     updated = _rewrite_front(text, {"status": "draft"})
     if updated is not None and updated != text:
-        atomic_write(path, updated)
+        _write(path, updated)
 
 
 def approve(workdir: Path, by: str, at: datetime) -> Summary:
@@ -196,7 +224,7 @@ def approve(workdir: Path, by: str, at: datetime) -> Summary:
     revising = _approved(workdir)
     path = working_path(workdir)
     try:
-        text = path.read_text()
+        text = _read(path)
     except (OSError, UnicodeDecodeError) as exc:
         raise InputError(f"there is no design summary to approve at {path}") from exc
     current, _ = parse(text)
@@ -215,7 +243,7 @@ def approve(workdir: Path, by: str, at: datetime) -> Summary:
     )
     assert updated is not None
     target = workdir / DESIGN_FILE
-    atomic_write(target, updated)
+    _write(target, updated)
     if path != target:
         path.unlink()
     summary = load(target)
