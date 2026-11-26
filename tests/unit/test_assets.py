@@ -37,6 +37,7 @@ CLARITY_SKILLS = [
     "clarity-api-contracts",
     "clarity-approve",
     "clarity-architecture",
+    "clarity-brainstorm",
     "clarity-configure",
     "clarity-conventions",
     "clarity-data-model",

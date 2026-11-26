@@ -34,8 +34,10 @@ command line, from an HTTP API, or by hand inside Claude Code with the same skil
   `/clarity` writes and validates a project's problem, goals, non-functional requirements and
   standards, solution, failure analysis, architecture, ADRs, product brief, UX standards, API
   conventions, data rules and setup guide in `.clarity/` (adapted from microsoft/clarity-agent,
-  MIT). The compose skills then specify and plan each feature within those rules. See
-  [Clarity and build](docs/clarity.md).
+  MIT). Before it, `/clarity-brainstorm` talks a rough idea through, one question at a time,
+  into an approved design summary that `/clarity` reads first (adapted from the
+  `brainstorming` skill of obra/superpowers, MIT). The compose skills then specify and plan
+  each feature within those rules. See [Clarity and build](docs/clarity.md).
 - **Workflows**, the engine underneath, chain those skills with shell steps, review gates,
   question steps, loops, branches and hooks. `automated` (what `compose build` runs),
   `quick`, `full-cycle` and `bugfix` are built in, plus `clarity` and `clarity-validate`,

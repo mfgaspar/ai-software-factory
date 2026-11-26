@@ -486,7 +486,9 @@ def test_skill_writes_only_known_documents(skill: str) -> None:
     """Every `.clarity/<path>.md` a skill names is a manifest document, companion, or a
     documented family of files (ADRs, failure modes, brainstorm output, prototypes)."""
     body = skill_body(skill)
-    known = set(DOCUMENTS) | set(MANIFEST["companions"]) | {"messaging.md"}
+    # the design summary and its revision in progress: compose's files, written by the brainstorm
+    summary = {"design-summary.md", "design-summary.next.md"}
+    known = set(DOCUMENTS) | set(MANIFEST["companions"]) | {"messaging.md"} | summary
     families = (
         "decisions/ADR-",
         "failures/failure-",
@@ -498,6 +500,20 @@ def test_skill_writes_only_known_documents(skill: str) -> None:
     )
     for path in re.findall(r"\.clarity/([\w./<>-]+\.md)", body):
         assert path in known or path.startswith(families), f"{skill}: .clarity/{path}"
+
+
+def test_brainstorm_skill_ships_with_its_license() -> None:
+    root = SKILLS / "clarity-brainstorm"
+    assert "MIT" in (root / "LICENSE.txt").read_text()
+    text = (root / "SKILL.md").read_text()
+    assert "name: clarity-brainstorm" in text
+    assert ".clarity/design-summary.md" in text and ".clarity/design-summary.next.md" in text
+    assert "docs/superpowers/specs" not in text and "writing-plans" not in text
+
+
+def test_clarity_skill_reads_the_design_summary_and_writes_the_design_section() -> None:
+    text = (SKILLS / "clarity" / "SKILL.md").read_text()
+    assert "design-summary.md" in text and "design:" in text and "covered_by" in text
 
 
 def test_produced_by_skills_are_all_shipped() -> None:

@@ -96,6 +96,16 @@ feedback or decisions made elsewhere. New information outranks the files.
 
 ### 1. Inputs — read once, reuse everywhere
 
+- **The design summary comes first.** When `.clarity/design-summary.md` is an **approved
+  summary**, read it before any other source, whether or not it was named. Approved means
+  compose recorded it: its front matter has `status: approved` and both `approved_by` and
+  `approved_at` set. It is the outcome of a brainstorm a person approved: each item in it
+  (`G-`, `N-`, `A-`, `C-`, `D-`, `O-` with a number) counts as stated by a person, and
+  **The design summary** (under **Areas and the coverage record**) says how each kind is
+  used. A summary that isn't approved (a brainstorm that never finished) is not used: note
+  in the inputs summary that an unapproved design summary from an unfinished brainstorm was
+  left out. Never read `.clarity/design-summary.next.md` (a revision still being talked
+  through), and never edit either file: they belong to the brainstorm and compose.
 - **Read everything supplied, before asking anything.** Folders are read recursively, but
   skip generated files, dependencies and binaries.
 - **URLs.** Decide whether to fetch each one first:
@@ -115,6 +125,8 @@ feedback or decisions made elsewhere. New information outranks the files.
   PRD for v1. Informs problem, stakeholders, requirements, prd"). Also list conflicts you
   notice between sources, or between the sources and the code. Every later step uses this
   summary instead of re-reading. Re-running with new material adds a new `## Inputs` section.
+  The design summary's line gives its `revision`. It is new material only when that revision
+  is not the one `coverage.yml` accounts for (`design.revision`).
 
 ### 2. Configure
 
@@ -358,7 +370,9 @@ edit.
 entry as it is unless one of these happened:
 
 - **New material.** This run's inputs summary lists a source that informs the area's
-  document. Rate that document's areas again.
+  document. Rate that document's areas again. For the design summary, that is a revision
+  `coverage.yml` doesn't account for yet, and only the areas its new and changed items
+  inform.
 - **An answer.** `apply` applied a question that names the area.
 - **A person's edit.** The document's body hash differs from the one recorded under
   `documents`. Rate that document's areas again.
@@ -384,6 +398,11 @@ is simply followed:
 - a source that is silent, vaguer or less detailed than the code;
 - a source that is out of date on a detail nobody would have to decide (a renamed file, an
   old version number).
+
+The approved design summary is intent, so the same holds for it, with one difference. Where it
+describes something the code doesn't do yet, that is direction, not a conflict: follow the
+summary. Where it plainly contradicts something the code already does, that is a conflict,
+raised like any other.
 
 Raise a conflict on the area whose `what` covers the disputed fact, in the document that
 will hold the rule once it is answered. When more than one area qualifies, take the first
@@ -411,11 +430,73 @@ one round, in this order: conflicts, blocking unknowns, ADRs, then the other gap
 manifest order. An area over the cap stays `needs-person` with no question, and the next
 round raises it. Setup, review and approval questions don't count.
 
+**The design summary.** When `.clarity/design-summary.md` is an approved summary (see step
+1), every item in it that isn't marked `(withdrawn: …)` is used and accounted for, by the
+same rules on every run:
+
+- **It counts as stated by a person.** A person approved it, so an item meets the `stated`
+  test of the area it informs: the area is `settled`, with the item as its basis (`basis:
+  "design-summary.md G-3"`), and is not asked about again. Where the item is too vague to
+  settle the area, rate the area as for any source that is silent on that point.
+- **Goals, non-goals, anti-goals and constraints** (`G-`, `N-`, `A-`, `C-`) are written into
+  the document that owns them, in its own terms: success criteria, scope, requirements and
+  constraints, standards.
+- **Decisions** (`D-`) are closed choices, not open forks: never a `proposed` ADR, never a
+  question. Write each as a rule in the document that owns it. When it is an
+  architecture-level choice (the stack, the structure, an integration), also write an ADR
+  for it, numbered and listed in `decisions/index.md` as `clarity-decision` does, with
+  `status: accepted`, `date:` the summary's `approved_at` date, and a Decision that cites the
+  item (`design-summary.md D-2, approved by <approved_by>`), so the record of the decision
+  is kept.
+- **Open items** (`O-`) are what the brainstorm left for clarity to settle, and are raised as
+  questions on the area they belong to. That area is `needs-person`, with basis
+  "design-summary.md O-1 leaves it open", and gets a `gap` question, under the cap like any
+  other; when the area already has a question, the item becomes one of its `details`. An
+  open architecture fork becomes a `proposed` ADR, asked through
+  `decisions/index.md#decisions`. An `O-` item that belongs only to a `default` area is
+  settled the way that area is: filled, marked as inferred, and named in the review.
+
+**Write the `design:` section** of `coverage.yml`, in `draft` and `apply`, after rating the
+areas: `revision` is the summary's `revision`, and `items` has one entry per item that isn't
+withdrawn, saying how it is accounted for:
+
+```yaml
+design:
+  revision: 2
+  items:
+    - id: G-3
+      covered_by: ["goal/problem.md#success-criteria"]
+    - id: D-2
+      covered_by: ["goal/requirements.md#stack", "decisions/ADR-004-postgres.md"]
+    - id: O-1
+      questions: ["Q-012"]
+    - id: A-1
+      not_applicable: "about how the team works, which no foundation document holds"
+```
+
+- **`covered_by`** lists where the item now stands. A target with `#` is an area id from the
+  effective manifest (`<document path>#<area id>`). A target without `#` is a document that
+  exists under `.clarity/`, written relative to it (`decisions/ADR-004-postgres.md`). Never
+  point at compose's own files: `design-summary.md`, `design-summary.next.md`,
+  `coverage.yml`, `questions.yml`, `verdict.yml`.
+- **`questions`** lists the `Q-###` ids raised for the item. An item that has only
+  `questions` is not yet covered: it keeps the verdict at FAIL until its question is settled
+  and `apply` adds the area to its `covered_by`. An item whose question waits over the cap
+  has no entry until the question is raised.
+- **`not_applicable`** is a reason, for an item no document of the effective manifest should
+  hold (its document is N/A, say). Prefer `covered_by` whenever a document holds the item.
+- Keep the entries of an earlier revision for the items that are unchanged and still hold.
+  Entries for ids the summary doesn't have are ignored.
+
 **Check before you finish.** As the last action of `draft` and of `apply`, run
 `compose clarity check`. It lists every place the record or the questions break these
-rules. Fix what it reports and run it again, at most twice; name anything it still reports
-in your closing line. If the command isn't available, check the rules of this section
-yourself.
+rules, and, when there is an approved design summary, every design problem: an item with no
+entry, a target or question that doesn't exist, a `design.revision` that isn't the
+summary's, an entry with nothing in it, or one with only `questions`. Fix what it reports
+and run it again, at most twice; name anything it still reports in your closing line. An
+item that waits on a pending question is reported until the question is answered: that is
+expected, and never a reason to cover it with something it isn't. If the command isn't
+available, check the rules of this section yourself.
 
 ### `draft`
 
@@ -452,6 +533,9 @@ Unattended: never ask anything. Run steps 0–5 in drafting-only form:
      leaving it out, or recording it as not known, as an option when the sources can't fill
      it. Raise them all now, in this round: one found later costs the person a whole extra
      round;
+   - with an approved design summary, the `O-` items' questions among them, and the
+     `design:` section of `coverage.yml` written once they are raised, as **The design
+     summary** says;
    - a `gap` question (document `goal/open-questions.md`, area
      `goal/open-questions.md#blocking-unknowns`) for each unresolved question with
      `**Blocking:** yes`, instead of running its strategy skill with the user. Offer
@@ -495,7 +579,9 @@ Unattended: never ask anything. Apply every answered question that isn't `obsole
   names the question. Add `Q-### (answered_by)` to the document's `sources:`. It stays draft.
   In `coverage.yml`, every area that lists the question becomes `settled` with basis
   `Q-### (answered_by)`; an answer of "not known" or "leave it out" settles it too. An area
-  of several items stays `needs-person` while another of its items is open.
+  of several items stays `needs-person` while another of its items is open. A design summary
+  item that lists the question in `design:` gets the area (and any document the answer
+  wrote, such as an ADR) added to its `covered_by`, keeping its `questions`.
   Two kinds of gap have no placeholder:
   - **A blocking open question** (document `goal/open-questions.md`). Add the answer to the
     question's Findings. When it settles the question, move it to
@@ -545,7 +631,11 @@ Then, in a new round:
 ADR **only** from an answer that chooses one of its options, and records
 approvals **only** from an approval question answered by its approver. New gap and conflict
 questions follow **Areas and the coverage record**: raise first the `needs-person` areas an
-earlier round left over the cap. Finish with the check (**Check before you finish**). End
+earlier round left over the cap. With an approved design summary, write the `design:` section
+again for what this pass changed (**The design summary**): every item has an entry, except
+one whose question still waits over the cap, and an item raised as a question this round
+lists it. Finish with the check
+(**Check before you finish**). End
 with one line: what was applied, how many questions are pending, by kind, and the areas by
 status.
 
@@ -649,7 +739,8 @@ unsure whether a point needs a person, infer it and name it in the review.
 ## Rules
 
 - Write only inside `.clarity/` (prototypes only in `.clarity/prototypes/`). Never change the
-  project's code or the shipped templates.
+  project's code or the shipped templates, and never edit `.clarity/design-summary.md` or
+  `.clarity/design-summary.next.md`: the brainstorm writes them.
 - Never mark a document complete or N/A without the user's confirmation: in `draft` and
   `apply`, only a recorded `confirm` review answer is one. Never decide N/A alone, and never N/A
   a `never_na` document.
