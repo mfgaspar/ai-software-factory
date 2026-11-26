@@ -1199,33 +1199,47 @@ class Runner:
             raise RunError(
                 f"Run {run_id} is {run.status.value}; only paused or failed runs can be resumed"
             )
+        # check everything before recording anything
+        waits_for_message = self._waits_for_message(run)
+        if choice is not None:
+            if not state.paused_at:
+                raise RunError(f"Run {run_id} is not waiting at a gate")
+            if waits_for_message:
+                raise RunError(f"Run {run_id} is waiting for a message, not a gate choice")
+        if message is not None:
+            if not waits_for_message:
+                raise RunError(f"Run {run_id} is not waiting for a message")
+            if not message.strip():
+                raise RunError("A message can't be empty")
         if inputs:
             merged = {**run.inputs, **inputs}
             run.inputs = self.resolve_inputs(definition, merged, ask_missing=False)
             store.update(self.db, run)
             files.write_inputs(run.inputs)
         if choice is not None:
-            if not state.paused_at:
-                raise RunError(f"Run {run_id} is not waiting at a gate")
             target_files, target_state = self._deepest_paused(run_id, state)
             target_state.gate_choices[target_state.paused_at or ""] = choice
             target_files.write_state(target_state)
         if message is not None:
-            self._record_message(run, state, message, by)
+            target_files, target_state = self._deepest_paused(run_id, state)
+            speaker = by or self._answerer(run, state)
+            target_state.messages[target_state.paused_at or ""] = {"text": message, "by": speaker}
+            target_files.write_state(target_state)
         return run
 
-    def _record_message(self, run: Run, state: RunState, text: str, by: str | None) -> None:
-        """Keep a person's message for the conversation step the run is paused at."""
+    def _waits_for_message(self, run: Run) -> bool:
+        """Whether a run is paused at a conversation step, waiting for a person's message."""
         from compose.tracking import views  # tracking reads the runner's files
 
-        if run.status is not RunStatus.PAUSED or views.waiting_message(self.home, run) is None:
-            raise RunError(f"Run {run.id} is not waiting for a message")
-        if not text.strip():
-            raise RunError("A message can't be empty")
-        target_files, target_state = self._deepest_paused(run.id, state)
-        speaker = by or run.started_by or getpass.getuser()
-        target_state.messages[target_state.paused_at or ""] = {"text": text, "by": speaker}
-        target_files.write_state(target_state)
+        return run.status is RunStatus.PAUSED and views.waiting_message(self.home, run) is not None
+
+    def _answerer(self, run: Run, state: RunState) -> str:
+        """Who speaks when no one is named: the git user where the run works, else the OS
+        user (as on a terminal)."""
+        if state.workdir:
+            return questions.answerer(Path(state.workdir))
+        repo = store.get(self.db, Repo, run.repo_id)
+        return questions.answerer(Path(repo.path) if repo is not None else Path.cwd())
 
     def _deepest_paused(self, run_id: str, state: RunState) -> tuple[RunFiles, RunState]:
         """The run (this one or a child) whose gate is waiting."""

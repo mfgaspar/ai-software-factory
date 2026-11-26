@@ -88,36 +88,34 @@ async def execute(rc: RunContext, step: ConversationStep, row: StepExec, scope: 
         args = (rc.render_text(step.input.args, scope).strip() or None) if step.input.args else None
         task = EngineTask.skill(step.command, args)
         by = rc.run.started_by or answerer(rc.worktree)
-    elif problems := _check_problems(rc):
-        if conv["fixes"] >= step.max_fix_turns:
-            listed = "\n- ".join(problems)
-            return Outcome.failed(
-                f"the design summary still has problems after {conv['fixes']} fix turn(s):\n"
-                f"- {listed}"
-            )
-        task = EngineTask.prompt(FIX_PROMPT + "\n- ".join(problems))
-        by = FIX_BY
-        fixing = True
     else:
-        message = await _message(rc, key, conv["reply"] or "")
-        if message is None:
-            rc.emit(
-                "message_waiting",
-                exec_id=row.id,
-                step_id=step.id,
-                key=key,
-                turn=conv["turn"],
-                reply=conv["reply"] or "",
-            )
-            raise RunPaused(step.id, "waiting for your message")
-        if conv["logged_turn"] != turn:  # once per message, even when its turn is retried
-            rc.emit(
-                "person_message", exec_id=row.id, turn=turn, by=message["by"], text=message["text"]
-            )
+        problems = _check_problems(rc)
+        if problems:
+            listed = "\n- ".join(problems)
+            if conv["fixes"] >= step.max_fix_turns:
+                fixes, conv["fixes"] = conv["fixes"], 0  # a resume gets a fresh allowance
+                return Outcome.failed(
+                    f"the design summary still has problems after {fixes} fix turn(s):\n- {listed}"
+                )
+            text, by, fixing = FIX_PROMPT + listed, FIX_BY, True
+        else:
+            message = await _message(rc, key, conv["reply"] or "")
+            if message is None:
+                rc.emit(
+                    "message_waiting",
+                    exec_id=row.id,
+                    step_id=step.id,
+                    key=key,
+                    turn=conv["turn"],
+                    reply=conv["reply"] or "",
+                )
+                raise RunPaused(step.id, "waiting for your message")
+            text, by = message["text"], message["by"]
+        if conv["logged_turn"] != turn:  # once per turn, even when the turn is retried
+            rc.emit("person_message", exec_id=row.id, turn=turn, by=by, text=text)
             conv["logged_turn"] = turn
         rc.save_state()
-        task = EngineTask.prompt(message["text"])
-        by = message["by"]
+        task = EngineTask.prompt(text)
 
     result = await run_engine(
         rc,
