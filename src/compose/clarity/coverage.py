@@ -5,7 +5,9 @@ The manifest gives every document a list of areas, each with an ``ask`` rule (``
 inferred, needs-person or not-applicable, and raise a gap or conflict question only from an
 area that needs a person. Skills write the file; compose only reads it. :func:`check` lists
 what is wrong with the record and the questions raised from it, in plain words, so a run
-that skipped the scan is visible. Nothing here calls a model.
+that skipped the scan is visible. Its ``design:`` section accounts for every item of an
+approved design summary; :func:`design_problems` lists the items it doesn't, and those block
+the verdict. Nothing here calls a model.
 """
 
 from __future__ import annotations
@@ -19,8 +21,8 @@ from typing import Any
 
 import yaml
 
+from compose.clarity import design, questions
 from compose.clarity import manifest as manifests
-from compose.clarity import questions
 from compose.clarity.questions import Question
 from compose.runner.errors import InputError
 
@@ -50,10 +52,29 @@ class Entry:
 
 
 @dataclass(frozen=True)
+class DesignEntry:
+    """How one design summary item is accounted for in the coverage record."""
+
+    id: str
+    covered_by: tuple[str, ...] = ()  # areas or documents
+    questions: tuple[str, ...] = ()  # raised, not yet settled
+    not_applicable: str | None = None  # the reason
+
+
+@dataclass(frozen=True)
+class DesignCoverage:
+    """The record's ``design:`` section: the summary revision it accounts for, and its items."""
+
+    revision: int | None
+    items: dict[str, DesignEntry] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
 class Coverage:
     entries: dict[str, Entry] = field(default_factory=dict)
     documents: dict[str, str] = field(default_factory=dict)
     exists: bool = False
+    design: DesignCoverage | None = None
 
 
 @dataclass(frozen=True)
@@ -162,6 +183,44 @@ def effective(clarity: Path) -> Effective:
     return Effective(areas, documents, cap if isinstance(cap, int) else DEFAULT_CAP, problems)
 
 
+def _strings(path: Path, where: str, key: str, value: object) -> tuple[str, ...]:
+    """A string or a list of strings, as a tuple."""
+    if value is None:
+        return ()
+    if isinstance(value, str):
+        value = [value]
+    if not isinstance(value, list):
+        raise InputError(f"{path}: {where}: `{key}` must be a list")
+    return tuple(str(v) for v in value)
+
+
+def _design(path: Path, raw: object) -> DesignCoverage | None:
+    """The ``design:`` section, or None when there is none."""
+    if raw is None:
+        return None
+    if not isinstance(raw, dict):
+        raise InputError(f"{path}: `design` must be a mapping with `revision` and `items`")
+    revision = raw.get("revision")
+    items = raw.get("items") or []
+    if not isinstance(items, list):
+        raise InputError(f"{path}: `design.items` must be a list")
+    found: dict[str, DesignEntry] = {}
+    for index, item in enumerate(items):
+        if not isinstance(item, dict) or not item.get("id"):
+            raise InputError(f"{path}: design entry #{index + 1} has no `id`")
+        item_id = str(item["id"])
+        where = f"design {item_id}"
+        reason = str(item.get("not_applicable") or "").strip()
+        found[item_id] = DesignEntry(
+            id=item_id,
+            covered_by=_strings(path, where, "covered_by", item.get("covered_by")),
+            questions=_strings(path, where, "questions", item.get("questions")),
+            not_applicable=reason or None,
+        )
+    whole = isinstance(revision, int) and not isinstance(revision, bool)
+    return DesignCoverage(revision if whole else None, found)
+
+
 def load(path: Path) -> Coverage:
     """The record in ``path`` (an empty one when the file doesn't exist)."""
     if not path.is_file():
@@ -198,7 +257,7 @@ def load(path: Path) -> Coverage:
     if not isinstance(hashes, dict):
         raise InputError(f"{path}: `documents` must be a mapping of document to body hash")
     documents = {str(k): str(v) for k, v in hashes.items() if v}
-    return Coverage(entries, documents, exists=True)
+    return Coverage(entries, documents, exists=True, design=_design(path, data.get("design")))
 
 
 # ---------------------------------------------------------------------- the rules
@@ -313,6 +372,75 @@ def documents_have_hashes(clarity: Path, documents: list[str], record: Coverage)
     ]
 
 
+def _exists_under(clarity: Path, target: str) -> bool:
+    """The path before any ``#`` is a file under ``clarity``."""
+    relative = target.split("#", 1)[0]
+    if not relative:
+        return False
+    root = clarity.resolve()
+    path = (clarity / relative).resolve()
+    return path.is_relative_to(root) and path.is_file()
+
+
+def _entry_problems(
+    clarity: Path, entry: DesignEntry, areas: set[str], asked: set[str]
+) -> list[str]:
+    found = [
+        f"covered_by {target} does not exist"
+        for target in entry.covered_by
+        if target not in areas and not _exists_under(clarity, target)
+    ]
+    found += [f"question {qid} does not exist" for qid in entry.questions if qid not in asked]
+    if not (entry.covered_by or entry.questions or entry.not_applicable):
+        found.append("entry has none of covered_by, questions, not_applicable")
+    elif entry.questions and not (entry.covered_by or entry.not_applicable):
+        found.append(f"only raised as questions ({', '.join(entry.questions)}); not yet covered")
+    return found
+
+
+def design_problems(clarity: Path) -> list[dict[str, str]]:
+    """Every approved design summary item the coverage record doesn't account for.
+
+    Each is ``{id, problem}``; ``id`` is ``"-"`` for a problem with the record as a whole.
+    Empty when there is no recorded approved summary (``design.is_recorded``). Withdrawn
+    items need no entry, and entries for IDs not in the summary are ignored.
+    """
+    path = clarity.parent / design.DESIGN_FILE
+    if not design.is_recorded(path):
+        return []
+    summary = design.load(path)
+    assert summary is not None
+    try:
+        record = load(clarity / COVERAGE_FILE)
+        areas = {area.id for area in effective(clarity).areas}
+        asked = {q.id for q in questions.load(clarity / questions.QUESTIONS_FILE)}
+    except InputError as exc:
+        return [{"id": "-", "problem": str(exc)}]
+    section = record.design or DesignCoverage(None)
+    found: list[dict[str, str]] = []
+    if section.revision != summary.revision:
+        got = "none" if section.revision is None else section.revision
+        found.append(
+            {
+                "id": "-",
+                "problem": f"coverage.yml design accounts for revision {got}; "
+                f"the summary is revision {summary.revision}",
+            }
+        )
+    for item in summary.items:
+        if item.withdrawn:
+            continue
+        entry = section.items.get(item.id)
+        if entry is None:
+            found.append({"id": item.id, "problem": "no entry in coverage.yml design"})
+            continue
+        found += [
+            {"id": item.id, "problem": problem}
+            for problem in _entry_problems(clarity, entry, areas, asked)
+        ]
+    return found
+
+
 def check(clarity: Path) -> list[str]:
     """What is wrong with ``clarity``'s coverage record and its pending questions.
 
@@ -337,6 +465,7 @@ def check(clarity: Path) -> list[str]:
         *rounds_stay_under_the_cap(asked, found.cap),
         *listed_questions_exist(record, asked),
         *documents_have_hashes(clarity, found.documents, record),
+        *(f"design: {p['id']}: {p['problem']}" for p in design_problems(clarity)),
     ]
 
 

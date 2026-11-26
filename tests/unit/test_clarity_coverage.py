@@ -333,3 +333,179 @@ def test_the_record_is_not_part_of_the_fingerprint(tmp_path: Path) -> None:
     assert fingerprint.of_dir(tmp_path) == before
     (clarity / "goal/problem.md").write_text("---\nstatus: draft\n---\n# Changed\n")
     assert fingerprint.of_dir(tmp_path) != before
+
+
+# ---------------------------------------------------------------------- the design summary
+
+SUMMARY = (
+    "---\nstatus: approved\nrevision: {revision}\napproved_by: Ana\n"
+    "approved_at: '2026-11-25T00:00:00+00:00'\n---\n"
+    "# Design\n- **G-1** Fast\n- **G-2** Cheap (withdrawn: out of scope)\n- **C-1** Python\n"
+)
+
+
+def write_summary(clarity: Path, revision: int = 1, text: str | None = None) -> None:
+    body = SUMMARY.format(revision=revision) if text is None else text
+    (clarity / "design-summary.md").write_text(body)
+
+
+def write_design(clarity: Path, items: list[dict[str, Any]], revision: int | None = 1) -> None:
+    data = yaml.safe_load((clarity / coverage.COVERAGE_FILE).read_text())
+    section: dict[str, Any] = {"items": items}
+    if revision is not None:
+        section["revision"] = revision
+    data["design"] = section
+    (clarity / coverage.COVERAGE_FILE).write_text(yaml.safe_dump(data, sort_keys=False))
+
+
+def test_every_design_item_needs_an_entry(clarity: Path) -> None:
+    write_summary(clarity)
+    write_design(clarity, [{"id": "G-1", "covered_by": [PERFORMANCE]}])
+    assert coverage.design_problems(clarity) == [
+        {"id": "C-1", "problem": "no entry in coverage.yml design"}
+    ]
+    assert coverage.check(clarity) == ["design: C-1: no entry in coverage.yml design"]
+
+
+def test_only_questions_is_not_yet_covered(clarity: Path) -> None:
+    write_summary(clarity)
+    write_questions(clarity, [gap("Q-014", None, answer="yes")])
+    write_design(
+        clarity,
+        [{"id": "G-1", "covered_by": [PERFORMANCE]}, {"id": "C-1", "questions": ["Q-014"]}],
+    )
+    assert coverage.design_problems(clarity) == [
+        {"id": "C-1", "problem": "only raised as questions (Q-014); not yet covered"}
+    ]
+
+
+def test_revision_mismatch(clarity: Path) -> None:
+    write_summary(clarity, revision=2)
+    items = [{"id": "G-1", "covered_by": [PERFORMANCE]}, {"id": "C-1", "covered_by": [STACK]}]
+    write_design(clarity, items, revision=1)
+    assert coverage.design_problems(clarity) == [
+        {
+            "id": "-",
+            "problem": "coverage.yml design accounts for revision 1; the summary is revision 2",
+        }
+    ]
+    write_design(clarity, items, revision=None)
+    assert coverage.design_problems(clarity) == [
+        {
+            "id": "-",
+            "problem": "coverage.yml design accounts for revision none; the summary is revision 2",
+        }
+    ]
+
+
+def test_covered_by_a_document_or_area(clarity: Path) -> None:
+    write_summary(clarity)
+    items = [
+        {"id": "G-1", "covered_by": ["decisions/adr-0003.md"]},
+        {"id": "C-1", "covered_by": [STACK, "goal/nowhere.md#x"]},
+    ]
+    write_design(clarity, items)
+    assert coverage.design_problems(clarity) == [
+        {"id": "G-1", "problem": "covered_by decisions/adr-0003.md does not exist"},
+        {"id": "C-1", "problem": "covered_by goal/nowhere.md#x does not exist"},
+    ]
+    (clarity / "decisions").mkdir(exist_ok=True)
+    (clarity / "decisions/adr-0003.md").write_text("# ADR\n")
+    write_design(clarity, [items[0], {"id": "C-1", "covered_by": [STACK]}])
+    assert coverage.design_problems(clarity) == []
+
+
+def test_a_covered_by_path_must_stay_under_clarity(clarity: Path) -> None:
+    write_summary(clarity)
+    (clarity.parent / "README.md").write_text("# Readme\n")
+    items = [{"id": "G-1", "covered_by": ["../README.md"]}, {"id": "C-1", "covered_by": [STACK]}]
+    write_design(clarity, items)
+    assert coverage.design_problems(clarity) == [
+        {"id": "G-1", "problem": "covered_by ../README.md does not exist"}
+    ]
+
+
+def test_not_applicable_needs_a_reason(clarity: Path) -> None:
+    write_summary(clarity)
+    items = [{"id": "G-1", "not_applicable": "a non-goal"}, {"id": "C-1", "not_applicable": ""}]
+    write_design(clarity, items)
+    assert coverage.design_problems(clarity) == [
+        {"id": "C-1", "problem": "entry has none of covered_by, questions, not_applicable"}
+    ]
+
+
+def test_a_listed_design_question_must_exist(clarity: Path) -> None:
+    write_summary(clarity)
+    items = [
+        {"id": "G-1", "covered_by": [PERFORMANCE], "questions": ["Q-404"]},
+        {"id": "C-1", "covered_by": [STACK]},
+    ]
+    write_design(clarity, items)
+    assert coverage.design_problems(clarity) == [
+        {"id": "G-1", "problem": "question Q-404 does not exist"}
+    ]
+
+
+def test_an_entry_for_an_unknown_or_withdrawn_id_is_ignored(clarity: Path) -> None:
+    write_summary(clarity)
+    items = [
+        {"id": "G-1", "covered_by": [PERFORMANCE]},
+        {"id": "C-1", "covered_by": [STACK]},
+        {"id": "G-9", "covered_by": ["nowhere.md"]},
+        {"id": "G-2"},  # withdrawn: needs no entry, and a bad one isn't a problem
+    ]
+    write_design(clarity, items)
+    assert coverage.design_problems(clarity) == []
+
+
+def test_no_summary_no_design_problems(clarity: Path) -> None:
+    assert coverage.design_problems(clarity) == []
+    write_design(clarity, [{"id": "G-1"}], revision=7)
+    assert coverage.design_problems(clarity) == []
+    assert coverage.check(clarity) == []
+
+
+def test_an_unrecorded_summary_has_no_design_problems(clarity: Path) -> None:
+    unrecorded = SUMMARY.format(revision=1).replace("approved_by: Ana", "approved_by: null")
+    write_summary(clarity, text=unrecorded)
+    assert coverage.design_problems(clarity) == []
+    write_summary(clarity, text=SUMMARY.format(revision=1).replace("approved\n", "draft\n", 1))
+    assert coverage.design_problems(clarity) == []
+
+
+def test_a_recorded_summary_without_a_design_section(clarity: Path) -> None:
+    write_summary(clarity)
+    assert coverage.load(clarity / coverage.COVERAGE_FILE).design is None
+    assert coverage.design_problems(clarity) == [
+        {
+            "id": "-",
+            "problem": "coverage.yml design accounts for revision none; the summary is revision 1",
+        },
+        {"id": "G-1", "problem": "no entry in coverage.yml design"},
+        {"id": "C-1", "problem": "no entry in coverage.yml design"},
+    ]
+
+
+def test_the_design_section_is_read(clarity: Path) -> None:
+    write_design(
+        clarity,
+        [{"id": "O-1", "questions": "Q-014"}, {"id": "N-2", "not_applicable": " a non-goal "}],
+        revision=3,
+    )
+    found = coverage.load(clarity / coverage.COVERAGE_FILE).design
+    assert found == coverage.DesignCoverage(
+        3,
+        {
+            "O-1": coverage.DesignEntry("O-1", (), ("Q-014",), None),
+            "N-2": coverage.DesignEntry("N-2", (), (), "a non-goal"),
+        },
+    )
+
+
+def test_a_malformed_design_section_is_a_problem(clarity: Path) -> None:
+    write_summary(clarity)
+    data = yaml.safe_load((clarity / coverage.COVERAGE_FILE).read_text())
+    data["design"] = {"revision": 1, "items": [{"covered_by": [STACK]}]}
+    (clarity / coverage.COVERAGE_FILE).write_text(yaml.safe_dump(data))
+    (found,) = coverage.design_problems(clarity)
+    assert found["id"] == "-" and "has no `id`" in found["problem"]

@@ -11,6 +11,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
+import yaml
 
 from compose.clarity import constitution, fingerprint, questions, verdict
 from compose.clarity.questions import Question
@@ -238,3 +239,55 @@ def test_draft_and_apply_are_checked_and_may_run_the_check() -> None:
     order = list(steps)
     assert order.index("check-draft") == order.index("draft") + 1
     assert order.index("apply") < order.index("check-apply") < order.index("count")
+
+
+# ------------------------------------------------------------------ the design summary
+
+SUMMARY = (
+    "---\nstatus: approved\nrevision: 1\napproved_by: Ana\n"
+    "approved_at: '2026-11-25T00:00:00+00:00'\n---\n# Design\n- **G-1** Fast\n- **C-1** Python\n"
+)
+DESIGN_RECORD = (
+    "design:\n  revision: 1\n  items:\n    - id: G-1\n      covered_by: [product/prd.md]\n"
+)
+
+
+def _commit_design(env: Env) -> None:
+    root = env.repo_path
+    (root / ".clarity/design-summary.md").write_text(SUMMARY)
+    (root / ".clarity/coverage.yml").write_text(f"areas: []\n{DESIGN_RECORD}")
+    git.git(root, "add", ".clarity")
+    git.git(root, "commit", "-q", "-m", "design summary")
+
+
+async def test_model_pass_becomes_fail_on_design_problems(env: Env) -> None:
+    _commit_foundation(env, "stale")
+    _commit_design(env)
+    main = git.rev_parse(env.repo_path, "main")
+    env.fake.scripts = _validate_only("CLARITY: PASS")
+    run = await env.runner().start(env.repo, _workflow("clarity-validate"))
+    assert run.status is RunStatus.COMPLETED, run.error
+    problems = [{"id": "C-1", "problem": "no entry in coverage.yml design"}]
+    output = _output(env, run, "verdict")
+    assert output["result"] == "FAIL" and output["incomplete"] == 1
+    assert output["design_problems"] == problems
+    recorded = verdict.from_text((env.worktree(run) / verdict.VERDICT_FILE).read_text())
+    assert recorded is not None
+    assert recorded.verdict == verdict.Verdict("FAIL", 1, tuple(problems))
+    (event,) = [e for e in env.events if e["type"] == "clarity_verdict"]
+    assert event["result"] == "FAIL" and event["design_problems"] == 1
+    assert _output(env, run, "merge")["merged"] is False
+    assert git.rev_parse(env.repo_path, "main") == main
+
+
+async def test_verdict_file_unchanged_without_summary(env: Env) -> None:
+    _commit_foundation(env, "stale")
+    env.fake.scripts = _validate_only("CLARITY: PASS")
+    run = await env.runner().start(env.repo, _workflow("clarity-validate"))
+    assert run.status is RunStatus.COMPLETED, run.error
+    data = yaml.safe_load((env.worktree(run) / verdict.VERDICT_FILE).read_text())
+    assert list(data) == ["result", "incomplete", "fingerprint", "run_id", "at"]
+    assert "design_problems" not in _output(env, run, "verdict")
+    (event,) = [e for e in env.events if e["type"] == "clarity_verdict"]
+    assert "design_problems" not in event
+    assert _output(env, run, "merge")["merged"] is True

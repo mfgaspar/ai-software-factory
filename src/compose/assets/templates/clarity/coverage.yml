@@ -13,3 +13,14 @@
 # means a person edited the document, and its areas are rated again.
 areas: []
 documents: {}
+# When .clarity/design-summary.md is approved, `design` accounts for every item in it
+# (withdrawn ones excepted); clarity can't pass while one is unaccounted for:
+# design:
+#   revision: 1              # the summary revision this accounts for
+#   items:
+#     - id: G-1
+#       covered_by: ["goal/requirements.md#performance"]   # areas or documents
+#     - id: O-1
+#       questions: ["Q-014"]   # raised, not yet settled (not enough on its own)
+#     - id: N-2
+#       not_applicable: "a non-goal; recorded in goal/problem.md#scope"  # reason required

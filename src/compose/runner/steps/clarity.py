@@ -1,6 +1,7 @@
 """The internal ``clarity`` step: compose's own bookkeeping in clarity runs.
 
-``record-verdict`` reads the validator's last line and writes ``.clarity/verdict.yml``;
+``record-verdict`` reads the validator's last line and writes ``.clarity/verdict.yml``, as
+FAIL while an approved design summary has items the coverage record doesn't account for;
 ``publish-memory`` copies the documents to ``.compose/memory/`` and writes its index,
 stamped with the fingerprint it came from;
 ``check-questions`` checks the coverage record and the pending questions against the
@@ -62,14 +63,21 @@ async def execute(rc: RunContext, step: ClarityStep, row: StepExec, scope: Scope
         result = rc.results.get(step.from_step or "") or {}
         text = (result.get("output") or {}).get("text") or ""
         found = verdict.parse(str(text))
+        unaccounted = coverage.design_problems(workdir / fingerprint.CLARITY_DIR)
+        extra: dict[str, Any] = {}
+        if unaccounted:  # the model's PASS can't stand while a design item is unaccounted for
+            items = len({p["id"] for p in unaccounted})
+            found = verdict.Verdict("FAIL", (found.incomplete or 0) + items, tuple(unaccounted))
+            extra = {"design_problems": len(unaccounted)}
         fp = fingerprint.of_dir(workdir)
         verdict.write(workdir, found, fp, rc.shared.root_run_id)
-        rc.emit("clarity_verdict", exec_id=row.id, result=found.result, fingerprint=fp)
+        rc.emit("clarity_verdict", exec_id=row.id, result=found.result, fingerprint=fp, **extra)
         return Outcome.ok(
             result=found.result,
             incomplete=found.incomplete,
             fingerprint=fp,
             constitution_current=_constitution_fingerprint(workdir) == fp,
+            **({"design_problems": unaccounted} if unaccounted else {}),
         )
     if step.action == "publish-memory":
         fp = fingerprint.of_dir(workdir)

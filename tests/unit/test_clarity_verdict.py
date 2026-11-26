@@ -6,6 +6,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 import pytest
+import yaml
 
 from compose.clarity import constitution, fingerprint, verdict
 
@@ -104,6 +105,25 @@ def test_write_and_read_ref(clarity_repo: Path, run_git: Git) -> None:
     assert recorded.verdict == verdict.Verdict("FAIL", 2) and not recorded.verdict.passed
     assert recorded.fingerprint == value and recorded.run_id == "run-1"
     assert recorded.at
+
+
+def test_design_problems_are_recorded_and_read(clarity_repo: Path) -> None:
+    problems = ({"id": "C-1", "problem": "no entry in coverage.yml design"},)
+    found = verdict.Verdict("FAIL", 1, problems)
+    path = verdict.write(clarity_repo, found, "fp", "run-1")
+    data = yaml.safe_load(path.read_text())
+    assert list(data) == ["result", "incomplete", "design_problems", "fingerprint", "run_id", "at"]
+    assert data["design_problems"] == [problems[0]]
+    recorded = verdict.from_text(path.read_text())
+    assert recorded is not None and recorded.verdict == found
+
+
+def test_no_design_problems_key_without_problems(clarity_repo: Path) -> None:
+    path = verdict.write(clarity_repo, verdict.Verdict("PASS", 0), "fp", "run-1")
+    data = yaml.safe_load(path.read_text())
+    assert list(data) == ["result", "incomplete", "fingerprint", "run_id", "at"]
+    recorded = verdict.from_text(path.read_text())
+    assert recorded is not None and recorded.verdict.design_problems == ()
 
 
 def test_malformed_verdict_file_reads_as_none() -> None:

@@ -3,7 +3,9 @@
 ``/clarity-validate`` ends with ``CLARITY: PASS`` or ``CLARITY: FAIL (<n> incomplete)``.
 Anything else (no line, a malformed one) counts as FAIL with an unknown count. compose
 records ``{result, incomplete, fingerprint, run_id, at}`` so a later check can tell whether
-the verdict still describes the documents.
+the verdict still describes the documents. While an approved design summary has items the
+coverage record doesn't account for, the verdict is FAIL and also carries
+``design_problems: [{id, problem}]``; without any, the file is written exactly as before.
 """
 
 from __future__ import annotations
@@ -28,6 +30,7 @@ _LINE = re.compile(r"^CLARITY: (?:(PASS)|FAIL \((\d+) incomplete\))$")
 class Verdict:
     result: Result
     incomplete: int | None = 0
+    design_problems: tuple[dict[str, str], ...] = ()
 
     @property
     def passed(self) -> bool:
@@ -58,13 +61,14 @@ def parse(text: str) -> Verdict:
 def write(workdir: Path, verdict: Verdict, fingerprint: str, run_id: str | None) -> Path:
     """Write ``workdir/.clarity/verdict.yml`` and return its path."""
     path = workdir / VERDICT_FILE
-    data = {
-        "result": verdict.result,
-        "incomplete": verdict.incomplete,
-        "fingerprint": fingerprint,
-        "run_id": run_id,
-        "at": datetime.now(UTC).isoformat(timespec="seconds"),
-    }
+    data: dict[str, Any] = {"result": verdict.result, "incomplete": verdict.incomplete}
+    if verdict.design_problems:
+        data["design_problems"] = [dict(p) for p in verdict.design_problems]
+    data.update(
+        fingerprint=fingerprint,
+        run_id=run_id,
+        at=datetime.now(UTC).isoformat(timespec="seconds"),
+    )
     atomic_write(path, yaml.safe_dump(data, sort_keys=False))
     return path
 
@@ -81,7 +85,13 @@ def from_text(text: str) -> Recorded | None:
     if not isinstance(fingerprint, str) or not fingerprint:
         return None
     incomplete = data.get("incomplete")
-    verdict = Verdict(data["result"], incomplete if isinstance(incomplete, int) else None)
+    raw = data.get("design_problems")
+    problems = tuple(
+        {"id": str(p.get("id")), "problem": str(p.get("problem"))}
+        for p in (raw if isinstance(raw, list) else [])
+        if isinstance(p, dict)
+    )
+    verdict = Verdict(data["result"], incomplete if isinstance(incomplete, int) else None, problems)
     run_id, at = data.get("run_id"), data.get("at")
     return Recorded(
         verdict,
