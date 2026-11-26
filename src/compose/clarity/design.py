@@ -34,6 +34,7 @@ _KEYS = ("status", "revision", "approved_by", "approved_at")
 _FRONT = re.compile(r"\A---[ \t]*\r?\n(.*?)\r?\n---[ \t]*(?:\r?\n|\Z)", re.DOTALL)
 _ITEM = re.compile(r"^\s*-\s+\*\*([A-Z])-(\d+)\*\*\s*(.*)$")
 _BOLD_LED = re.compile(r"^\s*-\s+\*\*(\S+?)\*\*")
+_ID_ATTEMPT = re.compile(r"^[A-Za-z]{1,2}-?\d*$")
 
 
 def _read(path: Path) -> str:
@@ -104,7 +105,7 @@ def _items(text: str) -> tuple[list[Item], list[str]]:
         match = _ITEM.match(line)
         if match is None:
             bold = _BOLD_LED.match(line)
-            if bold is not None:
+            if bold is not None and _ID_ATTEMPT.match(bold.group(1)):
                 found.append(f"{bold.group(1)} is not a valid item ID (write it like G-1)")
             continue
         letter, number, rest = match.groups()

@@ -147,3 +147,15 @@ def test_malformed_ids_are_problems() -> None:
     for bad in ("G1", "g-1", "G-"):
         assert any(p.startswith(f"{bad} ") for p in found), bad
     assert len(found) == 3
+
+
+def test_malformed_id_attempts_include_two_letter_prefix() -> None:
+    found = design.problems(SAMPLE + "- **GG-2** a\n", None)
+    assert len(found) == 1 and found[0].startswith("GG-2 ")
+
+
+def test_ordinary_bold_bullets_are_not_problems() -> None:
+    text = (
+        SAMPLE + "- **A. Terminal only** cheapest\n- **Note** x\n- **Note:** y\n- **Postgres** z\n"
+    )
+    assert design.problems(text, None) == []
