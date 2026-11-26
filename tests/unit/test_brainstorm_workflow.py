@@ -252,7 +252,7 @@ async def _failed_at_turn_two(env: Env, rerun: Script | None = None) -> str:
             calls["Use Postgres"] += 1
             if calls["Use Postgres"] == 1:
                 return Script(fail="engine crashed")
-            if rerun is not None:
+            if rerun is not None and calls["Use Postgres"] == 2:
                 return rerun
         return Script(final_text=f"Noted: {task.text}.")
 
@@ -353,3 +353,30 @@ async def test_a_queued_message_is_not_used_for_a_fix_turn(env: Env) -> None:
     prompts = _prompts(env)
     assert prompts[:3] == [SKILL, "Use Postgres", "Use Postgres"]
     assert prompts[3].startswith(FIX) and "Keep it small" not in prompts
+
+
+async def test_a_queued_message_survives_a_rerun_that_fails_again(env: Env) -> None:
+    failed = await _failed_at_turn_two(env, rerun=Script(fail="engine crashed again"))
+    runner = env.runner()
+    runner.queue_message(failed, "Keep it small", "Ana")
+    runner.prepare_resume(failed)
+    run = await runner.execute(failed)
+    assert run.status is RunStatus.FAILED, run.error
+    state = env.files(run).read_state()
+    assert state.queued_message == {"text": "Keep it small", "by": "Ana"}
+    assert not [e for e in env.files(run).read_events() if e["type"] == "queued_message_dropped"]
+    with pytest.raises(RunError, match="already queued"):
+        runner.queue_message(failed, "Or large", "Rui")
+
+    runner.prepare_resume(failed)  # "Use Postgres" now gets a reply
+    run = await runner.execute(failed)
+    assert run.status is RunStatus.PAUSED, run.error
+    assert _prompts(env)[-2:] == ["Use Postgres", "Keep it small"]
+    said = [
+        (m["turn"], m["from"], m.get("by"), m["text"]) for m in views.conversation(env.home, run)
+    ]
+    assert said[-2:] == [
+        (3, "person", "Ana", "Keep it small"),
+        (3, "agent", None, "Noted: Keep it small."),
+    ]
+    assert env.files(run).read_state().queued_message is None

@@ -49,6 +49,7 @@ GroupByName = Literal["step", "run", "feature", "repo", "day", "user"]
 NONE_WAITING = "No brainstorm is waiting for a message"
 TALK = "talk"  # the brainstorm workflow's conversation step
 SETTLE_SECONDS = 5.0  # how long to wait for a run's task that has paused to return
+SETTLE_POLL_SECONDS = 0.02  # how often settle looks again
 
 
 # ------------------------------------------------------------------ bodies
@@ -219,14 +220,18 @@ class Server:
 
     async def settle(self, run_id: str) -> None:
         """Wait (briefly) for a task whose run has stopped running, paused or failed, but
-        that hasn't returned yet. A run still running is left alone: the caller refuses it."""
+        that hasn't returned yet. Stops as soon as the run is running again or another task
+        has taken it (the caller then refuses), so it never waits out a turn."""
         task = self.tasks.get(run_id)
-        if task is None or task.done():
-            return
-        run = store.get(self.db, Run, run_id)
-        if run is None or run.status in (RunStatus.CREATED, RunStatus.RUNNING):
-            return
-        await asyncio.wait({task}, timeout=SETTLE_SECONDS)
+        deadline = asyncio.get_running_loop().time() + SETTLE_SECONDS
+        while task is not None and not task.done() and self.tasks.get(run_id) is task:
+            run = store.get(self.db, Run, run_id)
+            if run is None or run.status in (RunStatus.CREATED, RunStatus.RUNNING):
+                return
+            left = deadline - asyncio.get_running_loop().time()
+            if left <= 0:
+                return
+            await asyncio.wait({task}, timeout=min(SETTLE_POLL_SECONDS, left))
 
     async def _execute(self, runner: Runner, run_id: str) -> None:
         try:

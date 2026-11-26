@@ -83,7 +83,8 @@ class RunState:
     # key -> a person's message given on resume ({text, by}), kept until its turn succeeds
     messages: dict[str, dict[str, str]] = field(default_factory=dict)
     # a message given while the run had failed ({text, by}): the next person's turn takes it
-    # (into ``messages``); dropped, with a queued_message_dropped event, if the run ends first
+    # (into ``messages``); dropped, with a queued_message_dropped event, if the run completes
+    # or is aborted first (a failed run keeps it for its resume)
     queued_message: dict[str, str] | None = None
     # conversation step id -> {session_id, turn, fixes, approved_by, reply, file, logged_turn}
     conversations: dict[str, dict[str, Any]] = field(default_factory=dict)

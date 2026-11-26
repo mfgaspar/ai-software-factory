@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import time
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
@@ -11,9 +12,13 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from compose.api.app import create_app
+from compose.api.app import Server, create_app
 from compose.clarity import design
+from compose.core import store
+from compose.core.config import load_config
+from compose.core.db import open_database
 from compose.core.home import Home
+from compose.core.models import Repo, Run, RunStatus
 from compose.engines.base import EngineOptions, EngineTask
 from compose.engines.fake import Act, FakeEngine, Script, edit
 from compose.engines.registry import EngineRegistry
@@ -312,3 +317,31 @@ def test_openapi_lists_brainstorm_routes(client: TestClient) -> None:
     assert set(paths["/repos/{repo}/brainstorm/messages"]) == {"get", "post"}
     schemas = ok(client.get("/openapi.json"))["components"]["schemas"]
     assert {"StartBrainstorm", "BrainstormMessage"} <= set(schemas)
+
+
+async def test_settle_stops_when_another_task_takes_the_run(home: Home, fake: FakeEngine) -> None:
+    """A request waiting for a paused run's task to return stops waiting as soon as another
+    request's task has taken the run: it doesn't wait out a whole turn."""
+    db = open_database(home)
+    repo = Repo(id="repo_1", name="r", path=str(home.root), default_branch="main")
+    store.insert(db, repo)
+    run = Run(
+        id="run_1",
+        repo_id=repo.id,
+        workflow_id="brainstorm",
+        workflow_version="1.0.0",
+        status=RunStatus.PAUSED,
+    )
+    store.insert(db, run)
+    server = Server(home, db, EngineRegistry({"fake": fake}), load_config(home))
+    settling = asyncio.create_task(asyncio.sleep(30))  # a paused run's task, still returning
+    server.tasks[run.id] = settling
+    waiter = asyncio.create_task(server.settle(run.id))
+    await asyncio.sleep(0.05)
+    assert not waiter.done()
+    server.tasks[run.id] = asyncio.create_task(asyncio.sleep(30))  # another request's launch
+    started = time.monotonic()
+    await asyncio.wait_for(waiter, timeout=2)
+    assert time.monotonic() - started < 1
+    for task in (settling, server.tasks[run.id]):
+        task.cancel()

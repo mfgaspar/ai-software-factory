@@ -851,7 +851,8 @@ class Runner:
             run.started_at = utcnow()
         if status in (RunStatus.COMPLETED, RunStatus.FAILED, RunStatus.ABORTED, RunStatus.PAUSED):
             run.ended_at = utcnow()
-        if status in (RunStatus.COMPLETED, RunStatus.FAILED, RunStatus.ABORTED) and (
+        # a failed run keeps it: its resume delivers it
+        if status in (RunStatus.COMPLETED, RunStatus.ABORTED) and (
             state.queued_message is not None
         ):
             dropped, state.queued_message = state.queued_message, None  # no turn took it
