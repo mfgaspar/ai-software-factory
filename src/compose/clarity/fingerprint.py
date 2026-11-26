@@ -1,7 +1,8 @@
 """The clarity fingerprint: one hash over the documents under ``.clarity/``.
 
 It covers every file there except compose's own bookkeeping (``verdict.yml``,
-``questions.yml``, ``coverage.yml``) and the skills' working files (``failures/brainstorm/``,
+``questions.yml``, ``coverage.yml``), the design summary's revision in progress
+(``design-summary.next.md``) and the skills' working files (``failures/brainstorm/``,
 ``prototypes/``). It's the sha256 of the sorted ``path\\0blobsha\\n`` lines, so a committed
 tree (:func:`of_ref`) and a checked-out directory (:func:`of_dir`) with the same content give
 the same value.
@@ -19,6 +20,7 @@ _EXCLUDED_FILES = (
     f"{CLARITY_DIR}/verdict.yml",
     f"{CLARITY_DIR}/questions.yml",
     f"{CLARITY_DIR}/coverage.yml",
+    f"{CLARITY_DIR}/design-summary.next.md",
 )
 _EXCLUDED_DIRS = (f"{CLARITY_DIR}/failures/brainstorm/", f"{CLARITY_DIR}/prototypes/")
 
