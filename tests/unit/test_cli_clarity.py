@@ -13,10 +13,13 @@ from typer.testing import Result
 
 from compose.cli import clarity as clarity_cli
 from compose.cli import runs
+from compose.cli.common import open_store
+from compose.core import store
+from compose.core.models import Run, RunStatus
 from compose.engines.claude import install as installer
 from compose.engines.fake import FakeEngine
 from compose.engines.registry import EngineRegistry
-from compose.repos import git
+from compose.repos import git, registry
 from tests.unit.clarity_helpers import QFILE, skills
 
 
@@ -73,6 +76,31 @@ def test_interactive_without_a_terminal_errors(
     assert result.exit_code == 1
     assert "needs a terminal" in result.output
     assert fake.calls == []
+
+
+def test_interactive_is_refused_while_a_failed_brainstorm_holds_the_repo(
+    cli: Callable[..., Result],
+    fake: FakeEngine,
+    repo: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(clarity_cli, "_has_tty", lambda: True)
+    monkeypatch.setattr(installer, "cli_path", lambda: "/opt/bin/claude")
+    monkeypatch.setattr(clarity_cli, "_attached", lambda argv, cwd: pytest.fail("attached"))
+    with open_store() as (_, db):
+        target = registry.resolve_repo(db, None, repo)
+        failed = Run(
+            id="run_failed_brainstorm",
+            repo_id=target.id,
+            workflow_id="brainstorm",
+            workflow_version="1.0.0",
+            status=RunStatus.FAILED,
+        )
+        store.insert(db, failed)
+    result = cli("clarity", "docs/", "--mode", "interactive")
+    assert result.exit_code == 1
+    assert "active foundation run (run_failed_brainstorm, brainstorm)" in result.output
+    assert "compose abort run_failed_brainstorm" in result.output
 
 
 def test_interactive_starts_claude_in_the_worktree_then_validates(

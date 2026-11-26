@@ -33,6 +33,7 @@ def test_builtins_all_valid() -> None:
         "automated",
         "clarity",
         "clarity-validate",
+        "brainstorm",
     }
     assert all(i.error is None and i.source == "builtin" for i in items)
 

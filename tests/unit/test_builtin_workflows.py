@@ -511,3 +511,29 @@ async def test_automated_rejected_skills_are_not_installed(builtin: Env, fake_np
     assert builtin.exec_of(run, "skills-install") == []
     assert not fake_npx.exists()
     assert "compose-implement" in called(builtin)
+
+
+def test_brainstorm_loads_with_its_conversation_loop() -> None:
+    definition = workflow("brainstorm").definition
+    assert (definition.workflow.scope, definition.workflow.version) == ("repo", "1.0.0")
+    assert {name: spec.default for name, spec in definition.inputs.items()} == {
+        "sources": "",
+        "opening": "",
+        "reasoning": "",
+    }
+    loop, commit = definition.steps
+    assert (loop.type, loop.max_iterations, loop.condition) == (
+        "do-while",
+        500,
+        "{{ not steps.check.output.ok }}",
+    )
+    talk, check = loop.steps
+    assert (talk.id, talk.type, talk.command, talk.model) == (
+        "talk",
+        "conversation",
+        "clarity-brainstorm",
+        "{{ inputs.reasoning }}",
+    )
+    assert talk.input.args == "{{ inputs.sources }} {{ inputs.opening }}"
+    assert (check.id, check.type, check.action) == ("check", "clarity", "check-design-summary")
+    assert (commit.type, commit.action) == ("clarity", "commit")

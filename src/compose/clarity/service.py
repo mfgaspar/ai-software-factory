@@ -36,6 +36,7 @@ from compose.workflows.schema import InputType, Workflow
 
 QUESTIONS_PATH = f"{fingerprint.CLARITY_DIR}/{questions.QUESTIONS_FILE}"
 NOT_HOLDING = frozenset({"approval"})
+BRAINSTORM = "brainstorm"  # the workflow whose failed runs still hold the foundation lock
 
 
 @dataclass(frozen=True)
@@ -75,6 +76,26 @@ def active_run(db: Database, repo: Repo) -> Run | None:
         "created_at DESC",
     )
     return rows[0] if rows else None
+
+
+def foundation_run(db: Database, repo: Repo) -> Run | None:
+    """The run holding the repo's foundation lock: the active repo-scoped root run, or else
+    a failed brainstorm that no later repo-scoped root run has followed (it is resumed or
+    aborted, not left behind)."""
+    active = active_run(db, repo)
+    if active is not None:
+        return active
+    rows = store.select(
+        db,
+        Run,
+        "repo_id = ? AND feature_id IS NULL AND parent_run_id IS NULL",
+        (repo.id,),
+        "created_at DESC",
+    )
+    newest = rows[0] if rows else None
+    if newest is None or newest.workflow_id != BRAINSTORM:
+        return None
+    return newest if newest.status is RunStatus.FAILED else None
 
 
 def pending(home: Home, repo: Repo, clarity_branch: str) -> list[questions.Question]:

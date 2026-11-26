@@ -1,0 +1,198 @@
+"""The built-in ``brainstorm`` workflow end to end on the fake engine, and the foundation lock.
+
+The scripts stand in for ``/clarity-brainstorm``: turn 1 writes a draft design summary, a
+person's message sets it ``approved``; the ``check`` step then approves it (or asks for a fix
+turn) and ``commit`` commits it on the clarity branch.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from compose.clarity import design, service
+from compose.core.models import RunStatus
+from compose.engines.base import EngineOptions, EngineTask
+from compose.engines.fake import Script, edit
+from compose.repos import git
+from compose.runner.errors import RunError
+from compose.tracking import views
+from compose.workflows import loader
+from tests.unit.clarity_helpers import skills
+from tests.unit.runner_helpers import Env
+
+SKILL = "clarity-brainstorm"
+SUMMARY = """---
+status: {status}
+revision: 1
+approved_by: null
+approved_at: null
+---
+# Demo: design summary
+
+## Goals
+
+- **G-1** Count words.
+{extra}"""
+DUPLICATE = "- **G-1** Count lines too.\n"
+
+
+def _summary(status: str, extra: str = "") -> str:
+    return SUMMARY.replace("{status}", status).replace("{extra}", extra)
+
+
+def _brainstorm() -> loader.LoadedWorkflow:
+    return loader.resolve("brainstorm", None)
+
+
+def _prompts(env: Env) -> list[str]:
+    return [task.text for task, _, _ in env.fake.calls]
+
+
+async def _approved_once(env: Env) -> str:
+    """Run a first brainstorm to approval; return its run id."""
+    env.fake.scripts = {
+        SKILL: Script(edit(design.DESIGN_FILE, _summary("draft")), final_text="Approve?"),
+        "approve": Script(edit(design.DESIGN_FILE, _summary("approved")), final_text="Done."),
+    }
+    runner = env.runner()
+    run = await runner.start(env.repo, _brainstorm(), {"sources": "docs/idea.md"})
+    assert run.status is RunStatus.PAUSED, run.error
+    runner.prepare_resume(run.id, message="approve", by="Rui")
+    run = await runner.execute(run.id)
+    assert run.status is RunStatus.COMPLETED, run.error
+    return run.id
+
+
+async def test_brainstorm_end_to_end_approves_and_commits(env: Env) -> None:
+    run_id = await _approved_once(env)
+    run = views.get_run(env.db, run_id)
+    assert env.fake.calls[0][0].args == "docs/idea.md"
+    workdir = env.worktree(run)
+    summary = design.load(workdir / design.DESIGN_FILE)
+    assert summary is not None
+    assert (summary.status, summary.revision, summary.approved_by) == ("approved", 1, "Rui")
+    assert summary.approved_at
+    assert env.exec_of(run, "check")[-1].output == {"ok": True, "approved": True, "problems": []}
+    assert git.git(workdir, "log", "-1", "--format=%s") == f"clarity: brainstorm run {run_id}"
+    sha = env.exec_of(run, "commit")[-1].output["sha"]
+    assert sha == git.rev_parse(env.repo_path, "clarity")
+    committed = git.git(workdir, "ls-files", "--", ".clarity").splitlines()
+    assert design.DESIGN_FILE in committed
+
+
+async def test_format_problem_gets_a_fix_turn_without_a_person(env: Env) -> None:
+    def scripts(task: EngineTask, cwd: Path, options: EngineOptions) -> Script:
+        if task.text == SKILL:
+            return Script(edit(design.DESIGN_FILE, _summary("draft")))
+        if task.text.startswith("Fix only the format"):
+            return Script(edit(design.DESIGN_FILE, _summary("approved")), final_text="Fixed.")
+        return Script(edit(design.DESIGN_FILE, _summary("approved", DUPLICATE)))
+
+    env.fake.scripts = scripts
+    runner = env.runner()
+    run = await runner.start(env.repo, _brainstorm())
+    assert run.status is RunStatus.PAUSED, run.error
+    runner.prepare_resume(run.id, message="approve", by="Rui")
+    run = await runner.execute(run.id)
+    assert run.status is RunStatus.COMPLETED, run.error  # no pause for the fix turn
+    prompts = _prompts(env)
+    assert len(prompts) == 3
+    assert prompts[2].startswith("Fix only the format")
+    assert "G-1 is a duplicate ID" in prompts[2]
+    checks = [row.output for row in env.exec_of(run, "check")]
+    assert checks[1] == {"ok": False, "approved": True, "problems": ["G-1 is a duplicate ID"]}
+    summary = design.load(env.worktree(run) / design.DESIGN_FILE)
+    assert summary is not None and summary.approved_by == "Rui"
+
+
+async def test_three_failed_fixes_fail_the_run(env: Env) -> None:
+    broken = Script(edit(design.DESIGN_FILE, _summary("approved", DUPLICATE)))
+
+    def scripts(task: EngineTask, cwd: Path, options: EngineOptions) -> Script:
+        if task.text == SKILL:
+            return Script(edit(design.DESIGN_FILE, _summary("draft")))
+        return broken  # the person's approval and every fix keep the duplicate
+
+    env.fake.scripts = scripts
+    runner = env.runner()
+    run = await runner.start(env.repo, _brainstorm())
+    runner.prepare_resume(run.id, message="approve", by="Rui")
+    run = await runner.execute(run.id)
+    assert run.status is RunStatus.FAILED
+    assert "after 3 fix turn(s)" in (run.error or "")
+    assert "G-1 is a duplicate ID" in (run.error or "")
+    assert len(env.fake.calls) == 5  # skill, the person's turn, three fixes
+
+
+async def test_revision_bumps_and_keeps_the_approved_file_until_done(env: Env) -> None:
+    first = views.get_run(env.db, await _approved_once(env))
+    workdir = env.worktree(first)
+    approved_bytes = (workdir / design.DESIGN_FILE).read_bytes()
+
+    revised = _summary("approved", "- **G-2** Count lines.\n")
+    env.fake.scripts = {
+        SKILL: Script(edit(design.NEXT_FILE, _summary("draft", "- **G-2** Count lines.\n"))),
+        "approve the revision": Script(edit(design.NEXT_FILE, revised)),
+    }
+    runner = env.runner()
+    run = await runner.start(env.repo, _brainstorm())
+    assert run.status is RunStatus.PAUSED, run.error
+    assert (workdir / design.DESIGN_FILE).read_bytes() == approved_bytes
+    draft = design.load(workdir / design.NEXT_FILE)
+    assert draft is not None and draft.status == "draft"
+
+    runner.prepare_resume(run.id, message="approve the revision", by="Ana")
+    run = await runner.execute(run.id)
+    assert run.status is RunStatus.COMPLETED, run.error
+    assert not (workdir / design.NEXT_FILE).exists()
+    summary = design.load(workdir / design.DESIGN_FILE)
+    assert summary is not None
+    assert (summary.revision, summary.approved_by, summary.ids) == (2, "Ana", ["G-1", "G-2"])
+    assert git.git(workdir, "log", "-1", "--format=%s") == f"clarity: brainstorm run {run.id}"
+
+
+async def test_failed_brainstorm_holds_the_foundation_lock(env: Env) -> None:
+    env.fake.scripts = {SKILL: Script(fail="engine crashed")}
+    runner = env.runner()
+    failed = await runner.start(env.repo, _brainstorm())
+    assert failed.status is RunStatus.FAILED
+    with pytest.raises(RunError) as refused:
+        runner.create_run(env.repo, "clarity")
+    message = str(refused.value)
+    assert f"active foundation run ({failed.id}, brainstorm)" in message
+    assert f"compose abort {failed.id}" in message
+    found = service.foundation_run(env.db, env.repo)
+    assert found is not None and found.id == failed.id
+
+
+async def test_failed_clarity_run_does_not_hold_the_lock(env: Env) -> None:
+    env.fake.scripts = {"clarity": Script(fail="engine crashed")}
+    runner = env.runner()
+    failed = await runner.start(env.repo, "clarity")
+    assert failed.status is RunStatus.FAILED
+    assert service.foundation_run(env.db, env.repo) is None
+    assert runner.create_run(env.repo, _brainstorm()).workflow_id == "brainstorm"
+
+
+async def test_clarity_and_brainstorm_exclude_each_other(env: Env) -> None:
+    clarity_skills = skills()
+
+    def scripts(task: EngineTask, cwd: Path, options: EngineOptions) -> Script:
+        if task.text == SKILL:
+            return Script(edit(design.DESIGN_FILE, _summary("draft")))
+        return clarity_skills(task, cwd, options)
+
+    env.fake.scripts = scripts
+    runner = env.runner()
+    clarity_run = await runner.start(env.repo, "clarity")  # pauses on the gap question
+    assert clarity_run.status is RunStatus.PAUSED, clarity_run.error
+    with pytest.raises(RunError, match=f"active foundation run \\({clarity_run.id}, clarity\\)"):
+        runner.create_run(env.repo, _brainstorm())
+    runner.request_abort(clarity_run.id)
+
+    brainstorm_run = await runner.start(env.repo, _brainstorm())
+    assert brainstorm_run.status is RunStatus.PAUSED, brainstorm_run.error
+    with pytest.raises(RunError, match=f"\\({brainstorm_run.id}, brainstorm\\)"):
+        runner.create_run(env.repo, "clarity")

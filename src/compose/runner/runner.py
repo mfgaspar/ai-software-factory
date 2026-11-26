@@ -16,6 +16,7 @@ from typing import Any
 from compose import notify, telemetry
 from compose.clarity import branch as clarity_branch
 from compose.clarity import preflight
+from compose.clarity import service as clarity_service
 from compose.clarity.questions import Question
 from compose.core import locks, store
 from compose.core.config import Config, load_config
@@ -792,20 +793,19 @@ class Runner:
         return run
 
     def _check_no_repo_run(self, repo: Repo) -> None:
-        """One active repo-scoped run per repo, paused ones included."""
-        row = self.db.execute(
-            "SELECT id, status FROM runs WHERE repo_id = ? AND feature_id IS NULL"
-            " AND parent_run_id IS NULL AND status IN (?, ?) ORDER BY created_at LIMIT 1",
-            (repo.id, RunStatus.RUNNING.value, RunStatus.PAUSED.value),
-        ).fetchone()
+        """One foundation run per repo: an active repo-scoped run (paused ones included) or
+        a failed brainstorm (:func:`compose.clarity.service.foundation_run`)."""
+        found = clarity_service.foundation_run(self.db, repo)
+        active = (found.id, found.workflow_id) if found is not None else None
         held = locks.read_lock(self.db, locks.repo_lock_key(repo.id))
-        active = row[0] if row is not None else None
         if active is None and held is not None and not locks.is_stale(held):
-            active = held.run_id
+            holder = store.get(self.db, Run, str(held.run_id))
+            active = (str(held.run_id), holder.workflow_id if holder else "unknown")
         if active is not None:
+            run_id, workflow_id = active
             raise RunError(
-                f"Repo {repo.name} already has an active clarity run ({active}); answer it,"
-                f" or compose abort {active}"
+                f"Repo {repo.name} already has an active foundation run ({run_id}, {workflow_id});"
+                f" answer it, or compose abort {run_id}"
             )
 
     def create_child_run(

@@ -221,9 +221,15 @@ def set_draft(path: Path) -> None:
 
 
 def approve(workdir: Path, by: str, at: datetime) -> Summary:
-    """Record the approval, promote a revision over the approved file and return the result."""
-    revising = _approved(workdir)
-    path = working_path(workdir)
+    """Record the approval, promote a revision over the approved file and return the result.
+
+    A revision is under way when ``NEXT_FILE`` exists (:func:`prepare` made it); otherwise
+    ``DESIGN_FILE`` is approved, even when the skill has already set its ``status``.
+    """
+    path = workdir / NEXT_FILE
+    revising = path.exists()
+    if not revising:
+        path = workdir / DESIGN_FILE
     try:
         text = _read(path)
     except (OSError, UnicodeDecodeError) as exc:

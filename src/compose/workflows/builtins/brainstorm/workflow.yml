@@ -1,0 +1,51 @@
+schema_version: "1.0"
+workflow:
+  id: brainstorm
+  name: Brainstorm the design
+  version: 1.0.0
+  scope: repo
+  description: >
+    A conversation with a person, one engine turn per message, that writes the design
+    summary (.clarity/design-summary.md) and ends when the person approves it. compose
+    checks the summary's format, records the approval and commits it on the clarity branch.
+    With an approved summary, the conversation revises it in design-summary.next.md.
+inputs:
+  sources:
+    type: string
+    default: ""
+    description: Paths or URLs to start from, space-separated, passed to /clarity-brainstorm.
+  opening:
+    type: string
+    default: ""
+    description: The person's opening message, sent with the skill on turn 1.
+  reasoning:
+    type: string
+    default: ""
+    description: Model for the conversation (empty, the configured default model).
+steps:
+  # talk, then check, until the person has approved a summary that passes the check
+  - id: conversation
+    type: do-while
+    max_iterations: 500
+    condition: "{{ not steps.check.output.ok }}"
+    steps:
+      # one turn per execution: the skill, then each message (or a fix turn, with no person,
+      # when check found problems in an approved summary); pauses for the next message
+      - id: talk
+        name: The conversation
+        type: conversation
+        command: clarity-brainstorm
+        input:
+          args: "{{ inputs.sources }} {{ inputs.opening }}"
+        model: "{{ inputs.reasoning }}"
+      # once approved: the format, the IDs and the IDs kept from the approved revision; when
+      # clean, records the approval (approved_by, approved_at, revision); never fails
+      - id: check
+        quiet: true
+        type: clarity
+        action: check-design-summary
+
+  - id: commit
+    name: Commit on the clarity branch
+    type: clarity
+    action: commit

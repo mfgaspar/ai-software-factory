@@ -5,12 +5,15 @@
 stamped with the fingerprint it came from;
 ``check-questions`` checks the coverage record and the pending questions against the
 manifest's areas, and reports what it finds without ever failing the run;
+``check-design-summary`` checks an approved design summary and, when it is clean, records the
+approval (a brainstorm's ``talk`` step gets a fix turn for the problems it reports);
 ``commit`` commits the clarity paths on the clarity branch; ``merge`` fast-forwards the
 default branch after a PASS that still holds. Only built-in workflows may use it.
 """
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -18,6 +21,7 @@ from compose.clarity import (
     branch,
     constitution,
     coverage,
+    design,
     fingerprint,
     memory,
     service,
@@ -27,18 +31,22 @@ from compose.core.models import StepExec
 from compose.repos.git import GitError
 from compose.runner.context import Scope
 from compose.runner.steps.base import Outcome
+from compose.runner.steps.questions import answerer
 from compose.workflows.schema import ClarityStep
 
 if TYPE_CHECKING:
     from compose.runner.runner import RunContext
 
-CLARITY_WORKFLOWS = ("clarity", "clarity-validate")
+CLARITY_WORKFLOWS = ("clarity", "clarity-validate", "brainstorm")
+TALK_STEP = "talk"  # the brainstorm's conversation step, whose person approved the summary
 
 
 def mode_of(workflow_id: str, inputs: dict[str, Any]) -> str:
     """The clarity mode a run works in, for commit messages."""
     if workflow_id == "clarity-validate":
         return "validate"
+    if workflow_id == "brainstorm":
+        return "brainstorm"
     return str(inputs.get("mode") or "mixed")
 
 
@@ -76,6 +84,8 @@ async def execute(rc: RunContext, step: ClarityStep, row: StepExec, scope: Scope
         problems = coverage.check(workdir / fingerprint.CLARITY_DIR)
         rc.emit("clarity_question_checks", exec_id=row.id, count=len(problems), problems=problems)
         return Outcome.ok(count=len(problems), problems=problems)
+    if step.action == "check-design-summary":
+        return _check_design(rc, row)
     if step.action == "commit":
         try:
             sha = branch.commit_paths(workdir, commit_message(rc))
@@ -83,6 +93,30 @@ async def execute(rc: RunContext, step: ClarityStep, row: StepExec, scope: Scope
             return Outcome.failed(f"could not commit the clarity files: {exc}")
         return Outcome.ok(sha=sha)
     return _merge(rc, row)
+
+
+def _check_design(rc: RunContext, row: StepExec) -> Outcome:
+    """Check the working summary once approved; approve it when clean. Never fails.
+
+    A summary not (yet) approved has no problems to report: reporting one would turn the
+    person's next turn into a fix turn.
+    """
+    workdir = rc.worktree
+    talk = rc.state.conversations.get(TALK_STEP) or {}
+    # the file the conversation works on: once the skill approves a first summary,
+    # working_path would already point at the revision copy
+    path = workdir / talk["file"] if talk.get("file") else design.working_path(workdir)
+    if not design.is_approved(path):
+        return Outcome.ok(ok=False, approved=False, problems=[])
+    revising = path == workdir / design.NEXT_FILE
+    previous = design.load(workdir / design.DESIGN_FILE) if revising else None
+    problems = design.problems(path.read_bytes().decode("utf-8"), previous)
+    rc.emit("clarity_design_checks", exec_id=row.id, count=len(problems), problems=problems)
+    if problems:
+        return Outcome.ok(ok=False, approved=True, problems=problems)
+    by = talk.get("approved_by") or rc.run.started_by or answerer(workdir)
+    design.approve(workdir, str(by), datetime.now(UTC))
+    return Outcome.ok(ok=True, approved=True, problems=[])
 
 
 def _constitution_fingerprint(workdir: Path) -> str | None:

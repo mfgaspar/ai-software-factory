@@ -23,7 +23,7 @@ Errors are JSON `{"detail": "..."}`:
 |---|---|
 | 401 | missing or wrong token |
 | 404 | unknown repo, workflow, feature, run or step |
-| 409 | the feature already has an active run; the repo already has an active clarity run; the run is in the wrong state (e.g. resuming a completed run, answering a gate it is not waiting at); the pre-run check refused a feature run (see below); a clarity merge is still pending |
+| 409 | the feature already has an active run; the repo already has an active foundation run (a clarity run, or a brainstorm running, paused or failed); the run is in the wrong state (e.g. resuming a completed run, answering a gate it is not waiting at); the pre-run check refused a feature run (see below); a clarity merge is still pending |
 | 422 | missing or invalid inputs, an invalid workflow, an unknown engine, a bad query value, an invalid clarity answer, `mode: interactive` |
 
 When the [pre-run check](clarity.md#compose-build) refuses a feature run (`POST

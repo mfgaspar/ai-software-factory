@@ -73,7 +73,7 @@ async def test_second_repo_run_refused_while_one_is_paused(
     runner = env.runner()
     paused = await runner.start(env.repo, env.workflow(PAUSING_WORKFLOW))
     assert paused.status is RunStatus.PAUSED
-    with pytest.raises(RunError, match=f"active clarity run \\({paused.id}\\)"):
+    with pytest.raises(RunError, match=f"active foundation run \\({paused.id}, ask\\)"):
         runner.create_run(env.repo, env.workflow(REPO_WORKFLOW, name="tidy"))
     # feature runs aren't affected (past the pre-run check: clarity has started here)
     monkeypatch.setattr(preflight, "check", lambda *a, **k: preflight.Preflight())
@@ -134,3 +134,24 @@ async def test_cli_text_says_clarity(env: Env, cli) -> None:  # type: ignore[no-
     assert shown.exit_code == 0, shown.output
     assert "scope repo" in shown.output
     assert "feature None" not in shown.output
+
+
+def _root_run(env: Env, workflow_id: str, status: RunStatus) -> Run:
+    run = Run(
+        id=f"run_{workflow_id}_{status.value}",
+        repo_id=env.repo.id,
+        workflow_id=workflow_id,
+        workflow_version="1.0.0",
+        status=status,
+    )
+    store.insert(env.db, run)
+    return run
+
+
+def test_failed_brainstorm_holds_the_lock_until_a_later_repo_run(env: Env) -> None:
+    failed = _root_run(env, "brainstorm", RunStatus.FAILED)
+    with pytest.raises(RunError, match=f"active foundation run \\({failed.id}, brainstorm\\)"):
+        env.runner().create_run(env.repo, env.workflow(REPO_WORKFLOW))
+    # a later repo-scoped root run (say, created before the lock existed) releases it
+    _root_run(env, "tidy", RunStatus.COMPLETED)
+    assert env.runner().create_run(env.repo, env.workflow(REPO_WORKFLOW)).feature_id is None

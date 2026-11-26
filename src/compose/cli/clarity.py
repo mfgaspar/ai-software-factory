@@ -227,11 +227,11 @@ def _interactive(
         program, argv = _conversation(home, sources)
         target = registry.resolve_repo(db, repo, Path.cwd())
         recover_stale_runs(db, home)
-        active = service.active_run(db, target)
+        active = service.foundation_run(db, target)
         if active is not None:
             raise RunError(
-                f"Repo {target.name} already has an active clarity run ({active.id});"
-                f" answer it, or compose abort {active.id}"
+                f"Repo {target.name} already has an active foundation run"
+                f" ({active.id}, {active.workflow_id}); answer it, or compose abort {active.id}"
             )
         worktree = clarity_branch.ensure_worktree(home, target, branch=_branch(home))
         installer.install(worktree, worktree=True)
