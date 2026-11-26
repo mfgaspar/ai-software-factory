@@ -448,16 +448,18 @@ same rules on every run:
   `status: accepted`, `date:` the summary's `approved_at` date, and a Decision that cites the
   item (`design-summary.md D-2, approved by <approved_by>`), so the record of the decision
   is kept.
-- **Open items** (`O-`) are what the brainstorm left for clarity to settle, and are raised as
-  questions on the area they belong to. That area is `needs-person`, with basis
-  "design-summary.md O-1 leaves it open", and gets a `gap` question, under the cap like any
-  other; when the area already has a question, the item becomes one of its `details`. An
-  open architecture fork becomes a `proposed` ADR, asked through
-  `decisions/index.md#decisions`. An `O-` item that belongs only to a `default` area is
-  settled the way that area is: filled, marked as inferred, and named in the review.
+- **Open items** (`O-`) are what the brainstorm left for clarity to settle. Which area an
+  item belongs to decides how it is settled:
+  - **a `person` area**: raise a question. The area is `needs-person`, with basis
+    "design-summary.md O-1 leaves it open", and gets a `gap` question, under the cap like
+    any other; when the area already has a question, the item becomes one of its `details`;
+  - **a `default` area**: settle it by inference, like the rest of that area (filled, marked
+    as inferred), and list the item in the review question;
+  - **an open architecture fork**: it goes through the decisions area, as a `proposed` ADR
+    asked through `decisions/index.md#decisions`.
 
 **Write the `design:` section** of `coverage.yml`, in `draft` and `apply`, after rating the
-areas: `revision` is the summary's `revision`, and `items` has one entry per item that isn't
+areas (and in `interactive`, see **`interactive`**): `revision` is the summary's `revision`, and `items` has one entry per item that isn't
 withdrawn, saying how it is accounted for:
 
 ```yaml
@@ -663,8 +665,17 @@ Finish with step 8.
 ### `interactive`
 
 The stage-by-stage conversation of **The flow**, steps 0–8, exactly as written above. It
-doesn't use the questions file, and neither reads nor writes `coverage.yml`: the areas
-and their rules are for the unattended phases.
+doesn't use the questions file. Without a recorded design summary it neither reads nor
+writes `coverage.yml`: the areas and their rules are for the unattended phases.
+
+With a recorded design summary (`status: approved` with `approved_by` and `approved_at`
+set), it writes the `design:` section of `coverage.yml`, and only that section, before step
+8: one entry for every item that isn't withdrawn, as **The design summary** says, with
+`revision` the summary's. Otherwise the run can never pass. Use the items as that section
+describes, except that an `O-` item on a `person` area is asked here in the conversation, so
+it ends `covered_by` the area its answer settled. Leave the rest of `coverage.yml` as it
+is; with no `coverage.yml` yet, copy its template and fill in only `design:`. Then run
+`compose clarity check` and fix the design problems it reports.
 
 ### `auto`
 

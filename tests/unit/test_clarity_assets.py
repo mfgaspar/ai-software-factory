@@ -791,7 +791,13 @@ def test_orchestrator_decides_questions_from_the_areas() -> None:
         assert "**Areas and the coverage record**" in phase
     assert "`coverage.yml`\n   rates `inferred`" in apply  # the review lists them from the record
     interactive = body.split("### `interactive`")[1].split("### `auto`")[0]
-    assert "neither reads nor writes `coverage.yml`" in interactive
+    # without a summary interactive leaves the record alone; with one it accounts for it
+    assert "Without a recorded design summary it neither reads nor\nwrites `coverage.yml`" in (
+        interactive
+    )
+    assert "it writes the `design:` section of `coverage.yml`, and only that section" in " ".join(
+        interactive.split()
+    )
 
 
 @pytest.mark.parametrize("skill", AREA_SKILLS)
