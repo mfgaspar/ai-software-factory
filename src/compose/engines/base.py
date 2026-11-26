@@ -47,6 +47,8 @@ class EngineOptions:
     env: dict[str, str] = field(default_factory=dict)
     # where the engine appends its whole session, one JSON object per line (kept for good)
     transcript: Path | None = None
+    # an earlier session to continue (its id); only engines with resumes_sessions honour it
+    resume_session: str | None = None
 
 
 class Transcript:
@@ -154,6 +156,7 @@ class EngineRun(Protocol):
 @runtime_checkable
 class Engine(Protocol):
     name: str
+    resumes_sessions: bool  # can continue an earlier session by id (EngineOptions.resume_session)
 
     def start(self, task: EngineTask, cwd: Path, options: EngineOptions) -> EngineRun: ...
 

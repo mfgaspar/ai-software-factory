@@ -174,8 +174,10 @@ class FakeEngine:
         *,
         default: Script | None = None,
         name: str = "fake",
+        resumes_sessions: bool = True,
     ) -> None:
         self.name = name
+        self.resumes_sessions = resumes_sessions
         self.scripts = scripts if scripts is not None else {}
         self.default = default or Script()
         self.calls: list[tuple[EngineTask, Path, EngineOptions]] = []

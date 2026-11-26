@@ -58,6 +58,8 @@ def build_command(options: ClaudeAgentOptions) -> list[str]:
         add("disallowedTools", ",".join(options.disallowed_tools))
     for directory in options.add_dirs:
         add("add-dir", directory)
+    if options.resume:
+        add("resume", options.resume)
     return argv
 
 

@@ -51,6 +51,7 @@ class CopilotOptions:
     add_dirs: list[str] = field(default_factory=list)
     cli_path: str | None = None
     env: dict[str, str] = field(default_factory=dict)
+    resume_session: str | None = None
 
 
 def build_command(options: CopilotOptions) -> list[str]:
@@ -86,6 +87,8 @@ def build_command(options: CopilotOptions) -> list[str]:
         add("allow-url", url)
     for directory in options.add_dirs:
         add("add-dir", directory)
+    if options.resume_session:
+        add("resume", options.resume_session)
     return argv
 
 

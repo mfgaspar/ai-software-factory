@@ -122,6 +122,7 @@ def build_options(cwd: Path, options: EngineOptions) -> ClaudeAgentOptions:
         cli_path=extra.get("cli_path"),
         effort=cast(EffortLevel | None, effort),
         env=dict(options.env),
+        resume=options.resume_session,
     )
 
 
@@ -186,6 +187,7 @@ class ClaudeRun:
 
 class ClaudeEngine:
     name = "claude"
+    resumes_sessions = True
 
     def __init__(self, default_transport: str = DEFAULT_TRANSPORT) -> None:
         self.default_transport = default_transport

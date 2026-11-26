@@ -443,3 +443,12 @@ def test_copilot_installs_skills_in_github_skills(tmp_path: Path) -> None:
     rel = {str(p.relative_to(tmp_path)) for p in written}
     assert ".github/skills/clarity/SKILL.md" in rel
     assert not (tmp_path / ".claude").exists()
+
+
+def test_copilot_passes_resume(tmp_path: Path) -> None:
+    from compose.engines.copilot.cli import CopilotOptions
+
+    argv = build_command(CopilotOptions(cwd=tmp_path, cli_path="copilot", resume_session="s-9"))
+    assert "--resume=s-9" in argv
+    assert CopilotEngine.resumes_sessions is True
+    assert build_options(tmp_path, EngineOptions(resume_session="s-9")).resume_session == "s-9"

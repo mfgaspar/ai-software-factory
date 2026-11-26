@@ -35,6 +35,7 @@ async def run_engine(
     hook_exec_id: str | None = None,
     env: dict[str, str] | None = None,
     scope: Scope | None = None,
+    resume_session: str | None = None,
 ) -> EngineOutcome:
     """Run one engine task, streaming its events into the trace and usage into ``record``."""
     settings = rc.engine_settings(settings_from, scope)
@@ -52,6 +53,7 @@ async def run_engine(
         engine_options=settings.engine_options,
         env={**rc.env(), **(env or {})},
         transcript=rc.files.transcript(hook_exec_id or step_exec_id or "run"),
+        resume_session=resume_session,
     )
     record.engine = settings.engine
     record.model = settings.model

@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from claude_agent_sdk import ClaudeAgentOptions
 
 from compose.core.config import Config
 from compose.engines.base import EngineOptions, EngineTask, ToolCallEvent, ToolResultEvent
@@ -346,3 +347,13 @@ async def test_a_crash_keeps_what_was_printed_and_stderr(
         "type": "compose_stderr",
         "lines": ["not json", "Error: invalid API key"],
     }
+
+
+def test_cli_transport_passes_resume_as_a_flag(tmp_path: Path) -> None:
+    argv = build_command(ClaudeAgentOptions(cwd=str(tmp_path), resume="sess-1", cli_path="claude"))
+    assert "--resume=sess-1" in argv
+
+
+def test_no_resume_flag_without_a_session(tmp_path: Path) -> None:
+    argv = build_command(ClaudeAgentOptions(cwd=str(tmp_path), cli_path="claude"))
+    assert not any(a.startswith("--resume") for a in argv)

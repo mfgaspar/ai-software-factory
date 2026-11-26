@@ -289,3 +289,12 @@ async def test_stop_interrupts(tmp_path: Path, fake_client: type[FakeClient]) ->
     assert fake_client.instances[0].calls[-2:] == ["interrupt", "disconnect"]
     await events.aclose()  # closing afterwards doesn't disconnect twice
     assert fake_client.instances[0].calls.count("disconnect") == 1
+
+
+def test_resume_session_reaches_the_sdk_options(tmp_path: Path) -> None:
+    opts = build_options(tmp_path, EngineOptions(resume_session="sess-1"))
+    assert opts.resume == "sess-1"
+
+
+def test_engines_say_they_resume_sessions() -> None:
+    assert ClaudeEngine.resumes_sessions is True

@@ -154,11 +154,13 @@ def build_options(cwd: Path, options: EngineOptions) -> CopilotOptions:
         add_dirs=_list(extra.get("add_dirs", []), "add_dirs"),
         cli_path=extra.get("cli_path"),
         env=dict(options.env),
+        resume_session=options.resume_session,
     )
 
 
 class CopilotEngine:
     name = "copilot"
+    resumes_sessions = True
 
     def start(self, task: EngineTask, cwd: Path, options: EngineOptions) -> EngineRun:
         return CopilotRun(
