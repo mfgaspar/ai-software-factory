@@ -372,23 +372,52 @@ def documents_have_hashes(clarity: Path, documents: list[str], record: Coverage)
     ]
 
 
-def _exists_under(clarity: Path, target: str) -> bool:
-    """The path before any ``#`` is a file under ``clarity``."""
-    relative = target.split("#", 1)[0]
-    if not relative:
-        return False
-    root = clarity.resolve()
-    path = (clarity / relative).resolve()
-    return path.is_relative_to(root) and path.is_file()
+# compose's own files under .clarity/: never coverage for a design item
+BOOKKEEPING = (
+    Path(design.DESIGN_FILE).name,
+    Path(design.NEXT_FILE).name,
+    COVERAGE_FILE,
+    questions.QUESTIONS_FILE,
+    "verdict.yml",
+)
+
+
+def _document(clarity: Path, target: str) -> Path | None:
+    """``target`` resolved under ``clarity``, or None when it can't be or lands outside it."""
+    try:
+        root = clarity.resolve()
+        path = (clarity / target).resolve()
+    except (OSError, ValueError):  # e.g. a null byte in the target
+        return None
+    return path if path.is_relative_to(root) else None
+
+
+def _target_problem(clarity: Path, target: str, areas: set[str]) -> str | None:
+    """Why ``target`` doesn't cover an item: an anchored one must be an area of the manifest,
+    any other a document file under ``.clarity/`` that isn't compose's bookkeeping."""
+    missing = f"covered_by {target} does not exist"
+    if "#" in target:
+        return None if target in areas else missing
+    path = _document(clarity, target) if target else None
+    try:
+        exists = path is not None and path.is_file()
+    except (OSError, ValueError):
+        exists = False
+    if not exists:
+        return missing
+    assert path is not None
+    if path.parent == clarity.resolve() and path.name in BOOKKEEPING:
+        return f"covered_by {target} is compose bookkeeping, not a clarity document"
+    return None
 
 
 def _entry_problems(
     clarity: Path, entry: DesignEntry, areas: set[str], asked: set[str]
 ) -> list[str]:
     found = [
-        f"covered_by {target} does not exist"
+        problem
         for target in entry.covered_by
-        if target not in areas and not _exists_under(clarity, target)
+        if (problem := _target_problem(clarity, target, areas)) is not None
     ]
     found += [f"question {qid} does not exist" for qid in entry.questions if qid not in asked]
     if not (entry.covered_by or entry.questions or entry.not_applicable):

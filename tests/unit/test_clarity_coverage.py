@@ -509,3 +509,50 @@ def test_a_malformed_design_section_is_a_problem(clarity: Path) -> None:
     (clarity / coverage.COVERAGE_FILE).write_text(yaml.safe_dump(data))
     (found,) = coverage.design_problems(clarity)
     assert found["id"] == "-" and "has no `id`" in found["problem"]
+
+
+def test_an_anchored_target_must_be_an_area(clarity: Path) -> None:
+    write_summary(clarity)
+    items = [
+        {"id": "G-1", "covered_by": ["goal/requirements.md#typo"]},
+        {"id": "C-1", "covered_by": [PERFORMANCE]},
+    ]
+    write_design(clarity, items)
+    assert (clarity / "goal/requirements.md").is_file()
+    assert coverage.design_problems(clarity) == [
+        {"id": "G-1", "problem": "covered_by goal/requirements.md#typo does not exist"}
+    ]
+
+
+def test_a_target_with_a_null_byte_is_missing(clarity: Path) -> None:
+    write_summary(clarity)
+    items = [{"id": "G-1", "covered_by": ["a\x00b"]}, {"id": "C-1", "covered_by": [STACK]}]
+    write_design(clarity, items)
+    assert coverage.design_problems(clarity) == [
+        {"id": "G-1", "problem": "covered_by a\x00b does not exist"}
+    ]
+
+
+@pytest.mark.parametrize(
+    "target",
+    [
+        "design-summary.md",
+        "design-summary.next.md",
+        "coverage.yml",
+        "questions.yml",
+        "verdict.yml",
+        "./goal/../coverage.yml",
+    ],
+)
+def test_bookkeeping_is_not_coverage(clarity: Path, target: str) -> None:
+    write_summary(clarity)
+    for name in ("design-summary.next.md", "verdict.yml"):
+        (clarity / name).write_text("x\n")
+    items = [{"id": "G-1", "covered_by": [target]}, {"id": "C-1", "covered_by": [STACK]}]
+    write_design(clarity, items)
+    assert coverage.design_problems(clarity) == [
+        {
+            "id": "G-1",
+            "problem": f"covered_by {target} is compose bookkeeping, not a clarity document",
+        }
+    ]
