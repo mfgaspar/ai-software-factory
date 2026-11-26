@@ -789,7 +789,14 @@ def _print_outcome(detail: dict[str, Any]) -> None:
             f"  {' · '.join(parts)}",
         )
     )
-    if detail.get("waiting") and detail["waiting"].get("questions") is not None:
+    if detail.get("waiting") and detail["waiting"].get("kind") == "message":
+        console.print(
+            f"Waiting for your message (turn {detail['waiting'].get('turn')}):"
+            ' compose brainstorm say "…"',
+            highlight=False,
+            soft_wrap=True,
+        )
+    elif detail.get("waiting") and detail["waiting"].get("questions") is not None:
         _print_questions(detail["waiting"]["questions"])
     elif detail.get("waiting"):
         gate = detail["waiting"]

@@ -15,12 +15,18 @@ from typing import Any
 
 import typer
 from rich.table import Table
-from typer.core import TyperGroup
 
 from compose.clarity import branch as clarity_branch
 from compose.clarity import coverage, service
 from compose.clarity.fingerprint import CLARITY_DIR
-from compose.cli.common import console, err_console, handle_errors, open_store, print_json
+from compose.cli.common import (
+    _SourcesGroup,
+    console,
+    err_console,
+    handle_errors,
+    open_store,
+    print_json,
+)
 from compose.cli.runs import (
     JSON_HELP,
     Progress,
@@ -36,7 +42,7 @@ from compose.core import store
 from compose.core.config import load_config
 from compose.core.db import Database
 from compose.core.home import Home
-from compose.core.models import Repo, StepExec
+from compose.core.models import Repo, RunStatus, StepExec
 from compose.engines.base import EngineTask
 from compose.engines.claude import install as installer
 from compose.engines.copilot import install as copilot_installer
@@ -54,15 +60,6 @@ class Mode(StrEnum):
     MIXED = "mixed"
     AUTO = "auto"
     INTERACTIVE = "interactive"
-
-
-class _SourcesGroup(TyperGroup):
-    """A group whose bare form takes sources: an unknown first word routes to ``start``."""
-
-    def parse_args(self, ctx: Any, args: list[str]) -> list[str]:  # typer's own click Context
-        if not args or (args[0] not in self.commands and args[0] not in ctx.help_option_names):
-            args = ["start", *args]
-        return super().parse_args(ctx, args)
 
 
 app = typer.Typer(
@@ -181,6 +178,7 @@ def start(
     with open_store() as (home, db):
         target = registry.resolve_repo(db, repo, Path.cwd())
         runner = _make_runner(db, home, interactive=ask, progress=progress)
+        refuse_failed_brainstorm(db, target)
         given, notes = service.clarity_sources(home, target, _branch(home), words)
         inputs = {"sources": " ".join(given), "mode": mode.value}
         created = runner.create_run(target, "clarity", inputs)
@@ -198,10 +196,42 @@ def start(
         )
 
 
-def _conversation(home: Home, sources: list[str]) -> tuple[str, list[str]]:
-    """The program ``/clarity … interactive`` runs in, and its command: Copilot when it is
-    the default engine, otherwise Claude Code."""
-    task = EngineTask.skill("clarity", " ".join([*sources, "interactive"]))
+def refuse_failed_brainstorm(db: Database, target: Repo) -> None:
+    """Refuse while a failed brainstorm holds the foundation lock, naming the fix (the
+    runner's own refusal covers every other run)."""
+    found = service.foundation_run(db, target)
+    if (
+        found is not None
+        and found.workflow_id == service.BRAINSTORM
+        and found.status is RunStatus.FAILED
+    ):
+        raise RunError(
+            f"Brainstorm {found.id} stopped with an error; continue it with"
+            f" compose brainstorm, or compose abort {found.id}"
+        )
+
+
+def refuse_foundation(db: Database, target: Repo) -> None:
+    """Refuse while any run holds the repo's foundation lock."""
+    refuse_failed_brainstorm(db, target)
+    active = service.foundation_run(db, target)
+    if active is not None:
+        raise RunError(
+            f"Repo {target.name} already has an active foundation run"
+            f" ({active.id}, {active.workflow_id}); answer it, or compose abort {active.id}"
+        )
+
+
+def _conversation(
+    home: Home,
+    sources: list[str],
+    *,
+    skill: str = "clarity",
+    extra: tuple[str, ...] = ("interactive",),
+) -> tuple[str, list[str]]:
+    """The program ``/<skill> <sources> <extra>`` runs in, and its command: Copilot when
+    it is the default engine, otherwise Claude Code."""
+    task = EngineTask.skill(skill, " ".join([*sources, *extra]))
     if load_config(home).defaults.engine == "copilot":
         copilot = copilot_installer.cli_path()
         if copilot is None:
@@ -228,12 +258,7 @@ def _interactive(
         program, argv = _conversation(home, sources)
         target = registry.resolve_repo(db, repo, Path.cwd())
         recover_stale_runs(db, home)
-        active = service.foundation_run(db, target)
-        if active is not None:
-            raise RunError(
-                f"Repo {target.name} already has an active foundation run"
-                f" ({active.id}, {active.workflow_id}); answer it, or compose abort {active.id}"
-            )
+        refuse_foundation(db, target)
         worktree = clarity_branch.ensure_worktree(home, target, branch=_branch(home))
         given, notes = service.clarity_sources(home, target, _branch(home), sources)
         for note in notes:

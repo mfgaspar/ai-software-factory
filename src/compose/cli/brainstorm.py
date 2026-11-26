@@ -1,0 +1,305 @@
+"""``compose brainstorm``: talk the design through before clarity, as a tracked run.
+
+``compose brainstorm [SOURCES…]`` starts a brainstorm, or continues the repo's paused or
+failed one; a first word that isn't a subcommand (``say``, ``status``) is taken as a source.
+``say`` answers a brainstorm waiting for a message; ``status`` shows where it stands.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import replace
+from datetime import UTC, datetime
+from enum import StrEnum
+from pathlib import Path
+from typing import Any
+
+import typer
+
+from compose.clarity import branch as clarity_branch
+from compose.clarity import design, service
+from compose.cli.clarity import (
+    REPO_HELP,
+    _attached,
+    _brainstorm_line,
+    _branch,
+    _conversation,
+    _has_tty,
+    refuse_foundation,
+)
+from compose.cli.common import (
+    _SourcesGroup,
+    console,
+    err_console,
+    handle_errors,
+    open_store,
+    print_json,
+)
+from compose.cli.runs import JSON_HELP, Progress, _finish, _make_runner, run_foreground
+from compose.core.db import Database
+from compose.core.home import Home
+from compose.core.models import Repo, Run, RunStatus
+from compose.engines.claude import install as installer
+from compose.repos import registry
+from compose.runner.errors import RunAborted, RunError
+from compose.runner.recovery import recover_stale_runs
+from compose.runner.steps.questions import answerer
+from compose.tracking import views
+
+SKILL = "clarity-brainstorm"
+WORKFLOW = "brainstorm"
+PAUSED = 'Paused. Continue with compose brainstorm or compose brainstorm say "…"'
+SAY_HINT = 'Answer with: compose brainstorm say "…"'
+ABORT = "/abort"
+
+
+class Mode(StrEnum):
+    CHAT = "chat"
+    INTERACTIVE = "interactive"
+
+
+app = typer.Typer(
+    cls=_SourcesGroup,
+    help="Talk the design through before clarity: compose brainstorm [SOURCES...]"
+    " [--mode chat|interactive] starts or continues one (options: compose brainstorm start"
+    ' --help); compose brainstorm say "…" answers it; a source named like a subcommand'
+    " needs ./.",
+)
+
+
+def _print_reply(reply: str) -> None:
+    console.print(f"[bold cyan]agent>[/bold cyan] {reply}", highlight=False, soft_wrap=True)
+
+
+def _prompt(progress: Progress | None) -> Callable[[str], str | None]:
+    """Show the last reply and read the person's next message: None (empty input or EOF)
+    leaves the run paused, ``/abort`` aborts it."""
+
+    def ask(reply: str) -> str | None:
+        if progress is not None:
+            progress.pause()
+        _print_reply(reply)
+        try:
+            text = console.input("[bold]you>[/bold] ")
+        except EOFError:
+            text = ""
+        if text.strip() == ABORT:
+            raise RunAborted("aborted at the prompt")
+        if not text.strip():
+            console.print(PAUSED, highlight=False)
+            return None
+        return text
+
+    return ask
+
+
+def _worktree(home: Home, target: Repo) -> Path:
+    return service.workdir(home, target, _branch(home)) or Path(target.path)
+
+
+def _brainstorm(db: Database, target: Repo) -> Run | None:
+    """The run holding the foundation lock when it is a brainstorm; any other holder is
+    refused."""
+    found = service.foundation_run(db, target)
+    if found is not None and found.workflow_id != WORKFLOW:
+        refuse_foundation(db, target)
+    return found
+
+
+def _report(db: Database, home: Home, run_id: str, as_json: bool, *, chat: bool) -> None:
+    """A run waiting for a message: its reply (already shown in chat); otherwise the
+    outcome, with the last reply of a completed run, and its exit code."""
+    run = views.get_run(db, run_id)
+    waiting = views.waiting_message(home, run)
+    if waiting is None:
+        said = [s for s in views.conversation(home, run) if s["from"] == "agent"]
+        if not as_json and run.status is RunStatus.COMPLETED and said:
+            _print_reply(str(said[-1]["text"] or ""))
+        _finish(db, home, run_id, as_json)
+        return
+    if as_json:
+        print_json(
+            {
+                "run_id": run.id,
+                "turn": waiting.get("turn"),
+                "reply": waiting.get("reply"),
+                "status": run.status.value,
+            }
+        )
+    elif not chat:
+        _print_reply(str(waiting.get("reply") or ""))
+        console.print(SAY_HINT, highlight=False)
+
+
+# --------------------------------------------------------------- commands
+
+
+@app.command("start", hidden=True)
+@handle_errors
+def start(
+    sources: list[str] | None = typer.Argument(
+        None, help="Paths or URLs to start from, passed to /clarity-brainstorm as given."
+    ),
+    mode: Mode = typer.Option(Mode.CHAT, "--mode", help="chat or interactive."),
+    repo: str | None = typer.Option(None, "--repo", help=REPO_HELP),
+    detach: bool = typer.Option(
+        False, "--detach", "-d", help="Return once the reply is in; answer with say."
+    ),
+    verbose: bool = typer.Option(False, "--verbose", "-v", help="Show each tool call."),
+    as_json: bool = typer.Option(False, "--json", help=JSON_HELP),
+) -> None:
+    """Start a brainstorm, or continue the paused or failed one."""
+    words = list(sources or [])
+    if mode is Mode.INTERACTIVE:
+        _interactive(words, repo, detach=detach, as_json=as_json)
+        return
+    chat = not (detach or as_json)
+    if chat and not _has_tty():
+        raise RunError(
+            "compose brainstorm is a conversation and needs a terminal; use -d here"
+            ' and answer with compose brainstorm say "…"'
+        )
+    progress = None if as_json else Progress(verbose)
+    with open_store() as (home, db):
+        target = registry.resolve_repo(db, repo, Path.cwd())
+        runner = _make_runner(db, home, interactive=chat, progress=progress)
+        if chat:
+            runner.interaction = replace(runner.interaction, ask_message=_prompt(progress))
+        found = _brainstorm(db, target)
+        if found is None:
+            inputs = {"sources": " ".join(words), "opening": "", "reasoning": ""}
+            run_id = runner.create_run(target, WORKFLOW, inputs).id
+        else:
+            run_id = found.id
+            if not chat and views.waiting_message(home, found) is not None:
+                _report(db, home, run_id, as_json, chat=False)  # nothing to run until a message
+                return
+            if not as_json:
+                console.print(f"Continuing brainstorm {run_id}", highlight=False)
+            runner.prepare_resume(run_id)
+        run_foreground(runner, run_id, progress)
+        _report(db, home, run_id, as_json, chat=chat)
+
+
+@app.command("say")
+@handle_errors
+def say(
+    message: str = typer.Argument(..., metavar="MESSAGE", help="Your next message."),
+    repo: str | None = typer.Option(None, "--repo", help=REPO_HELP),
+    verbose: bool = typer.Option(False, "--verbose", "-v", help="Show each tool call."),
+    as_json: bool = typer.Option(False, "--json", help=JSON_HELP),
+) -> None:
+    """Answer the brainstorm waiting for a message: one turn, then its reply."""
+    if not message.strip():
+        err_console.print("[red]error:[/red] nothing to say", highlight=False)
+        raise typer.Exit(1)
+    progress = None if as_json else Progress(verbose)
+    with open_store() as (home, db):
+        target = registry.resolve_repo(db, repo, Path.cwd())
+        runner = _make_runner(db, home, interactive=False, progress=progress)
+        found = service.foundation_run(db, target)
+        failed = found is not None and found.status is RunStatus.FAILED
+        if (
+            found is None
+            or found.workflow_id != WORKFLOW
+            or not (failed or views.waiting_message(home, found) is not None)
+        ):
+            raise RunError(f"No brainstorm is waiting for a message in {target.name}")
+        if failed:  # rerun the failed turn first; the message is the turn after it
+            if not as_json:
+                console.print(f"Continuing brainstorm {found.id}", highlight=False)
+            runner.prepare_resume(found.id)
+            run_foreground(runner, found.id, progress)
+            if views.waiting_message(home, views.get_run(db, found.id)) is None:
+                if not as_json:
+                    err_console.print(
+                        "The brainstorm didn't stop for a message; yours was not sent.",
+                        highlight=False,
+                    )
+                _report(db, home, found.id, as_json, chat=False)
+                return
+        runner.prepare_resume(found.id, message=message, by=answerer(_worktree(home, target)))
+        run_foreground(runner, found.id, progress)
+        _report(db, home, found.id, as_json, chat=False)
+
+
+@app.command("status")
+@handle_errors
+def status(
+    repo: str | None = typer.Option(None, "--repo", help=REPO_HELP),
+    as_json: bool = typer.Option(False, "--json", help=JSON_HELP),
+) -> None:
+    """The design summary, the brainstorm in progress and whether clarity accounts for it."""
+    with open_store() as (home, db):
+        target = registry.resolve_repo(db, repo, Path.cwd())
+        recover_stale_runs(db, home)
+        data = service.brainstorm_status(db, home, target, _branch(home))
+    if as_json:
+        print_json(data)
+        return
+    console.print(_brainstorm_line(data), highlight=False)
+    if data["active_run"] and data["active_run"]["status"] == RunStatus.PAUSED.value:
+        console.print(SAY_HINT, highlight=False)
+
+
+def _interactive(sources: list[str], repo: str | None, *, detach: bool, as_json: bool) -> None:
+    """``/clarity-brainstorm`` attached to this terminal, then compose checks, approves and
+    commits the summary. No per-turn tracking."""
+    if detach:
+        raise RunError("--mode interactive is a conversation; it can't run with --detach")
+    if not _has_tty():
+        raise RunError(
+            "--mode interactive needs a terminal (it starts a conversation with the engine);"
+            ' use -d here and answer with compose brainstorm say "…"'
+        )
+    with open_store() as (home, db):
+        program, argv = _conversation(home, sources, skill=SKILL, extra=())
+        target = registry.resolve_repo(db, repo, Path.cwd())
+        recover_stale_runs(db, home)
+        refuse_foundation(db, target)
+        worktree = clarity_branch.ensure_worktree(home, target, branch=_branch(home))
+        installer.install(worktree, worktree=True)
+        path = design.prepare(worktree)
+        if not as_json:
+            console.print(f"Starting {program} in {worktree}", highlight=False)
+        _attached(argv, worktree)
+        _approve_after(worktree, path, as_json)
+
+
+def _approve_after(worktree: Path, path: Path, as_json: bool) -> None:
+    """Approve and commit the summary the session approved; otherwise keep it a draft
+    and exit 1."""
+    shown = path.relative_to(worktree)
+    problems: list[str] = []
+    if design.is_approved(path):
+        revising = path == worktree / design.NEXT_FILE
+        previous = design.load(worktree / design.DESIGN_FILE) if revising else None
+        problems = design.problems(path.read_bytes().decode("utf-8"), previous)
+        if not problems:
+            summary = design.approve(worktree, answerer(worktree), datetime.now(UTC))
+            sha = clarity_branch.commit_paths(worktree, "clarity: brainstorm interactive")
+            result: dict[str, Any] = {
+                "approved": True,
+                "revision": summary.revision,
+                "approved_by": summary.approved_by,
+                "sha": sha,
+            }
+            if as_json:
+                print_json(result)
+            else:
+                console.print(
+                    f"Design summary approved: revision {summary.revision},"
+                    " committed on the clarity branch.",
+                    highlight=False,
+                )
+            return
+        design.set_draft(path)  # an approval compose didn't record never counts
+    if as_json:
+        print_json({"approved": False, "problems": problems, "file": str(shown)})
+    elif problems:
+        console.print(f"{shown} has problems; the draft is kept:", style="yellow")
+        for problem in problems:
+            console.print(f"  - {problem}", highlight=False, soft_wrap=True, markup=False)
+    else:
+        console.print(f"{shown}: not approved; the draft is kept", highlight=False)
+    raise typer.Exit(1)

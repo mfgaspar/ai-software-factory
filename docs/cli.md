@@ -104,6 +104,9 @@ The two steps of the factory: settle the foundation with `compose clarity`, then
 features on it with `compose build`. See [Clarity and build](clarity.md).
 
 ```bash
+compose brainstorm [SOURCES...] [--mode chat|interactive] [--repo r] [-d] [-v]
+compose brainstorm say MESSAGE [--repo r] [-v]
+compose brainstorm status [--repo r]
 compose clarity [SOURCES...] [--mode mixed|auto|interactive] [--repo r] [-d]
                 [--interactive/--no-interactive] [-v]
 compose clarity status [--repo r]
@@ -118,6 +121,9 @@ compose build DESCRIPTION [--workflow id] [-i name=value ...] [--feature NNN-nam
 
 | command | what it does |
 |---|---|
+| `compose brainstorm [SOURCES…]` | talk the design through before clarity, as a tracked run that writes `.clarity/design-summary.md` on the `clarity` branch, or continue the repo's paused or failed brainstorm. `chat` (default) prints each reply (`agent>`) and reads your next message at `you>`; empty input or Ctrl-D leaves the run paused, `/abort` aborts it; it needs a terminal unless `-d`, which returns once the reply is in. `interactive` attaches Claude Code (or Copilot) with `/clarity-brainstorm`, then compose checks, approves and commits the summary (no per-turn tracking) |
+| `compose brainstorm say MESSAGE` | send your next message to the brainstorm waiting for one, run that turn and print the reply. A failed brainstorm reruns its failed turn first |
+| `compose brainstorm status` | the design summary (none, draft, approved revision N), the brainstorm in progress and its turn, and whether clarity accounts for the approved revision. No model call |
 | `compose clarity [SOURCES…]` | start a clarity run on the `clarity` branch, from the given paths or URLs. `--mode` is `mixed` (default: draft, then ask and apply up to 4 rounds), `auto` (draft only, never asks) or `interactive` (Claude Code, or Copilot when it is the default engine, attached to this terminal, then a tracked validate). On a terminal a mixed run asks its questions there; with `-d` or `--no-interactive` it pauses for answers. A source named like a subcommand needs `./` (`compose clarity ./status`); `compose clarity start --help` lists the options |
 | `compose clarity status` | each document's status, the verdict and whether it's current, the pending questions, whether the constitution is current, the areas by rating (`Areas: 31 settled, 18 inferred, 4 need a person, 2 not applicable`, once a run has written the coverage record), the active clarity run, and whether `compose build` would start. No model call |
 | `compose clarity questions` | the pending questions in the order they're asked: id, kind, document, question, options (with the approver) and recommendation |

@@ -11,6 +11,7 @@ from typing import Any, ParamSpec, TypeVar
 
 import typer
 from rich.console import Console
+from typer.core import TyperGroup
 
 from compose.core.config import ConfigError
 from compose.core.db import Database, open_database
@@ -59,6 +60,15 @@ def handle_errors(func: Callable[P, T]) -> Callable[P, T]:
             raise typer.Exit(1) from exc
 
     return wrapper
+
+
+class _SourcesGroup(TyperGroup):
+    """A group whose bare form takes sources: an unknown first word routes to ``start``."""
+
+    def parse_args(self, ctx: Any, args: list[str]) -> list[str]:  # typer's own click Context
+        if not args or (args[0] not in self.commands and args[0] not in ctx.help_option_names):
+            args = ["start", *args]
+        return super().parse_args(ctx, args)
 
 
 @contextmanager

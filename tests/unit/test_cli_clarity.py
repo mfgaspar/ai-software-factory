@@ -201,8 +201,10 @@ def test_interactive_is_refused_while_a_failed_brainstorm_holds_the_repo(
         store.insert(db, failed)
     result = cli("clarity", "docs/", "--mode", "interactive")
     assert result.exit_code == 1
-    assert "active foundation run (run_failed_brainstorm, brainstorm)" in result.output
-    assert "compose abort run_failed_brainstorm" in result.output
+    assert (
+        "Brainstorm run_failed_brainstorm stopped with an error; continue it with"
+        " compose brainstorm, or compose abort run_failed_brainstorm"
+    ) in result.output
 
 
 def test_status_shows_a_brainstorm_in_progress(
