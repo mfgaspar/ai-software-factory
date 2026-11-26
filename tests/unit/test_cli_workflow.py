@@ -21,6 +21,7 @@ def test_list_and_info(
         "clarity",
         "clarity-validate",
         "brainstorm",
+        "brainstorm-check",
     }
 
     result = cli("workflow", "info", "full-cycle", "--json")

@@ -104,6 +104,19 @@ def foundation_run(db: Database, repo: Repo) -> Run | None:
     return newest if newest.status is RunStatus.FAILED else None
 
 
+def foundation_refusal(repo: Repo, run_id: str, workflow_id: str, status: RunStatus) -> str:
+    """Why a foundation run can't start while ``run_id`` holds the lock, and the fix."""
+    if workflow_id == BRAINSTORM and status is RunStatus.FAILED:
+        return (
+            f"Brainstorm {run_id} stopped with an error; continue it with compose brainstorm,"
+            f" or compose abort {run_id}"
+        )
+    return (
+        f"Repo {repo.name} already has an active foundation run ({run_id}, {workflow_id});"
+        f" answer it, or compose abort {run_id}"
+    )
+
+
 def pending(home: Home, repo: Repo, clarity_branch: str) -> list[questions.Question]:
     """The repo's pending questions, in the order they're asked."""
     where = workdir(home, repo, clarity_branch)

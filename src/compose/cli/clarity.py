@@ -42,7 +42,7 @@ from compose.core import store
 from compose.core.config import load_config
 from compose.core.db import Database
 from compose.core.home import Home
-from compose.core.models import Repo, RunStatus, StepExec
+from compose.core.models import Repo, StepExec
 from compose.engines.base import EngineTask
 from compose.engines.claude import install as installer
 from compose.engines.copilot import install as copilot_installer
@@ -178,7 +178,6 @@ def start(
     with open_store() as (home, db):
         target = registry.resolve_repo(db, repo, Path.cwd())
         runner = _make_runner(db, home, interactive=ask, progress=progress)
-        refuse_failed_brainstorm(db, target)
         given, notes = service.clarity_sources(home, target, _branch(home), words)
         inputs = {"sources": " ".join(given), "mode": mode.value}
         created = runner.create_run(target, "clarity", inputs)
@@ -196,29 +195,12 @@ def start(
         )
 
 
-def refuse_failed_brainstorm(db: Database, target: Repo) -> None:
-    """Refuse while a failed brainstorm holds the foundation lock, naming the fix (the
-    runner's own refusal covers every other run)."""
-    found = service.foundation_run(db, target)
-    if (
-        found is not None
-        and found.workflow_id == service.BRAINSTORM
-        and found.status is RunStatus.FAILED
-    ):
-        raise RunError(
-            f"Brainstorm {found.id} stopped with an error; continue it with"
-            f" compose brainstorm, or compose abort {found.id}"
-        )
-
-
 def refuse_foundation(db: Database, target: Repo) -> None:
-    """Refuse while any run holds the repo's foundation lock."""
-    refuse_failed_brainstorm(db, target)
+    """Refuse while any run holds the repo's foundation lock (as the runner does)."""
     active = service.foundation_run(db, target)
     if active is not None:
         raise RunError(
-            f"Repo {target.name} already has an active foundation run"
-            f" ({active.id}, {active.workflow_id}); answer it, or compose abort {active.id}"
+            service.foundation_refusal(target, active.id, active.workflow_id, active.status)
         )
 
 

@@ -161,8 +161,10 @@ async def test_failed_brainstorm_holds_the_foundation_lock(env: Env) -> None:
     with pytest.raises(RunError) as refused:
         runner.create_run(env.repo, "clarity")
     message = str(refused.value)
-    assert f"active foundation run ({failed.id}, brainstorm)" in message
-    assert f"compose abort {failed.id}" in message
+    assert message == (
+        f"Brainstorm {failed.id} stopped with an error; continue it with compose brainstorm,"
+        f" or compose abort {failed.id}"
+    )
     found = service.foundation_run(env.db, env.repo)
     assert found is not None and found.id == failed.id
 

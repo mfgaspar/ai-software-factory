@@ -796,17 +796,14 @@ class Runner:
         """One foundation run per repo: an active repo-scoped run (paused ones included) or
         a failed brainstorm (:func:`compose.clarity.service.foundation_run`)."""
         found = clarity_service.foundation_run(self.db, repo)
-        active = (found.id, found.workflow_id) if found is not None else None
+        active = (found.id, found.workflow_id, found.status) if found is not None else None
         held = locks.read_lock(self.db, locks.repo_lock_key(repo.id))
         if active is None and held is not None and not locks.is_stale(held):
             holder = store.get(self.db, Run, str(held.run_id))
-            active = (str(held.run_id), holder.workflow_id if holder else "unknown")
+            workflow_id = holder.workflow_id if holder else "unknown"
+            active = (str(held.run_id), workflow_id, RunStatus.RUNNING)
         if active is not None:
-            run_id, workflow_id = active
-            raise RunError(
-                f"Repo {repo.name} already has an active foundation run ({run_id}, {workflow_id});"
-                f" answer it, or compose abort {run_id}"
-            )
+            raise RunError(clarity_service.foundation_refusal(repo, *active))
 
     def create_child_run(
         self,

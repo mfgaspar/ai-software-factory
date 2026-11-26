@@ -38,7 +38,7 @@ from compose.workflows.schema import ClarityStep
 if TYPE_CHECKING:
     from compose.runner.runner import RunContext
 
-CLARITY_WORKFLOWS = ("clarity", "clarity-validate", "brainstorm")
+CLARITY_WORKFLOWS = ("clarity", "clarity-validate", "brainstorm", "brainstorm-check")
 TALK_STEP = "talk"  # the brainstorm's conversation step, whose person approved the summary
 
 
@@ -46,7 +46,7 @@ def mode_of(workflow_id: str, inputs: dict[str, Any]) -> str:
     """The clarity mode a run works in, for commit messages."""
     if workflow_id == "clarity-validate":
         return "validate"
-    if workflow_id == "brainstorm":
+    if workflow_id in ("brainstorm", "brainstorm-check"):
         return "brainstorm"
     return str(inputs.get("mode") or "mixed")
 

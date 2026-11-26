@@ -9,10 +9,8 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import replace
-from datetime import UTC, datetime
 from enum import StrEnum
 from pathlib import Path
-from typing import Any
 
 import typer
 
@@ -36,9 +34,10 @@ from compose.cli.common import (
     print_json,
 )
 from compose.cli.runs import JSON_HELP, Progress, _finish, _make_runner, run_foreground
+from compose.core import store
 from compose.core.db import Database
 from compose.core.home import Home
-from compose.core.models import Repo, Run, RunStatus
+from compose.core.models import Repo, Run, RunStatus, StepExec
 from compose.engines.claude import install as installer
 from compose.repos import registry
 from compose.runner.errors import RunAborted, RunError
@@ -48,6 +47,7 @@ from compose.tracking import views
 
 SKILL = "clarity-brainstorm"
 WORKFLOW = "brainstorm"
+CHECK_WORKFLOW = "brainstorm-check"  # after --mode interactive: check, approve, commit
 PAUSED = 'Paused. Continue with compose brainstorm or compose brainstorm say "…"'
 SAY_HINT = 'Answer with: compose brainstorm say "…"'
 ABORT = "/abort"
@@ -151,7 +151,7 @@ def start(
     """Start a brainstorm, or continue the paused or failed one."""
     words = list(sources or [])
     if mode is Mode.INTERACTIVE:
-        _interactive(words, repo, detach=detach, as_json=as_json)
+        _interactive(words, repo, detach=detach, as_json=as_json, verbose=verbose)
         return
     chat = not (detach or as_json)
     if chat and not _has_tty():
@@ -242,15 +242,16 @@ def status(
         console.print(SAY_HINT, highlight=False)
 
 
-def _interactive(sources: list[str], repo: str | None, *, detach: bool, as_json: bool) -> None:
-    """``/clarity-brainstorm`` attached to this terminal, then compose checks, approves and
-    commits the summary. No per-turn tracking."""
+def _interactive(
+    sources: list[str], repo: str | None, *, detach: bool, as_json: bool, verbose: bool
+) -> None:
+    """``/clarity-brainstorm`` attached to this terminal, then a tracked ``brainstorm-check``
+    run checks, approves and commits the summary. No per-turn tracking."""
     if detach:
         raise RunError("--mode interactive is a conversation; it can't run with --detach")
     if not _has_tty():
         raise RunError(
-            "--mode interactive needs a terminal (it starts a conversation with the engine);"
-            ' use -d here and answer with compose brainstorm say "…"'
+            "--mode interactive needs a terminal; without one use compose brainstorm -d (chat mode)"
         )
     with open_store() as (home, db):
         program, argv = _conversation(home, sources, skill=SKILL, extra=())
@@ -263,39 +264,42 @@ def _interactive(sources: list[str], repo: str | None, *, detach: bool, as_json:
         if not as_json:
             console.print(f"Starting {program} in {worktree}", highlight=False)
         _attached(argv, worktree)
-        _approve_after(worktree, path, as_json)
+        progress = None if as_json else Progress(verbose)
+        runner = _make_runner(db, home, interactive=False, progress=progress)
+        created = runner.create_run(target, CHECK_WORKFLOW)
+        run_foreground(runner, created.id, progress)
+        _after_check(db, home, created.id, worktree, path, as_json)
 
 
-def _approve_after(worktree: Path, path: Path, as_json: bool) -> None:
-    """Approve and commit the summary the session approved; otherwise keep it a draft
-    and exit 1."""
+def _after_check(
+    db: Database, home: Home, run_id: str, worktree: Path, path: Path, as_json: bool
+) -> None:
+    """Report the ``brainstorm-check`` run: the revision it recorded, else why not (the
+    working file kept as a draft, exit 1)."""
+    run = views.get_run(db, run_id)
+    rows = store.select(db, StepExec, "run_id = ? AND step_id = ?", (run_id, "check"))
+    if run.status is not RunStatus.COMPLETED or not rows or rows[0].output is None:
+        _finish(db, home, run_id, as_json)
+        return
+    check = rows[0].output
     shown = path.relative_to(worktree)
-    problems: list[str] = []
-    if design.is_approved(path):
-        revising = path == worktree / design.NEXT_FILE
-        previous = design.load(worktree / design.DESIGN_FILE) if revising else None
-        problems = design.problems(path.read_bytes().decode("utf-8"), previous)
-        if not problems:
-            summary = design.approve(worktree, answerer(worktree), datetime.now(UTC))
-            sha = clarity_branch.commit_paths(worktree, "clarity: brainstorm interactive")
-            result: dict[str, Any] = {
-                "approved": True,
-                "revision": summary.revision,
-                "approved_by": summary.approved_by,
-                "sha": sha,
-            }
-            if as_json:
-                print_json(result)
-            else:
-                console.print(
-                    f"Design summary approved: revision {summary.revision},"
-                    " committed on the clarity branch.",
-                    highlight=False,
-                )
-            return
+    problems = [str(p) for p in check.get("problems") or []]
+    if check.get("ok"):
+        summary = design.load(worktree / design.DESIGN_FILE)
+        revision = summary.revision if summary is not None else None
+        if as_json:
+            print_json({"run_id": run_id, "approved": True, "revision": revision, "problems": []})
+        else:
+            console.print(
+                f"Design summary approved: revision {revision}, committed on the clarity branch"
+                f" (run {run_id}).",
+                highlight=False,
+            )
+        return
+    if problems:
         design.set_draft(path)  # an approval compose didn't record never counts
     if as_json:
-        print_json({"approved": False, "problems": problems, "file": str(shown)})
+        print_json({"run_id": run_id, "approved": False, "problems": problems, "file": str(shown)})
     elif problems:
         console.print(f"{shown} has problems; the draft is kept:", style="yellow")
         for problem in problems:

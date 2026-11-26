@@ -150,7 +150,7 @@ def _root_run(env: Env, workflow_id: str, status: RunStatus) -> Run:
 
 def test_failed_brainstorm_holds_the_lock_until_a_later_repo_run(env: Env) -> None:
     failed = _root_run(env, "brainstorm", RunStatus.FAILED)
-    with pytest.raises(RunError, match=f"active foundation run \\({failed.id}, brainstorm\\)"):
+    with pytest.raises(RunError, match=f"Brainstorm {failed.id} stopped with an error"):
         env.runner().create_run(env.repo, env.workflow(REPO_WORKFLOW))
     # a later repo-scoped root run (say, created before the lock existed) releases it
     _root_run(env, "tidy", RunStatus.COMPLETED)

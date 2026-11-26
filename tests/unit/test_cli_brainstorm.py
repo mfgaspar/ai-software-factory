@@ -241,6 +241,18 @@ def test_chat_sends_each_line_and_pauses_on_eof(
     assert brainstorms()[0].status.value == "paused"
 
 
+def test_chat_continues_a_paused_brainstorm_with_its_last_reply(
+    cli: Callable[..., Result], fake: FakeEngine, repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert cli("brainstorm", "-d").exit_code == 0
+    result = _chat(monkeypatch, "")
+    assert result.exit_code == 0, result.output
+    shown = result.output
+    assert shown.index(f"agent> {FIRST_REPLY}") < shown.index("you>") < shown.index("Paused.")
+    assert prompts(fake) == [SKILL]
+    assert len(brainstorms()) == 1
+
+
 def test_chat_abort_at_the_prompt(
     fake: FakeEngine, repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -253,13 +265,15 @@ def test_chat_abort_at_the_prompt(
 # ---------------------------------------------------------------------- interactive
 
 
-def _attach(monkeypatch: pytest.MonkeyPatch, status: str) -> list[tuple[list[str], Path]]:
+def _attach(
+    monkeypatch: pytest.MonkeyPatch, status: str, extra: str = ""
+) -> list[tuple[list[str], Path]]:
     calls: list[tuple[list[str], Path]] = []
 
     def attached(argv: list[str], cwd: Path) -> int:
         calls.append((argv, cwd))
         (cwd / design.DESIGN_FILE).parent.mkdir(exist_ok=True)
-        (cwd / design.DESIGN_FILE).write_text(_summary(status))
+        (cwd / design.DESIGN_FILE).write_text(_summary(status) + extra)
         return 0
 
     monkeypatch.setattr(brainstorm_cli, "_has_tty", lambda: True)
@@ -280,11 +294,31 @@ def test_interactive_approves_and_commits_after_the_session(
     assert result.exit_code == 0, result.output
     where = worktree(compose_home, repo)
     assert calls == [(["/opt/bin/claude", "/clarity-brainstorm docs/idea.md"], where)]
+    assert design.is_recorded(where / design.DESIGN_FILE)
     summary = design.load(where / design.DESIGN_FILE)
     assert summary is not None and summary.revision == 1 and summary.approved_by
     assert "revision 1" in result.output
-    assert git.git(repo, "log", "-1", "--format=%s", "clarity") == "clarity: brainstorm interactive"
-    assert fake.calls == []
+    with open_store() as (_, db):
+        checks = store.select(db, Run, "workflow_id = ?", ("brainstorm-check",))
+    assert [r.status.value for r in checks] == ["completed"]
+    message = git.git(repo, "log", "-1", "--format=%s", "clarity")
+    assert message == f"clarity: brainstorm run {checks[0].id}"
+    assert fake.calls == []  # no model call
+
+
+def test_interactive_approved_with_problems_keeps_a_draft(
+    cli: Callable[..., Result],
+    fake: FakeEngine,
+    repo: Path,
+    compose_home: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _attach(monkeypatch, "approved", extra="- **G-1** Count lines too.\n")
+    result = cli("brainstorm", "--mode", "interactive")
+    assert result.exit_code == 1, result.output
+    assert "G-1 is a duplicate ID" in result.output
+    summary = design.load(worktree(compose_home, repo) / design.DESIGN_FILE)
+    assert summary is not None and summary.status == "draft"
 
 
 def test_interactive_unapproved_keeps_the_draft(
@@ -337,3 +371,11 @@ def test_interactive_runs_in_copilot_when_it_is_the_default_engine(
     program, argv = brainstorm_cli._conversation(ensure_home(), ["docs/"], skill=SKILL, extra=())
     assert program == "Copilot" and argv[:2] == ["/opt/bin/copilot", "-i"]
     assert argv[2].startswith("/clarity-brainstorm docs/\n")
+
+
+def test_interactive_without_a_terminal_points_to_chat_mode(
+    cli: Callable[..., Result], fake: FakeEngine, repo: Path
+) -> None:
+    result = cli("brainstorm", "--mode", "interactive")
+    assert result.exit_code == 1
+    assert "without one use compose brainstorm -d (chat mode)" in result.output
