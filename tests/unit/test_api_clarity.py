@@ -207,3 +207,21 @@ def test_status_reports_brainstorm(client: TestClient, repo: str, git_repo: Path
     assert wait(client, started["run_id"], "paused")["inputs"]["sources"] == (
         ".clarity/design-summary.md docs/"
     )
+
+
+def test_a_draft_summary_warning_joins_the_run_warnings(
+    client: TestClient, repo: str, git_repo: Path
+) -> None:
+    git.git(git_repo, "checkout", "-b", "clarity")
+    (git_repo / ".clarity").mkdir()
+    text = (
+        "---\nstatus: draft\nrevision: 1\napproved_by: null\napproved_at: null\n---\n"
+        "# D\n\n## Goals\n\n- **G-1** Go.\n"
+    )
+    (git_repo / ".clarity" / "design-summary.md").write_text(text)
+    git.git(git_repo, "add", ".clarity")
+    git.git(git_repo, "commit", "-m", "summary")
+    git.git(git_repo, "checkout", "main")
+    started = ok(client.post(f"/repos/{repo}/clarity", json={"sources": ["docs/"]}), 202)
+    assert any("unapproved design summary" in w for w in started["warnings"])
+    assert wait(client, started["run_id"], "paused")["inputs"]["sources"] == "docs/"

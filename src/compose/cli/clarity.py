@@ -253,8 +253,10 @@ def _brainstorm_line(info: dict[str, Any]) -> str:
         where = f"run {run['id']}" + (f", turn {turn}" if turn is not None else "")
         return f"Brainstorm: in progress ({where})"
     summary = info["summary"]
-    if not summary["exists"] or not summary.get("recorded"):
+    if not summary["exists"]:
         return "Brainstorm: none"
+    if not summary.get("recorded"):
+        return "Brainstorm: draft, not approved (finish it with compose brainstorm)"
     done = "accounted for" if info["accounted"] else "not yet accounted for by clarity"
     return f"Brainstorm: approved revision {summary['revision']}, {done}"
 

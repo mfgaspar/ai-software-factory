@@ -86,6 +86,51 @@ def test_draft_summary_is_skipped_with_a_warning(
     assert called(fake)[0] == "clarity docs/ draft"
 
 
+def test_an_explicit_summary_source_appears_once_and_first(
+    cli: Callable[..., Result], fake: FakeEngine, repo: Path
+) -> None:
+    commit_summary(repo, recorded=True)
+    result = cli("clarity", "docs/", ".clarity/design-summary.md", "--mode", "auto", "--json")
+    assert result.exit_code == 0, result.output
+    assert as_json(result)["inputs"]["sources"] == ".clarity/design-summary.md docs/"
+
+
+def _interactive_argv(
+    cli: Callable[..., Result], monkeypatch: pytest.MonkeyPatch
+) -> tuple[Result, list[list[str]]]:
+    calls: list[list[str]] = []
+    monkeypatch.setattr(clarity_cli, "_has_tty", lambda: True)
+    monkeypatch.setattr(installer, "cli_path", lambda: "/opt/bin/claude")
+    monkeypatch.setattr(clarity_cli, "_attached", lambda argv, cwd: calls.append(argv) or 0)
+    return cli("clarity", "docs/", "--mode", "interactive", "--json"), calls
+
+
+def test_interactive_gets_the_approved_summary_as_a_source(
+    cli: Callable[..., Result], fake: FakeEngine, repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    commit_summary(repo, recorded=True)
+    _, calls = _interactive_argv(cli, monkeypatch)  # validation may fail: not accounted for
+    assert calls == [["/opt/bin/claude", "/clarity .clarity/design-summary.md docs/ interactive"]]
+
+
+def test_interactive_warns_about_a_draft_summary(
+    cli: Callable[..., Result], fake: FakeEngine, repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    commit_summary(repo, recorded=False)
+    result, calls = _interactive_argv(cli, monkeypatch)
+    assert result.exit_code == 0, result.output
+    assert "unapproved design summary" in result.stderr
+    assert calls == [["/opt/bin/claude", "/clarity docs/ interactive"]]
+
+
+def test_status_reports_a_draft_summary(
+    cli: Callable[..., Result], fake: FakeEngine, repo: Path
+) -> None:
+    commit_summary(repo, recorded=False)
+    text = cli("clarity", "status").output
+    assert "Brainstorm: draft, not approved (finish it with compose brainstorm)" in text
+
+
 def test_status_reports_the_brainstorm(
     cli: Callable[..., Result], fake: FakeEngine, repo: Path
 ) -> None:
