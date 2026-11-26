@@ -38,6 +38,11 @@ _FRONT = re.compile(r"\A---[ \t]*\r?\n(.*?)\r?\n---[ \t]*(?:\r?\n|\Z)", re.DOTAL
 _ITEM = re.compile(r"^\s*-\s+\*\*([A-Z])-(\d+)\*\*\s*(.*)$")
 _BOLD_LED = re.compile(r"^\s*-\s+\*\*(\S+?)\*\*")
 _ID_ATTEMPT = re.compile(r"^[A-Za-z]{1,2}-?\d*$")
+# an ID with punctuation inside the bold: **G-1:**, **G-1.**
+_PUNCTUATED = re.compile(r"^[A-Za-z]{1,2}-?\d+[^\w\s*]+$")
+# a bold ID on a list item with another marker: * **G-1**, + **G-1**, 1. **G-1**
+_OTHER_MARKER = re.compile(r"^\s*(?:[*+]|\d+[.)])\s+\*\*(\S+?)\*\*")
+_WITHDRAWN = re.compile(r"\(withdrawn:", re.IGNORECASE)
 
 
 def _read(path: Path) -> str:
@@ -107,9 +112,7 @@ def _items(text: str) -> tuple[list[Item], list[str]]:
     for line in text.splitlines():
         match = _ITEM.match(line)
         if match is None:
-            bold = _BOLD_LED.match(line)
-            if bold is not None and _ID_ATTEMPT.match(bold.group(1)):
-                found.append(f"{bold.group(1)} is not a valid item ID (write it like G-1)")
+            found += _near_miss(line)
             continue
         letter, number, rest = match.groups()
         item_id = f"{letter}-{number}"
@@ -119,8 +122,30 @@ def _items(text: str) -> tuple[list[Item], list[str]]:
             found.append(f"{item_id} is a duplicate ID")
         else:
             seen.add(item_id)
-            items.append(Item(item_id, rest.strip(), "(withdrawn:" in rest))
+            items.append(Item(item_id, rest.strip(), _WITHDRAWN.search(rest) is not None))
     return items, found
+
+
+def _near_miss(line: str) -> list[str]:
+    """A line that isn't an item but looks meant as one: a malformed ID, punctuation inside
+    the bold, or a list marker other than ``-``. Ordinary bold bullets are left alone."""
+    other = _OTHER_MARKER.match(line)
+    if other is not None:
+        token = other.group(1)
+        if _ID_ATTEMPT.match(token) or _PUNCTUATED.match(token):
+            return [f"{token} is not on a '-' list item (write it like - **G-1** text)"]
+        return []
+    bold = _BOLD_LED.match(line)
+    if bold is None:
+        return []
+    token = bold.group(1)
+    if _ID_ATTEMPT.match(token):
+        return [f"{token} is not a valid item ID (write it like G-1)"]
+    if _PUNCTUATED.match(token):
+        return [
+            f"{token} is not a valid item ID (write it like G-1, with nothing else inside the bold)"
+        ]
+    return []
 
 
 def _optional(value: Any) -> str | None:

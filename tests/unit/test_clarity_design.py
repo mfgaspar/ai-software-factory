@@ -190,3 +190,32 @@ def test_ordinary_bold_bullets_are_not_problems() -> None:
         SAMPLE + "- **A. Terminal only** cheapest\n- **Note** x\n- **Note:** y\n- **Postgres** z\n"
     )
     assert design.problems(text, None) == []
+
+
+@pytest.mark.parametrize(
+    ("line", "token"),
+    [
+        ("- **G-1:** Fast", "G-1:"),
+        ("- **G-3.** Fast", "G-3."),
+        ("* **G-4** Fast", "G-4"),
+        ("+ **G-5** Fast", "G-5"),
+        ("1. **G-6** Fast", "G-6"),
+        ("2) **G-7** Fast", "G-7"),
+        ("* **G-8:** Fast", "G-8:"),
+    ],
+)
+def test_near_miss_item_shapes_are_problems(line: str, token: str) -> None:
+    summary, found = design.parse(SAMPLE + line + "\n")
+    assert len(found) == 1 and found[0].startswith(f"{token} "), found
+    assert summary is not None and summary.ids == ["G-1", "G-2", "C-1"]
+
+
+def test_withdrawn_is_matched_in_any_case() -> None:
+    summary, found = design.parse(SAMPLE + "- **C-2** Old (Withdrawn: replaced by C-3)\n")
+    assert found == [] and summary is not None
+    assert summary.items[-1].withdrawn
+
+
+def test_ordinary_bold_bullets_with_other_markers_are_not_problems() -> None:
+    text = SAMPLE + "* **A. Terminal only** x\n1. **Note:** y\n+ **Postgres** z\n- **A.** w\n"
+    assert design.problems(text, None) == []

@@ -511,6 +511,18 @@ def test_brainstorm_skill_ships_with_its_license() -> None:
     assert "docs/superpowers/specs" not in text and "writing-plans" not in text
 
 
+def test_brainstorm_template_parses_cleanly() -> None:
+    from compose.clarity import design
+
+    text = (SKILLS / "clarity-brainstorm" / "SKILL.md").read_text()
+    block = re.search(r"```markdown\n(---\n.*?)```", text, re.S)
+    assert block, "no template block"
+    summary, found = design.parse(block.group(1))
+    assert found == [] and summary is not None
+    assert summary.status == "draft" and summary.revision == 1
+    assert {item.id[0] for item in summary.items} == set(design.PREFIXES)
+
+
 def test_clarity_skill_reads_the_design_summary_and_writes_the_design_section() -> None:
     text = (SKILLS / "clarity" / "SKILL.md").read_text()
     assert "design-summary.md" in text and "design:" in text and "covered_by" in text

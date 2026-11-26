@@ -33,7 +33,9 @@ person and must account for each one, so every item has a stable ID.
   hours, for their next message, and resumes this same session with it.
 - **Your final text each turn is the message the person sees**, and the only thing they see:
   not your tool calls, not the files. Put everything they need in it. Say nothing about
-  turns, sessions, compose's internals or this skill.
+  turns, sessions, compose's internals or this skill. The only mentions of compose are the
+  ones this skill names: after approval, that compose checks the format and records the
+  approval, and that `compose clarity` is next.
 - **End every message with exactly one question**: a single sentence, last in the message,
   with no list of example answers hanging off it, and no other question earlier in the
   message. The exceptions are the approval request (see **Approval**), which ends by asking
@@ -76,9 +78,9 @@ If the person asks you to build something, say it comes after clarity, and carry
 
 You work on exactly one file. Decide which on the first turn, before your first message:
 
-- **A revision**: `.clarity/design-summary.next.md` exists, or `.clarity/design-summary.md`
-  has `approved_by` and `approved_at` set in its front matter. compose has recorded an
-  approved summary, and you revise it in `.clarity/design-summary.next.md`. compose has
+- **A revision**: `.clarity/design-summary.md` has `status: approved` with both
+  `approved_by` and `approved_at` set in its front matter. compose has recorded an approved
+  summary, and you revise it in `.clarity/design-summary.next.md`. compose has
   normally copied it there already; if not, copy `design-summary.md` to
   `design-summary.next.md` unchanged, set its `status` to `draft`, and work on the copy. Never
   change `.clarity/design-summary.md` in a revision. See **Revising**.
@@ -173,7 +175,7 @@ question.
 
 **Offer to look.** Once you have some grounding and looking further would help (deeper into
 the repository, their own files, a public page), offer it and say what you'd look for. They
-decide whether you go.
+decide whether you go. The offer is that message's one question: ask nothing else in it.
 
 **Lay out the approaches.** Once you understand what they want, and before you write the
 summary up, put the ways of building it in a message of its own. Come up with several real
@@ -184,9 +186,9 @@ which way they want to go. When there's genuinely one sensible way, say so and e
 the others don't fit. This is for how it gets built; for what they want, get them describing
 first.
 
-**If they want to stop for now**, say the draft is kept and that running `compose brainstorm`
-again picks it up, and end with the question you would ask next, so it is there when they
-come back.
+**If they want to stop for now**, say the draft is kept and that they can come back to this
+brainstorm whenever they like and carry on from here, and end with the question you would
+ask next, so it is there when they come back.
 
 **If they'd rather skip the questions** ("just write it up"): propose concrete answers for
 what is still open, each marked as your call, write the summary, and go on to the
@@ -250,7 +252,10 @@ approved_at: null
 
 **Items.** Every goal, non-goal, anti-goal, constraint, decision (`D-`, a choice that was
 made: the approach picked, the stack, an integration) and open item (`O-`) is one list item
-that starts with its bold ID: `- **G-1** …`. Write each so it reads on its own, because
+in exactly this shape: `- **G-1** The text.` That is a `-` bullet (never `*`, `+` or a
+number), the ID alone inside the bold with no punctuation (never `**G-1:**` or `**G-1.**`),
+one space, then the text, all on one line. compose reads only that shape; an item written
+any other way is not counted. Write each so it reads on its own, because
 clarity cites it alone ("design-summary.md G-3"). One point per item; split a line that holds
 two. A choice that was your call says so in the item ("(my call: …)"). A section with nothing
 in it says so in one line of prose ("No anti-goals were named.") rather than holding an empty
@@ -260,7 +265,8 @@ as an ID.
 **IDs** are a prefix (`G`, `N`, `A`, `C`, `D`, `O`) and a number. Number each prefix from 1;
 a new item takes the next number after the highest ever used for its prefix, withdrawn ones
 included. **Once an ID is in the file it is never renumbered, reused or deleted.** When an
-item is dropped, keep its line and its text, and add `(withdrawn: <reason>)` at the end:
+item is dropped, keep its line and its text, and add `(withdrawn: <reason>)` at the end, in
+lower case, exactly so:
 `- **C-2** Runs on the office server only. (withdrawn: moved to the cloud, see C-4)`. When an
 item changes in substance, withdraw it and add a new one rather than rewriting it under the
 same ID; a wording fix that keeps its meaning keeps its ID.

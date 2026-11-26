@@ -382,7 +382,9 @@ not judged again and its text in the document stays as it is: when you invoke a 
 skill for a document that already has entries, pass them, and the skill works only on the
 rest. With no `coverage.yml` yet (a project started before areas existed), rate every area
 from the documents as they stand; the areas of a `complete` document are `settled` with
-basis "confirmed document".
+basis "confirmed document". The same holds for every area with no entry, such as in a
+`coverage.yml` that holds only `design:` (written by an `interactive` run): rate it as if the
+record were new.
 
 **One pass.** Rate once, after the documents are drafted. Don't re-read the documents or
 the record to look for more gaps: that manufactures questions.
@@ -399,10 +401,13 @@ is simply followed:
 - a source that is out of date on a detail nobody would have to decide (a renamed file, an
   old version number).
 
-The approved design summary is intent, so the same holds for it, with one difference. Where it
-describes something the code doesn't do yet, that is direction, not a conflict: follow the
-summary. Where it plainly contradicts something the code already does, that is a conflict,
-raised like any other.
+The approved design summary is intent, so the same holds for it, with one difference. Where
+a `G-`, `N-`, `A-` or `C-` item describes something the code doesn't do yet, that is
+direction, not a conflict: follow the summary. Only a `G-`, `N-`, `A-` or `C-` item that
+plainly contradicts something the code already does is a conflict, raised like any other. A
+`D-` item is never a conflict: it is a decision a person took, and it becomes a rule (plus an
+`accepted` ADR when it is architecture-level) even where the code does otherwise. That is
+direction too: the code is what changes.
 
 Raise a conflict on the area whose `what` covers the disputed fact, in the document that
 will hold the rule once it is answered. When more than one area qualifies, take the first
@@ -442,7 +447,8 @@ same rules on every run:
   the document that owns them, in its own terms: success criteria, scope, requirements and
   constraints, standards.
 - **Decisions** (`D-`) are closed choices, not open forks: never a `proposed` ADR, never a
-  question. Write each as a rule in the document that owns it. When it is an
+  question, never a conflict (see **What a conflict is**). Write each as a rule in the
+  document that owns it. When it is an
   architecture-level choice (the stack, the structure, an integration), also write an ADR
   for it, numbered and listed in `decisions/index.md` as `clarity-decision` does, with
   `status: accepted`, `date:` the summary's `approved_at` date, and a Decision that cites the
@@ -450,7 +456,9 @@ same rules on every run:
   is kept.
 - **Open items** (`O-`) are what the brainstorm left for clarity to settle. Which area an
   item belongs to decides how it is settled:
-  - **a `person` area**: raise a question. The area is `needs-person`, with basis
+  - **a `person` area**: raise a question, unless the sources or the repository already
+    settle it (then the area is `settled` with that basis, as usual). The area is
+    `needs-person`, with basis
     "design-summary.md O-1 leaves it open", and gets a `gap` question, under the cap like
     any other; when the area already has a question, the item becomes one of its `details`;
   - **a `default` area**: settle it by inference, like the rest of that area (filled, marked
@@ -497,7 +505,8 @@ entry, a target or question that doesn't exist, a `design.revision` that isn't t
 summary's, an entry with nothing in it, or one with only `questions`. Fix what it reports
 and run it again, at most twice; name anything it still reports in your closing line. An
 item that waits on a pending question is reported until the question is answered: that is
-expected, and never a reason to cover it with something it isn't. If the command isn't
+expected, and so is an item whose question still waits over the cap; neither is ever a
+reason to cover it with something it isn't. If the command isn't
 available, check the rules of this section yourself.
 
 ### `draft`
@@ -674,7 +683,9 @@ set), it writes the `design:` section of `coverage.yml`, and only that section, 
 `revision` the summary's. Otherwise the run can never pass. Use the items as that section
 describes, except that an `O-` item on a `person` area is asked here in the conversation, so
 it ends `covered_by` the area its answer settled. Leave the rest of `coverage.yml` as it
-is; with no `coverage.yml` yet, copy its template and fill in only `design:`. Then run
+is; with no `coverage.yml` yet, copy its template, `.compose/templates/clarity/coverage.yml`,
+and fill in only `design:`. A later `draft` or `apply` rates the areas that have no entry as
+if the record were new. Then run
 `compose clarity check` and fix the design problems it reports.
 
 ### `auto`
