@@ -196,3 +196,35 @@ async def test_clarity_and_brainstorm_exclude_each_other(env: Env) -> None:
     assert brainstorm_run.status is RunStatus.PAUSED, brainstorm_run.error
     with pytest.raises(RunError, match=f"\\({brainstorm_run.id}, brainstorm\\)"):
         runner.create_run(env.repo, "clarity")
+
+
+async def test_failed_fixes_leave_a_draft_and_the_next_brainstorm_starts_over(env: Env) -> None:
+    def scripts(task: EngineTask, cwd: Path, options: EngineOptions) -> Script:
+        if task.text == SKILL:
+            return Script(edit(design.DESIGN_FILE, _summary("draft")))
+        if task.text == "approve":  # the second brainstorm's approval is clean
+            return Script(edit(design.DESIGN_FILE, _summary("approved")))
+        return Script(edit(design.DESIGN_FILE, _summary("approved", DUPLICATE)))
+
+    env.fake.scripts = scripts
+    runner = env.runner()
+    run = await runner.start(env.repo, _brainstorm())
+    runner.prepare_resume(run.id, message="approve with the duplicate", by="Rui")
+    run = await runner.execute(run.id)
+    assert run.status is RunStatus.FAILED
+    workdir = env.worktree(run)
+    committed = git.git(workdir, "show", f"clarity:{design.DESIGN_FILE}")
+    assert "status: draft" in committed  # no approval compose never recorded
+    runner.request_abort(run.id)
+
+    again = await runner.start(env.repo, _brainstorm())
+    assert again.status is RunStatus.PAUSED, again.error
+    state = env.files(again).read_state()
+    assert state.conversations["talk"]["file"] == design.DESIGN_FILE  # a first brainstorm
+    assert not (workdir / design.NEXT_FILE).exists()
+    runner.prepare_resume(again.id, message="approve", by="Ana")
+    again = await runner.execute(again.id)
+    assert again.status is RunStatus.COMPLETED, again.error
+    summary = design.load(workdir / design.DESIGN_FILE)
+    assert summary is not None
+    assert (summary.revision, summary.approved_by) == (1, "Ana")

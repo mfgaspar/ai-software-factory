@@ -94,6 +94,8 @@ async def execute(rc: RunContext, step: ConversationStep, row: StepExec, scope: 
             listed = "\n- ".join(problems)
             if conv["fixes"] >= step.max_fix_turns:
                 fixes, conv["fixes"] = conv["fixes"], 0  # a resume gets a fresh allowance
+                # the failed run's commit must not carry an approval compose never recorded
+                design.set_draft(rc.worktree / (conv["file"] or design.working_path(rc.worktree)))
                 return Outcome.failed(
                     f"the design summary still has problems after {fixes} fix turn(s):\n- {listed}"
                 )

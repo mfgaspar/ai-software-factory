@@ -14,6 +14,10 @@ SAMPLE = (
     "## Constraints\n- **C-1** Python\n"
 )
 APPROVED = SAMPLE.replace("status: draft", "status: approved")
+# approved and recorded by compose: approved_by and approved_at are set
+RECORDED = APPROVED.replace("approved_by: null", "approved_by: Ana").replace(
+    "approved_at: null", "approved_at: '2026-11-25T00:00:00+00:00'"
+)
 
 
 def write(path: Path, text: str) -> None:
@@ -63,7 +67,7 @@ def test_prepare_first_brainstorm_uses_design_file(tmp_path: Path) -> None:
 
 
 def test_revision_works_in_next_and_approve_promotes(tmp_path: Path) -> None:
-    write(tmp_path / design.DESIGN_FILE, APPROVED)
+    write(tmp_path / design.DESIGN_FILE, RECORDED)
     working = design.prepare(tmp_path)
     assert working == tmp_path / design.NEXT_FILE
     loaded = design.load(working)
@@ -103,11 +107,38 @@ def test_set_draft(tmp_path: Path) -> None:
 
 def test_brief(tmp_path: Path) -> None:
     assert design.brief(tmp_path)["exists"] is False
-    write(tmp_path / design.DESIGN_FILE, APPROVED)
+    write(tmp_path / design.DESIGN_FILE, RECORDED)
     info = design.brief(tmp_path)
     assert info["exists"] is True and info["status"] == "approved" and info["revision"] == 1
+    assert info["recorded"] is True
     assert info["items"] == {"G": 1, "N": 0, "A": 0, "C": 1, "D": 0, "O": 0}
     assert info["revising"] is False
+    write(tmp_path / design.DESIGN_FILE, APPROVED)  # the skill said approved; compose didn't
+    info = design.brief(tmp_path)
+    assert (info["status"], info["recorded"]) == ("approved", False)
+
+
+def test_an_approval_compose_never_recorded_is_a_first_brainstorm(tmp_path: Path) -> None:
+    path = tmp_path / design.DESIGN_FILE
+    write(path, APPROVED)  # status approved, approved_by and approved_at null
+    assert design.is_approved(path) and not design.is_recorded(path)
+    assert design.working_path(tmp_path) == path
+    assert design.prepare(tmp_path) == path
+    assert not (tmp_path / design.NEXT_FILE).exists()
+    path.write_text(APPROVED)
+    done = design.approve(tmp_path, "Rui", datetime(2026, 11, 26, tzinfo=UTC))
+    assert (done.revision, done.approved_by) == (1, "Rui")
+    assert design.is_recorded(path)
+
+
+def test_recorded_revision_n_with_next_file_approves_as_n_plus_one(tmp_path: Path) -> None:
+    write(tmp_path / design.DESIGN_FILE, RECORDED.replace("revision: 1", "revision: 4"))
+    working = design.prepare(tmp_path)
+    assert working == tmp_path / design.NEXT_FILE
+    working.write_text(working.read_text().replace("status: draft", "status: approved"))
+    done = design.approve(tmp_path, "Rui", datetime(2026, 11, 26, tzinfo=UTC))
+    assert (done.revision, done.approved_by) == (5, "Rui")
+    assert not working.exists()
 
 
 def test_next_file_is_not_fingerprinted(git_repo: Path) -> None:

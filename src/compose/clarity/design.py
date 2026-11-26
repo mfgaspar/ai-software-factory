@@ -5,10 +5,13 @@ matter (``status``, ``revision``, ``approved_by``, ``approved_at``) and a body o
 list line starting with a bold ID such as ``- **G-1** ...``. IDs are never renumbered or
 reused; a dropped item stays, marked ``(withdrawn: <reason>)``.
 
-A revision of an approved summary is worked on in ``design-summary.next.md`` so the approved
-file stays intact until the new one is approved. compose alone writes ``revision``,
-``approved_by`` and ``approved_at``; the skill only sets ``status``. Only the front matter is
-ever rewritten, the body is kept byte for byte.
+A summary is *approved* (:func:`is_approved`) when its front matter says ``status: approved``:
+the skill's signal that the person agreed. It is *recorded* (:func:`is_recorded`) once compose
+has also written ``approved_by`` and ``approved_at``, which only :func:`approve` does. Only a
+recorded ``design-summary.md`` counts as the repo's approved summary. A revision of it is
+worked on in ``design-summary.next.md`` so the recorded file stays intact until the new one is
+approved. compose alone writes ``revision``, ``approved_by`` and ``approved_at``; the skill
+only sets ``status``. Only the front matter is ever rewritten, the body is kept byte for byte.
 """
 
 from __future__ import annotations
@@ -169,13 +172,14 @@ def problems(text: str, previous: Summary | None) -> list[str]:
     return found
 
 
-def _approved(workdir: Path) -> bool:
-    return is_approved(workdir / DESIGN_FILE)
+def _recorded(workdir: Path) -> bool:
+    return is_recorded(workdir / DESIGN_FILE)
 
 
 def working_path(workdir: Path) -> Path:
-    """The file being worked on: the revision copy when the summary is approved."""
-    return workdir / (NEXT_FILE if _approved(workdir) else DESIGN_FILE)
+    """The file a brainstorm works on: ``NEXT_FILE`` when ``DESIGN_FILE`` is recorded (a
+    revision), else ``DESIGN_FILE`` (a first brainstorm, even one the skill marked approved)."""
+    return workdir / (NEXT_FILE if _recorded(workdir) else DESIGN_FILE)
 
 
 def prepare(workdir: Path) -> Path:
@@ -189,8 +193,20 @@ def prepare(workdir: Path) -> Path:
 
 
 def is_approved(path: Path) -> bool:
+    """The front matter says ``status: approved`` (the skill's signal)."""
     summary = load(path)
     return summary is not None and summary.status == "approved"
+
+
+def is_recorded(path: Path) -> bool:
+    """Approved and compose has recorded it: ``approved_by`` and ``approved_at`` are set."""
+    summary = load(path)
+    return (
+        summary is not None
+        and summary.status == "approved"
+        and bool(summary.approved_by)
+        and bool(summary.approved_at)
+    )
 
 
 def _rewrite_front(text: str, changes: dict[str, Any]) -> str | None:
@@ -221,15 +237,14 @@ def set_draft(path: Path) -> None:
 
 
 def approve(workdir: Path, by: str, at: datetime) -> Summary:
-    """Record the approval, promote a revision over the approved file and return the result.
+    """Record the approval, promote a revision over the recorded file and return the result.
 
-    A revision is under way when ``NEXT_FILE`` exists (:func:`prepare` made it); otherwise
-    ``DESIGN_FILE`` is approved, even when the skill has already set its ``status``.
+    It is a revision when ``DESIGN_FILE`` is recorded: ``NEXT_FILE`` is approved, replaces it
+    and gets the next revision number. Otherwise ``DESIGN_FILE`` itself is approved as
+    revision 1.
     """
-    path = workdir / NEXT_FILE
-    revising = path.exists()
-    if not revising:
-        path = workdir / DESIGN_FILE
+    revising = _recorded(workdir)
+    path = working_path(workdir)
     try:
         text = _read(path)
     except (OSError, UnicodeDecodeError) as exc:
@@ -270,6 +285,7 @@ def brief(workdir: Path) -> dict[str, Any]:
         "revision": summary.revision if summary else None,
         "approved_by": summary.approved_by if summary else None,
         "approved_at": summary.approved_at if summary else None,
+        "recorded": _recorded(workdir),
         "revising": (workdir / NEXT_FILE).exists(),
         "items": {prefix: counts[prefix] for prefix in PREFIXES},
     }

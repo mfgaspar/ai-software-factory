@@ -103,8 +103,7 @@ def _check_design(rc: RunContext, row: StepExec) -> Outcome:
     """
     workdir = rc.worktree
     talk = rc.state.conversations.get(TALK_STEP) or {}
-    # the file the conversation works on: once the skill approves a first summary,
-    # working_path would already point at the revision copy
+    # the file the conversation works on (the one design.prepare gave it)
     path = workdir / talk["file"] if talk.get("file") else design.working_path(workdir)
     if not design.is_approved(path):
         return Outcome.ok(ok=False, approved=False, problems=[])
