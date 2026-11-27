@@ -12,6 +12,7 @@ from compose.access.members import LastSuperuser
 from compose.access.models import Role
 from compose.access.principal import Action, require
 from compose.api.deps import P, S
+from compose.core.db import Database
 from compose.repos import registry
 
 router = APIRouter()
@@ -82,13 +83,26 @@ def list_members(repo: str, server: S, p: P) -> list[dict[str, Any]]:
     return members.list_members(server.db, found.id)
 
 
+def _current_role(db: Database, repo_id: str, body: SetMember) -> Role | None:
+    """The role the member PUT names holds on the repo now (by user id, or by email: a
+    signed-in user's or a pending one's)."""
+    email = body.email.strip().lower() if body.email else None
+    for m in members.list_members(db, repo_id):
+        if (body.user_id is not None and m["user_id"] == body.user_id) or (
+            email is not None and (m["email"] or "").lower() == email
+        ):
+            return Role(m["role"])
+    return None
+
+
 @router.put("/repos/{repo}/members", tags=["access"])
 def member_set(repo: str, body: SetMember, server: S, p: P) -> dict[str, Any]:
     """Give a user (or an email not signed in yet) a role on the repo, replacing their
-    earlier one. Tech leads and Members need a Superuser; naming a Superuser needs Admin."""
+    earlier one. Tech leads and Members need a Superuser; naming a Superuser, or changing
+    a Superuser's role, needs Admin."""
     found = registry.get_repo(server.db, repo)
     require(server.db, p, Action.MANAGE_MEMBERS, found)
-    if body.role is Role.SUPERUSER:
+    if body.role is Role.SUPERUSER or _current_role(server.db, found.id, body) is Role.SUPERUSER:
         require(server.db, p, Action.ADMIN, found)
     member = members.set_role(
         server.db, found.id, user_id=body.user_id, email=body.email, role=body.role,

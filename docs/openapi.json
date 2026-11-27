@@ -1786,7 +1786,7 @@
         ]
       },
       "put": {
-        "description": "Give a user (or an email not signed in yet) a role on the repo, replacing their\nearlier one. Tech leads and Members need a Superuser; naming a Superuser needs Admin.",
+        "description": "Give a user (or an email not signed in yet) a role on the repo, replacing their\nearlier one. Tech leads and Members need a Superuser; naming a Superuser, or changing\na Superuser's role, needs Admin.",
         "operationId": "member_set_repos__repo__members_put",
         "parameters": [
           {

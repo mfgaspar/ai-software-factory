@@ -73,7 +73,7 @@ so does every refusal (`result: denied`), and a person's first sign-in each day.
 | `GET /me` | `{id, name, email, admin, kind, repos: {"<repo>": "<role>"}}`; `kind` is `person`, `service` or `local` |
 | `GET /users` | people who have signed in, `[{id, name, email, last_seen}]` (a Superuser of any repo, or Admin) |
 | `GET /repos/{repo}/members` | the repo's members, highest role first; `pending` for one added by email who hasn't signed in |
-| `PUT /repos/{repo}/members` | `{user_id or email, role}` (exactly one of `user_id`, `email`; 422 otherwise): give a role, replacing an earlier one. Superuser; naming a Superuser needs Admin. A role given by email binds on that person's first sign-in |
+| `PUT /repos/{repo}/members` | `{user_id or email, role}` (exactly one of `user_id`, `email`; 422 otherwise): give a role, replacing an earlier one. Superuser; naming a Superuser, or changing a Superuser's role, needs Admin (an Admin may demote the last one). A role given by email binds on that person's first sign-in |
 | `DELETE /repos/{repo}/members/{user_id or email}` | remove a member. Superuser; 409 for the repo's last Superuser unless an Admin asks |
 
 ## Errors

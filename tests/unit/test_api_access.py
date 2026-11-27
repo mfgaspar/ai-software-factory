@@ -407,6 +407,36 @@ def test_only_admin_names_superuser(
     assert len(set_rows) == 4  # sue, the email (twice), carol
 
 
+def test_only_admin_changes_a_superusers_role(
+    client: TestClient, repo: str, issuer: FakeIssuer, admin: dict[str, str]
+) -> None:
+    boss = grant(client, issuer, admin, "sue", "superuser")
+    self_demote = {"user_id": uid("sue"), "role": "tech_lead"}
+    refused = client.put("/repos/app/members", json=self_demote, headers=boss)
+    assert refused.status_code == 403
+    assert refused.json() == {"detail": "This needs the Admin role"}
+    grant(client, issuer, admin, "sam", "superuser")
+    peer = client.put(
+        "/repos/app/members", json={"user_id": uid("sam"), "role": "member"}, headers=boss
+    )
+    assert peer.status_code == 403
+    roles = {m["user_id"]: m["role"] for m in ok(client.get("/repos/app/members", headers=boss))}
+    assert roles == {uid("sue"): "superuser", uid("sam"): "superuser"}
+    # by email too
+    by_email = {"email": "SAM@example.com", "role": "member"}
+    assert client.put("/repos/app/members", json=by_email, headers=boss).status_code == 403
+
+
+def test_admin_demotes_the_last_superuser(
+    client: TestClient, repo: str, issuer: FakeIssuer, admin: dict[str, str]
+) -> None:
+    grant(client, issuer, admin, "sue", "superuser")
+    body = {"user_id": uid("sue"), "role": "member"}
+    ok(client.put("/repos/app/members", json=body, headers=admin))
+    roles = [(m["user_id"], m["role"]) for m in ok(client.get("/repos/app/members", headers=admin))]
+    assert roles == [(uid("sue"), "member")]
+
+
 def test_last_superuser_kept(
     client: TestClient, repo: str, issuer: FakeIssuer, admin: dict[str, str]
 ) -> None:
