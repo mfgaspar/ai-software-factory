@@ -277,8 +277,9 @@ repo) plus every entry of the repos where they are **Superuser**. Entries with n
 ```
 
 `next` is the id of the last entry when a full page came back, else `null`. With
-`format=csv` the page is sent as `text/csv` with `Content-Disposition: attachment;
-filename="compose-audit.csv"` (columns `ts, actor_id, actor_name, action, repo_id,
+`format=csv` the same cursor is the `X-Next-Before` response header (absent on the last page), so
+an export of any size is read page by page with `before`; the page is sent as `text/csv` with `Content-Disposition: attachment;
+filename="compose-audit.csv"` (columns `id, ts, actor_id, actor_name, action, repo_id,
 work_item_id, run_id, result, detail`); cells that start with `=`, `+`, `-`, `@`, a tab or a
 carriage return get a leading `'` so spreadsheets do not read them as formulas.
 

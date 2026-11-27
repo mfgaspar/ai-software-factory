@@ -94,9 +94,12 @@ def test_audit_csv_header_and_row(db: Database) -> None:
         detail={"k": "v"}, result="denied",
     )  # fmt: skip
     lines = audit.to_csv([entry]).splitlines()
-    assert lines[0] == ("ts,actor_id,actor_name,action,repo_id,work_item_id,run_id,result,detail")
+    assert lines[0] == (
+        "id,ts,actor_id,actor_name,action,repo_id,work_item_id,run_id,result,detail"
+    )
     assert lines[1].endswith(',"{""k"": ""v""}"')
-    assert lines[1].split(",")[1:4] == ["u1", "Ann", "run.start"]
+    assert lines[1].split(",")[2:5] == ["u1", "Ann", "run.start"]
+    assert lines[1].split(",")[0] == entry.id
     assert "denied" in lines[1]
 
 

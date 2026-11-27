@@ -41,7 +41,7 @@ def read_audit(
     entries (in any repo) plus every entry of the repos where they are Superuser. `repo`
     narrows to one repo and is 403 unless the caller is Superuser there. A full page sets
     `next`, the id to pass as `before` for the following page. `format=csv` downloads the
-    page as `compose-audit.csv` instead."""
+    page as `compose-audit.csv` instead, with `next` in the `X-Next-Before` header."""
     repo_ids: set[str] | None = None
     or_actor: str | None = None
     if repo is not None:
@@ -57,13 +57,10 @@ def read_audit(
         work_item_id=work_item.upper() if work_item else None, limit=limit, before=before,
         or_actor_id=or_actor,
     )  # fmt: skip
+    next_id = entries[-1].id if len(entries) == limit else None
     if format == "csv":
-        return Response(
-            audit.to_csv(entries),
-            media_type="text/csv",
-            headers={"Content-Disposition": 'attachment; filename="compose-audit.csv"'},
-        )
-    return {
-        "entries": [_entry(e) for e in entries],
-        "next": entries[-1].id if len(entries) == limit else None,
-    }
+        headers = {"Content-Disposition": 'attachment; filename="compose-audit.csv"'}
+        if next_id is not None:
+            headers["X-Next-Before"] = next_id
+        return Response(audit.to_csv(entries), media_type="text/csv", headers=headers)
+    return {"entries": [_entry(e) for e in entries], "next": next_id}

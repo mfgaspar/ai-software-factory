@@ -101,7 +101,7 @@ def query(
 
 
 CSV_COLUMNS = (
-    "ts", "actor_id", "actor_name", "action", "repo_id", "work_item_id", "run_id", "result",
+    "id", "ts", "actor_id", "actor_name", "action", "repo_id", "work_item_id", "run_id", "result",
     "detail",
 )  # fmt: skip
 
@@ -117,7 +117,7 @@ def to_csv(entries: Sequence[AuditEntry]) -> str:
     writer.writerow(CSV_COLUMNS)
     for e in entries:
         cells = [
-            format_ts(e.ts), e.actor_id, e.actor_name, e.action, e.repo_id or "",
+            e.id, format_ts(e.ts), e.actor_id, e.actor_name, e.action, e.repo_id or "",
             e.work_item_id or "", e.run_id or "", e.result,
             json.dumps(e.detail, sort_keys=True),
         ]  # fmt: skip

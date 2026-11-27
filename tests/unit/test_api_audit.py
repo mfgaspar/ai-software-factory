@@ -181,7 +181,7 @@ def test_csv_export(client: TestClient, repo: str, admin: dict[str, str]) -> Non
     assert response.headers["content-type"].startswith("text/csv")
     assert response.headers["content-disposition"] == 'attachment; filename="compose-audit.csv"'
     lines = response.text.splitlines()
-    assert lines[0].startswith("ts,actor_id,actor_name,action")
+    assert lines[0].startswith("id,ts,actor_id,actor_name,action")
     assert any("add_repo" in line for line in lines[1:])
 
 
@@ -194,3 +194,20 @@ def test_csv_neutralises_formulas() -> None:
     text = "\n".join(rows)
     assert "'=HYPERLINK" in text and ",'+cmd," in text and ",'-1," in text
     assert ",'@r," in text and "'\tx" in text
+
+
+def test_csv_pages_with_next_before(client: TestClient, repo: str, admin: dict[str, str]) -> None:
+    db = db_of(client)
+    for i in range(7):
+        audit.record(db, actor_id="x", actor_name="X", action=f"a{i}")
+    ids: list[str] = []
+    params: dict[str, object] = {"format": "csv", "user": "x", "limit": 3}
+    while True:
+        response = client.get("/audit", params=params, headers=admin)  # type: ignore[arg-type]
+        assert response.status_code == 200
+        ids += [row.split(",")[0] for row in response.text.splitlines()[1:]]
+        cursor = response.headers.get("x-next-before")
+        if cursor is None:
+            break
+        params["before"] = cursor
+    assert len(ids) == 7 and len(set(ids)) == 7 and ids == sorted(ids, reverse=True)
