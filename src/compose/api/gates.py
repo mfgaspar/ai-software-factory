@@ -13,7 +13,13 @@ if TYPE_CHECKING:
 
 async def decide(server: "Server", run: Run, choice: str, step_id: str | None = None) -> str:
     """Check ``run`` waits at a gate (the one named by ``step_id``, when given) that offers
-    ``choice``, then resume it with that choice. Returns the gate's step id."""
+    ``choice``, then resume it with that choice. Returns the gate's step id.
+
+    First waits for the task that paused the run to return, so a second task never starts
+    for a run whose first one is still finishing; nothing awaits between the checks and
+    the launch."""
+    await server.settle(run.id)
+    run = views.get_run(server.db, run.id)
     waiting = views.waiting_gate(server.home, run)
     if waiting is None or views.waiting_questions(server.home, run) is not None:
         raise HTTPException(409, f"Run {run.id} is not waiting at a gate")

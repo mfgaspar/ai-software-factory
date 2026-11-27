@@ -680,6 +680,7 @@ def create_app(
         item = work_items.for_run(server.db, run_id)
         if item is not None:  # a work item's runs take these from the repo's settings
             inputs = work_items.resume_inputs(server.db, item, inputs)
+        await server.settle(run_id)  # the task that paused or failed it may not have returned
         runner = server.runner()
         runner.prepare_resume(run_id, inputs, choice=body.choice)
         await server.launch(runner, run_id)

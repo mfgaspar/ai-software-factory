@@ -273,6 +273,39 @@ def test_tech_lead_can_decide_gate(
     assert [(r.actor_name, r.run_id) for r in decided] == [("Carol", run_id)]
 
 
+@pytest.mark.parametrize("route", ["gates", "resume"])
+def test_gate_decision_waits_for_the_paused_task(
+    client: TestClient,
+    repo: str,
+    issuer: FakeIssuer,
+    admin: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
+    route: str,
+) -> None:
+    """Deciding a gate (at /gates or /resume) first settles the task that paused the run,
+    so a second task never starts while the first is still returning."""
+    headers = grant(client, issuer, admin, "carol", "tech_lead")
+    run_id = gated_run(client, headers)
+    server = client.app.state.server  # type: ignore[attr-defined]
+    calls: list[str] = []
+    settle, launch = server.settle, server.launch
+
+    async def settling(rid: str) -> None:
+        calls.append(f"settle {rid}")
+        await settle(rid)
+
+    async def launching(runner: Any, rid: str) -> None:
+        calls.append(f"launch {rid}")
+        await launch(runner, rid)
+
+    monkeypatch.setattr(server, "settle", settling)
+    monkeypatch.setattr(server, "launch", launching)
+    path = f"/runs/{run_id}/gates/review" if route == "gates" else f"/runs/{run_id}/resume"
+    ok(client.post(path, json={"choice": "approve"}, headers=headers), 202)
+    assert calls == [f"settle {run_id}", f"launch {run_id}"]
+    wait(client, run_id, "completed")
+
+
 @pytest.mark.parametrize("name", ["test_command", "allowed_tools"])
 def test_member_cannot_set_repo_owned_inputs(
     client: TestClient, repo: str, issuer: FakeIssuer, admin: dict[str, str], name: str
