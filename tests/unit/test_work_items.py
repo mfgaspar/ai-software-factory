@@ -1,0 +1,424 @@
+"""Work items: records, the actions on them, and the six statuses derived from their runs.
+
+The built-in ``automated``/``bugfix`` (and retry) workflows are shadowed by small ones in the
+test repo, so each test runs in well under a second on the fake engine.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import textwrap
+from pathlib import Path
+
+import pytest
+
+from compose.access import settings
+from compose.access.models import RepoSettings
+from compose.api.app import Server
+from compose.core import store
+from compose.core.config import Config, DefaultsConfig
+from compose.core.models import Run, RunStatus
+from compose.engines.fake import Script, edit
+from compose.engines.registry import EngineRegistry
+from compose.workitems import service, status
+from compose.workitems.models import WorkItem
+from compose.workitems.service import WorkItemError
+from tests.unit.runner_helpers import Env
+
+QUICK = """
+workflow: {id: automated, name: Automated}
+inputs:
+  spec: {type: string, required: true}
+  with_constitution: {type: boolean, default: false}
+  skip_clarify: {type: boolean, default: false}
+  allowed_tools: {type: string, default: ""}
+steps:
+  - {id: one, run: "echo one"}
+  - {id: two, run: "echo two"}
+"""
+
+GATED = """
+workflow: {id: automated, name: Automated}
+inputs:
+  spec: {type: string, required: true}
+steps:
+  - {id: one, run: "echo one"}
+  - id: loop
+    type: do-while
+    max_iterations: 2
+    condition: "true"
+    steps:
+      - {id: inner-a, run: "echo a"}
+      - {id: inner-b, run: "echo b"}
+  - {id: review, type: gate, message: "Ship it?", options: [approve, reject]}
+  - {id: last, run: "echo last"}
+"""
+
+ASKS = """
+workflow: {id: automated, name: Automated}
+inputs:
+  spec: {type: string, required: true}
+steps:
+  - {id: draft, prompt: draft}
+  - {id: ask, type: questions, file: .clarity/questions.yml}
+"""
+
+SLOW = """
+workflow: {id: automated, name: Automated}
+inputs:
+  spec: {type: string, required: true}
+steps:
+  - {id: one, run: "[ -f GO ] || sleep 0.4"}
+  - {id: two, run: "echo two"}
+  - {id: three, run: "echo three"}
+"""
+
+UNCONVERGED = """
+workflow: {id: automated, name: Automated}
+inputs:
+  spec: {type: string, required: true}
+  allowed_tools: {type: string, default: ""}
+steps:
+  - {id: implement, run: "echo implement"}
+  - {id: converged-check, run: "echo 'unconverged: open tasks remain' >&2; exit 1"}
+"""
+
+RETRY = """
+workflow: {id: automated-retry, name: Retry}
+inputs:
+  reasoning: {type: string, default: ""}
+  code: {type: string, default: ""}
+  allowed_tools: {type: string, default: ""}
+steps:
+  - {id: converged-check, run: "echo ok"}
+"""
+
+BUGFIX = """
+workflow: {id: bugfix, name: Bug fix}
+inputs:
+  report: {type: string, required: true}
+  test_command: {type: string, required: true}
+  allowed_tools: {type: string, default: ""}
+steps:
+  - {id: test, run: "echo {{ inputs.test_command }}"}
+"""
+
+GAP = {"id": "Q-001", "kind": "gap", "question": "Which roles?", "recommended": "3"}
+
+
+def _install(env: Env, body: str, wf_id: str = "automated") -> None:
+    folder = env.repo_path / ".compose" / "workflows" / wf_id
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "workflow.yml").write_text(textwrap.dedent(body))
+
+
+@pytest.fixture
+def server(env: Env) -> Server:
+    config = Config(defaults=DefaultsConfig(engine="fake", model="default-model"))
+    return Server(env.home, env.db, EngineRegistry({"fake": env.fake}), config)
+
+
+def _item(env: Env, **fields: object) -> WorkItem:
+    values: dict[str, object] = {"type": "feature", "title": "Todo app", "spec": "build todo"}
+    values.update(fields)
+    return service.create(env.db, env.repo, by="Ana", **values)  # type: ignore[arg-type]
+
+
+def _fresh(env: Env, item: WorkItem) -> WorkItem:
+    found = service.get(env.db, item.id)
+    assert found is not None
+    return found
+
+
+async def _settled(server: Server, item: WorkItem) -> Run:
+    """Wait for the item's latest run to stop executing here."""
+    run_id = item.run_ids[-1]
+    task = server.tasks.get(run_id)
+    if task is not None:
+        await asyncio.wait_for(task, timeout=20)
+    run = store.get(server.db, Run, run_id)
+    assert run is not None
+    return run
+
+
+async def _started(server: Server, env: Env, **fields: object) -> WorkItem:
+    item = await service.start(server, _item(env, **fields), by="Ana")
+    await _settled(server, item)
+    return _fresh(env, item)
+
+
+def _status(env: Env, item: WorkItem) -> status.Status:
+    return status.derive(env.db, env.home, _fresh(env, item))
+
+
+# ------------------------------------------------------------------ records
+
+
+def test_create_assigns_cb_ids(env: Env) -> None:
+    first = _item(env)
+    second = _item(env, type="bug", title="Crash", spec="it crashes", priority="P0")
+    assert (first.id, first.number) == ("CB-1", 1)
+    assert (second.id, second.number) == ("CB-2", 2)
+    stored = _fresh(env, second)
+    assert stored.type == "bug" and stored.priority == "P0"
+    assert (stored.start_mode, stored.engine, stored.source) == ("manual", "auto", "manual")
+    assert stored.created_by == "Ana" and stored.run_ids == [] and stored.feature_id is None
+    view = service.view(env.db, env.home, first)
+    assert (view["key"], view["label"]) == ("CB-1", "feat/")
+    assert service.view(env.db, env.home, second)["label"] == "fix/"
+
+
+def test_create_rejects_blank_spec(env: Env) -> None:
+    with pytest.raises(ValueError, match="spec"):
+        _item(env, spec="   ")
+    with pytest.raises(ValueError, match="title"):
+        _item(env, title="")
+    with pytest.raises(ValueError, match="inputs"):
+        _item(env, inputs={"with_skills": True})
+    with pytest.raises(ValueError, match="inputs"):
+        _item(env, inputs={"skip_clarify": "yes"})
+    with pytest.raises(ValueError):
+        _item(env, priority="P9")
+    assert service.items(env.db, env.repo.id) == []
+
+
+def test_status_pending_before_start(env: Env) -> None:
+    item = _item(env, start_mode="auto")
+    got = _status(env, item)
+    assert (got.status, got.reason, got.waiting_for, got.run) == ("pending", None, None, None)
+
+
+def test_status_needs_attention_after_refused_auto_start(env: Env) -> None:
+    item = _item(env, start_mode="auto")
+    item.start_error = "The clarity foundation doesn't pass"
+    store.update(env.db, item)
+    got = _status(env, item)
+    assert (got.status, got.reason) == ("needs_attention", "The clarity foundation doesn't pass")
+
+
+async def test_status_started_while_running(env: Env, server: Server) -> None:
+    _install(env, SLOW)
+    item = await service.start(server, _item(env), by="Ana")
+    assert _status(env, item).status == "started"
+    run = await _settled(server, item)
+    assert run.status is RunStatus.COMPLETED
+    assert run.started_by == "Ana"
+
+
+async def test_status_needs_attention_at_gate(env: Env, server: Server) -> None:
+    _install(env, GATED)
+    item = await _started(server, env)
+    got = _status(env, item)
+    assert got.status == "needs_attention"
+    assert got.waiting_for == {"kind": "gate", "step_id": "review", "role": "tech_lead"}
+
+
+async def test_status_needs_attention_at_question(env: Env, server: Server) -> None:
+    _install(env, ASKS)
+    env.fake.scripts = {"draft": Script(edit(".clarity/questions.yml", _questions(GAP)))}
+    item = await _started(server, env)
+    got = _status(env, item)
+    assert got.status == "needs_attention", got.run and got.run.error
+    assert got.waiting_for == {"kind": "question", "step_id": "ask", "role": "member"}
+
+
+def _questions(*items: dict[str, object]) -> str:
+    import yaml
+
+    return yaml.safe_dump({"questions": list(items)}, sort_keys=False)
+
+
+async def test_status_stopped_after_pause(env: Env, server: Server) -> None:
+    _install(env, SLOW)
+    item = await service.start(server, _item(env), by="Ana")
+    service.pause(server, item, "Bea")
+    await _settled(server, item)
+    got = _status(env, item)
+    assert (got.status, got.reason) == ("stopped", "paused by Bea")
+    assert got.run is not None and got.run.status is RunStatus.PAUSED
+
+    resumed = await service.resume(server, _fresh(env, item), "Bea")
+    run = await _settled(server, resumed)
+    assert run.status is RunStatus.COMPLETED, run.error
+    assert _status(env, item).status == "completed"
+    assert len(_fresh(env, item).run_ids) == 1
+
+
+async def test_status_stopped_after_abort_with_reason(env: Env, server: Server) -> None:
+    _install(env, GATED)
+    item = await _started(server, env)
+    with pytest.raises(ValueError, match="reason"):
+        service.abort(server, item, "Bea", "  ")
+    service.abort(server, item, "Bea", "not needed any more")
+    got = _status(env, item)
+    assert (got.status, got.reason) == ("stopped", "not needed any more")
+    stored = _fresh(env, item)
+    assert (stored.aborted_by, stored.abort_reason) == ("Bea", "not needed any more")
+    with pytest.raises(WorkItemError):
+        await service.retry(server, stored, "Bea")
+
+
+async def test_status_completed(env: Env, server: Server) -> None:
+    _install(env, QUICK)
+    item = await _started(server, env, inputs={"skip_clarify": True, "with_checklist": True})
+    got = _status(env, item)
+    assert (got.status, got.reason, got.waiting_for) == ("completed", None, None)
+    assert got.run is not None
+    # with_checklist isn't an input of this workflow, so it isn't passed
+    assert got.run.inputs["skip_clarify"] is True and "with_checklist" not in got.run.inputs
+    assert got.run.inputs["spec"] == "build todo"
+    view = service.view(env.db, env.home, item)
+    assert view["status"] == "completed"
+    assert view["branch"] is not None and view["branch"].startswith("001-")
+    assert set(view["diff"]) == {"files", "added", "removed"}
+    assert isinstance(view["cost_usd"], float)
+
+
+async def test_status_buggy_after_unconverged(env: Env, server: Server) -> None:
+    _install(env, UNCONVERGED)
+    item = await _started(server, env)
+    got = _status(env, item)
+    assert got.status == "buggy", got.run and got.run.error
+    assert got.reason is not None and "converged-check" in got.reason
+
+
+async def test_status_needs_attention_after_restart(env: Env, server: Server) -> None:
+    _install(env, SLOW.replace("sleep 0.4", "sleep 30"))
+    item = await service.start(server, _item(env), by="Ana")
+    for _ in range(200):
+        if env.exec_of(store.get(env.db, Run, item.run_ids[0]), "one"):  # type: ignore[arg-type]
+            break
+        await asyncio.sleep(0.02)
+    await server.shutdown()  # cancels the run and marks it failed, as a restart does
+    got = _status(env, item)
+    assert (got.status, got.reason) == ("needs_attention", "interrupted by a server restart")
+
+
+# -------------------------------------------------------------------- retry
+
+
+async def test_retry_buggy_starts_retry_workflow(env: Env, server: Server) -> None:
+    _install(env, UNCONVERGED)
+    _install(env, RETRY, "automated-retry")
+    settings.save_repo_settings(
+        env.db, RepoSettings(repo_id=env.repo.id, allowed_tools="Bash(npm test)")
+    )
+    item = await _started(server, env)
+    first = store.get(env.db, Run, item.run_ids[0])
+    assert first is not None and first.inputs["allowed_tools"] == "Bash(npm test)"
+
+    retried = await service.retry(server, item, "Bea")
+    run = await _settled(server, retried)
+    assert len(retried.run_ids) == 2 and retried.run_ids[0] == first.id
+    assert run.workflow_id == "automated-retry"
+    assert run.feature_id == first.feature_id and run.started_by == "Bea"
+    assert run.inputs["allowed_tools"] == "Bash(npm test)"
+    assert run.status is RunStatus.COMPLETED, run.error
+    assert _status(env, retried).status == "completed"
+
+
+async def test_retry_restart_resumes_same_run(env: Env, server: Server) -> None:
+    _install(env, SLOW.replace("sleep 0.4", "sleep 30"))
+    item = await service.start(server, _item(env), by="Ana")
+    run_id = item.run_ids[0]
+    for _ in range(200):
+        if env.exec_of(store.get(env.db, Run, run_id), "one"):  # type: ignore[arg-type]
+            break
+        await asyncio.sleep(0.02)
+    await server.shutdown()
+    worktree = env.worktree(store.get(env.db, Run, run_id))  # type: ignore[arg-type]
+    (worktree / "GO").write_text("")  # the step finishes quickly this time
+
+    retried = await service.retry(server, _fresh(env, item), "Bea")
+    run = await _settled(server, retried)
+    assert retried.run_ids == [run_id]
+    assert run.status is RunStatus.COMPLETED, run.error
+    assert _status(env, retried).status == "completed"
+
+
+async def test_retry_refused_unless_buggy_or_failed(env: Env, server: Server) -> None:
+    _install(env, QUICK)
+    with pytest.raises(WorkItemError):
+        await service.retry(server, _item(env), "Bea")  # pending
+    item = await _started(server, env)
+    with pytest.raises(WorkItemError):
+        await service.retry(server, item, "Bea")  # completed
+
+
+async def test_bug_without_test_command_refused(env: Env, server: Server) -> None:
+    _install(env, BUGFIX, "bugfix")
+    item = _item(env, type="bug", title="Crash", spec="it crashes")
+    with pytest.raises(WorkItemError, match="Set the repo's test command before starting a bug"):
+        await service.start(server, item, by="Ana")
+    assert _fresh(env, item).run_ids == []
+    assert _status(env, item).status == "pending"
+
+    settings.save_repo_settings(env.db, RepoSettings(repo_id=env.repo.id, test_command="make t"))
+    started = await service.start(server, _fresh(env, item), by="Ana")
+    run = await _settled(server, started)
+    assert run.workflow_id == "bugfix" and run.status is RunStatus.COMPLETED, run.error
+    assert (run.inputs["report"], run.inputs["test_command"]) == ("it crashes", "make t")
+
+
+async def test_start_twice_refused(env: Env, server: Server) -> None:
+    _install(env, QUICK)
+    item = await _started(server, env)
+    with pytest.raises(WorkItemError):
+        await service.start(server, item, by="Ana")
+
+
+async def test_engine_from_item_then_repo(env: Env, server: Server) -> None:
+    _install(env, GATED)
+    settings.save_repo_settings(env.db, RepoSettings(repo_id=env.repo.id, default_engine="fake"))
+    item = await service.start(server, _item(env), by="Ana")
+    run = await _settled(server, item)
+    assert run.engine == "fake"
+
+
+# ------------------------------------------------------------- edit, view
+
+
+async def test_edit_only_while_pending(env: Env, server: Server) -> None:
+    _install(env, QUICK)
+    item = _item(env)
+    edited = service.edit(env.db, item, title="Todo app v2", priority="P1")
+    assert (edited.title, edited.priority) == ("Todo app v2", "P1")
+    assert _fresh(env, item).title == "Todo app v2"
+    with pytest.raises(ValueError, match="spec"):
+        service.edit(env.db, edited, spec=" ")
+    with pytest.raises(ValueError):
+        service.edit(env.db, edited, run_ids=["run_x"])
+
+    started = await service.start(server, edited, by="Ana")
+    await _settled(server, started)
+    with pytest.raises(WorkItemError):
+        service.edit(env.db, _fresh(env, item), title="Too late")
+    with pytest.raises(WorkItemError):
+        service.delete(env.db, _fresh(env, item))
+
+    other = _item(env)
+    service.delete(env.db, other)
+    assert service.get(env.db, other.id) is None
+
+
+async def test_progress_counts_top_level_steps(env: Env, server: Server) -> None:
+    _install(env, GATED)
+    item = _item(env)
+    assert service.view(env.db, env.home, item)["progress"] is None
+    item = await _started(server, env)
+    view = service.view(env.db, env.home, item)
+    assert view["progress"] == {"step": 3, "of": 4}  # one and loop done; at review
+    assert view["current_step"] == "review"
+
+    runner = server.runner()
+    runner.prepare_resume(item.run_ids[0], choice="approve")
+    await server.launch(runner, item.run_ids[0])
+    await _settled(server, item)
+    view = service.view(env.db, env.home, _fresh(env, item))
+    assert view["status"] == "completed"
+    assert view["progress"] == {"step": 4, "of": 4}
+
+
+def test_items_lists_a_repo(env: Env, tmp_path: Path) -> None:
+    a, b = _item(env), _item(env)
+    assert [i.id for i in service.items(env.db, env.repo.id)] == [a.id, b.id]

@@ -23,6 +23,7 @@ EXPECTED_TABLES = {
     "audit",
     "repo_settings",
     "server_settings",
+    "work_items",
 }
 
 
@@ -33,15 +34,15 @@ def _tables(db: Database) -> set[str]:
 
 def test_migrate_creates_schema(db: Database) -> None:
     assert _tables(db) == EXPECTED_TABLES
-    assert db.schema_version() == 4
+    assert db.schema_version() == 5
 
 
 def test_migrate_is_idempotent(db: Database, home: Home) -> None:
-    assert db.migrate() == 4
+    assert db.migrate() == 5
     again = open_database(home)
-    assert again.migrate() == 4
+    assert again.migrate() == 5
     count = again.execute("SELECT COUNT(*) FROM schema_migrations").fetchone()[0]
-    assert count == 4
+    assert count == 5
     again.close()
 
 
