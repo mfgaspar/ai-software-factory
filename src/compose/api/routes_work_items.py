@@ -155,6 +155,7 @@ async def create_item(repo: str, body: NewWorkItem, server: S, p: P) -> dict[str
         start_error = await _try_start(
             server, p, found, item, lambda: service.start(server, item, by=_by(p))
         )
+    server.scheduler.wake()
     data = _view(server, item.id)
     if start_error is not None:
         data["start_error"] = start_error
@@ -184,6 +185,7 @@ def edit_item(repo: str, item: str, body: EditWorkItem, server: S, p: P) -> dict
     except ValueError as exc:
         raise _invalid(exc) from exc
     _audit(server, p, "edit", found, shown, fields=sorted(fields))
+    server.scheduler.wake()  # it may be auto now, or its refused start cleared
     return _view(server, shown.id)
 
 
@@ -204,6 +206,7 @@ async def start_item(repo: str, item: str, server: S, p: P) -> dict[str, Any]:
     shown = _item(server, found, item)
     await service.start(server, shown, by=_by(p))
     _audit(server, p, "start", found, shown, shown.latest_run_id)
+    server.scheduler.wake()
     return _view(server, shown.id)
 
 
@@ -235,6 +238,7 @@ async def retry_item(repo: str, item: str, server: S, p: P) -> dict[str, Any]:
     shown = _item(server, found, item)
     await service.retry(server, shown, _by(p))
     _audit(server, p, "retry", found, shown, shown.latest_run_id)
+    server.scheduler.wake()
     return _view(server, shown.id)
 
 

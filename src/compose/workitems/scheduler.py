@@ -1,0 +1,164 @@
+"""The scheduler: starts ``auto`` work items as capacity frees up.
+
+Capacity (``settings.get_capacity``) caps the work item runs in ``created`` or ``running``;
+paused runs (at a gate or by a person) don't hold a slot. Each tick starts pending ``auto``
+items with no refused start, by priority then age, until the slots are full. It ticks every
+``interval_seconds`` and whenever something woke it (a run ended, an item was created or
+edited, a start by hand, capacity changed).
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+from contextlib import suppress
+
+from compose.access import audit, settings
+from compose.access.principal import SCHEDULER
+from compose.clarity.preflight import PreflightError
+from compose.core import store
+from compose.core.config import ConfigError
+from compose.core.db import Database, utcnow
+from compose.core.locks import LockHeld
+from compose.core.models import Run, RunStatus
+from compose.engines.registry import EngineError
+from compose.repos.features import FeatureError
+from compose.repos.git import GitError
+from compose.repos.registry import RepoError
+from compose.repos.worktrees import WorktreeError
+from compose.runner.errors import InputError, RunError
+from compose.workflows.loader import WorkflowError
+from compose.workitems import service
+from compose.workitems.models import WorkItem
+from compose.workitems.service import Host, WorkItemError
+
+log = logging.getLogger("compose.scheduler")
+DEFAULT_INTERVAL_SECONDS = 30.0
+
+# a start refused for one of these is the item's start_error (it needs a person)
+REFUSALS: tuple[type[Exception], ...] = (
+    PreflightError,
+    RunError,
+    WorkItemError,
+    WorkflowError,
+    InputError,
+    EngineError,
+    LockHeld,
+    RepoError,
+    FeatureError,
+    GitError,
+    WorktreeError,
+    ConfigError,
+)
+
+
+def slots_in_use(db: Database) -> int:
+    """Work item runs in ``created`` or ``running``."""
+    row = db.execute(
+        f"SELECT COUNT(*) AS n FROM {Run.TABLE} WHERE status IN (?, ?) AND id IN "
+        f"(SELECT j.value FROM {WorkItem.TABLE} AS w, json_each(w.run_ids_json) AS j)",
+        (RunStatus.CREATED.value, RunStatus.RUNNING.value),
+    ).fetchone()
+    return int(row["n"])
+
+
+def _waiting(item: WorkItem) -> bool:
+    """Whether the scheduler may start the item: auto, never started, no refused start."""
+    return item.start_mode == "auto" and not item.run_ids and item.start_error is None
+
+
+def candidates(db: Database) -> list[WorkItem]:
+    """Items the scheduler may start, in the order it starts them: priority, then age."""
+    found = store.select(db, WorkItem, "start_mode = ? AND start_error IS NULL", ("auto",))
+    return sorted(
+        (item for item in found if _waiting(item)),
+        key=lambda item: (item.priority, item.created_at, item.number),
+    )
+
+
+class Scheduler:
+    def __init__(self, server: Host, *, interval_seconds: float = DEFAULT_INTERVAL_SECONDS):
+        self.server = server
+        self.interval_seconds = interval_seconds
+        self._lock = asyncio.Lock()  # two ticks never interleave
+        self._woken = asyncio.Event()
+        self._loop: asyncio.AbstractEventLoop | None = None
+        self._task: asyncio.Task[None] | None = None
+
+    def start(self) -> None:
+        """Tick in the background (call from the server's event loop)."""
+        if self._task is not None:
+            return
+        self._loop = asyncio.get_running_loop()
+        self._task = self._loop.create_task(self._ticking(), name="scheduler")
+
+    async def stop(self) -> None:
+        task, self._task, self._loop = self._task, None, None
+        if task is None:
+            return
+        task.cancel()
+        with suppress(asyncio.CancelledError):
+            await task
+
+    def wake(self) -> None:
+        """Tick soon. Safe from any thread (sync routes run in a worker thread); does
+        nothing while the scheduler isn't running."""
+        loop = self._loop
+        if loop is None:
+            return
+        with suppress(RuntimeError):  # the loop has closed
+            loop.call_soon_threadsafe(self._woken.set)
+
+    async def _ticking(self) -> None:
+        while True:
+            with suppress(TimeoutError):
+                await asyncio.wait_for(self._woken.wait(), timeout=self.interval_seconds)
+            self._woken.clear()
+            try:
+                await self.tick()
+            except Exception:
+                log.exception("scheduler tick failed")
+
+    async def tick(self) -> list[str]:
+        """Start waiting ``auto`` items until capacity is full; the ids started."""
+        async with self._lock:
+            db = self.server.db
+            free = settings.get_capacity(db) - slots_in_use(db)
+            started: list[str] = []
+            for queued in candidates(db):
+                if free <= 0:
+                    break
+                item = service.get(db, queued.id)  # a person may have acted meanwhile
+                if item is None or not _waiting(item):
+                    continue
+                if await self._start(item):
+                    started.append(item.id)
+                    free -= 1
+            return started
+
+    async def _start(self, item: WorkItem) -> bool:
+        """Start one item; a refusal is recorded on it (it then needs attention)."""
+        db = self.server.db
+        try:
+            await service.start(self.server, item, by=SCHEDULER.name)
+        except REFUSALS as exc:
+            self._refused(item.id, str(exc))
+            return False
+        except Exception as exc:
+            log.exception("auto start of %s failed", item.id)
+            self._refused(item.id, f"could not start: {exc}")
+            return False
+        audit.record(
+            db, actor_id=SCHEDULER.id, actor_name=SCHEDULER.name, action="work_item_start",
+            repo_id=item.repo_id, work_item_id=item.id, run_id=item.latest_run_id,
+            detail={"auto": True},
+        )  # fmt: skip
+        return True
+
+    def _refused(self, item_id: str, reason: str) -> None:
+        item = service.get(self.server.db, item_id)
+        if item is None:
+            return
+        item.start_error = reason
+        item.updated_at = utcnow()
+        store.update(self.server.db, item)

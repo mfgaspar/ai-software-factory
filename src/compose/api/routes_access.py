@@ -1,5 +1,5 @@
-"""Sign-in and roles: ``/server``, ``/me``, ``/users`` and each repo's members. (No
-postponed annotations: FastAPI reads them.)"""
+"""Sign-in, roles and settings: ``/server`` (and its settings), ``/me``, ``/users``, each
+repo's members and settings. (No postponed annotations: FastAPI reads them.)"""
 
 from typing import Any
 
@@ -7,13 +7,15 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field, model_validator
 
 from compose import __version__
-from compose.access import audit, members
+from compose.access import audit, members, settings
 from compose.access.members import LastSuperuser
-from compose.access.models import Role
+from compose.access.models import RepoSettings, Role
 from compose.access.principal import Action, require
 from compose.api.deps import P, S
 from compose.core.db import Database
 from compose.repos import registry
+from compose.workitems.models import EngineName
+from compose.workitems.scheduler import slots_in_use
 
 router = APIRouter()
 
@@ -47,6 +49,82 @@ def server_info(server: S) -> dict[str, Any]:
             "client_id": auth.public_client_id if enabled else None,
         },
     }
+
+
+class ServerSettings(BaseModel):
+    capacity: int = Field(
+        ge=settings.MIN_CAPACITY,
+        le=settings.MAX_CAPACITY,
+        description="How many work item runs may be created or running at once.",
+    )
+
+
+class RepoSettingsBody(BaseModel):
+    test_command: str | None = Field(
+        None, description="The command that runs the repo's tests; a bug needs one to start."
+    )
+    allowed_tools: str | None = Field(None, description="Tools the engine may use in runs.")
+    default_engine: EngineName | None = Field(
+        None, description="The engine for items whose engine is `auto`."
+    )
+
+
+def _server_settings(server: S) -> dict[str, Any]:
+    return {"capacity": settings.get_capacity(server.db), "slots_in_use": slots_in_use(server.db)}
+
+
+@router.get("/server/settings", tags=["server"])
+def server_settings_get(server: S, p: P) -> dict[str, Any]:
+    """Capacity (how many work item runs may be created or running at once) and the slots
+    in use now (paused runs don't hold one)."""
+    return _server_settings(server)
+
+
+@router.put("/server/settings", tags=["server"])
+def server_settings_put(body: ServerSettings, server: S, p: P) -> dict[str, Any]:
+    """Change capacity (1 to 50). Admin. The scheduler starts waiting auto items at once
+    if slots freed up."""
+    require(server.db, p, Action.ADMIN, None)
+    settings.set_capacity(server.db, body.capacity)
+    audit.record(
+        server.db, actor_id=p.id, actor_name=p.name, action="server_settings",
+        detail={"capacity": body.capacity},
+    )  # fmt: skip
+    server.scheduler.wake()
+    return _server_settings(server)
+
+
+def _repo_settings_json(found: RepoSettings) -> dict[str, Any]:
+    return found.model_dump(mode="json", exclude={"repo_id"})
+
+
+@router.get("/repos/{repo}/settings", tags=["repos"])
+def repo_settings_get(repo: str, server: S, p: P) -> dict[str, Any]:
+    """The repo's test command, allowed tools and default engine."""
+    found = registry.get_repo(server.db, repo)
+    return _repo_settings_json(settings.repo_settings(server.db, found.id))
+
+
+@router.put("/repos/{repo}/settings", tags=["repos"])
+def repo_settings_put(repo: str, body: RepoSettingsBody, server: S, p: P) -> dict[str, Any]:
+    """Change the fields given; the others are kept (`test_command: null` clears it).
+    Superuser."""
+    found = registry.get_repo(server.db, repo)
+    require(server.db, p, Action.REPO_SETTINGS, found)
+    current = settings.repo_settings(server.db, found.id)
+    given = body.model_dump(exclude_unset=True)
+    if given.get("allowed_tools") is None:
+        given.pop("allowed_tools", None)
+    if given.get("default_engine") is None:
+        given.pop("default_engine", None)
+    changed = current.model_copy(update=given)
+    settings.save_repo_settings(server.db, changed)
+    shown = _repo_settings_json(changed)
+    audit.record(
+        server.db, actor_id=p.id, actor_name=p.name, action="repo_settings", repo_id=found.id,
+        detail=shown,
+    )  # fmt: skip
+    return shown
 
 
 @router.get("/me", tags=["access"])

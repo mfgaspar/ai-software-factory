@@ -47,6 +47,7 @@ from compose.runner.state import RunFiles, TransitionError
 from compose.tracking import records, views
 from compose.workflows import loader
 from compose.workflows.loader import WorkflowError
+from compose.workitems.scheduler import Scheduler
 from compose.workitems.service import WorkItemError
 
 log = logging.getLogger("compose.api")
@@ -215,6 +216,7 @@ class Server:
         self.config = config
         self.verifier = verifier  # people sign in when set; see compose.api.deps
         self.tasks: dict[str, asyncio.Task[None]] = {}
+        self.scheduler = Scheduler(self)  # started by the app's lifespan
 
     def runner(self) -> Runner:
         return Runner(self.db, self.home, engines=self.engines, config=self.config)
@@ -263,9 +265,13 @@ class Server:
                 run.error = f"could not start: {exc}"
                 run.ended_at = utcnow()
                 store.update(self.db, run)
+        finally:
+            self.scheduler.wake()  # a slot may have freed up
 
     async def shutdown(self) -> None:
-        """Stop runs executing here; they are marked failed and can be resumed."""
+        """Stop the scheduler, then the runs executing here; they are marked failed and can
+        be resumed."""
+        await self.scheduler.stop()
         tasks = list(self.tasks.values())
         for task in tasks:
             task.cancel()
@@ -312,6 +318,7 @@ def create_app(
         if recovered:
             log.warning("marked %d interrupted run(s) failed", len(recovered))
         app.state.server = server
+        server.scheduler.start()
         try:
             yield
         finally:

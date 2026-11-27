@@ -334,6 +334,53 @@
         "title": "NewWorkItem",
         "type": "object"
       },
+      "RepoSettingsBody": {
+        "properties": {
+          "allowed_tools": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Tools the engine may use in runs.",
+            "title": "Allowed Tools"
+          },
+          "default_engine": {
+            "anyOf": [
+              {
+                "enum": [
+                  "auto",
+                  "claude",
+                  "copilot"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The engine for items whose engine is `auto`.",
+            "title": "Default Engine"
+          },
+          "test_command": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The command that runs the repo's tests; a bug needs one to start.",
+            "title": "Test Command"
+          }
+        },
+        "title": "RepoSettingsBody",
+        "type": "object"
+      },
       "ResumeRun": {
         "properties": {
           "choice": {
@@ -365,6 +412,22 @@
         ],
         "title": "Role",
         "type": "string"
+      },
+      "ServerSettings": {
+        "properties": {
+          "capacity": {
+            "description": "How many work item runs may be created or running at once.",
+            "maximum": 50.0,
+            "minimum": 1.0,
+            "title": "Capacity",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "capacity"
+        ],
+        "title": "ServerSettings",
+        "type": "object"
       },
       "SetMember": {
         "properties": {
@@ -2208,6 +2271,136 @@
         ]
       }
     },
+    "/repos/{repo}/settings": {
+      "get": {
+        "description": "The repo's test command, allowed tools and default engine.",
+        "operationId": "repo_settings_get_repos__repo__settings_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "repo",
+            "required": true,
+            "schema": {
+              "title": "Repo",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Repo Settings Get Repos  Repo  Settings Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Repo Settings Get",
+        "tags": [
+          "repos"
+        ]
+      },
+      "put": {
+        "description": "Change the fields given; the others are kept (`test_command: null` clears it).\nSuperuser.",
+        "operationId": "repo_settings_put_repos__repo__settings_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "repo",
+            "required": true,
+            "schema": {
+              "title": "Repo",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RepoSettingsBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Repo Settings Put Repos  Repo  Settings Put",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Repo Settings Put",
+        "tags": [
+          "repos"
+        ]
+      }
+    },
     "/repos/{repo}/work-items": {
       "get": {
         "description": "The repo's work items, newest first. `q` matches the key or the title (any case).",
@@ -3952,6 +4145,118 @@
           }
         },
         "summary": "Server Info",
+        "tags": [
+          "server"
+        ]
+      }
+    },
+    "/server/settings": {
+      "get": {
+        "description": "Capacity (how many work item runs may be created or running at once) and the slots\nin use now (paused runs don't hold one).",
+        "operationId": "server_settings_get_server_settings_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Server Settings Get Server Settings Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Server Settings Get",
+        "tags": [
+          "server"
+        ]
+      },
+      "put": {
+        "description": "Change capacity (1 to 50). Admin. The scheduler starts waiting auto items at once\nif slots freed up.",
+        "operationId": "server_settings_put_server_settings_put",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServerSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Server Settings Put Server Settings Put",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Server Settings Put",
         "tags": [
           "server"
         ]

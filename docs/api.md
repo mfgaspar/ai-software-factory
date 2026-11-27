@@ -76,6 +76,18 @@ so does every refusal (`result: denied`), and a person's first sign-in each day.
 | `PUT /repos/{repo}/members` | `{user_id or email, role}` (exactly one of `user_id`, `email`; 422 otherwise): give a role, replacing an earlier one. Superuser; naming a Superuser, or changing a Superuser's role, needs Admin (an Admin may demote the last one). A role given by email binds on that person's first sign-in |
 | `DELETE /repos/{repo}/members/{user_id or email}` | remove a member. Superuser; 409 for the repo's last Superuser unless an Admin asks |
 
+### Settings
+
+| method and path | what it does |
+|---|---|
+| `GET /server/settings` | `{capacity, slots_in_use}` (any role) |
+| `PUT /server/settings` | `{capacity}`, a whole number from 1 to 50 (422 otherwise). Admin; audited as `server_settings` |
+| `GET /repos/{repo}/settings` | `{test_command, allowed_tools, default_engine}` (any role) |
+| `PUT /repos/{repo}/settings` | any of `{test_command, allowed_tools, default_engine}`; fields left out are kept, `test_command: null` clears it; `default_engine` is `auto`, `claude` or `copilot`. Superuser; audited as `repo_settings` with the new values |
+
+A repo's settings feed its work items' runs: `test_command` (a bug can't start without one),
+`allowed_tools`, and `default_engine` for items whose engine is `auto`.
+
 ## Errors
 
 Errors are JSON `{"detail": "..."}`:
@@ -173,6 +185,21 @@ test command), the item stays pending and the 201 body carries `"start_error": "
 | `stopped` | paused by a person, or aborted (`reason` says who and why) |
 | `completed` | the run completed |
 | `buggy` | the run failed at `converged-check` |
+
+### Capacity and the scheduler
+
+Capacity (`GET`/`PUT /server/settings`, default 3) caps how many work item runs may be
+`created` or `running` at once; those are the slots in use. Paused runs (at a gate, a question
+or by a person) don't hold a slot. The scheduler starts `auto` items that are `pending`, by
+priority (`P0` first) and then age, while a slot is free. It looks every 30 seconds, and at once
+when a run ends, an item is created, edited, started or retried by hand, or capacity changes.
+Its starts are audited as `work_item_start` by `scheduler`, with detail `{"auto": true}`, and
+the run's `started_by` is `scheduler`. Starts by hand don't wait for a slot.
+
+If the scheduler's start is refused (for example a bug whose repo has no test command), the
+item becomes `needs_attention` with the refusal as its `reason` (and `start_error`), and the
+scheduler moves on to the next item. It doesn't try that item again until a person edits it
+or starts it by hand, which clears the refusal.
 
 ```sh
 curl -s -X POST $API/repos/shop/work-items -H 'content-type: application/json' \
