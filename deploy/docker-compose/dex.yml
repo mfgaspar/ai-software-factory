@@ -1,0 +1,84 @@
+# Dex for the compose server. The issuer must equal auth.issuer in compose-config.yml.
+issuer: http://localhost:5556/dex
+
+storage:
+  type: sqlite3
+  config:
+    file: /var/dex/dex.db
+
+web:
+  http: 0.0.0.0:5556
+
+oauth2:
+  skipApprovalScreen: true
+
+staticClients:
+  # the desktop app: a public client; Dex accepts loopback redirects on any port (RFC 8252)
+  - id: compose-desktop
+    name: Compose desktop
+    public: true
+    redirectURIs:
+      - http://127.0.0.1
+      - http://localhost
+  # the web app
+  - id: compose-web
+    name: Compose web
+    public: true
+    redirectURIs:
+      - http://localhost:5173/callback
+
+enablePasswordDB: true
+
+# Placeholder user, password "change-me-admin". CHANGE IT before real use:
+# generate a hash with  htpasswd -bnBC 10 "" 'your-password' | tr -d ':\n'
+staticPasswords:
+  - email: admin@example.com
+    hash: "$2b$10$I.xnKl7UMKqK7yySWtkykey0y1Z0G5.ClXxFywgqR4gPanRHhtKO."
+    username: admin
+    userID: 08a8684b-db88-4b73-90a9-3cd1661f5466
+
+# Connectors that carry groups (needed for admin_groups). Uncomment one and fill it in.
+#
+# connectors:
+#   - type: ldap
+#     id: ldap
+#     name: Company LDAP
+#     config:
+#       host: ldap.example.com:636
+#       bindDN: cn=dex,dc=example,dc=com
+#       bindPW: change-me
+#       userSearch:
+#         baseDN: ou=people,dc=example,dc=com
+#         filter: "(objectClass=person)"
+#         username: uid
+#         idAttr: uid
+#         emailAttr: mail
+#         nameAttr: cn
+#       groupSearch:
+#         baseDN: ou=groups,dc=example,dc=com
+#         filter: "(objectClass=groupOfNames)"
+#         userMatchers:
+#           - userAttr: DN
+#             groupAttr: member
+#         nameAttr: cn
+#
+#   - type: github
+#     id: github
+#     name: GitHub
+#     config:
+#       clientID: change-me
+#       clientSecret: change-me
+#       redirectURI: http://localhost:5556/dex/callback
+#       orgs:
+#         - name: your-org
+#
+#   - type: oidc
+#     id: oidc
+#     name: Company SSO
+#     config:
+#       issuer: https://sso.example.com
+#       clientID: change-me
+#       clientSecret: change-me
+#       redirectURI: http://localhost:5556/dex/callback
+#       insecureEnableGroups: true
+#       scopes: [openid, profile, email, groups]

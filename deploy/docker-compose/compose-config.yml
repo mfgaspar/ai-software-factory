@@ -1,0 +1,10 @@
+# Mounted at /data/config.yml in the compose service.
+server:
+  name: compose
+  cors_origins:
+    - http://localhost:5173
+auth:
+  issuer: http://localhost:5556/dex   # equals `issuer` in dex.yml
+  client_ids: [compose-desktop, compose-web]
+  public_client_id: compose-desktop
+  admin_groups: [compose-admins]

@@ -1,0 +1,38 @@
+# compose server with Dex for sign-in. Start with:  docker compose up -d --build
+#
+# One issuer URL, http://localhost:5556/dex, serves browsers and the server alike: the
+# compose service shares Dex's network namespace, so "localhost:5556" is Dex for both, and
+# the token's `iss` matches `auth.issuer`. The compose API port is therefore published on
+# the dex service.
+services:
+  dex:
+    image: ghcr.io/dexidp/dex:v2.41.1
+    command: ["dex", "serve", "/etc/dex/config.yml"]
+    volumes:
+      - ./dex.yml:/etc/dex/config.yml:ro
+      - dex-data:/var/dex
+    ports:
+      - "5556:5556"   # Dex, for sign-in
+      - "8765:8765"   # the compose API (served by the compose service)
+    restart: unless-stopped
+
+  compose:
+    build: ../..
+    image: compose-server:dev
+    network_mode: "service:dex"
+    depends_on:
+      - dex
+    env_file: .env
+    environment:
+      GIT_AUTHOR_NAME: ${GIT_USER_NAME:-compose}
+      GIT_COMMITTER_NAME: ${GIT_USER_NAME:-compose}
+      GIT_AUTHOR_EMAIL: ${GIT_USER_EMAIL:-compose@example.com}
+      GIT_COMMITTER_EMAIL: ${GIT_USER_EMAIL:-compose@example.com}
+    volumes:
+      - compose-data:/data
+      - ./compose-config.yml:/data/config.yml:ro
+    restart: unless-stopped
+
+volumes:
+  compose-data:
+  dex-data:
