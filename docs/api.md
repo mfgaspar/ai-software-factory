@@ -236,9 +236,10 @@ Member), and those waiting for nobody in particular (a refused start, a failed r
 member of the repo. An admin sees all of them.
 
 **Backlog data is a sample.** `GET /repos/{repo}/backlog?provider=jira|azure_devops|github`
-returns fixed, made-up items and says so: `{"provider", "connected": true, "board":
+returns fixed, made-up items and says so: `{"provider", "connected": false, "board":
 "<REPO>-ENG", "sample": true, "items": [{source_key, title, type, workflow, engine, spec}]}`.
-Nothing is read from Jira, Azure DevOps or GitHub. An unknown provider is 422.
+Nothing is read from Jira, Azure DevOps or GitHub, so `connected` is always `false`. An
+unknown provider is 422.
 
 `POST /repos/{repo}/work-items/import` (needs the Member role) takes `{"provider",
 "source_keys": [...], "start_mode"?}` and creates one work item per key, with `source` set to

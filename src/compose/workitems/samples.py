@@ -140,7 +140,7 @@ def backlog(provider: Provider, repo_name: str) -> dict[str, Any]:
     """A fixed, pretend backlog for ``provider``."""
     return {
         "provider": provider,
-        "connected": True,
+        "connected": False,  # nothing is connected yet; ``sample`` says the items are made up
         "board": f"{repo_name.upper()}-ENG",
         "sample": True,
         "items": [dict(i) for i in _BACKLOGS[provider]],

@@ -101,7 +101,7 @@ def test_all_repos_dashboard(client: TestClient, repo: str, admin: dict[str, str
 def test_backlog_sample_flagged(client: TestClient, repo: str, admin: dict[str, str]) -> None:
     for provider in ("jira", "azure_devops", "github"):
         shown = ok(client.get("/repos/app/backlog", params={"provider": provider}, headers=admin))
-        assert shown["sample"] is True and shown["connected"] is True
+        assert shown["sample"] is True and shown["connected"] is False  # nothing is connected
         assert shown["provider"] == provider and shown["board"] == "APP-ENG"
         assert 4 <= len(shown["items"]) <= 6
         assert set(shown["items"][0]) == {
