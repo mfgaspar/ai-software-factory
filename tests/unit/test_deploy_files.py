@@ -295,3 +295,34 @@ def test_capacity_is_configured_everywhere() -> None:
     assert k8s.server.capacity == 3
     assert Config.model_validate(_yaml("compose-config.yml")).server.capacity == 3
     assert "not by the chart" not in (ROOT / "docs" / "deploy.md").read_text()
+
+
+def test_deploy_doc_covers_rotating_secrets() -> None:
+    text = (ROOT / "docs" / "deploy.md").read_text()
+    section = text[text.index("## Rotating secrets") :]
+    section = section[: section.index("\n## ", 1)]
+    for needed in (
+        "COMPOSE_API_TOKEN",
+        "ANTHROPIC_API_KEY",
+        "GH_TOKEN",
+        "staticPasswords",
+        "clientSecret",
+        "### Docker Compose",
+        "### Kubernetes",
+        "### Helm",
+        "rollout restart",
+        "checksum/secret",
+    ):
+        assert needed in section, needed
+
+
+def test_helm_secret_change_restarts_the_pod() -> None:
+    """A Secret the chart creates is hashed into the pod template, so ``helm upgrade``
+    restarts the pod when a secret value changes; a Secret the user brings is not hashed."""
+    deployment = (HELM / "templates" / "deployment.yaml").read_text()
+    checksum = (
+        'checksum/secret: {{ include (print $.Template.BasePath "/secret.yaml") . | sha256sum }}'
+    )
+    assert checksum in deployment
+    guard = deployment.index("{{- if not .Values.secrets.existingSecret }}")
+    assert guard < deployment.index(checksum) < deployment.index("{{- end }}", guard)

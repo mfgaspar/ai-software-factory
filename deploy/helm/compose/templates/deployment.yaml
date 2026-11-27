@@ -18,6 +18,10 @@ spec:
         {{- include "compose.selectorLabels" . | nindent 8 }}
       annotations:
         checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+        {{- if not .Values.secrets.existingSecret }}
+        # a changed secret value restarts the pod on helm upgrade (env is read at start)
+        checksum/secret: {{ include (print $.Template.BasePath "/secret.yaml") . | sha256sum }}
+        {{- end }}
     spec:
       securityContext:
         runAsNonRoot: true

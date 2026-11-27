@@ -54,6 +54,64 @@ ingress host. Enable the bundled Dex subchart with `dex.enabled=true`.
 | `GH_TOKEN` | The Copilot CLI engine; also authenticates GitHub HTTPS clones through a git credential helper that reads it when git asks, so it never reaches `.git/config` or a URL. |
 | `GIT_USER_NAME`, `GIT_USER_EMAIL` | Identity for commits the engines make. |
 
+## Rotating secrets
+
+The server reads `COMPOSE_API_TOKEN`, `ANTHROPIC_API_KEY` and `GH_TOKEN` from its environment
+when it starts, and Dex reads its config when it starts. A changed value takes effect only once
+the container or pod restarts; a restart stops runs in flight (they show Needs Attention,
+"interrupted by a server restart", and can be retried), so rotate between runs where you can.
+
+- **Shared API token** (`COMPOSE_API_TOKEN`): generate a new one (`openssl rand -hex 32`),
+  restart, then update every script and CLI that sends it. There is one token, so the old one
+  stops working at the restart.
+- **Engine keys** (`ANTHROPIC_API_KEY`, `GH_TOKEN`): create the new key with the provider,
+  restart, check a run, then revoke the old key. `GH_TOKEN` is read by the git credential
+  helper when git asks, so nothing else (no `.git/config`, no remote URL) holds the old one.
+- **Dex static password**: put a new bcrypt hash
+  (`htpasswd -bnBC 10 "" 'new-password' | tr -d ':\n'`) in `staticPasswords`, then restart Dex.
+- **Dex client secrets**: compose's own clients (`compose-desktop`, `compose-web`) are public and
+  have none. A connector's `clientSecret` (GitHub, a company OIDC IdP, LDAP's `bindPW`) is
+  rotated at that provider first, then in the Dex config, then Dex restarts. People already
+  signed in keep their tokens until they expire. Dex rotates its own signing keys; the server
+  fetches the new keys when a token names one it hasn't seen.
+
+### Docker Compose
+
+```sh
+cd deploy/docker-compose
+$EDITOR .env                                  # new COMPOSE_API_TOKEN / ANTHROPIC_API_KEY / GH_TOKEN
+docker compose up -d --force-recreate compose # the container re-reads .env only when recreated
+$EDITOR dex.yml                               # new static password hash or connector secret
+docker compose restart dex
+```
+
+### Kubernetes
+
+```sh
+kubectl -n compose edit secret compose-secrets  # or re-apply your compose-secret.yaml
+kubectl -n compose rollout restart deployment/compose
+kubectl -n compose edit configmap dex           # static password hash or connector secret
+kubectl -n compose rollout restart deployment/dex
+```
+
+A changed Secret or ConfigMap does not restart a pod by itself: environment variables are read
+once, when the container starts, so always follow with `rollout restart`.
+
+### Helm
+
+When the chart creates the Secret (no `secrets.existingSecret`), change the value and upgrade:
+
+```sh
+helm upgrade shop deploy/helm/compose -n compose -f my-values.yaml --set secrets.apiToken=<new>
+```
+
+The Deployment carries a `checksum/secret` annotation (a hash of the chart's Secret), so a
+changed secret value changes the pod template and `helm upgrade` restarts the pod. With
+`secrets.existingSecret` the chart can't see your Secret's contents: update it yourself, then
+`kubectl -n compose rollout restart deployment/<release>-compose`. For the Dex subchart, change
+`dex.config` and `helm upgrade`; if the Dex pod keeps running the old config, restart it with
+`kubectl -n compose rollout restart deployment/<release>-dex`.
+
 ## Several servers, one Dex
 
 Run one Dex and one server per team or product: a Docker Compose project, or one Helm release
