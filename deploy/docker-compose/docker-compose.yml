@@ -11,9 +11,11 @@ services:
     volumes:
       - ./dex.yml:/etc/dex/config.yml:ro
       - dex-data:/var/dex
+    # loopback only: Dex ships a placeholder password and the API takes the shared token.
+    # To serve other machines, put a TLS reverse proxy in front (see README.md).
     ports:
-      - "5556:5556"   # Dex, for sign-in
-      - "8765:8765"   # the compose API (served by the compose service)
+      - "127.0.0.1:5556:5556"   # Dex, for sign-in
+      - "127.0.0.1:8765:8765"   # the compose API (served by the compose service)
     restart: unless-stopped
 
   compose:

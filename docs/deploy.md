@@ -21,6 +21,8 @@ docker compose up -d --build
 
 Dex and the server share one network namespace so `http://localhost:5556/dex` is the same issuer
 for browsers and the server.
+Both ports are published on `127.0.0.1` only; to serve other machines, put a TLS reverse proxy
+in front (see `deploy/docker-compose/README.md`).
 
 ## Kubernetes
 

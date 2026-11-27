@@ -18,6 +18,17 @@ All state (repos, runs, the database, config) lives in the `compose-data` volume
 `COMPOSE_API_TOKEN` is mandatory: `docker compose up` stops if it is empty, because the shared
 token acts as an Admin. Generate one with `openssl rand -hex 32`. Never reuse a sample value.
 
+## Only on this machine
+
+Both ports are published on `127.0.0.1` only (`127.0.0.1:5556` for Dex, `127.0.0.1:8765` for
+the API): Dex ships with a placeholder password and the API accepts the shared Admin token, so
+neither should be reachable from the network as is. To serve other machines, keep these
+bindings and put a reverse proxy with TLS (Caddy, nginx, Traefik) on the host in front of
+them, for example `https://compose.example.com` to `127.0.0.1:8765` and
+`https://compose.example.com/dex` to `127.0.0.1:5556`. Then change `issuer` in `dex.yml` and
+`auth.issuer` / `cors_origins` in `compose-config.yml` to the public URL, and change the
+bundled password first (see below).
+
 ## One issuer URL
 
 Dex puts its issuer URL into every token, and the server requires it to equal `auth.issuer`.
@@ -39,24 +50,12 @@ The bundled user is `admin@example.com` with the placeholder password `change-me
 For a team, use a real connector (LDAP, GitHub or generic OIDC; commented examples are in
 `dex.yml`).
 
-## The first Admin
+## Add a repo and create the first work item
 
-Dex password users cannot carry a `groups` value, so nobody is an Admin by group yet. Either:
-
-- use a connector that returns groups and add `compose-admins` to the person's groups, or
-- use the shared token (it acts as `service`, an Admin). Make the first Superuser for a repo:
+With the shared token (an Admin):
 
 ```sh
 export API=http://localhost:8765 TOKEN=<COMPOSE_API_TOKEN from .env>
-curl -s -X PUT $API/repos/shop/members -H "authorization: Bearer $TOKEN" \
-  -H 'content-type: application/json' -d '{"email": "admin@example.com", "role": "superuser"}'
-```
-
-The role binds when that person first signs in.
-
-## Add a repo and create the first work item
-
-```sh
 curl -s -X POST $API/repos -H "authorization: Bearer $TOKEN" -H 'content-type: application/json' \
   -d '{"url": "https://github.com/your-org/shop.git", "name": "shop"}'
 curl -s -X POST $API/repos/shop/work-items -H "authorization: Bearer $TOKEN" \
@@ -69,6 +68,22 @@ when git asks for credentials. A URL rewrite (`insteadOf`) was rejected because 
 token into URLs that show up in `git remote -v`, logs and error messages; with the helper the
 token stays in the environment and never reaches `.git/config` on the volume. See
 `docs/api.md` for the full API.
+
+## The first Admin
+
+Dex password users cannot carry a `groups` value, so nobody is an Admin by group yet. Either:
+
+- use a connector that returns groups and add `compose-admins` to the person's groups, or
+- use the shared token (it acts as `service`, an Admin). Make the first Superuser for the repo
+  added above:
+
+```sh
+curl -s -X PUT $API/repos/shop/members -H "authorization: Bearer $TOKEN" \
+  -H 'content-type: application/json' -d '{"email": "admin@example.com", "role": "superuser"}'
+```
+
+The role binds when that person first signs in (Dex vouches for its password users' emails;
+a connector must report `email_verified` for the role to bind).
 
 ## Back up
 

@@ -28,6 +28,22 @@ def test_compose_file_parses_and_names_services() -> None:
     assert set(services) == {"compose", "dex"}
 
 
+def test_compose_ports_bound_to_loopback() -> None:
+    """Dex's placeholder password and the shared token stay off the network."""
+    dex = _yaml("docker-compose.yml")["services"]["dex"]
+    assert dex["ports"] == ["127.0.0.1:5556:5556", "127.0.0.1:8765:8765"]
+    assert "ports" not in _yaml("docker-compose.yml")["services"]["compose"]
+    readme = (DEPLOY / "README.md").read_text()
+    assert "127.0.0.1" in readme and "reverse proxy" in readme
+
+
+def test_compose_readme_adds_the_repo_before_using_it() -> None:
+    readme = (DEPLOY / "README.md").read_text()
+    added = readme.index('"name": "shop"')
+    assert added < readme.index("/repos/shop/")
+    assert readme.index("export API=") < readme.index("$API")
+
+
 def test_dex_config_has_both_clients() -> None:
     clients = {c["id"]: c for c in _yaml("dex.yml")["staticClients"]}
     assert set(clients) == {"compose-desktop", "compose-web"}
