@@ -30,6 +30,7 @@ class FakeIssuer:
         sub: str = "alice",
         *,
         email: str | None = "alice@example.com",
+        email_verified: bool | None = True,
         name: str | None = "Alice",
         groups: Sequence[str] = (),
         aud: str = "compose-desktop",
@@ -49,6 +50,8 @@ class FakeIssuer:
         }
         if email is not None:
             claims["email"] = email
+        if email_verified is not None:
+            claims["email_verified"] = email_verified
         if name is not None:
             claims["name"] = name
         return jwt.encode(claims, self._key, algorithm="RS256", headers={"kid": kid or self.kid})

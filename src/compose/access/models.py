@@ -38,6 +38,7 @@ class User(Record):
     sub: str
     issuer: str
     email: str | None = None
+    email_verified: bool = False  # only a verified email claims pending roles
     name: str
     created_at: datetime = Field(default_factory=utcnow)
     last_seen: datetime | None = None

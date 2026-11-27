@@ -17,25 +17,45 @@ def _email(value: str | None) -> str | None:
     return value.strip().lower() if value and value.strip() else None
 
 
-def upsert_user(db: Database, *, issuer: str, sub: str, email: str | None, name: str) -> User:
-    """Create the user or refresh their name, email and ``last_seen``; claim pending roles."""
+def upsert_user(
+    db: Database,
+    *,
+    issuer: str,
+    sub: str,
+    email: str | None,
+    name: str,
+    email_verified: bool = False,
+) -> User:
+    """Create the user or refresh their name, email and ``last_seen``; claim the roles given
+    to their email when the provider verified it and no other verified user has it."""
     user_id = f"{issuer}|{sub}"
     now = utcnow()
     email = _email(email)
+    verified = bool(email and email_verified)
     with db.transaction():
         user = store.get(db, User, user_id)
         if user is None:
             user = User(
-                id=user_id, sub=sub, issuer=issuer, email=email, name=name,
-                created_at=now, last_seen=now,
+                id=user_id, sub=sub, issuer=issuer, email=email, email_verified=verified,
+                name=name, created_at=now, last_seen=now,
             )  # fmt: skip
             store.insert(db, user)
         else:
-            user.email, user.name, user.last_seen = email, name, now
+            user.email, user.email_verified = email, verified
+            user.name, user.last_seen = name, now
             store.update(db, user)
-        if email:
+        if email and _verified_owner(db, email) == user_id:
             _bind_pending(db, user_id, email)
     return user
+
+
+def _verified_owner(db: Database, email: str) -> str | None:
+    """The one user whose verified email this is (None: nobody, or more than one)."""
+    rows = db.execute(
+        "SELECT id FROM users WHERE email = ? AND email_verified = 1 ORDER BY id LIMIT 2",
+        (email,),
+    ).fetchall()
+    return rows[0]["id"] if len(rows) == 1 else None
 
 
 def _bind_pending(db: Database, user_id: str, email: str) -> None:
@@ -98,9 +118,10 @@ def set_role(
         raise ValueError("set_role needs a user_id or an email")
     with db.transaction():
         if user_id is None:
-            known = db.execute("SELECT id FROM users WHERE email = ?", (email,)).fetchone()
+            assert email is not None
+            known = _verified_owner(db, email)  # else the role waits for them to sign in
             if known is not None:
-                user_id, email = known["id"], None
+                user_id, email = known, None
         else:
             email = None
         member = _find(db, repo_id, user_id, email)

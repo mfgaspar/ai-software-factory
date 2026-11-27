@@ -31,10 +31,103 @@ def test_pending_member_binds_on_first_sign_in(db: Database, home: Home, git_rep
     pending = members.set_role(db, repo, email="Ann@X.io", role=Role.TECH_LEAD, added_by="boss")
     assert pending.user_id is None
     assert members.list_members(db, repo)[0]["pending"] is True
-    user = members.upsert_user(db, issuer="https://dex", sub="u1", email="ann@x.io", name="Ann")
+    user = members.upsert_user(
+        db, issuer="https://dex", sub="u1", email="ann@x.io", name="Ann", email_verified=True
+    )
+    assert user.email_verified is True
     assert members.role_of(db, user.id, repo) == Role.TECH_LEAD
     assert members.roles_of(db, user.id) == {repo: Role.TECH_LEAD}
     assert members.list_members(db, repo)[0]["pending"] is False
+
+
+def _person(db: Database, sub: str, email: str | None, *, verified: bool = True) -> str:
+    user = members.upsert_user(
+        db, issuer="https://dex", sub=sub, email=email, name=sub.title(), email_verified=verified
+    )
+    return user.id
+
+
+def test_unverified_email_does_not_claim_a_pending_role(
+    db: Database, home: Home, git_repo: Path
+) -> None:
+    repo = _repo(db, home, git_repo, "app")
+    members.set_role(db, repo, email="ann@x.io", role=Role.SUPERUSER, added_by="boss")
+    mallory = _person(db, "mallory", "ann@x.io", verified=False)
+    assert members.role_of(db, mallory, repo) is None
+    assert [m["pending"] for m in members.list_members(db, repo)] == [True]
+    ann = _person(db, "ann", "ann@x.io")  # the provider vouches for this one
+    assert members.role_of(db, ann, repo) == Role.SUPERUSER
+    assert members.role_of(db, mallory, repo) is None
+
+
+def test_set_role_by_email_names_only_a_verified_user(
+    db: Database, home: Home, git_repo: Path
+) -> None:
+    repo = _repo(db, home, git_repo, "app")
+    unverified = _person(db, "u1", "ann@x.io", verified=False)
+    member = members.set_role(db, repo, email="ann@x.io", role=Role.MEMBER, added_by="boss")
+    assert (member.user_id, member.email) == (None, "ann@x.io")  # pending
+    assert members.role_of(db, unverified, repo) is None
+    verified = _person(db, "u2", "bob@x.io")
+    member = members.set_role(db, repo, email="Bob@X.io", role=Role.MEMBER, added_by="boss")
+    assert (member.user_id, member.email) == (verified, None)
+
+
+def test_email_two_verified_users_share_stays_pending(
+    db: Database, home: Home, git_repo: Path
+) -> None:
+    repo = _repo(db, home, git_repo, "app")
+    first = _person(db, "u1", "team@x.io")
+    second = _person(db, "u2", "team@x.io")
+    member = members.set_role(db, repo, email="team@x.io", role=Role.TECH_LEAD, added_by="boss")
+    assert member.user_id is None  # whose would it be?
+    _person(db, "u1", "team@x.io")  # signing in again doesn't settle it either
+    assert members.role_of(db, first, repo) is None
+    assert members.role_of(db, second, repo) is None
+    assert [m["pending"] for m in members.list_members(db, repo)] == [True]
+
+
+@pytest.mark.parametrize(
+    ("held", "pending", "kept"),
+    [
+        (Role.MEMBER, Role.SUPERUSER, Role.SUPERUSER),
+        (Role.SUPERUSER, Role.MEMBER, Role.SUPERUSER),
+    ],
+)
+def test_pending_role_merges_with_a_held_one(
+    db: Database, home: Home, git_repo: Path, held: Role, pending: Role, kept: Role
+) -> None:
+    """A person who already holds a role by id and claims a pending one keeps the higher;
+    the pending row goes."""
+    repo = _repo(db, home, git_repo, "app")
+    ann = _person(db, "ann", None)  # signed in before her email was known
+    members.set_role(db, repo, user_id=ann, role=held, added_by="boss")
+    members.set_role(db, repo, email="ann@x.io", role=pending, added_by="boss")
+    _person(db, "ann", "ann@x.io")
+    assert members.role_of(db, ann, repo) == kept
+    rows = db.execute("SELECT user_id, email FROM repo_members WHERE repo_id = ?", (repo,))
+    assert [(r["user_id"], r["email"]) for r in rows] == [(ann, None)]
+
+
+def test_remove_pending_member_by_email(db: Database, home: Home, git_repo: Path) -> None:
+    repo = _repo(db, home, git_repo, "app")
+    members.set_role(db, repo, email="ann@x.io", role=Role.TECH_LEAD, added_by="boss")
+    members.remove(db, repo, "Ann@X.io")
+    assert members.list_members(db, repo) == []
+
+
+def test_set_role_replaces_the_role(db: Database, home: Home, git_repo: Path) -> None:
+    repo = _repo(db, home, git_repo, "app")
+    ann = _person(db, "ann", None)
+    members.set_role(db, repo, user_id=ann, role=Role.MEMBER, added_by="boss")
+    members.set_role(db, repo, user_id=ann, role=Role.TECH_LEAD, added_by="sue")
+    assert members.role_of(db, ann, repo) == Role.TECH_LEAD
+    listed = members.list_members(db, repo)
+    assert [(m["role"], m["added_by"]) for m in listed] == [("tech_lead", "sue")]
+    members.set_role(db, repo, email="p@x.io", role=Role.MEMBER, added_by="boss")
+    members.set_role(db, repo, email="p@x.io", role=Role.SUPERUSER, added_by="boss")
+    pending = [m for m in members.list_members(db, repo) if m["pending"]]
+    assert [m["role"] for m in pending] == ["superuser"]
 
 
 def test_remove_last_superuser_refused(db: Database, home: Home, git_repo: Path) -> None:

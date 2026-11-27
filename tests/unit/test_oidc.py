@@ -24,6 +24,14 @@ def test_valid_token_gives_claims() -> None:
     assert claims.groups == ("eng", "ops")
 
 
+def test_email_verified_only_when_the_token_says_so() -> None:
+    fake = FakeIssuer()
+    v = _verifier(fake)
+    assert v.verify(fake.token()).email_verified is True
+    assert v.verify(fake.token(email_verified=False)).email_verified is False
+    assert v.verify(fake.token(email_verified=None)).email_verified is False  # absent
+
+
 def test_name_falls_back_to_email_then_sub() -> None:
     fake = FakeIssuer()
     v = _verifier(fake)

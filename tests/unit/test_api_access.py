@@ -495,6 +495,19 @@ def test_pending_email_member_binds_on_sign_in(
     assert [(m["user_id"], m["pending"]) for m in bound] == [(uid("dana"), False)]
 
 
+def test_unverified_email_sign_in_leaves_member_pending(
+    client: TestClient, repo: str, issuer: FakeIssuer, admin: dict[str, str]
+) -> None:
+    body = {"email": "dana@example.com", "role": "superuser"}
+    ok(client.put("/repos/app/members", json=body, headers=admin))
+    for verified in (False, None):  # said false, or not said
+        token = issuer.token("mallory", email="dana@example.com", email_verified=verified)
+        me = ok(client.get("/me", headers={"Authorization": f"Bearer {token}"}))
+        assert me["repos"] == {}
+    pending = ok(client.get("/repos/app/members", headers=admin))
+    assert [(m["email"], m["pending"]) for m in pending] == [("dana@example.com", True)]
+
+
 def test_users_needs_a_superuser(
     client: TestClient, repo: str, issuer: FakeIssuer, admin: dict[str, str]
 ) -> None:

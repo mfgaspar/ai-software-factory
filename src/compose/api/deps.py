@@ -60,8 +60,9 @@ def _signed_in(server: "Server", claims: Claims) -> Principal:
     db = server.db
     before = store.get(db, User, f"{claims.issuer}|{claims.sub}")
     user = members.upsert_user(
-        db, issuer=claims.issuer, sub=claims.sub, email=claims.email, name=claims.name
-    )
+        db, issuer=claims.issuer, sub=claims.sub, email=claims.email, name=claims.name,
+        email_verified=claims.email_verified,
+    )  # fmt: skip
     is_admin = bool(set(claims.groups) & set(server.config.auth.admin_groups))
     seen = before.last_seen if before is not None else None
     if seen is None or seen.astimezone(UTC).date() < utcnow().date():

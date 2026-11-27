@@ -25,6 +25,7 @@ class Claims:
     email: str | None
     name: str
     groups: tuple[str, ...]
+    email_verified: bool = False  # the provider vouches for the email (absent: it doesn't)
 
 
 class TokenVerifier:
@@ -73,6 +74,7 @@ class TokenVerifier:
             email=email,
             name=payload.get("name") or email or sub,
             groups=tuple(str(g) for g in raw_groups),
+            email_verified=payload.get("email_verified") in (True, "true"),
         )
 
     def _signing_key(self, kid: str | None) -> Any:
