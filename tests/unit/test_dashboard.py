@@ -146,9 +146,11 @@ def test_scores_stable_and_only_when_completed(
     assert 0 <= first["merge_danger"]["score"] <= 100
     assert first["merge_danger"]["tier"] in {"low", "medium", "high"}
     assert 1 <= first["blast_radius"]["services"] <= 8
-    for kind in ("unit", "integration", "e2e"):
-        assert first["tests"][kind]["passed"] == first["tests"][kind]["total"]
-    assert first["tests"]["security_lint"] == {"passed": True}
+    for kind in ("unit", "integration", "e2e", "security_lint"):
+        assert set(first["tests"][kind]) == {"passed", "total"}
+        assert 1 <= first["tests"][kind]["passed"] == first["tests"][kind]["total"]
+    for score in ("merge_danger", "blast_radius", "tests"):
+        assert first[score]["placeholder"] is True, score
     ok(client.post(BASE, json=NEW, headers=admin), 201)
     ok(client.post(BASE, json={**NEW, "start": True}, headers=admin), 201)
     assert "scores" not in ok(client.get(f"{BASE}/CB-1", headers=admin))

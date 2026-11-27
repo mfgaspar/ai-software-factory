@@ -156,14 +156,17 @@ def scores(item_id: str) -> dict[str, Any]:
     rng = random.Random(item_id)
     danger = rng.randint(0, 100)
     services = rng.randint(1, 8)
-    tests: dict[str, Any] = {}
-    for kind, top in (("unit", 400), ("integration", 80), ("e2e", 30)):
+    tests: dict[str, Any] = {"placeholder": True}
+    for kind, top in (("unit", 400), ("integration", 80), ("e2e", 30), ("security_lint", 40)):
         total = rng.randint(max(top // 4, 1), top)
         tests[kind] = {"passed": total, "total": total}
-    tests["security_lint"] = {"passed": True}
     return {
         "placeholder": True,
-        "merge_danger": {"score": danger, "tier": _tier(danger, 34, 67)},
-        "blast_radius": {"services": services, "tier": _tier(services, 3, 6)},
+        "merge_danger": {"score": danger, "tier": _tier(danger, 34, 67), "placeholder": True},
+        "blast_radius": {
+            "services": services,
+            "tier": _tier(services, 3, 6),
+            "placeholder": True,
+        },
         "tests": tests,
     }

@@ -248,8 +248,9 @@ the provider and `source_key` to the key. A key that isn't in that provider's sa
 
 **Scores are placeholders.** A `completed` work item's view carries `scores` with
 `"placeholder": true`: `merge_danger` and `blast_radius` (each with a `tier` of `low`,
-`medium` or `high`) and `tests` (`unit`, `integration`, `e2e` as `{passed, total}`, and
-`security_lint` as `{passed}`). The numbers are made up, seeded by the item id, so they never
+`medium` or `high`) and `tests` (`unit`, `integration`, `e2e` and `security_lint`, each as
+`{passed, total}`). Each of `merge_danger`, `blast_radius` and `tests` also carries
+`"placeholder": true`. The numbers are made up, seeded by the item id, so they never
 change for an item. Items in any other status have no `scores`.
 
 ## Audit
