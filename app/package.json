@@ -2,6 +2,8 @@
   "name": "compose-build-app",
   "private": true,
   "version": "0.1.0",
+  "description": "Compose Build desktop and web app",
+  "main": "dist-electron/main.cjs",
   "type": "module",
   "scripts": {
     "dev": "vite --port 5173 --strictPort",
@@ -11,7 +13,12 @@
     "lint": "eslint .",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "build:electron": "node scripts/build-electron.mjs",
+    "desktop": "npm run build:electron && wait-on -t 60000 http://localhost:5173 && electron .",
+    "desktop:dev": "concurrently -k -n vite,electron \"npm run dev\" \"npm run desktop\"",
+    "desktop:build": "vite build && npm run build:electron && electron-builder --dir",
+    "desktop:dist": "vite build && npm run build:electron && electron-builder"
   },
   "dependencies": {
     "@fontsource/archivo": "^5.3.0",
