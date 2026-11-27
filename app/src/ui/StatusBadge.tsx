@@ -4,7 +4,7 @@ import { Badge, type BadgeVariant } from './Badge'
 /** Work item statuses, exactly as the server names them. */
 export type WorkItemStatus = 'pending' | 'started' | 'stopped' | 'needs_attention' | 'completed' | 'buggy'
 /** Run states (a run's own status). */
-export type RunState = 'created' | 'running' | 'paused' | 'needs_attention' | 'completed' | 'failed' | 'aborted'
+export type RunState = 'created' | 'running' | 'paused' | 'needs_attention' | 'completed' | 'failed' | 'aborted' | 'skipped'
 export type Status = WorkItemStatus | RunState
 
 interface StatusMeta {
