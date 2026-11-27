@@ -1,0 +1,50 @@
+import type { BacklogProvider, Engine, Priority, StartMode, WorkItemInputs, WorkItemType } from '@/api/types'
+
+/** What the type toggle binds: the branch label and the workflow the server runs. */
+export const TYPE_META: Record<WorkItemType, { label: string; prefix: string; workflow: string; workflowName: string }> = {
+  feature: { label: 'Feature', prefix: 'feat/', workflow: 'automated', workflowName: 'Compose Build Automated Flow' },
+  bug: { label: 'Bug', prefix: 'fix/', workflow: 'bugfix', workflowName: 'Bug fix' },
+}
+
+export const ENGINES: { value: Engine; label: string }[] = [
+  { value: 'auto', label: 'auto' },
+  { value: 'claude', label: 'claude (Claude Code)' },
+  { value: 'copilot', label: 'copilot (GitHub Copilot)' },
+]
+
+export const PRIORITIES: { value: Priority; label: string }[] = [
+  { value: 'P0', label: 'P0 — Critical' },
+  { value: 'P1', label: 'P1 — High' },
+  { value: 'P2', label: 'P2 — Normal' },
+]
+
+export const START_MODES: { value: StartMode; label: string; description: string }[] = [
+  { value: 'manual', label: 'Manual', description: 'Stays Pending until someone starts it.' },
+  {
+    value: 'auto',
+    label: 'Start automatically when capacity frees up',
+    description: 'The scheduler starts it by priority, then age, when a run slot is free.',
+  },
+]
+
+export type PipelineInput = keyof WorkItemInputs
+
+export const PIPELINE_INPUTS: { key: PipelineInput; description: string }[] = [
+  { key: 'with_constitution', description: 'Run the constitution step even when the project already has one.' },
+  { key: 'with_checklist', description: 'Add a requirements-quality checklist after planning.' },
+  { key: 'skip_clarify', description: 'Skip clarify and its review gate; plan runs straight after specify.' },
+]
+
+/** The inputs each built-in workflow declares, used until its definition loads. */
+export const FALLBACK_INPUTS: Record<WorkItemType, PipelineInput[]> = {
+  feature: ['with_constitution', 'with_checklist', 'skip_clarify'],
+  bug: [],
+}
+
+export const PROVIDERS: { value: BacklogProvider; label: string; short: string }[] = [
+  { value: 'jira', label: 'Jira Cloud', short: 'Jira' },
+  { value: 'azure_devops', label: 'Azure DevOps', short: 'Azure DevOps' },
+  { value: 'github', label: 'GitHub Issues', short: 'GitHub' },
+]
+
+export const NO_TEST_COMMAND = "This repo has no test command; a bug can't start until a Superuser sets one"
