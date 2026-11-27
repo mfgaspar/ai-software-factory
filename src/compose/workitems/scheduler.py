@@ -18,7 +18,7 @@ from compose.access.principal import SCHEDULER
 from compose.clarity.preflight import PreflightError
 from compose.core import store
 from compose.core.config import ConfigError
-from compose.core.db import Database, utcnow
+from compose.core.db import Database
 from compose.core.locks import LockHeld
 from compose.core.models import Run, RunStatus
 from compose.engines.registry import EngineError
@@ -101,8 +101,8 @@ class Scheduler:
             await task
 
     def wake(self) -> None:
-        """Tick soon. Safe from any thread (sync routes run in a worker thread); does
-        nothing while the scheduler isn't running."""
+        """Tick soon. Safe from any thread; does nothing while the scheduler isn't
+        running."""
         loop = self._loop
         if loop is None:
             return
@@ -156,9 +156,4 @@ class Scheduler:
         return True
 
     def _refused(self, item_id: str, reason: str) -> None:
-        item = service.get(self.server.db, item_id)
-        if item is None:
-            return
-        item.start_error = reason
-        item.updated_at = utcnow()
-        store.update(self.server.db, item)
+        service.record_refused_start(self.server.db, item_id, reason)

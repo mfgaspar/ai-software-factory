@@ -21,6 +21,8 @@ from compose.workitems.service import WorkItemError
 from compose.workitems.status import StatusName
 
 router = APIRouter(prefix="/repos/{repo}/work-items", tags=["work items"])
+# Every route that changes an item is ``async def``: it runs on the event loop with the
+# scheduler and the runs, never in a worker thread beside them.
 
 
 class NewWorkItem(BaseModel):
@@ -175,7 +177,7 @@ def get_item(repo: str, item: str, server: S, p: P) -> dict[str, Any]:
 
 
 @router.patch("/{item}")
-def edit_item(repo: str, item: str, body: EditWorkItem, server: S, p: P) -> dict[str, Any]:
+async def edit_item(repo: str, item: str, body: EditWorkItem, server: S, p: P) -> dict[str, Any]:
     """Change a pending item's fields. 409 once it has started."""
     found = _repo(server, p, repo, Action.WORK)
     shown = _item(server, found, item)
@@ -190,7 +192,7 @@ def edit_item(repo: str, item: str, body: EditWorkItem, server: S, p: P) -> dict
 
 
 @router.delete("/{item}")
-def delete_item(repo: str, item: str, server: S, p: P) -> dict[str, Any]:
+async def delete_item(repo: str, item: str, server: S, p: P) -> dict[str, Any]:
     """Delete a pending item. 409 once it has started."""
     found = _repo(server, p, repo, Action.WORK)
     shown = _item(server, found, item)
@@ -211,7 +213,7 @@ async def start_item(repo: str, item: str, server: S, p: P) -> dict[str, Any]:
 
 
 @router.post("/{item}/pause")
-def pause_item(repo: str, item: str, server: S, p: P) -> dict[str, Any]:
+async def pause_item(repo: str, item: str, server: S, p: P) -> dict[str, Any]:
     """Pause the run at the end of the step it is in."""
     found = _repo(server, p, repo, Action.WORK)
     shown = _item(server, found, item)
@@ -225,7 +227,7 @@ async def resume_item(repo: str, item: str, server: S, p: P) -> dict[str, Any]:
     """Continue a run a person paused."""
     found = _repo(server, p, repo, Action.WORK)
     shown = _item(server, found, item)
-    await service.resume(server, shown, _by(p))
+    shown = await service.resume(server, shown, _by(p))
     _audit(server, p, "resume", found, shown, shown.latest_run_id)
     return _view(server, shown.id)
 
@@ -236,14 +238,14 @@ async def retry_item(repo: str, item: str, server: S, p: P) -> dict[str, Any]:
     the failed step."""
     found = _repo(server, p, repo, Action.WORK)
     shown = _item(server, found, item)
-    await service.retry(server, shown, _by(p))
+    shown = await service.retry(server, shown, _by(p))
     _audit(server, p, "retry", found, shown, shown.latest_run_id)
     server.scheduler.wake()
     return _view(server, shown.id)
 
 
 @router.post("/{item}/abort")
-def abort_item(repo: str, item: str, body: Abort, server: S, p: P) -> dict[str, Any]:
+async def abort_item(repo: str, item: str, body: Abort, server: S, p: P) -> dict[str, Any]:
     """Abort the run, with a reason (blank is 422)."""
     found = _repo(server, p, repo, Action.WORK)
     shown = _item(server, found, item)

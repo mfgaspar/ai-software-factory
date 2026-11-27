@@ -6,6 +6,7 @@ Actions that run something take the API's :class:`~compose.api.app.Server` throu
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -15,7 +16,7 @@ from compose.access import settings
 from compose.access.models import RepoSettings
 from compose.clarity import service as clarity
 from compose.core import store
-from compose.core.db import Database, utcnow
+from compose.core.db import Database, format_ts, utcnow
 from compose.core.home import Home
 from compose.core.models import ExecStatus, Feature, Repo, Run, RunStatus, StepExec
 from compose.runner.runner import Runner
@@ -127,6 +128,28 @@ def _check_not_started(item: WorkItem, action: str) -> None:
         raise WorkItemError(f"{item.id} has started; only a pending item can be {action}")
 
 
+def _write(
+    db: Database, item_id: str, values: dict[str, Any], *, run_ids: list[str] | None = None
+) -> bool:
+    """Set some of the item's columns, only while its run ids are still ``run_ids`` (when
+    given): a write from a stale read never undoes a start, a retry or another change.
+    Whether the row was written."""
+    sets = ", ".join(f"{col} = ?" for col in values)
+    sql = f"UPDATE {WorkItem.TABLE} SET {sets} WHERE id = ?"
+    params: list[Any] = [*values.values(), item_id]
+    if run_ids is not None:
+        sql += " AND run_ids_json = ?"
+        params.append(json.dumps(run_ids))
+    return db.execute(sql, params).rowcount == 1
+
+
+def _refused(db: Database, item: WorkItem, action: str) -> WorkItemError:
+    """Why a conditional write to the item touched no row."""
+    if get(db, item.id) is None:
+        return WorkItemError(f"{item.id} was deleted")
+    return WorkItemError(f"{item.id} has started; only a pending item can be {action}")
+
+
 def edit(db: Database, item: WorkItem, **fields: Any) -> WorkItem:
     """Change a work item that hasn't started. Clears a refused auto start's reason."""
     unknown = sorted(set(fields) - EDITABLE)
@@ -135,19 +158,53 @@ def edit(db: Database, item: WorkItem, **fields: Any) -> WorkItem:
     _check_not_started(item, "edited")
     data = {**item.model_dump(), **fields, "start_error": None, "updated_at": utcnow()}
     edited = _validated(data)
-    store.update(db, edited)
+    row = edited.to_row()
+    columns = [f"{name}_json" if name in WorkItem.JSON_FIELDS else name for name in EDITABLE]
+    values = {col: row[col] for col in sorted(columns)}
+    values.update(start_error=None, updated_at=row["updated_at"])
+    if not _write(db, item.id, values, run_ids=[]):
+        raise _refused(db, item, "edited")
     return edited
 
 
 def delete(db: Database, item: WorkItem) -> None:
     _check_not_started(item, "deleted")
-    db.execute("DELETE FROM work_items WHERE id = ?", (item.id,))
+    cur = db.execute(
+        f"DELETE FROM {WorkItem.TABLE} WHERE id = ? AND run_ids_json = ?", (item.id, "[]")
+    )
+    if cur.rowcount != 1:
+        raise _refused(db, item, "deleted")
 
 
-def _save(db: Database, item: WorkItem) -> WorkItem:
-    item.updated_at = utcnow()
-    store.update(db, item)
-    return item
+def record_refused_start(db: Database, item_id: str, reason: str) -> None:
+    """The reason the scheduler couldn't start a pending item (it then needs attention)."""
+    _write(db, item_id, {"start_error": reason, "updated_at": format_ts(utcnow())}, run_ids=[])
+
+
+def _add_run(db: Database, runner: Runner, item: WorkItem, run: Run) -> None:
+    """Append a just-created run to the item, unless the item changed since it was read
+    (started, retried or deleted meanwhile): then the run is aborted and nothing starts."""
+    run_ids = [*item.run_ids, run.id]
+    values: dict[str, Any] = {
+        "run_ids_json": json.dumps(run_ids),
+        "updated_at": format_ts(utcnow()),
+    }
+    if not item.run_ids:
+        values.update(feature_id=run.feature_id, start_error=None)
+    if not _write(db, item.id, values, run_ids=item.run_ids):
+        runner.request_abort(run.id)
+        raise WorkItemError(f"{item.id} changed while its run was being created; try again")
+    if not item.run_ids:
+        item.feature_id = run.feature_id
+        item.start_error = None
+    item.run_ids = run_ids
+
+
+def _reread(db: Database, item: WorkItem) -> WorkItem:
+    fresh = get(db, item.id)
+    if fresh is None:
+        raise WorkItemError(f"{item.id} was deleted")
+    return fresh
 
 
 # ------------------------------------------------------------------ actions
@@ -194,13 +251,11 @@ async def start(server: Host, item: WorkItem, *, by: str) -> WorkItem:
     given.update(_repo_inputs(definition, repo_settings))
     inputs = clarity.build_inputs(definition, item.spec, given)
     runner = server.runner()
+    # no await from the read of ``item`` until its run is recorded on it
     run = runner.create_run(
         repo, loaded, inputs, started_by=by, engine=_engine(item, repo_settings)
     )
-    item.feature_id = run.feature_id
-    item.run_ids = [*item.run_ids, run.id]
-    item.start_error = None
-    _save(db, item)
+    _add_run(db, runner, item, run)
     await server.launch(runner, run.id)
     return item
 
@@ -226,15 +281,18 @@ async def resume(server: Host, item: WorkItem, by: str) -> WorkItem:
     run = _latest(server.db, item)
     if run.status is not RunStatus.PAUSED or status.paused_by(server.home, run) is None:
         raise WorkItemError(f"{item.id} isn't paused by a person; only a paused item resumes")
-    await _continue(server, run.id, by)
-    return item
+    return await _continue(server, item, run.id, by)
 
 
-async def _continue(server: Host, run_id: str, by: str) -> None:
+async def _continue(server: Host, item: WorkItem, run_id: str, by: str) -> WorkItem:
     await server.settle(run_id)  # its task may not have returned yet
+    fresh = _reread(server.db, item)  # a person may have acted meanwhile
+    if fresh.latest_run_id != run_id:
+        raise WorkItemError(f"{item.id} has a newer run; nothing was resumed")
     runner = server.runner()
-    runner.prepare_resume(run_id, by=by)
+    runner.prepare_resume(run_id, by=by)  # refuses a run aborted meanwhile
     await server.launch(runner, run_id)
+    return fresh
 
 
 async def retry(server: Host, item: WorkItem, by: str) -> WorkItem:
@@ -244,17 +302,15 @@ async def retry(server: Host, item: WorkItem, by: str) -> WorkItem:
     found = status.derive(db, server.home, item)
     run = found.run
     if found.status == "buggy" and run is not None:
-        await _retry_run(server, item, run, by)
-        return item
+        return await _retry_run(server, item, run, by)
     if found.status == "needs_attention" and run is not None and run.status is RunStatus.FAILED:
-        await _continue(server, run.id, by)
-        return item
+        return await _continue(server, item, run.id, by)
     raise WorkItemError(
         f"{item.id} is {found.status}; only a buggy item or one whose run failed can be retried"
     )
 
 
-async def _retry_run(server: Host, item: WorkItem, failed: Run, by: str) -> None:
+async def _retry_run(server: Host, item: WorkItem, failed: Run, by: str) -> WorkItem:
     db = server.db
     repo = _repo(db, item)
     feature = store.get(db, Feature, failed.feature_id) if failed.feature_id else None
@@ -264,7 +320,12 @@ async def _retry_run(server: Host, item: WorkItem, failed: Run, by: str) -> None
     loaded = loader.resolve(item.retry_workflow, Path(repo.path))
     inputs = _repo_inputs(loaded.definition, repo_settings)
     await server.settle(failed.id)  # its task may still hold the feature lock
+    item = _reread(db, item)  # a person may have acted meanwhile (an abort, a retry)
+    now = status.derive(db, server.home, item)
+    if now.status != "buggy" or item.latest_run_id != failed.id:
+        raise WorkItemError(f"{item.id} is {now.status} now; nothing was retried")
     runner = server.runner()
+    # no await from the read of ``item`` until the new run is recorded on it
     run = runner.create_run(
         repo,
         loaded,
@@ -273,9 +334,9 @@ async def _retry_run(server: Host, item: WorkItem, failed: Run, by: str) -> None
         started_by=by,
         engine=_engine(item, repo_settings),
     )
-    item.run_ids = [*item.run_ids, run.id]
-    _save(db, item)
+    _add_run(db, runner, item, run)
     await server.launch(runner, run.id)
+    return item
 
 
 def abort(server: Host, item: WorkItem, by: str, reason: str) -> WorkItem:
@@ -288,7 +349,11 @@ def abort(server: Host, item: WorkItem, by: str, reason: str) -> WorkItem:
     server.runner().request_abort(run.id)
     item.abort_reason = reason.strip()
     item.aborted_by = by
-    return _save(server.db, item)
+    item.updated_at = utcnow()
+    values = {"abort_reason": item.abort_reason, "aborted_by": by}
+    if not _write(server.db, item.id, {**values, "updated_at": format_ts(item.updated_at)}):
+        raise WorkItemError(f"{item.id} was deleted")
+    return item
 
 
 # --------------------------------------------------------------------- view

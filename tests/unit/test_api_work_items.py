@@ -320,3 +320,20 @@ def test_restart_then_retry_resumes(
         ok(second.post(f"{BASE}/CB-1/retry", headers=admin))
         done = status_of(second, admin, "CB-1", "completed")
         assert done["run_ids"] == item["run_ids"]  # the same run, resumed
+
+
+def test_item_changes_run_on_the_event_loop() -> None:
+    """Routes that change an item are async: they never run in a worker thread beside the
+    scheduler and the runs (a thread's write from a stale read could undo a start)."""
+    import inspect
+
+    from fastapi.routing import APIRoute
+
+    from compose.api import routes_work_items
+
+    changing = [
+        r for r in routes_work_items.router.routes
+        if isinstance(r, APIRoute) and r.methods - {"GET"}
+    ]  # fmt: skip
+    assert len(changing) == 9
+    assert [r.name for r in changing if not inspect.iscoroutinefunction(r.endpoint)] == []

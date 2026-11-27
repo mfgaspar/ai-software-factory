@@ -452,3 +452,130 @@ async def test_retry_buggy_right_after_failure(env: Env, server: Server) -> None
     retried = await service.retry(server, _fresh(env, item), "Bea")
     again = await _settled(server, retried)
     assert again.workflow_id == "automated-retry" and again.status is RunStatus.COMPLETED
+
+
+# ------------------------------------------- changes racing a start or retry
+
+
+def _during_create_run(monkeypatch: pytest.MonkeyPatch, act: object) -> list[str]:
+    """Call ``act()`` right after the runner creates a run (before the item records it);
+    the ids of the runs created."""
+    from compose.runner.runner import Runner
+
+    created: list[str] = []
+    original = Runner.create_run
+
+    def create_run(self: Runner, *args: object, **kwargs: object) -> Run:
+        run = original(self, *args, **kwargs)  # type: ignore[arg-type]
+        created.append(run.id)
+        act()  # type: ignore[operator]
+        return run
+
+    monkeypatch.setattr(Runner, "create_run", create_run)
+    return created
+
+
+async def test_stale_edit_after_start_is_refused(env: Env, server: Server) -> None:
+    """An edit made from a read taken before the start never drops the started run."""
+    _install(env, QUICK)
+    stale = _item(env)
+    started = await service.start(server, _fresh(env, stale), by="Ana")
+    await _settled(server, started)
+    with pytest.raises(WorkItemError, match="has started"):
+        service.edit(env.db, stale, title="Too late")
+    with pytest.raises(WorkItemError, match="has started"):
+        service.delete(env.db, stale)
+    stored = _fresh(env, stale)
+    assert stored.run_ids == started.run_ids and stored.title == "Todo app"
+
+
+async def test_edit_while_start_creates_run_keeps_both(
+    env: Env, server: Server, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _install(env, QUICK)
+    item = _item(env)
+    _during_create_run(monkeypatch, lambda: service.edit(env.db, _fresh(env, item), priority="P0"))
+    started = await service.start(server, item, by="Ana")
+    await _settled(server, started)
+    stored = _fresh(env, item)
+    assert stored.priority == "P0"  # the edit isn't lost
+    assert stored.run_ids == started.run_ids and len(stored.run_ids) == 1  # nor the run
+
+
+async def test_delete_while_start_creates_run_leaves_no_orphan(
+    env: Env, server: Server, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _install(env, QUICK)
+    item = _item(env)
+    created = _during_create_run(monkeypatch, lambda: service.delete(env.db, _fresh(env, item)))
+    with pytest.raises(WorkItemError, match="changed while its run was being created"):
+        await service.start(server, item, by="Ana")
+    assert service.get(env.db, item.id) is None
+    (run_id,) = created
+    run = store.get(env.db, Run, run_id)
+    assert run is not None and run.status is RunStatus.ABORTED  # holds no slot
+    assert run_id not in server.tasks
+
+
+async def test_two_starts_from_one_read_start_one_run(env: Env, server: Server) -> None:
+    """The scheduler and a person starting the same item from the same read: one run."""
+    _install(env, SLOW)
+    item = _item(env)
+    first, second = item, _fresh(env, item)
+    started = await service.start(server, first, by="Ana")
+    with pytest.raises(WorkItemError, match="changed while its run was being created"):
+        await service.start(server, second, by="Bea")
+    await _settled(server, started)
+    stored = _fresh(env, item)
+    assert stored.run_ids == started.run_ids and len(stored.run_ids) == 1
+    extra = store.select(env.db, Run, "id NOT IN (?)", (stored.run_ids[0],))
+    assert [r.status for r in extra] == [RunStatus.ABORTED]
+
+
+async def test_abort_while_retry_settles_wins(
+    env: Env, server: Server, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An abort that lands while a retry waits for the failed run's task: no retry run."""
+    _install(env, UNCONVERGED)
+    _install(env, RETRY, "automated-retry")
+    item = await _started(server, env)
+    assert _status(env, item).status == "buggy"
+    original = server.settle
+
+    async def settle(run_id: str) -> None:
+        await original(run_id)
+        service.abort(server, _fresh(env, item), "Bea", "won't fix")
+
+    monkeypatch.setattr(server, "settle", settle)
+    with pytest.raises(WorkItemError, match="stopped now"):
+        await service.retry(server, item, "Cy")
+    stored = _fresh(env, item)
+    assert stored.run_ids == item.run_ids and len(stored.run_ids) == 1
+    assert (stored.aborted_by, stored.abort_reason) == ("Bea", "won't fix")
+    assert _status(env, item).status == "stopped"
+
+
+async def test_stale_retry_adds_no_second_run(env: Env, server: Server) -> None:
+    """A retry from a stale read (taken before another retry) adds no second retry run."""
+    _install(env, UNCONVERGED)
+    _install(env, RETRY.replace("echo ok", "echo 'unconverged' >&2; exit 1"), "automated-retry")
+    item = await _started(server, env)
+    stale = _fresh(env, item)
+    retried = await service.retry(server, item, "Bea")
+    await _settled(server, retried)
+    assert _status(env, retried).status == "buggy"
+    with pytest.raises(WorkItemError, match="nothing was retried"):
+        await service.retry(server, stale, "Cy")
+    assert len(_fresh(env, item).run_ids) == 2
+
+
+def test_refused_start_never_marks_a_started_item(env: Env) -> None:
+    item = _item(env, start_mode="auto")
+    service.record_refused_start(env.db, item.id, "nope")
+    assert _fresh(env, item).start_error == "nope"
+    service.edit(env.db, _fresh(env, item), title="again")  # clears it
+    db_item = _fresh(env, item)
+    db_item.run_ids = ["run_x"]
+    store.update(env.db, db_item)
+    service.record_refused_start(env.db, item.id, "late")
+    assert _fresh(env, item).start_error is None
