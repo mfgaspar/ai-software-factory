@@ -324,6 +324,34 @@ async def test_stream_waits_for_new_events(tmp_path: Path, db: Any) -> None:
     assert (await gen.__anext__()).startswith("event: end")
 
 
+async def test_stream_stops_when_the_client_disconnects(tmp_path: Path, db: Any) -> None:
+    log = tmp_path / "log.jsonl"
+    store.insert(db, Repo(id="r", name="r", path="/x"))
+    store.insert(
+        db,
+        Run(
+            id="run_1",
+            repo_id="r",
+            workflow_id="w",
+            workflow_version="1.0.0",
+            status=RunStatus.RUNNING,
+        ),
+    )
+    log.write_text('{"type": "a"}\n')
+    gone = False
+
+    async def disconnected() -> bool:
+        return gone
+
+    gen = run_events.stream(db, "run_1", log, poll=0.01, disconnected=disconnected)
+    assert (await gen.__anext__()).startswith("id: 1\nevent: a\n")
+    gone = True
+    with log.open("a") as fh:
+        fh.write('{"type": "b"}\n')
+    with pytest.raises(StopAsyncIteration):
+        await gen.__anext__()
+
+
 def test_bearer_token(home: Home, fake: FakeEngine, compose_home: Path) -> None:
     (compose_home / "config.yml").write_text(
         "defaults: {engine: fake}\nserver: {token: s3cret-test}\n"

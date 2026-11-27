@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import json
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from pathlib import Path
 from typing import Any
 
@@ -55,16 +55,25 @@ def _sse(event: dict[str, Any]) -> str:
 
 
 async def stream(
-    db: Database, run_id: str, path: Path, after: int = 0, *, poll: float = POLL_SECONDS
+    db: Database,
+    run_id: str,
+    path: Path,
+    after: int = 0,
+    *,
+    poll: float = POLL_SECONDS,
+    disconnected: Callable[[], Awaitable[bool]] | None = None,
 ) -> AsyncIterator[str]:
     """Send events as they are written; finish with an ``end`` event once the run is no
-    longer created or running (completed, paused, failed or aborted)."""
+    longer created or running (completed, paused, failed or aborted). Stops early once
+    ``disconnected`` says the client went away."""
     seq = 0
     offset = 0
     pending = ""
     idle = 0.0
     stopping = False
     while True:
+        if disconnected is not None and await disconnected():
+            return
         status = await asyncio.to_thread(_status, db, run_id)
         sent = False
         if path.exists():

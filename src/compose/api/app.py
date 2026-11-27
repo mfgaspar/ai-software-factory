@@ -649,6 +649,7 @@ def create_app(
     @app.get("/runs/{run_id}/events", tags=["runs"], dependencies=auth, response_model=None)
     def get_events(
         run_id: str,
+        request: Request,
         server: S,
         after: Annotated[int, Query(ge=0)] = 0,
         limit: Annotated[int, Query(ge=1, le=5000)] = 500,
@@ -662,7 +663,9 @@ def create_app(
         if stream:
             start = int(last_event_id) if last_event_id and last_event_id.isdigit() else after
             return StreamingResponse(
-                run_events.stream(server.db, run_id, log_path, start),
+                run_events.stream(
+                    server.db, run_id, log_path, start, disconnected=request.is_disconnected
+                ),
                 media_type="text/event-stream",
                 headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
             )
