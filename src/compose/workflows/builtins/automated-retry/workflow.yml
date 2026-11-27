@@ -62,6 +62,7 @@ steps:
     env:
       TASKS_FILE: "{{ context.feature.dir }}/tasks.md"
     run: |
+      [ -f "$TASKS_FILE" ] || { echo "unconverged: no tasks.md" >&2; exit 1; }
       if grep -qE '^[[:space:]]*- \[ \]' "$TASKS_FILE"; then
         echo "unconverged: open tasks remain in tasks.md" >&2
         exit 1

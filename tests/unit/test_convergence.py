@@ -2,6 +2,11 @@
 
 from __future__ import annotations
 
+import subprocess
+from pathlib import Path
+
+import pytest
+
 from compose.workflows import loader
 
 
@@ -30,3 +35,22 @@ def test_converged_check_is_not_forgiving() -> None:
             s for s in loader.resolve(name, None).definition.steps if s.id == "converged-check"
         )
         assert step.continue_on_error is False
+
+
+@pytest.mark.parametrize("name", ["automated", "automated-retry"])
+def test_converged_check_needs_tasks_md(name: str, tmp_path: Path) -> None:
+    """No tasks.md is unconverged too: the check never passes on work it can't see."""
+    step = next(s for s in loader.resolve(name, None).definition.steps if s.id == "converged-check")
+    assert step.run is not None
+    tasks = tmp_path / "tasks.md"
+
+    def check() -> subprocess.CompletedProcess[str]:
+        env = {"TASKS_FILE": str(tasks), "PATH": "/usr/bin:/bin"}
+        return subprocess.run(["sh", "-c", step.run], env=env, capture_output=True, text=True)
+
+    missing = check()
+    assert missing.returncode == 1 and "unconverged: no tasks.md" in missing.stderr
+    tasks.write_text("- [x] T001 done\n- [ ] T002 open\n")
+    assert check().returncode == 1
+    tasks.write_text("- [x] T001 done\n")
+    assert check().returncode == 0
