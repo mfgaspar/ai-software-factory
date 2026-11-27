@@ -422,3 +422,33 @@ async def test_progress_counts_top_level_steps(env: Env, server: Server) -> None
 def test_items_lists_a_repo(env: Env, tmp_path: Path) -> None:
     a, b = _item(env), _item(env)
     assert [i.id for i in service.items(env.db, env.repo.id)] == [a.id, b.id]
+
+
+async def test_status_buggy_when_check_error_mentions_interrupted(env: Env, server: Server) -> None:
+    _install(env, UNCONVERGED)
+    item = await _started(server, env)
+    run = store.get(env.db, Run, item.run_ids[0])
+    assert run is not None and run.status is RunStatus.FAILED
+    run.error = "step 'converged-check' failed: the test run was interrupted"
+    store.update(env.db, run)
+    got = _status(env, item)
+    assert (got.status, got.reason) == ("buggy", run.error)
+
+
+async def test_retry_buggy_right_after_failure(env: Env, server: Server) -> None:
+    """Retry as soon as the run shows failed, while its task may still hold the feature lock."""
+    _install(env, UNCONVERGED)
+    _install(env, RETRY, "automated-retry")
+    item = await service.start(server, _item(env), by="Ana")
+    run_id = item.run_ids[0]
+    for _ in range(20_000):
+        run = store.get(env.db, Run, run_id)
+        if run is not None and run.status is RunStatus.FAILED:
+            break
+        await asyncio.sleep(0)
+    assert run is not None and run.status is RunStatus.FAILED
+    assert server.busy(run_id)  # the failed run's task hasn't returned yet
+
+    retried = await service.retry(server, _fresh(env, item), "Bea")
+    again = await _settled(server, retried)
+    assert again.workflow_id == "automated-retry" and again.status is RunStatus.COMPLETED

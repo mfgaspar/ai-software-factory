@@ -84,9 +84,9 @@ def paused_by(home: Home, run: Run) -> str | None:
 
 
 def restarted(run: Run) -> bool:
-    """Whether the run failed because the process running it stopped (a server restart)."""
-    error = run.error or ""
-    return error == DIED or "interrupted" in error
+    """Whether the run failed because the process running it stopped (a server restart):
+    exactly the error :func:`~compose.runner.recovery.recover_stale_runs` writes."""
+    return run.error == DIED
 
 
 def unconverged(db: Database, run: Run) -> bool:

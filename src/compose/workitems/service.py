@@ -263,6 +263,7 @@ async def _retry_run(server: Host, item: WorkItem, failed: Run, by: str) -> None
     repo_settings = settings.repo_settings(db, repo.id)
     loaded = loader.resolve(item.retry_workflow, Path(repo.path))
     inputs = _repo_inputs(loaded.definition, repo_settings)
+    await server.settle(failed.id)  # its task may still hold the feature lock
     runner = server.runner()
     run = runner.create_run(
         repo,
