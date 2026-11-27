@@ -48,6 +48,7 @@ from compose.runner.context import Scope, step_result
 from compose.runner.errors import (
     InputError,
     LimitExceeded,
+    PausedByPerson,
     RunAborted,
     RunError,
     RunHookFailed,
@@ -231,7 +232,7 @@ class RunContext:
                 "repo": {"id": self.repo.id, "name": self.repo.name, "dir": str(self.worktree)},
                 "feature": self._feature_context(),
                 "constitution_exists": constitution.exists(),
-                "engine": self.definition.workflow.engine or self.runner.config.defaults.engine,
+                "engine": self.default_engine,
             },
             **scope.extras,
         }
@@ -255,11 +256,17 @@ class RunContext:
     def condition(self, text: str, scope: Scope) -> bool:
         return expressions.evaluate_condition(text, self.expression_context(scope))
 
+    @property
+    def default_engine(self) -> str:
+        """The engine of a step that names none: the workflow's, the run's, else the default."""
+        meta = self.definition.workflow
+        return meta.engine or self.run.engine or self.runner.config.defaults.engine
+
     def engine_settings(self, step: EngineSettings, scope: Scope | None = None) -> EngineChoice:
         meta = self.definition.workflow
         config = self.runner.config
         defaults = config.defaults
-        engine = step.engine or meta.engine or defaults.engine
+        engine = step.engine or self.default_engine
         options = {**config.engines.get(engine, {}), **meta.engine_options, **step.engine_options}
         scope = scope or Scope()
         return EngineChoice(
@@ -310,6 +317,7 @@ class RunContext:
     def clear_input(self, name: str | None) -> None:
         if name and self.run.inputs.get(name) not in (None, ""):
             self.run.inputs = {**self.run.inputs, name: ""}
+            self.run.pause_requested = self._pause_requested()  # asked for during this step
             store.update(self.db, self.run)
             self.files.write_inputs(self.run.inputs)
 
@@ -425,10 +433,29 @@ class RunContext:
             if step.kind == "fan-out":
                 self.fan_results[step.id] = list(done.result["output"].get("results", []))
             return done.result
+        self._check_pause(step, key)
         kind = step.kind
         if kind in LEAF_EXECUTORS:
             return await self._execute(step, scope, LEAF_EXECUTORS[kind], leaf=True)
         return await self._execute(step, scope, CONTROL_EXECUTORS[kind], leaf=False)
+
+    def _pause_requested(self) -> bool:
+        """Whether a person asked for a pause (on the root run, for a called workflow too)."""
+        row = self.db.execute(
+            "SELECT pause_requested FROM runs WHERE id = ?", (self.shared.root_run_id,)
+        ).fetchone()
+        return bool(row is not None and row[0])
+
+    def _check_pause(self, step: BaseStep, key: str) -> None:
+        """Stop before a step that hasn't run yet when a person asked for a pause."""
+        if not self._pause_requested():
+            return
+        root = RunFiles(self.runner.home.run_dir(self.shared.root_run_id))
+        asked = [e for e in root.read_events() if e.get("type") == "pause_requested"]
+        by = str(asked[-1].get("by")) if asked else "unknown"
+        self.state.paused_at = key  # the enclosing if / loop / call keep this key
+        self.save_state()
+        raise PausedByPerson(step.id, key, by)
 
     def _open_exec(self, step: BaseStep, scope: Scope, key: str) -> StepExec:
         existing_id = self.state.execs.get(key)
@@ -740,10 +767,13 @@ class Runner:
         *,
         feature: str | None = None,
         started_by: str | None = None,
+        engine: str | None = None,
     ) -> Run:
         """Validate inputs, pick the feature and write the run (status ``created``).
 
         ``started_by`` is who starts it; without it, the repo's git user (else the OS user).
+        ``engine`` is the run's engine for steps and hooks that name none and whose workflow
+        names none (``auto`` or None: the configured default).
 
         No workflow means the configured default (``defaults.workflow``). A feature run
         passes the pre-run check first (:mod:`compose.clarity.preflight`): problems raise
@@ -757,12 +787,13 @@ class Runner:
         )
         definition = loaded.definition
         resolved = self.resolve_inputs(definition, inputs or {}, ask_missing=True)
+        run_engine = None if engine in (None, "auto") else engine
         repo_scope = definition.workflow.scope == "repo"
         if repo_scope:
             if feature:
                 raise RunError(f"{definition.id} is a repo-scoped workflow; it takes no feature")
             self._check_no_repo_run(repo)
-            self._check_resumable(definition)
+            self._check_resumable(definition, run_engine)
             feat = None
             warnings: list[str] = []
         else:
@@ -782,6 +813,7 @@ class Runner:
             workflow_version=definition.workflow.version,
             inputs=resolved,
             started_by=started_by or _starter(Path(repo.path)),
+            engine=run_engine,
         )
         files = RunFiles(self.home.run_dir(run.id))
         files.create(loaded.path.read_text(), resolved)
@@ -817,10 +849,10 @@ class Runner:
         if active is not None:
             raise RunError(clarity_service.foundation_refusal(repo, *active))
 
-    def _check_resumable(self, definition: Workflow) -> None:
+    def _check_resumable(self, definition: Workflow, run_engine: str | None = None) -> None:
         """Refuse, before anything is written, a workflow whose conversation step runs on an
         engine that can't continue a session."""
-        default = definition.workflow.engine or self.config.defaults.engine
+        default = definition.workflow.engine or run_engine or self.config.defaults.engine
         for _, step, _ in definition.iter_steps():
             if step.kind != "conversation":
                 continue
@@ -853,6 +885,7 @@ class Runner:
             inputs=resolved,
             parent_run_id=parent.run.id,
             parent_exec_id=parent_exec_id,
+            engine=parent.run.engine,  # a called workflow runs on its caller's engine
         )
         files = RunFiles(self.home.run_dir(run.id))
         files.create(loaded.path.read_text(), resolved)
@@ -890,11 +923,11 @@ class Runner:
         store.update(self.db, run)
         files.write_state(state)
 
-    def engines_used(self, definition: Workflow) -> list[str]:
+    def engines_used(self, definition: Workflow, run_engine: str | None = None) -> list[str]:
         """Engines a workflow's engine steps and hooks run on (called workflows use the
-        default engine unless they say otherwise)."""
+        run's engine, else the default, unless they say otherwise)."""
         meta = definition.workflow
-        default = meta.engine or self.config.defaults.engine
+        default = meta.engine or run_engine or self.config.defaults.engine
         names = {default}
         for _, step, _ in definition.iter_steps():
             if step.kind in ("command", "prompt", "conversation"):
@@ -905,9 +938,11 @@ class Runner:
                     names.add(hook.engine or default)
         return sorted(names)
 
-    def _install_engines(self, definition: Workflow, worktree: Path) -> None:
+    def _install_engines(
+        self, definition: Workflow, worktree: Path, run_engine: str | None = None
+    ) -> None:
         """Make each engine's skills available in the run worktree, hidden from git."""
-        for name in self.engines_used(definition):
+        for name in self.engines_used(definition, run_engine):
             try:
                 engine = self.engines.get(name)
             except EngineError:
@@ -966,10 +1001,11 @@ class Runner:
                     update=run.status is RunStatus.CREATED,
                 )
             state.workdir = str(worktree)
-            self._install_engines(definition, worktree)
+            self._install_engines(definition, worktree, run.engine)
             run.abort_requested = False
             state.error = None
             state.paused_at = None
+            state.paused_by = None
             self._set_status(run, state, files, RunStatus.RUNNING)
             shared = Shared(
                 root_run_id=run.id,
@@ -1023,6 +1059,7 @@ class Runner:
             raise RunAborted(run.error or "child run aborted")
         state.error = None
         state.paused_at = None
+        state.paused_by = None
         self._set_status(run, state, files, RunStatus.RUNNING)
         parent.shared.call_stack.append(definition.id)
         try:
@@ -1070,10 +1107,23 @@ class Runner:
         except RunPaused as paused:
             run.error = paused.reason
             state.error = paused.reason
+            # a person's pause is satisfied by any pause (a gate's included)
+            run.pause_requested = False
+            person = paused if isinstance(paused, PausedByPerson) else None
+            state.paused_by = person.by if person else None
             self._commit_clarity(rc, RunStatus.PAUSED)
             self._commit_feature(rc, RunStatus.PAUSED)
             self._set_status(run, state, files, RunStatus.PAUSED)
-            rc.emit("run_paused", step_id=paused.step_id, reason=paused.reason)
+            if person is not None:
+                rc.emit(
+                    "run_paused",
+                    step_id=person.step_id,
+                    reason=person.reason,
+                    by=person.by,
+                    at=person.key,
+                )
+            else:
+                rc.emit("run_paused", step_id=paused.step_id, reason=paused.reason)
             self._notify(rc, self._waiting_for(rc, paused))
             if raise_on_stop:
                 raise
@@ -1237,7 +1287,7 @@ class Runner:
         # check everything before recording anything
         waits_for_message = self._waits_for_message(run)
         if choice is not None:
-            if not state.paused_at:
+            if not state.paused_at or state.paused_by is not None:
                 raise RunError(f"Run {run_id} is not waiting at a gate")
             if waits_for_message:
                 raise RunError(f"Run {run_id} is waiting for a message, not a gate choice")
@@ -1319,6 +1369,23 @@ class Runner:
                 break
             files, state, key = child_files, child_state, child_state.paused_at
         return files, state
+
+    def request_pause(self, run_id: str, by: str) -> Run:
+        """A person pauses a run: a running one stops before its next step (a step that has
+        started finishes first); a created one at once."""
+        run, files, state, _ = self._load(run_id)
+        if run.status is RunStatus.RUNNING:
+            # only the flag: the runner writes the rest of this row as it goes
+            self.db.execute("UPDATE runs SET pause_requested = 1 WHERE id = ?", (run.id,))
+            run.pause_requested = True
+            files.append_event({"type": "pause_requested", "run_id": run.id, "by": by})
+            return run
+        if run.status is RunStatus.CREATED:
+            state.paused_by = by
+            self._set_status(run, state, files, RunStatus.PAUSED)
+            files.append_event({"type": "run_paused", "run_id": run.id, "by": by, "at": None})
+            return run
+        raise RunError(f"Run {run_id} is {run.status.value}; only a running run can be paused")
 
     def request_abort(self, run_id: str) -> Run:
         """Abort a run: a running one stops between engine events; a paused or failed one

@@ -139,6 +139,8 @@ class Run(Record):
     inputs: dict[str, Any] = Field(default_factory=dict)
     outputs: dict[str, Any] | None = None
     abort_requested: bool = False
+    pause_requested: bool = False  # a person asked for a pause; the run stops before its next step
+    engine: str | None = None  # the run's engine (None: the workflow's, else the default)
     error: str | None = None
     created_at: datetime = Field(default_factory=utcnow)
     started_at: datetime | None = None

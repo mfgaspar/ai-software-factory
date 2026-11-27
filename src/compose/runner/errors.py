@@ -29,6 +29,15 @@ class RunPaused(Exception):
         self.reason = reason
 
 
+class PausedByPerson(RunPaused):
+    """A person asked for a pause; the run stops before the step at ``key``."""
+
+    def __init__(self, step_id: str, key: str, by: str) -> None:
+        super().__init__(step_id, f"paused by {by}")
+        self.key = key
+        self.by = by
+
+
 class RunAborted(Exception):
     def __init__(self, reason: str) -> None:
         super().__init__(reason)

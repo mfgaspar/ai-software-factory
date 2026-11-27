@@ -25,7 +25,9 @@ from compose.core.db import utcnow
 from compose.core.models import RunStatus
 
 ALLOWED_TRANSITIONS: dict[RunStatus, frozenset[RunStatus]] = {
-    RunStatus.CREATED: frozenset({RunStatus.RUNNING, RunStatus.FAILED, RunStatus.ABORTED}),
+    RunStatus.CREATED: frozenset(
+        {RunStatus.RUNNING, RunStatus.PAUSED, RunStatus.FAILED, RunStatus.ABORTED}
+    ),
     RunStatus.RUNNING: frozenset(
         {RunStatus.COMPLETED, RunStatus.PAUSED, RunStatus.FAILED, RunStatus.ABORTED}
     ),
@@ -96,6 +98,7 @@ class RunState:
     workflow_source: str | None = None
     workdir: str | None = None  # where the run works (a repo-scoped run has no feature)
     paused_at: str | None = None
+    paused_by: str | None = None  # who paused it, when a person did (not a gate); None on resume
     error: str | None = None
     updated_at: str = ""
 

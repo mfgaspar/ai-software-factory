@@ -523,7 +523,11 @@ def create_app(
         warnings = runner.last_warnings
         await server.launch(runner, run_id)
         current = views.get_run(server.db, run_id)
-        return {**views.run_brief(server.db, current), "run_id": run_id, "warnings": warnings}
+        return {
+            **views.run_brief(server.db, current, server.home),
+            "run_id": run_id,
+            "warnings": warnings,
+        }
 
     @app.post("/repos/{repo}/runs", tags=["runs"], dependencies=auth, status_code=202)
     async def start_run(repo: str, body: StartRun, server: S, p: P) -> dict[str, Any]:
@@ -635,7 +639,7 @@ def create_app(
         runner.prepare_resume(run_id, body.inputs, choice=body.choice)
         await server.launch(runner, run_id)
         done(server, p, "resume_run", found, run_id, choice=body.choice)
-        return views.run_brief(server.db, views.get_run(server.db, run_id))
+        return views.run_brief(server.db, views.get_run(server.db, run_id), server.home)
 
     @app.post("/runs/{run_id}/gates/{step_id}", tags=["runs"], dependencies=auth, status_code=202)
     async def decide_gate(
@@ -656,7 +660,7 @@ def create_app(
         runner.prepare_resume(run_id, choice=body.choice)
         await server.launch(runner, run_id)
         done(server, p, "decide_gate", found, run_id, step_id=step_id, choice=body.choice)
-        return views.run_brief(server.db, views.get_run(server.db, run_id))
+        return views.run_brief(server.db, views.get_run(server.db, run_id), server.home)
 
     @app.post("/runs/{run_id}/abort", tags=["runs"], dependencies=auth)
     def abort_run(run_id: str, server: S, p: P) -> dict[str, Any]:
@@ -665,7 +669,7 @@ def create_app(
         require(server.db, p, Action.WORK, found)
         run = server.runner().request_abort(run_id)
         done(server, p, "abort_run", found, run_id)
-        return views.run_brief(server.db, run)
+        return views.run_brief(server.db, run, server.home)
 
     # ----------------------------------------------------------- clarity
 
@@ -844,7 +848,7 @@ def create_app(
         # waiting for a message: nothing to run until one is given
         done(server, p, "start_brainstorm", found, current.id, message=body.message)
         now = views.get_run(server.db, current.id)
-        return {**views.run_brief(server.db, now), "run_id": now.id, "warnings": []}
+        return {**views.run_brief(server.db, now, server.home), "run_id": now.id, "warnings": []}
 
     @app.get("/repos/{repo}/brainstorm", tags=["brainstorm"], dependencies=auth)
     def brainstorm_status(repo: str, server: S) -> dict[str, Any]:

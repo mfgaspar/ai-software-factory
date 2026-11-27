@@ -247,7 +247,9 @@ def conversation(home: Home, run: Run) -> list[dict[str, Any]]:
     return said
 
 
-def run_brief(db: Database, run: Run) -> dict[str, Any]:
+def run_brief(db: Database, run: Run, home: Home | None = None) -> dict[str, Any]:
+    """A run in brief. ``paused_by`` (who paused it, when a person did) is read from the
+    run's state, so it needs ``home``; without it, it is None."""
     repo, feature = _names(db, run)
     return {
         "id": run.id,
@@ -258,6 +260,8 @@ def run_brief(db: Database, run: Run) -> dict[str, Any]:
         "feature": feature,
         "current_step_id": run.current_step_id,
         "parent_run_id": run.parent_run_id,
+        "engine": run.engine,
+        "paused_by": _paused_by(home, run) if home is not None else None,
         "created_at": run.created_at,
         "started_at": run.started_at,
         "ended_at": run.ended_at,
@@ -271,7 +275,7 @@ def run_detail(db: Database, home: Home, run_id: str) -> dict[str, Any]:
     children = [i for i in run_tree(db, run.id) if i != run.id]
     feature = store.get(db, Feature, run.feature_id) if run.feature_id else None
     return {
-        **run_brief(db, run),
+        **run_brief(db, run, home),
         "worktree": feature.worktree_path if feature else _workdir(home, run),
         "inputs": run.inputs,
         "outputs": run.outputs,
@@ -281,6 +285,14 @@ def run_detail(db: Database, home: Home, run_id: str) -> dict[str, Any]:
         "totals": aggregate.grand_total(db, run_id=run.id).to_json(),
         "run_dir": str(home.run_dir(run.id)),
     }
+
+
+def _paused_by(home: Home, run: Run) -> str | None:
+    """Who paused a paused run, when a person did (not a gate)."""
+    if run.status is not RunStatus.PAUSED:
+        return None
+    files = RunFiles(home.run_dir(run.id))
+    return files.read_state().paused_by if files.state.exists() else None
 
 
 def _waiting(home: Home, run: Run) -> dict[str, Any] | None:
