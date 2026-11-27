@@ -153,6 +153,25 @@ repos, queue and audit; a repo lives on one server; there is no cross-server que
 - **Only work item runs count toward capacity.** Brainstorm, clarity and CLI-started runs
   don't, because they are interactive or set up by hand.
 
+## Calls made during the build (after approval; check these)
+
+- **The run inputs the repo settings own are Superuser-only everywhere.** A run's
+  `test_command` and `allowed_tools` decide what runs unattended on the server, so passing
+  them on `POST /repos/{repo}/runs`, `/builds` or `/runs/{id}/resume` needs the Superuser
+  role, not only on work items. Resuming a work item's run always takes the repo's values.
+- **Aborting a work item's run through `/runs/{id}/abort` needs a reason**, like the work
+  item's own Abort, so the item always shows who aborted it and why.
+- **Extra routes:** `POST /repos/{repo}/work-items/{item}/gate` (the clarify gate from the
+  work item, for the quick review dialog), `GET`/`PUT /repos/{repo}/settings` (the repo
+  settings above), and `auth.public_client_id` (the client id `GET /server` tells apps to
+  use).
+- **The dashboard window defaults to the last 7 days**, the designs' default.
+- **A pause that meets a gate shows Needs Attention.** If a person pauses a run and it then
+  stops at an approval gate, it waits for the gate's decision rather than showing Stopped:
+  the gate is the more urgent thing to act on, and approving it continues the run.
+- **Capacity in the Helm chart** is the server's starting capacity (`server.capacity` in
+  `config.yml`); an Admin's change through `PUT /server/settings` takes precedence once made.
+
 ## How it works
 
 ### Authentication
