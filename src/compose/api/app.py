@@ -364,6 +364,8 @@ def create_app(
             allow_origins=origins,
             allow_methods=["*"],
             allow_headers=["*"],
+            # the audit CSV's next page and file name, read by web clients
+            expose_headers=["X-Next-Before", "Content-Disposition"],
         )
 
     auth = [Depends(current_principal)]  # read routes: anyone signed in

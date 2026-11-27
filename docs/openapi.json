@@ -2637,7 +2637,7 @@
     },
     "/repos/{repo}/members/{user_id_or_email}": {
       "delete": {
-        "description": "Drop a member (by user id, or a pending one by email). 409 for the repo's last\nSuperuser, unless an Admin asks.",
+        "description": "Drop a member (by user id, or a pending one by email). 404 when none matches; 409 for\nthe repo's last Superuser, unless an Admin asks.",
         "operationId": "member_remove_repos__repo__members__user_id_or_email__delete",
         "parameters": [
           {

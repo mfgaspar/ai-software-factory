@@ -508,6 +508,19 @@ def test_unverified_email_sign_in_leaves_member_pending(
     assert [(m["email"], m["pending"]) for m in pending] == [("dana@example.com", True)]
 
 
+def test_removing_no_member_is_404_and_not_audited(
+    client: TestClient, repo: str, admin: dict[str, str]
+) -> None:
+    for who in (uid("nobody"), "nobody@example.com"):
+        missing = client.delete(f"/repos/app/members/{who}", headers=admin)
+        assert missing.status_code == 404, missing.text
+    assert audit.query(db_of(client), repo_ids=None, action="member_remove") == []
+    body = {"email": "dana@example.com", "role": "member"}
+    ok(client.put("/repos/app/members", json=body, headers=admin))
+    ok(client.delete("/repos/app/members/dana@example.com", headers=admin))
+    assert len(audit.query(db_of(client), repo_ids=None, action="member_remove")) == 1
+
+
 def test_users_needs_a_superuser(
     client: TestClient, repo: str, issuer: FakeIssuer, admin: dict[str, str]
 ) -> None:
@@ -542,3 +555,6 @@ def test_cors_only_when_configured(home: Home, compose_home: Path) -> None:
     with TestClient(create_app(home, engines=EngineRegistry({}))) as c:
         allowed = c.options("/repos", headers=preflight)
         assert allowed.headers["access-control-allow-origin"] == "https://compose.test"
+        page = c.get("/health", headers={"Origin": "https://compose.test"})
+        exposed = page.headers["access-control-expose-headers"].lower().split(", ")
+        assert set(exposed) == {"x-next-before", "content-disposition"}

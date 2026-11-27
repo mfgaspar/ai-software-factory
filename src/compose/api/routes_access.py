@@ -196,14 +196,16 @@ def member_set(repo: str, body: SetMember, server: S, p: P) -> dict[str, Any]:
 
 @router.delete("/repos/{repo}/members/{user_id_or_email:path}", tags=["access"])
 def member_remove(repo: str, user_id_or_email: str, server: S, p: P) -> dict[str, Any]:
-    """Drop a member (by user id, or a pending one by email). 409 for the repo's last
-    Superuser, unless an Admin asks."""
+    """Drop a member (by user id, or a pending one by email). 404 when none matches; 409 for
+    the repo's last Superuser, unless an Admin asks."""
     found = registry.get_repo(server.db, repo)
     require(server.db, p, Action.MANAGE_MEMBERS, found)
     try:
-        members.remove(server.db, found.id, user_id_or_email, allow_last=p.is_admin)
+        removed = members.remove(server.db, found.id, user_id_or_email, allow_last=p.is_admin)
     except LastSuperuser as exc:
         raise HTTPException(409, f"{found.name} would be left without a Superuser") from exc
+    if not removed:
+        raise HTTPException(404, f"No member {user_id_or_email!r} on {found.name}")
     audit.record(
         server.db, actor_id=p.id, actor_name=p.name, action="member_remove", repo_id=found.id,
         detail={"member": user_id_or_email},

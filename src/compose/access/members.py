@@ -144,8 +144,8 @@ def set_role(
     return member
 
 
-def remove(db: Database, repo_id: str, user_id_or_email: str, *, allow_last: bool = False) -> None:
-    """Drop a member (by user id, or by pending email) from a repo."""
+def remove(db: Database, repo_id: str, user_id_or_email: str, *, allow_last: bool = False) -> bool:
+    """Drop a member (by user id, or by pending email) from a repo; whether one matched."""
     key = _email(user_id_or_email) or user_id_or_email
     with db.transaction():
         row = db.execute(
@@ -154,7 +154,7 @@ def remove(db: Database, repo_id: str, user_id_or_email: str, *, allow_last: boo
             (repo_id, user_id_or_email, key),
         ).fetchone()
         if row is None:
-            return
+            return False
         # Only a signed-in Superuser can administer the repo, so pending rows never count,
         # and removing a pending row is never blocked.
         if row["role"] == Role.SUPERUSER and row["user_id"] is not None and not allow_last:
@@ -169,6 +169,7 @@ def remove(db: Database, repo_id: str, user_id_or_email: str, *, allow_last: boo
             "DELETE FROM repo_members WHERE repo_id = ? AND (user_id = ? OR email = ?)",
             (repo_id, user_id_or_email, key),
         )
+    return True
 
 
 def list_members(db: Database, repo_id: str) -> list[dict[str, Any]]:
