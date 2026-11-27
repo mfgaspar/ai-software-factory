@@ -51,6 +51,25 @@ def test_dex_config_has_both_clients() -> None:
     assert "http://localhost:5173/callback" in clients["compose-web"]["redirectURIs"]
 
 
+DESKTOP_CALLBACK = "http://127.0.0.1:53682/callback"
+
+
+def test_desktop_client_registers_the_fixed_callback() -> None:
+    """Dex matches redirect URIs exactly (checked against a live Dex v2.41.1): a bare
+    http://127.0.0.1 does not admit other ports, so the desktop app's callback is fixed."""
+    compose_clients = {c["id"]: c for c in _yaml("dex.yml")["staticClients"]}
+    configmap = yaml.safe_load((ROOT / "deploy" / "kubernetes" / "dex-configmap.yaml").read_text())
+    k8s_dex = yaml.safe_load(configmap["data"]["config.yml"])
+    k8s_clients = {c["id"]: c for c in k8s_dex["staticClients"]}
+    for clients in (compose_clients, k8s_clients):
+        assert DESKTOP_CALLBACK in clients["compose-desktop"]["redirectURIs"]
+    assert DESKTOP_CALLBACK in (ROOT / "deploy" / "helm" / "compose" / "values.yaml").read_text()
+
+
+def test_compose_env_file_is_git_ignored() -> None:
+    assert "deploy/docker-compose/.env" in (ROOT / ".gitignore").read_text().splitlines()
+
+
 def test_compose_config_loads() -> None:
     config = Config.model_validate(_yaml("compose-config.yml"))
     assert config.auth.issuer == _yaml("dex.yml")["issuer"]

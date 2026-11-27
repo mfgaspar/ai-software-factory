@@ -42,7 +42,8 @@ compose API port (8765) is therefore published on the `dex` service. Nothing nee
 ## Sign in
 
 Clients sign in to Dex (`http://localhost:5556/dex`) with the client ids `compose-desktop`
-(loopback redirects, public client) or `compose-web` (`http://localhost:5173/callback`).
+(public client, callback `http://127.0.0.1:53682/callback`; Dex matches redirect URIs
+exactly, so the desktop app listens on that fixed port) or `compose-web` (`http://localhost:5173/callback`).
 
 The bundled user is `admin@example.com` with the placeholder password `change-me-admin`.
 **Change it before real use**: put a new bcrypt hash in `staticPasswords` in `dex.yml`

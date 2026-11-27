@@ -71,7 +71,7 @@ dex:
   #     - id: compose-desktop
   #       name: Compose desktop
   #       public: true
-  #       redirectURIs: [http://127.0.0.1, http://localhost]
+  #       redirectURIs: [http://127.0.0.1:53682/callback, http://localhost:53682/callback]
   #     - id: compose-web
   #       name: Compose web
   #       public: true
