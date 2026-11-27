@@ -14,7 +14,7 @@ from compose.core.db import utcnow
 from compose.core.models import Run, StepExec
 from compose.workitems import samples
 from tests.unit.oidc_helpers import FakeIssuer
-from tests.unit.test_api_access import db_of, grant, ok
+from tests.unit.test_api_access import db_of, grant, ok, uid
 from tests.unit.test_api_work_items import (  # noqa: F401  (fixtures)
     BASE,
     GATED,
@@ -125,6 +125,12 @@ def test_import_creates_items_with_source(
     rows = audit.query(db_of(client), repo_ids=None, action="work_item_import")
     assert len(rows) == 1
     assert rows[0].detail == {"provider": "jira", "source_keys": ["ENG-101", "ENG-103"]}
+    for item, key in (("CB-1", "ENG-101"), ("CB-2", "ENG-103")):
+        detail = ok(client.get(f"{BASE}/{item}", headers=bob))
+        created = [e for e in detail["audit"] if e["action"] == "work_item_create"]
+        assert [(e["actor_id"], e["work_item_id"], e["detail"]) for e in created] == [
+            (uid("bob"), item, {"source": "jira", "source_key": key, "import": True})
+        ]
     eve = {"Authorization": "Bearer " + issuer.token("eve", email="e@example.com", name="Eve")}
     assert client.post(f"{BASE}/import", json=body, headers=eve).status_code == 403
 

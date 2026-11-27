@@ -245,7 +245,9 @@ unknown provider is 422.
 "source_keys": [...], "start_mode"?}` and creates one work item per key, with `source` set to
 the provider and `source_key` to the key. A key that isn't in that provider's sample backlog is
 422 and nothing is created. One `work_item_import` audit row is written per call, with detail
-`{provider, source_keys}`.
+`{provider, source_keys}`, and each item gets its own `work_item_create` row (with its
+`work_item_id`, detail `{source, source_key, "import": true}`), so the item's audit shows how
+it was made.
 
 **Scores are placeholders.** A `completed` work item's view carries `scores` with
 `"placeholder": true`: `merge_danger` and `blast_radius` (each with a `tier` of `low`,

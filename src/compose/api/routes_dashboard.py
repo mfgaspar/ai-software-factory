@@ -86,6 +86,12 @@ def import_items(repo: str, body: Import, server: S, p: P) -> list[dict[str, Any
         )
         for k in keys
     ]  # fmt: skip
+    for item in created:  # each item's own trail shows how it was made
+        audit.record(
+            server.db, actor_id=p.id, actor_name=p.name, action="work_item_create",
+            repo_id=found.id, work_item_id=item.id,
+            detail={"source": item.source, "source_key": item.source_key, "import": True},
+        )  # fmt: skip
     audit.record(
         server.db, actor_id=p.id, actor_name=p.name, action="work_item_import",
         repo_id=found.id, detail={"provider": body.provider, "source_keys": keys},
