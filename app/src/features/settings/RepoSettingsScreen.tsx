@@ -1,8 +1,71 @@
-import { ScreenPlaceholder } from '@/shell/ScreenPlaceholder'
+import { ArrowLeftIcon } from '@radix-ui/react-icons'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
+import { ROLE_LABEL, useCan } from '@/api/access'
+import { Page } from '@/shell/Page'
+import { projectPath } from '@/shell/format'
+import { Badge, Eyebrow, Tabs, TabsContent, TabsList, TabsTrigger } from '@/ui'
+import { MembersPanel } from './MembersPanel'
+import { RepoSettingsForm } from './RepoSettingsForm'
+import { RolesPanel } from './RolesPanel'
 
-/** Screen 7: project members and settings (/p/:repo/settings). Placeholder until its task builds it. */
+type Tab = 'members' | 'settings'
+
+/** Screen 7: project members and settings (/p/:repo/settings). */
 export function RepoSettingsScreen() {
-  return <ScreenPlaceholder name="Project settings" />
+  const { repo = '' } = useParams()
+  const { me } = useCan()
+  const [params, setParams] = useSearchParams()
+  const tab: Tab = params.get('tab') === 'settings' ? 'settings' : 'members'
+  const role = me?.repos[repo]
+
+  return (
+    <Page className="flex flex-col gap-4">
+      <header className="flex flex-wrap items-end justify-between gap-4">
+        <div className="flex min-w-0 flex-col gap-1.5">
+          <Eyebrow>Settings · {repo}</Eyebrow>
+          <h1 className="text-heading font-semibold">Members and settings</h1>
+          <p className="flex flex-wrap items-center gap-2 text-sm text-muted">
+            Your role here:{' '}
+            {me?.admin ? <Badge>Admin</Badge> : role ? <Badge variant="outline">{ROLE_LABEL[role]}</Badge> : <Badge>none (read only)</Badge>}
+          </p>
+        </div>
+        <Link
+          to={projectPath(repo)}
+          className="inline-flex min-h-11 items-center gap-2 font-mono text-xs font-semibold text-muted hover:text-ink"
+        >
+          <ArrowLeftIcon aria-hidden /> Back to the project
+        </Link>
+      </header>
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
+        <Tabs
+          value={tab}
+          onValueChange={(v) =>
+            setParams(
+              (prev) => {
+                const next = new URLSearchParams(prev)
+                if (v === 'members') next.delete('tab')
+                else next.set('tab', v)
+                return next
+              },
+              { replace: true },
+            )
+          }
+        >
+          <TabsList aria-label="Project settings">
+            <TabsTrigger value="members">Members</TabsTrigger>
+            <TabsTrigger value="settings">Repo settings</TabsTrigger>
+          </TabsList>
+          <TabsContent value="members">
+            <MembersPanel repo={repo} />
+          </TabsContent>
+          <TabsContent value="settings">
+            <RepoSettingsForm repo={repo} />
+          </TabsContent>
+        </Tabs>
+        <RolesPanel className="lg:mt-14" />
+      </div>
+    </Page>
+  )
 }
 
 export default RepoSettingsScreen
