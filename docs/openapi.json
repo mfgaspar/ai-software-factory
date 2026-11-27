@@ -74,6 +74,7 @@
         "type": "object"
       },
       "BrainstormMessage": {
+        "additionalProperties": false,
         "properties": {
           "by": {
             "description": "Who says it.",
