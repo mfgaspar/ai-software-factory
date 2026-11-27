@@ -1,0 +1,341 @@
+import { screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { http, HttpResponse } from 'msw'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { BrainstormMessage, BrainstormStatus, ClarityQuestion, ClarityStatus, Repo } from '@/api/types'
+import { DEMO_URL, fixtures } from '@/test/msw/handlers'
+import { server } from '@/test/msw/server'
+import { renderApp } from '@/test/render'
+import { clarityGate } from '../clarity'
+import { loadMeta } from '../projectMeta'
+
+const REPO = 'billing-engine-v2'
+const u = (p: string) => `${DEMO_URL}${p}`
+
+function mockViewport(mobile: boolean) {
+  vi.spyOn(window, 'matchMedia').mockImplementation(
+    (query: string) =>
+      ({
+        matches: mobile && query.includes('max-width: 767px'),
+        media: query,
+        onchange: null,
+        addListener: () => {},
+        removeListener: () => {},
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        dispatchEvent: () => false,
+      }) as MediaQueryList,
+  )
+}
+
+afterEach(() => {
+  vi.restoreAllMocks()
+  window.localStorage.clear()
+})
+
+const newRepo = (name: string, extra: Partial<Repo> = {}): Repo => ({
+  ...fixtures.repos[0],
+  id: `repo_${name}`,
+  name,
+  path: `/srv/${name}`,
+  ...extra,
+})
+
+/** POST /repos records the body; GET /repos/{name} then knows the new repo. */
+function serveCreate() {
+  const bodies: unknown[] = []
+  let created: Repo | null = null
+  server.use(
+    http.post(u('/repos'), async ({ request }) => {
+      const body = (await request.json()) as { name: string; url?: string }
+      bodies.push(body)
+      created = newRepo(body.name, body.url ? { origin_url: body.url } : {})
+      return HttpResponse.json(created, { status: 201 })
+    }),
+    http.get(u('/repos/:repo'), ({ params }) =>
+      created && params.repo === created.name
+        ? HttpResponse.json(created)
+        : HttpResponse.json(fixtures.repos.find((r) => r.name === params.repo) ?? { detail: 'nope' }, {
+            status: fixtures.repos.some((r) => r.name === params.repo) ? 200 : 404,
+          }),
+    ),
+  )
+  return bodies
+}
+
+const clarity = (patch: Partial<ClarityStatus>): ClarityStatus => ({ ...structuredClone(fixtures.clarity), ...patch })
+const PASS = { result: 'PASS', incomplete: 0, fingerprint: 'f', run_id: 'run_v', at: '2026-11-27T10:00:00Z', current: true }
+
+describe('New project, step 1 metadata', () => {
+  it('marks step 1 as the current step', async () => {
+    renderApp(null, { route: '/new-project' })
+    const steps = await screen.findByRole('navigation', { name: 'New project steps' })
+    const current = within(steps).getAllByRole('listitem').find((li) => li.getAttribute('aria-current') === 'step')
+    expect(current).toHaveTextContent('Project & Clarity')
+  })
+
+  it('switches the repository target input and keeps the name', async () => {
+    const user = userEvent.setup()
+    renderApp(null, { route: '/new-project' })
+    const name = await screen.findByLabelText(/Project Name/)
+    await user.type(name, 'shop')
+    expect(screen.getByLabelText('Path on the server')).toBeInTheDocument()
+    await user.click(screen.getByRole('radio', { name: 'Git URL' }))
+    expect(screen.queryByLabelText('Path on the server')).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Git URL')).toBeInTheDocument()
+    expect(screen.getByLabelText(/Project Name/)).toHaveValue('shop')
+  })
+
+  it('adds and removes stack tag chips', async () => {
+    const user = userEvent.setup()
+    renderApp(null, { route: '/new-project' })
+    const tags = await screen.findByLabelText('Stack Tags')
+    await user.type(tags, 'python{Enter}fastapi,')
+    expect(screen.getByRole('button', { name: 'Remove tag python' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Remove tag python' }))
+    expect(screen.queryByRole('button', { name: 'Remove tag python' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Remove tag fastapi' })).toBeInTheDocument()
+  })
+
+  it('creates the project from a server path: posts {path, name} and keeps the tags locally', async () => {
+    const bodies = serveCreate()
+    const user = userEvent.setup()
+    const { router } = renderApp(null, { route: '/new-project' })
+    await user.type(await screen.findByLabelText(/Project Name/), 'shop')
+    await user.type(screen.getByLabelText('Path on the server'), '/srv/shop')
+    await user.type(screen.getByLabelText('Stack Tags'), 'go{Enter}')
+    await user.click(screen.getByRole('button', { name: 'Create project' }))
+    await waitFor(() => expect(bodies).toEqual([{ path: '/srv/shop', name: 'shop' }]))
+    await waitFor(() => expect(router.state.location.search).toBe('?repo=shop'))
+    expect(loadMeta('srv_demo', 'shop').tags).toEqual(['go'])
+  })
+
+  it('creates the project from a git URL: posts {url, name}', async () => {
+    const bodies = serveCreate()
+    const user = userEvent.setup()
+    renderApp(null, { route: '/new-project' })
+    await user.type(await screen.findByLabelText(/Project Name/), 'shop')
+    await user.click(screen.getByRole('radio', { name: 'Git URL' }))
+    await user.type(screen.getByLabelText('Git URL'), 'https://example.com/shop.git')
+    await user.click(screen.getByRole('button', { name: 'Create project' }))
+    await waitFor(() => expect(bodies).toEqual([{ url: 'https://example.com/shop.git', name: 'shop' }]))
+  })
+
+  it('shows the server refusal inline', async () => {
+    server.use(http.post(u('/repos'), () => HttpResponse.json({ detail: 'Not a git repo: /nope' }, { status: 422 })))
+    const user = userEvent.setup()
+    renderApp(null, { route: '/new-project' })
+    await user.type(await screen.findByLabelText(/Project Name/), 'shop')
+    await user.type(screen.getByLabelText('Path on the server'), '/nope')
+    await user.click(screen.getByRole('button', { name: 'Create project' }))
+    expect(await screen.findAllByText('Not a git repo: /nope')).not.toHaveLength(0)
+  })
+
+  it('needs Admin to create a project', async () => {
+    server.use(http.get(u('/me'), () => HttpResponse.json({ ...fixtures.me, admin: false, repos: { [REPO]: 'superuser' } })))
+    renderApp(null, { route: '/new-project' })
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Create project' })).toBeDisabled())
+  })
+
+  it('with Clarity off, Skip Clarity & Continue is enabled once the project exists', async () => {
+    serveCreate()
+    const user = userEvent.setup()
+    const { router } = renderApp(null, { route: '/new-project' })
+    await user.click(await screen.findByRole('switch', { name: 'Enable Clarity' }))
+    expect(await screen.findByTestId('clarity-collapsed')).toBeInTheDocument()
+    const skip = screen.getByRole('button', { name: /Skip Clarity & Continue/ })
+    expect(skip).toBeDisabled()
+    await user.type(screen.getByLabelText(/Project Name/), 'shop')
+    await user.type(screen.getByLabelText('Path on the server'), '/srv/shop')
+    await user.click(screen.getByRole('button', { name: 'Create project' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: /Skip Clarity & Continue/ })).toBeEnabled())
+    await user.click(screen.getByRole('button', { name: /Skip Clarity & Continue/ }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/p/shop/setup'))
+  })
+
+  it('Save & Exit goes home before the project exists', async () => {
+    const user = userEvent.setup()
+    const { router } = renderApp(null, { route: '/new-project' })
+    await user.click(await screen.findByRole('button', { name: 'Save & Exit' }))
+    await waitFor(() => expect(router.state.location.pathname).not.toBe('/new-project'))
+  })
+
+  it('shows the mobile empty state', async () => {
+    mockViewport(true)
+    renderApp(null, { route: '/new-project' })
+    expect(await screen.findByText('Create projects from the desktop app or a wider window')).toBeInTheDocument()
+    expect(screen.queryByLabelText(/Project Name/)).not.toBeInTheDocument()
+  })
+})
+
+describe('Clarity gate', () => {
+  it('reads merged from a current PASS plus build.ok', () => {
+    expect(clarityGate(clarity({ started: false })).open).toBe(false)
+    expect(clarityGate(clarity({ started: true, verdict: { ...PASS, result: 'FAIL', incomplete: 2 } })).missing).toMatch(/2 documents incomplete/)
+    expect(clarityGate(clarity({ started: true, verdict: { ...PASS, current: false } })).open).toBe(false)
+    const unmerged = clarity({
+      started: true,
+      verdict: PASS,
+      build: { ok: false, warnings: [], problems: [{ message: 'Clarity is in progress on branch `clarity`.', fix: 'compose clarity merge' }] },
+    })
+    expect(clarityGate(unmerged)).toMatchObject({ open: false, passed: true, merged: false })
+    expect(clarityGate(clarity({ started: true, verdict: PASS, build: { ok: true, warnings: [], problems: [] } }))).toMatchObject({ open: true, merged: true })
+  })
+
+  it('keeps Continue to Backlog Sync disabled until the verdict is PASS and merged', async () => {
+    let status = clarity({
+      started: true,
+      documents: { 'goal/problem.md': 'complete', 'product/prd.md': 'complete' },
+      verdict: PASS,
+      build: { ok: false, warnings: [], problems: [{ message: 'Clarity is in progress on branch `clarity`.', fix: 'compose clarity merge' }] },
+    })
+    server.use(
+      http.get(u('/repos/:repo/clarity'), () => HttpResponse.json(status)),
+      http.post(u('/repos/:repo/clarity/merge'), () => {
+        status = { ...status, build: { ok: true, warnings: [], problems: [] } }
+        return HttpResponse.json({ merged: true })
+      }),
+    )
+    const user = userEvent.setup()
+    renderApp(null, { route: `/new-project?repo=${REPO}` })
+    expect(await screen.findByTestId('docs-counter')).toHaveTextContent('2/2 ready')
+    const cont = screen.getByRole('button', { name: /Continue to Backlog Sync/ })
+    expect(cont).toBeDisabled()
+    await user.click(screen.getByRole('button', { name: 'Merge' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: /Continue to Backlog Sync/ })).toBeEnabled())
+  })
+
+  it('shows the pending reason when the merge is still pending', async () => {
+    server.use(
+      http.get(u('/repos/:repo/clarity'), () =>
+        HttpResponse.json(clarity({ started: true, verdict: PASS, build: { ok: false, warnings: [], problems: [] } })),
+      ),
+      http.post(u('/repos/:repo/clarity/merge'), () =>
+        HttpResponse.json(
+          { detail: 'The clarity merge is still pending', merged: false, pending_reason: 'uncommitted changes under .clarity/' },
+          { status: 409 },
+        ),
+      ),
+    )
+    const user = userEvent.setup()
+    renderApp(null, { route: `/new-project?repo=${REPO}` })
+    await user.click(await screen.findByRole('button', { name: 'Merge' }))
+    expect(await screen.findByText(/Merge pending: uncommitted changes under \.clarity\//)).toBeInTheDocument()
+  })
+})
+
+describe('Brainstorm and clarity panels', () => {
+  const paused: BrainstormStatus = {
+    ...structuredClone(fixtures.brainstorm),
+    summary: { ...fixtures.brainstorm.summary, exists: true, status: 'draft', revision: 1, items: { G: 2, N: 1, A: 0, C: 1, D: 0, O: 1 } },
+    active_run: { ...fixtures.runGate, id: 'run_bs', workflow_id: 'brainstorm', status: 'paused' },
+    turn: 1,
+  }
+  const conversation: BrainstormMessage[] = [
+    { turn: 1, from: 'person', by: 'local', text: 'A wishlist for signed-in users.', at: '2026-11-27T10:00:00Z' },
+    { turn: 1, from: 'agent', text: 'Who will use it?', at: '2026-11-27T10:00:05Z' },
+  ]
+
+  function serveBrainstorm() {
+    const sent: unknown[] = []
+    server.use(
+      http.get(u('/repos/:repo/brainstorm'), () => HttpResponse.json(paused)),
+      http.get(u('/repos/:repo/brainstorm/messages'), () => HttpResponse.json(conversation)),
+      http.get(u('/runs/:run/events'), () =>
+        new HttpResponse('event: end\ndata: {"status":"paused"}\n\n', { headers: { 'Content-Type': 'text/event-stream' } }),
+      ),
+      http.post(u('/repos/:repo/brainstorm/messages'), async ({ request }) => {
+        sent.push(await request.json())
+        return HttpResponse.json({ run_id: 'run_bs', turn: 2 }, { status: 202 })
+      }),
+    )
+    return sent
+  }
+
+  it('shows the conversation and sends a message with Enter as {message, by}', async () => {
+    const sent = serveBrainstorm()
+    const user = userEvent.setup()
+    renderApp(null, { route: `/new-project?repo=${REPO}` })
+    const convo = await screen.findByRole('list', { name: 'Conversation' })
+    expect(await within(convo).findByText('Who will use it?')).toBeInTheDocument()
+    expect(within(convo).getByText(/ARCHITECT AGENT/)).toBeInTheDocument()
+    expect(within(convo).getByText(/^YOU/)).toBeInTheDocument()
+    expect(screen.getByText('Turn 1 · waiting for your message')).toBeInTheDocument()
+    await user.type(screen.getByLabelText('Message'), 'Just the team.{Enter}')
+    await waitFor(() => expect(sent).toEqual([{ message: 'Just the team.', by: 'local' }]))
+  })
+
+  it('approves the design summary with the approval message', async () => {
+    const sent = serveBrainstorm()
+    const user = userEvent.setup()
+    renderApp(null, { route: `/new-project?repo=${REPO}` })
+    const card = await screen.findByRole('region', { name: 'Design summary' })
+    expect(within(card).getByText('Draft')).toBeInTheDocument()
+    expect(within(card).getByLabelText('Goals: 2')).toBeInTheDocument()
+    await user.click(await screen.findByRole('button', { name: /Approve design summary/ }))
+    await waitFor(() => expect(sent).toEqual([{ message: 'I approve the design summary.', by: 'local' }]))
+  })
+
+  it('starts a brainstorm with the opening message and sources', async () => {
+    const bodies: unknown[] = []
+    server.use(
+      http.post(u('/repos/:repo/brainstorm'), async ({ request }) => {
+        bodies.push(await request.json())
+        return HttpResponse.json({ ...fixtures.runGate, run_id: 'run_bs', warnings: [] }, { status: 202 })
+      }),
+    )
+    const user = userEvent.setup()
+    renderApp(null, { route: `/new-project?repo=${REPO}` })
+    await user.type(await screen.findByLabelText('Brainstorm sources (optional)'), 'docs/brief.md{Enter}')
+    await user.type(screen.getByLabelText('Opening message'), 'A wishlist')
+    await user.click(screen.getByRole('button', { name: 'Start Brainstorming' }))
+    await waitFor(() => expect(bodies).toEqual([{ message: 'A wishlist', sources: ['docs/brief.md'], by: 'local' }]))
+  })
+
+  it('answers clarity questions with the selected options', async () => {
+    const questions: ClarityQuestion[] = [
+      {
+        id: 'Q-007',
+        kind: 'gap',
+        document: 'product/prd.md',
+        question: 'How many user roles?',
+        options: ['3 roles (PRD)', '2 roles (code)'],
+        recommended: '3 roles (PRD)',
+        free_text: true,
+        approver: null,
+        answer: null,
+      },
+      {
+        id: 'Q-008',
+        kind: 'approval',
+        document: 'product/prd.md',
+        question: 'Approve the PRD?',
+        options: ['approve', 'reject'],
+        recommended: null,
+        free_text: false,
+        approver: 'local',
+        answer: null,
+      },
+    ]
+    const bodies: unknown[] = []
+    server.use(
+      http.get(u('/repos/:repo/clarity/questions'), () => HttpResponse.json(questions)),
+      http.post(u('/repos/:repo/clarity/answers'), async ({ request }) => {
+        bodies.push(await request.json())
+        return HttpResponse.json({ recorded: ['Q-007', 'Q-008'], resumed_run: null })
+      }),
+    )
+    const user = userEvent.setup()
+    renderApp(null, { route: `/new-project?repo=${REPO}` })
+    const q7 = await screen.findByRole('group', { name: 'Question Q-007' })
+    expect(within(q7).getByText('Recommended')).toBeInTheDocument()
+    await user.click(within(q7).getByRole('radio', { name: '2 roles (code)' }))
+    const q8 = screen.getByRole('group', { name: 'Question Q-008' })
+    expect(within(q8).getByText('Approver: local')).toBeInTheDocument()
+    await user.click(within(q8).getByRole('radio', { name: 'approve' }))
+    await user.click(screen.getByRole('button', { name: 'Submit answers (2)' }))
+    await waitFor(() =>
+      expect(bodies).toEqual([{ answers: { 'Q-007': '2 roles (code)', 'Q-008': 'approve' }, by: 'local', resume: true }]),
+    )
+  })
+})

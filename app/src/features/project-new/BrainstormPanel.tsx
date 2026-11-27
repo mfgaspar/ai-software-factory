@@ -1,0 +1,275 @@
+import { CheckCircledIcon, PaperPlaneIcon } from '@radix-ui/react-icons'
+import { useQueryClient } from '@tanstack/react-query'
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { useCan } from '@/api/access'
+import {
+  qk,
+  useBrainstorm,
+  useBrainstormMessages,
+  useConn,
+  useSendBrainstormMessage,
+  useStartBrainstorm,
+} from '@/api/queries'
+import { useRunEvents } from '@/api/sse'
+import type { BrainstormMessage, BrainstormStatus, RunEvent } from '@/api/types'
+import { cn } from '@/lib/cn'
+import { Badge, Button, Field, Panel, ScrollArea, Skeleton, StatusBadge, Textarea, Tip } from '@/ui'
+import { ChipInput } from './ChipInput'
+import { ITEM_LETTERS, isRunning } from './clarity'
+
+export const APPROVE_MESSAGE = 'I approve the design summary.'
+
+type ChatEvent = Extract<RunEvent, { turn: number; text: string }>
+
+function isChatEvent(e: RunEvent): e is ChatEvent {
+  return e.type === 'person_message' || e.type === 'agent_reply'
+}
+
+/** The fetched conversation plus live events it doesn't have yet (by turn and side). */
+export function mergeConversation(messages: BrainstormMessage[], events: RunEvent[]): BrainstormMessage[] {
+  const seen = new Set(messages.map((m) => `${m.turn}:${m.from}`))
+  const extra: BrainstormMessage[] = []
+  for (const e of events) {
+    if (!isChatEvent(e)) continue
+    const from = e.type === 'person_message' ? 'person' : 'agent'
+    const k = `${e.turn}:${from}`
+    if (seen.has(k)) continue
+    seen.add(k)
+    extra.push({ turn: e.turn, from, by: e.by ?? null, text: e.text, at: e.ts })
+  }
+  return [...messages, ...extra]
+}
+
+function statusLine(status: BrainstormStatus | undefined): string {
+  const run = status?.active_run
+  if (!run) return status?.summary.exists ? 'No brainstorm running' : 'No brainstorm yet'
+  const turn = status?.turn != null ? `Turn ${status.turn}` : 'Turn —'
+  if (run.status === 'paused') return `${turn} · waiting for your message`
+  if (isRunning(run.status)) return `${turn} · the agent is replying…`
+  if (run.status === 'failed') return `${turn} · the last turn failed: send a message to retry it`
+  return `${turn} · ${run.status}`
+}
+
+/** Left half of step 1: the conversation with the brainstorm agent and the design summary. */
+export function BrainstormPanel({ repo }: { repo: string }) {
+  const { can, me } = useCan()
+  const status = useBrainstorm(repo)
+  const messages = useBrainstormMessages(repo)
+  const start = useStartBrainstorm(repo)
+  const send = useSendBrainstormMessage(repo)
+  const run = status.data?.active_run ?? null
+  const live = useRunEvents(run?.id)
+  const qc = useQueryClient()
+  const { conn } = useConn()
+  const [draft, setDraft] = useState('')
+  const [sources, setSources] = useState<string[]>([])
+  const viewportRef = useRef<HTMLDivElement>(null)
+
+  // A finished turn (reply, pause, end) changes the status and the stored conversation.
+  const settled = live.events.filter((e) => e.type === 'agent_reply' || e.type === 'run_paused' || e.type === 'run_finished').length
+  useEffect(() => {
+    if (!settled || !conn) return
+    void qc.invalidateQueries({ queryKey: qk.brainstorm(conn.serverId, repo) })
+    void qc.invalidateQueries({ queryKey: qk.clarity(conn.serverId, repo) })
+  }, [settled, conn, qc, repo])
+
+  const conversation = useMemo(() => mergeConversation(messages.data ?? [], live.events), [messages.data, live.events])
+  // Keep the newest message in view (scroll the conversation, not the page).
+  useEffect(() => {
+    const el = viewportRef.current
+    if (el) el.scrollTop = el.scrollHeight
+  }, [conversation.length])
+
+  const work = can('work', repo)
+  const approve = can('approve', repo)
+  const by = me?.name ?? ''
+  const mode: 'start' | 'send' | 'busy' =
+    !run || run.status === 'completed' || run.status === 'aborted' ? 'start' : run.status === 'paused' ? 'send' : run.status === 'failed' ? 'start' : 'busy'
+  const pending = start.isPending || send.isPending
+
+  const submit = (text = draft) => {
+    const message = text.trim()
+    if (!work.allowed || pending) return
+    if (mode === 'send') {
+      if (!message) return
+      send.mutate({ message, by }, { onSuccess: () => { setDraft(''); live.reconnect() } })
+    } else if (mode === 'start') {
+      start.mutate(
+        { message: message || undefined, sources: sources.length ? sources : undefined, by: by || undefined },
+        { onSuccess: () => { setDraft(''); live.reconnect() } },
+      )
+    }
+  }
+
+  const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+      e.preventDefault()
+      submit()
+    }
+  }
+
+  const summary = status.data?.summary
+  const canApproveNow = mode === 'send' && !!summary?.exists && summary.status !== 'approved'
+  const approveReason = !approve.allowed
+    ? approve.reason
+    : !summary?.exists
+      ? 'The agent hasn’t written a design summary yet'
+      : summary.status === 'approved' && !summary.revising
+        ? 'The design summary is approved'
+        : mode !== 'send'
+          ? 'Wait for the agent’s reply'
+          : undefined
+
+  return (
+    <Panel
+      title="Brainstorm"
+      className="flex min-h-[560px] flex-col"
+      bodyClassName="flex flex-1 flex-col gap-3 p-0"
+      actions={run ? <StatusBadge status={run.status} /> : <Badge variant="neutral">Not started</Badge>}
+    >
+      <p className="border-b border-line px-4 py-2 font-mono text-xs text-muted" aria-live="polite">
+        {statusLine(status.data)}
+      </p>
+
+      <ScrollArea className="h-[340px] flex-1 px-4" viewportRef={viewportRef}>
+        <ol aria-label="Conversation" className="flex flex-col gap-3 py-2">
+          {messages.isPending && (
+            <li>
+              <Skeleton className="h-16 w-3/4" />
+            </li>
+          )}
+          {!messages.isPending && conversation.length === 0 && (
+            <li className="py-8 text-center text-sm text-muted">
+              Describe what you want to build. The architect agent asks questions and writes a design summary for Clarity.
+            </li>
+          )}
+          {conversation.map((m, i) => (
+            <MessageBubble key={`${m.turn}-${m.from}-${i}`} message={m} />
+          ))}
+          {isRunning(run?.status) && (
+            <li className="font-mono text-xs text-muted" aria-live="polite">
+              ARCHITECT AGENT is typing…
+            </li>
+          )}
+        </ol>
+      </ScrollArea>
+
+      <div className="flex flex-col gap-3 border-t border-line p-4">
+        {mode === 'start' && (
+          <Field label="Brainstorm sources (optional)" hint="Paths in the repo the agent should read, e.g. docs/brief.md">
+            <ChipInput value={sources} onChange={setSources} placeholder="docs/…" noun="source" disabled={!work.allowed} />
+          </Field>
+        )}
+        <Field label={mode === 'start' ? 'Opening message' : 'Message'}>
+          <Textarea
+            rows={3}
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={onKeyDown}
+            disabled={!work.allowed || mode === 'busy'}
+            placeholder={mode === 'busy' ? 'The agent is replying…' : 'Enter sends, Shift+Enter adds a line'}
+          />
+        </Field>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <Tip content={approveReason}>
+            <Button
+              variant="tertiary"
+              size="sm"
+              disabled={!approve.allowed || !canApproveNow || pending}
+              onClick={() => submit(APPROVE_MESSAGE)}
+            >
+              <CheckCircledIcon /> Approve design summary
+            </Button>
+          </Tip>
+          <Tip content={work.allowed ? undefined : work.reason}>
+            {mode === 'start' ? (
+              <Button variant="primary" size="sm" loading={start.isPending} disabled={!work.allowed} onClick={() => submit()}>
+                {run?.status === 'failed' ? 'Retry the turn' : 'Start Brainstorming'}
+              </Button>
+            ) : (
+              <Button
+                variant="primary"
+                size="sm"
+                loading={send.isPending}
+                disabled={!work.allowed || mode === 'busy' || !draft.trim()}
+                onClick={() => submit()}
+              >
+                <PaperPlaneIcon /> Send
+              </Button>
+            )}
+          </Tip>
+        </div>
+      </div>
+
+      <DesignSummaryCard status={status.data} />
+    </Panel>
+  )
+}
+
+function MessageBubble({ message }: { message: BrainstormMessage }) {
+  if (message.from === 'compose') {
+    return (
+      <li className="rounded-sm border border-dashed border-line-strong px-3 py-2 font-mono text-xs text-muted">
+        <span className="font-semibold text-ink">COMPOSE</span> · {message.text}
+      </li>
+    )
+  }
+  const mine = message.from === 'person'
+  return (
+    <li className={cn('flex flex-col gap-1', mine ? 'items-end' : 'items-start')}>
+      <span className="font-mono text-caption font-semibold tracking-wider text-muted uppercase">
+        {mine ? 'YOU' : 'ARCHITECT AGENT'}
+        {mine && message.by ? ` · ${message.by}` : ''} · turn {message.turn}
+      </span>
+      <p
+        className={cn(
+          'max-w-[85%] rounded-sm px-3 py-2 text-sm whitespace-pre-wrap',
+          mine ? 'bg-ink text-inverse' : 'border border-line bg-paper text-ink',
+        )}
+      >
+        {message.text}
+      </p>
+    </li>
+  )
+}
+
+function DesignSummaryCard({ status }: { status: BrainstormStatus | undefined }) {
+  const s = status?.summary
+  return (
+    <section aria-label="Design summary" className="flex flex-col gap-2 border-t border-line bg-paper px-4 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="font-mono text-xs font-semibold tracking-wider uppercase">Design summary</h3>
+        {!s?.exists ? (
+          <Badge variant="neutral">None yet</Badge>
+        ) : (
+          <span className="flex items-center gap-2">
+            <Badge variant={s.status === 'approved' && s.recorded ? 'positive' : 'attention'}>
+              {s.status === 'approved' && s.recorded ? 'Approved' : 'Draft'}
+            </Badge>
+            {s.revision != null && <span className="font-mono text-xs text-muted">rev {s.revision}</span>}
+            {s.revising && <Badge variant="info">Revising</Badge>}
+          </span>
+        )}
+      </div>
+      {s?.exists && s.approved_by && (
+        <p className="font-mono text-xs text-muted">Approved by {s.approved_by}</p>
+      )}
+      <ul aria-label="Design summary items" className="flex flex-wrap gap-1.5">
+        {ITEM_LETTERS.map((l) => (
+          <li key={l.key}>
+            <Tip content={l.tip}>
+              <span
+                tabIndex={0}
+                aria-label={`${l.name}: ${s?.items?.[l.key] ?? 0}`}
+                className="inline-flex items-center gap-1 rounded-sm border border-line bg-card px-2 py-0.5 font-mono text-xs"
+              >
+                <span className="font-bold">{l.key}</span>
+                <span className="tabular-nums text-muted">{s?.items?.[l.key] ?? 0}</span>
+              </span>
+            </Tip>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
