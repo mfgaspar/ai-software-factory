@@ -182,7 +182,11 @@ def test_start_with_a_message_opens_or_continues(
     body = {"message": "Postgres", "by": "Rui"}
     assert ok(client.post(f"/repos/{repo}/brainstorm", json=body), 202)["run_id"] == run_id
     wait_turn(client, run_id, 2)
-    assert said(client, repo)[1] == (2, "person", "Rui", "Postgres")
+    conversation = said(client, repo)
+    assert conversation[0][:2] == (1, "person") and conversation[0][3] == "A word counter"
+    assert conversation[0][2]  # credited to the run's starter
+    assert conversation[1] == (1, "agent", None, FIRST_REPLY)
+    assert conversation[2] == (2, "person", "Rui", "Postgres")
     assert len(fake.calls) == 2
 
 

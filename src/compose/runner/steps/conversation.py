@@ -76,6 +76,17 @@ async def _message(rc: RunContext, key: str, reply: str) -> dict[str, str] | Non
     return message
 
 
+def _log_person(
+    rc: RunContext, conv: dict[str, Any], row: StepExec, turn: int, by: str, text: str
+) -> None:
+    """Log what the person (or compose, for a fix) said on ``turn``: once per turn, even when
+    the turn is retried."""
+    if conv["logged_turn"] != turn:
+        rc.emit("person_message", exec_id=row.id, turn=turn, by=by, text=text)
+        conv["logged_turn"] = turn
+        rc.save_state()
+
+
 async def execute(rc: RunContext, step: ConversationStep, row: StepExec, scope: Scope) -> Outcome:
     key = scope.key(step.id)
     conv = _conversation(rc, step)
@@ -94,6 +105,9 @@ async def execute(rc: RunContext, step: ConversationStep, row: StepExec, scope: 
         args = (rc.render_text(step.input.args, scope).strip() or None) if step.input.args else None
         task = EngineTask.skill(step.command, args)
         by = rc.run.started_by or answerer(rc.worktree)
+        opening = str(rc.run.inputs.get("opening") or "").strip()
+        if opening:
+            _log_person(rc, conv, row, turn, by, opening)
     else:
         problems = _check_problems(rc)
         if problems:
@@ -119,9 +133,7 @@ async def execute(rc: RunContext, step: ConversationStep, row: StepExec, scope: 
                 )
                 raise RunPaused(step.id, "waiting for your message")
             text, by = message["text"], message["by"]
-        if conv["logged_turn"] != turn:  # once per turn, even when the turn is retried
-            rc.emit("person_message", exec_id=row.id, turn=turn, by=by, text=text)
-            conv["logged_turn"] = turn
+        _log_person(rc, conv, row, turn, by, text)
         rc.save_state()
         task = EngineTask.prompt(text)
 

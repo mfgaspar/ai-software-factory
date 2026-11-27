@@ -95,12 +95,39 @@ async def test_pauses_for_a_message_and_resumes_the_session(env: Env) -> None:
     assert (task.kind, task.text) == ("prompt", "Use Postgres")
     assert options.resume_session == "fake-session"
     assert _conversation(env, run.id) == [
+        (1, "person", "compose-test", "docs/idea.md"),  # the opening, from the run's starter
         (1, "agent", None, "What for?"),
         (2, "person", "Rui", "Use Postgres"),
         (2, "agent", None, "Noted: Postgres."),
     ]
     waiting = views.run_detail(env.db, env.home, run.id)["waiting"]
     assert (waiting["turn"], waiting["reply"]) == (2, "Noted: Postgres.")
+
+
+async def test_the_opening_is_logged_once_as_turn_one(env: Env) -> None:
+    env.fake.scripts = {
+        SKILL: Script(fail="engine crashed"),
+        "Use Postgres": Script(final_text="Noted."),
+    }
+    runner = env.runner()
+    run = await runner.start(env.repo, _builtin(env), {"opening": "A word counter"})
+    assert run.status is RunStatus.FAILED, run.error
+    env.fake.scripts[SKILL] = Script(edit(design.DESIGN_FILE, _summary("draft")), final_text="Ok?")
+    runner.prepare_resume(run.id)
+    run = await runner.execute(run.id)
+    assert run.status is RunStatus.PAUSED, run.error
+    by = views.get_run(env.db, run.id).started_by or questions.answerer(env.worktree(run))
+    assert _conversation(env, run.id) == [
+        (1, "person", by, "A word counter"),
+        (1, "agent", None, "Ok?"),
+    ]
+
+
+async def test_no_opening_logs_no_person_message_on_turn_one(env: Env) -> None:
+    env.fake.scripts = {SKILL: Script(edit(design.DESIGN_FILE, _summary("draft")), final_text="?")}
+    run = await env.runner().start(env.repo, _builtin(env), {"opening": "  "})
+    assert run.status is RunStatus.PAUSED, run.error
+    assert _conversation(env, run.id) == [(1, "agent", None, "?")]
 
 
 async def test_person_approval_completes_the_step(env: Env) -> None:
