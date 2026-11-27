@@ -218,6 +218,42 @@ async def test_wake_ticks_and_a_run_ending_wakes_it(env: Env, server: Server) ->
 # ------------------------------------------------------------------ routes
 
 
+def test_unlaunched_item_runs_fail_at_startup(env: Env, server: Server) -> None:
+    """A work item run recorded but never launched (the server stopped in between) would
+    hold a slot for good: startup fails it, and its item needs attention."""
+    _install(env, QUICK)
+    item = _item(env)
+    runner = server.runner()
+    run = runner.create_run(env.repo, "automated", {"spec": "x"}, started_by="Ana")
+    item.run_ids = [run.id]
+    store.update(env.db, item)
+    other = runner.create_run(env.repo, "automated", {"spec": "y"})  # not a work item's
+    assert scheduling.slots_in_use(env.db) == 1
+
+    assert scheduling.fail_unlaunched_runs(env.db, env.home) == [run.id]
+    assert scheduling.slots_in_use(env.db) == 0
+    failed = store.get(env.db, Run, run.id)
+    assert failed is not None and failed.status is RunStatus.FAILED
+    assert env.files(failed).read_state().status == "failed"
+    got = status.derive(env.db, env.home, _fresh(env, item.id))
+    assert (got.status, got.reason) == ("needs_attention", status.RESTARTED)
+    untouched = store.get(env.db, Run, other.id)
+    assert untouched is not None and untouched.status is RunStatus.CREATED
+
+
+def test_server_start_fails_unlaunched_item_runs(home: Home, compose_home: Path, env: Env) -> None:
+    _install(env, QUICK)
+    item = _item(env)
+    run = env.runner().create_run(env.repo, "automated", {"spec": "x"})
+    item.run_ids = [run.id]
+    store.update(env.db, item)
+    (compose_home / "config.yml").write_text("defaults: {engine: fake}\n")
+    with TestClient(create_app(home, engines=EngineRegistry({"fake": FakeEngine({})}))):
+        pass
+    failed = store.get(env.db, Run, run.id)
+    assert failed is not None and failed.status is RunStatus.FAILED
+
+
 @pytest.fixture
 def issuer() -> FakeIssuer:
     return FakeIssuer()

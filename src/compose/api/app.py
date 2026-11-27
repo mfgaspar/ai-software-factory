@@ -48,7 +48,7 @@ from compose.tracking import records, views
 from compose.workflows import loader
 from compose.workflows.loader import WorkflowError
 from compose.workitems import service as work_items
-from compose.workitems.scheduler import Scheduler
+from compose.workitems.scheduler import Scheduler, fail_unlaunched_runs
 from compose.workitems.service import REPO_OWNED_INPUTS, WorkItemError
 
 log = logging.getLogger("compose.api")
@@ -285,7 +285,13 @@ class Server:
         for task in tasks:
             with suppress(asyncio.CancelledError, Exception):
                 await task
-        recover_stale_runs(self.db, self.home)
+        _recover(self.db, self.home)
+
+
+def _recover(db: Database, home: Home) -> int:
+    """Fail the runs no process executes any more: running ones whose process died, and work
+    item runs created but never launched (no task here executes runs yet, or any more)."""
+    return len(recover_stale_runs(db, home)) + len(fail_unlaunched_runs(db, home))
 
 
 def _verifier(config: Config) -> TokenVerifier | None:
@@ -321,9 +327,9 @@ def create_app(
         registry_ = engines() if callable(engines) else engines or default_registry()
         config = load_config(resolved_home)
         server = Server(resolved_home, db, registry_, config, verifier or _verifier(config))
-        recovered = recover_stale_runs(db, resolved_home)
+        recovered = _recover(db, resolved_home)
         if recovered:
-            log.warning("marked %d interrupted run(s) failed", len(recovered))
+            log.warning("marked %d interrupted run(s) failed", recovered)
         app.state.server = server
         server.scheduler.start()
         try:

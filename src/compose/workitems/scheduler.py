@@ -18,7 +18,8 @@ from compose.access.principal import SCHEDULER
 from compose.clarity.preflight import PreflightError
 from compose.core import store
 from compose.core.config import ConfigError
-from compose.core.db import Database
+from compose.core.db import Database, utcnow
+from compose.core.home import Home
 from compose.core.locks import LockHeld
 from compose.core.models import Run, RunStatus
 from compose.engines.registry import EngineError
@@ -27,6 +28,8 @@ from compose.repos.git import GitError
 from compose.repos.registry import RepoError
 from compose.repos.worktrees import WorktreeError
 from compose.runner.errors import InputError, RunError
+from compose.runner.recovery import DIED
+from compose.runner.state import RunFiles
 from compose.workflows.loader import WorkflowError
 from compose.workitems import service
 from compose.workitems.models import WorkItem
@@ -60,6 +63,39 @@ def slots_in_use(db: Database) -> int:
         (RunStatus.CREATED.value, RunStatus.RUNNING.value),
     ).fetchone()
     return int(row["n"])
+
+
+def fail_unlaunched_runs(db: Database, home: Home) -> list[str]:
+    """Fail work item runs left ``created`` by a server that stopped before executing them
+    (call when no task here executes runs: at startup, or once shutdown has stopped them).
+    Else each would hold a slot for good; failed, its item needs attention and can be
+    retried. The ids failed."""
+    failed: list[str] = []
+    for run in slot_holders(db, RunStatus.CREATED):
+        run.status = RunStatus.FAILED
+        run.error = DIED
+        run.ended_at = utcnow()
+        store.update(db, run)
+        files = RunFiles(home.run_dir(run.id))
+        if files.state.exists():
+            state = files.read_state()
+            state.status, state.error = RunStatus.FAILED.value, DIED
+            files.write_state(state)
+            files.append_event({"type": "run_recovered", "run_id": run.id, "status": "failed"})
+        failed.append(run.id)
+    return failed
+
+
+def slot_holders(db: Database, *statuses: RunStatus) -> list[Run]:
+    """Work item runs in one of ``statuses``."""
+    marks = ", ".join("?" for _ in statuses)
+    return store.select(
+        db,
+        Run,
+        f"status IN ({marks}) AND id IN "
+        f"(SELECT j.value FROM {WorkItem.TABLE} AS w, json_each(w.run_ids_json) AS j)",
+        tuple(s.value for s in statuses),
+    )
 
 
 def _waiting(item: WorkItem) -> bool:
