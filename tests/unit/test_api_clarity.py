@@ -181,8 +181,9 @@ def test_builds_on_a_current_pass(client: TestClient, repo: str, git_repo: Path)
 
 
 def test_status_without_brainstorm(client: TestClient, repo: str) -> None:
-    assert ok(client.get(f"/repos/{repo}/clarity"))["brainstorm"] == {
-        "summary": {"exists": False},
+    found = ok(client.get(f"/repos/{repo}/clarity"))["brainstorm"]
+    assert found["summary"]["exists"] is False
+    assert {k: v for k, v in found.items() if k != "summary"} == {
         "accounted": False,
         "active_run": None,
         "turn": None,

@@ -226,6 +226,15 @@ def conversation(home: Home, run: Run) -> list[dict[str, Any]]:
                     "at": event.get("ts"),
                 }
             )
+        elif kind == "fix_message":  # compose asking for a format fix, not a person
+            said.append(
+                {
+                    "turn": event.get("turn"),
+                    "from": "compose",
+                    "text": event.get("text"),
+                    "at": event.get("ts"),
+                }
+            )
         elif kind == "agent_reply":
             said.append(
                 {

@@ -74,7 +74,8 @@ async def test_brainstorm_end_to_end_approves_and_commits(env: Env) -> None:
     summary = design.load(workdir / design.DESIGN_FILE)
     assert summary is not None
     assert (summary.status, summary.revision, summary.approved_by) == ("approved", 1, "Rui")
-    assert summary.approved_at
+    said = env.files(run).read_state().conversations["talk"]["approved_at"]
+    assert said and str(summary.approved_at) == said  # the approving message's time
     assert env.exec_of(run, "check")[-1].output == {"ok": True, "approved": True, "problems": []}
     assert git.git(workdir, "log", "-1", "--format=%s") == f"clarity: brainstorm run {run_id}"
     sha = env.exec_of(run, "commit")[-1].output["sha"]

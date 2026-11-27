@@ -306,8 +306,6 @@ def _after_check(
                 highlight=False,
             )
         return
-    if problems:
-        design.set_draft(path)  # an approval compose didn't record never counts
     if as_json:
         print_json({"run_id": run_id, "approved": False, "problems": problems, "file": str(shown)})
     elif problems:

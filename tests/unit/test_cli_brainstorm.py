@@ -382,6 +382,8 @@ def test_interactive_approved_with_problems_keeps_a_draft(
     assert "G-1 is a duplicate ID" in result.output
     summary = design.load(worktree(compose_home, repo) / design.DESIGN_FILE)
     assert summary is not None and summary.status == "draft"
+    committed = git.git(repo, "show", f"clarity:{design.DESIGN_FILE}")
+    assert "status: draft" in committed  # the commit carries no unrecorded approval
 
 
 def test_interactive_unapproved_keeps_the_draft(

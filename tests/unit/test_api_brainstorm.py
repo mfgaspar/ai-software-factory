@@ -190,6 +190,13 @@ def test_start_with_a_message_opens_or_continues(
     assert len(fake.calls) == 2
 
 
+def test_new_brainstorm_is_credited_to_by(client: TestClient, repo: str) -> None:
+    body = {"message": "A word counter", "by": "Ana"}
+    run_id = ok(client.post(f"/repos/{repo}/brainstorm", json=body), 202)["run_id"]
+    wait_turn(client, run_id, 1)
+    assert said(client, repo)[0] == (1, "person", "Ana", "A word counter")
+
+
 def test_message_while_running_is_409(client: TestClient, repo: str) -> None:
     run_id = ok(client.post(f"/repos/{repo}/brainstorm", json={}), 202)["run_id"]
     wait_turn(client, run_id, 1)

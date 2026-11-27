@@ -200,15 +200,13 @@ async def test_failed_turn_keeps_the_message_for_resume(env: Env) -> None:
     assert state.conversations["talk"]["session_id"] == "s-2"
 
 
-async def test_engine_without_resume_refuses_before_turn_one(env: Env) -> None:
+async def test_engine_without_resume_refuses_at_start(env: Env) -> None:
     env.fake = FakeEngine(resumes_sessions=False)
-    run = await env.runner().start(env.repo, _builtin(env))
-    assert run.status is RunStatus.FAILED
-    assert (run.error or "").endswith(
-        f"fake can't continue a session; abort it with compose abort {run.id},"
-        " then use compose brainstorm --mode interactive"
-    )
+    with pytest.raises(RunError, match="fake can't continue a session") as raised:
+        await env.runner().start(env.repo, _builtin(env))
+    assert "compose brainstorm --mode interactive" in str(raised.value)
     assert env.fake.calls == []
+    assert env.db.execute("SELECT COUNT(*) FROM runs").fetchone()[0] == 0  # nothing written
 
 
 async def test_message_for_a_run_not_waiting_is_refused(env: Env) -> None:
@@ -303,8 +301,8 @@ async def test_fix_turn_keeps_the_approval_and_is_logged(
     assert _conv(env, run.id)["approved_by"] == "Rui"
     assert _conv(env, run.id)["fixes"] == 1
     assert env.exec_of(run, "talk")[-1].output["approved"] is True
-    people = [(t, f, b) for t, f, b, _ in _conversation(env, run.id) if f == "person"]
-    assert people == [(2, "person", "Rui"), (3, "person", "compose")]
+    said = [(t, f, b) for t, f, b, _ in _conversation(env, run.id) if f != "agent"]
+    assert said == [(2, "person", "Rui"), (3, "compose", None)]
     assert _conversation(env, run.id)[-2][3] == FIX_TEXT
 
 

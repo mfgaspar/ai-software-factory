@@ -16,6 +16,7 @@ the recorded summary while a revision is worked on.
 from __future__ import annotations
 
 import asyncio
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
 from compose.clarity import design
@@ -33,7 +34,6 @@ if TYPE_CHECKING:
 
 CHECK_STEP = "check"
 FIX_PROMPT = "Fix only the format of the design summary; change no item's meaning:\n- "
-FIX_BY = "compose"
 
 
 def _conversation(rc: RunContext, step: ConversationStep) -> dict[str, Any]:
@@ -44,6 +44,8 @@ def _conversation(rc: RunContext, step: ConversationStep) -> dict[str, Any]:
             "turn": 0,
             "fixes": 0,
             "approved_by": None,
+            "approved_at": None,  # when the approving message was said
+            "said_at": None,  # when this turn's person message was logged
             "reply": None,
             "file": None,
             "logged_turn": 0,
@@ -80,13 +82,18 @@ async def _message(rc: RunContext, key: str, reply: str) -> dict[str, str] | Non
     return message
 
 
-def _log_person(
-    rc: RunContext, conv: dict[str, Any], row: StepExec, turn: int, by: str, text: str
+def _log_said(
+    rc: RunContext, conv: dict[str, Any], row: StepExec, turn: int, by: str | None, text: str
 ) -> None:
-    """Log what the person (or compose, for a fix) said on ``turn``: once per turn, even when
-    the turn is retried."""
+    """Log what was said on ``turn``: a ``person_message`` with who said it, or a
+    ``fix_message`` (``by`` None) for compose's fix turn. Once per turn, even when the turn
+    is retried."""
     if conv["logged_turn"] != turn:
-        rc.emit("person_message", exec_id=row.id, turn=turn, by=by, text=text)
+        if by is None:
+            rc.emit("fix_message", exec_id=row.id, turn=turn, text=text)
+        else:
+            rc.emit("person_message", exec_id=row.id, turn=turn, by=by, text=text)
+            conv["said_at"] = datetime.now(UTC).isoformat(timespec="seconds")
         conv["logged_turn"] = turn
         rc.save_state()
 
@@ -123,7 +130,7 @@ async def execute(rc: RunContext, step: ConversationStep, row: StepExec, scope: 
         by = rc.run.started_by or answerer(rc.worktree)
         opening = str(rc.run.inputs.get("opening") or "").strip()
         if opening:
-            _log_person(rc, conv, row, turn, by, opening)
+            _log_said(rc, conv, row, turn, by, opening)
     else:
         problems = _check_problems(rc)
         if problems:
@@ -135,7 +142,8 @@ async def execute(rc: RunContext, step: ConversationStep, row: StepExec, scope: 
                 return Outcome.failed(
                     f"the design summary still has problems after {fixes} fix turn(s):\n- {listed}"
                 )
-            text, by, fixing = FIX_PROMPT + listed, FIX_BY, True
+            text, fixing = FIX_PROMPT + listed, True
+            _log_said(rc, conv, row, turn, None, text)
         else:
             message = await _message(rc, key, conv["reply"] or "")
             if message is None:
@@ -149,7 +157,7 @@ async def execute(rc: RunContext, step: ConversationStep, row: StepExec, scope: 
                 )
                 raise RunPaused(step.id, "waiting for your message")
             text, by = message["text"], message["by"]
-        _log_person(rc, conv, row, turn, by, text)
+            _log_said(rc, conv, row, turn, by, text)
         rc.save_state()
         task = EngineTask.prompt(text)
 
@@ -189,4 +197,5 @@ async def execute(rc: RunContext, step: ConversationStep, row: StepExec, scope: 
     else:
         conv["fixes"] = 0
         conv["approved_by"] = by if approved else None
+        conv["approved_at"] = conv.get("said_at") if approved else None
     return Outcome.ok(turn=turn, approved=approved, session_id=conv["session_id"], reply=reply)

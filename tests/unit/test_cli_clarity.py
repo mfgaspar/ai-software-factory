@@ -76,6 +76,17 @@ def test_approved_summary_is_the_first_source(
     assert called(fake)[0].startswith("clarity .clarity/design-summary.md docs/")
 
 
+def test_merged_summary_is_the_first_source_without_a_clarity_branch(
+    cli: Callable[..., Result], fake: FakeEngine, repo: Path
+) -> None:
+    commit_summary(repo, recorded=True)
+    git.git(repo, "merge", "--ff-only", "clarity")
+    git.git(repo, "branch", "-D", "clarity")
+    result = cli("clarity", "docs/", "--mode", "auto", "--json")
+    assert result.exit_code == 0, result.output
+    assert as_json(result)["inputs"]["sources"] == ".clarity/design-summary.md docs/"
+
+
 def test_draft_summary_is_skipped_with_a_warning(
     cli: Callable[..., Result], fake: FakeEngine, repo: Path
 ) -> None:
@@ -135,8 +146,8 @@ def test_status_reports_the_brainstorm(
     cli: Callable[..., Result], fake: FakeEngine, repo: Path
 ) -> None:
     before = as_json(cli("clarity", "status", "--json"))
-    assert before["brainstorm"] == {
-        "summary": {"exists": False},
+    assert before["brainstorm"]["summary"]["exists"] is False
+    assert {k: v for k, v in before["brainstorm"].items() if k != "summary"} == {
         "accounted": False,
         "active_run": None,
         "turn": None,

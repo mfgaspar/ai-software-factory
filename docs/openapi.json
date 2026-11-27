@@ -157,7 +157,7 @@
                 "type": "null"
               }
             ],
-            "description": "Who says the message, for a paused or failed brainstorm (default: the git user). A new brainstorm's opening message is credited to the run's starter.",
+            "description": "Who says the message (default: the git user). For a new brainstorm, who starts it: the opening message and the run are credited to them.",
             "title": "By"
           },
           "message": {
@@ -900,7 +900,7 @@
     },
     "/repos/{repo}/brainstorm/messages": {
       "get": {
-        "description": "The conversation of the active brainstorm, else the latest one, in the order it\nwas said: ``[{turn, from: person|agent, by?, text, at}]``. Replies stream through\n``GET /runs/{run_id}/events?stream=true``.",
+        "description": "The conversation of the active brainstorm, else the latest one, in the order it\nwas said: ``[{turn, from: person|agent|compose, by?, text, at}]`` (compose: a fix\nturn's request). Replies stream through\n``GET /runs/{run_id}/events?stream=true``.",
         "operationId": "brainstorm_messages_repos__repo__brainstorm_messages_get",
         "parameters": [
           {

@@ -121,8 +121,8 @@ class StartBrainstorm(BaseModel):
     )
     by: str | None = Field(
         None,
-        description="Who says the message, for a paused or failed brainstorm (default: the"
-        " git user). A new brainstorm's opening message is credited to the run's starter.",
+        description="Who says the message (default: the git user). For a new brainstorm, who"
+        " starts it: the opening message and the run are credited to them.",
     )
 
     not_blank = field_validator("message", "by")(_not_blank)
@@ -721,7 +721,9 @@ def create_app(
         if current is None:
             runner = server.runner()
             inputs = {"sources": " ".join(body.sources), "opening": body.message or ""}
-            run = runner.create_run(found, clarity.BRAINSTORM, {**inputs, "reasoning": ""})
+            run = runner.create_run(
+                found, clarity.BRAINSTORM, {**inputs, "reasoning": ""}, started_by=body.by
+            )
             return await started(server, runner, run.id)
         if server.busy(current.id):
             raise HTTPException(409, NONE_WAITING)
@@ -747,7 +749,8 @@ def create_app(
     @app.get("/repos/{repo}/brainstorm/messages", tags=["brainstorm"], dependencies=auth)
     def brainstorm_messages(repo: str, server: S) -> list[dict[str, Any]]:
         """The conversation of the active brainstorm, else the latest one, in the order it
-        was said: ``[{turn, from: person|agent, by?, text, at}]``. Replies stream through
+        was said: ``[{turn, from: person|agent|compose, by?, text, at}]`` (compose: a fix
+        turn's request). Replies stream through
         ``GET /runs/{run_id}/events?stream=true``."""
         found = registry.get_repo(server.db, repo)
         run = brainstorm_run(server, found)

@@ -65,8 +65,8 @@ of up to 500 turns, followed by `commit`:
   API, the opening message). Every later turn sends the person's next message and resumes the
   same engine session. Each turn is a step execution with its own cost, tokens, transcript and
   trace. Both sides are in the run's event log: `person_message` (with `by` and the turn) and
-  `agent_reply`. An opening message is turn 1's `person_message`, credited to the run's
-  starter.
+  `agent_reply`; a fix turn's request is a `fix_message`. An opening message is turn 1's
+  `person_message`, credited to the run's starter.
 - **Between turns the run is paused**, waiting for a message:
   `waiting: {step_id: "talk", kind: "message", turn, reply}`, where `turn` is the last turn
   that finished and `reply` its last message. `compose status <run>` shows

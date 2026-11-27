@@ -7,7 +7,8 @@ stamped with the fingerprint it came from;
 ``check-questions`` checks the coverage record and the pending questions against the
 manifest's areas, and reports what it finds without ever failing the run;
 ``check-design-summary`` checks an approved design summary and, when it is clean, records the
-approval (a brainstorm's ``talk`` step gets a fix turn for the problems it reports);
+approval (a brainstorm's ``talk`` step gets a fix turn for the problems it reports; without a
+conversation, the summary goes back to draft);
 ``require-design-summary`` fails a brainstorm whose conversation ended (out of turns) before
 ``check-design-summary`` recorded an approval;
 ``commit`` commits the clarity paths on the clarity branch; ``merge`` fast-forwards the
@@ -69,7 +70,8 @@ async def execute(rc: RunContext, step: ClarityStep, row: StepExec, scope: Scope
         unaccounted = coverage.design_problems(workdir / fingerprint.CLARITY_DIR)
         extra: dict[str, Any] = {}
         if unaccounted:  # the model's PASS can't stand while a design item is unaccounted for
-            items = len({p["id"] for p in unaccounted})
+            # items, not problems: "-" is the record as a whole (a stale revision), no item
+            items = len({p["id"] for p in unaccounted if p["id"] != "-"})
             found = verdict.Verdict("FAIL", (found.incomplete or 0) + items, tuple(unaccounted))
             extra = {"design_problems": len(unaccounted)}
         fp = fingerprint.of_dir(workdir)
@@ -125,9 +127,15 @@ def _check_design(rc: RunContext, row: StepExec) -> Outcome:
     problems = design.problems(path.read_bytes().decode("utf-8"), previous)
     rc.emit("clarity_design_checks", exec_id=row.id, count=len(problems), problems=problems)
     if problems:
+        if TALK_STEP not in rc.state.conversations:
+            # no conversation to fix it (brainstorm-check): the commit after this step must
+            # not carry an approval compose never recorded
+            design.set_draft(path)
         return Outcome.ok(ok=False, approved=True, problems=problems)
     by = talk.get("approved_by") or rc.run.started_by or answerer(workdir)
-    design.approve(workdir, str(by), datetime.now(UTC))
+    said = talk.get("approved_at")  # the approving message's time; else now (interactive)
+    at = datetime.fromisoformat(said) if said else datetime.now(UTC)
+    design.approve(workdir, str(by), at)
     return Outcome.ok(ok=True, approved=True, problems=[])
 
 

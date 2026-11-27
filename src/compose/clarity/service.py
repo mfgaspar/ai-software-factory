@@ -188,11 +188,10 @@ def clarity_sources(
     """``sources`` with the recorded design summary first, and any warnings.
 
     A summary that isn't recorded (a brainstorm that never finished) is left out, with a
-    warning. Without a clarity worktree there is nothing to read.
+    warning. Without a clarity branch (clarity merged and the branch is gone), the summary is
+    read from the repo's checkout, which the new clarity branch starts from.
     """
-    where = workdir(home, repo, clarity_branch)
-    if where is None:
-        return sources, []
+    where = workdir(home, repo, clarity_branch) or Path(repo.path)
     path = where / design.DESIGN_FILE
     if design.is_recorded(path):
         return [design.DESIGN_FILE, *(s for s in sources if s != design.DESIGN_FILE)], []
@@ -218,15 +217,12 @@ def brainstorm_status(db: Database, home: Home, repo: Repo, clarity_branch: str)
     """The design summary, the brainstorm run in progress and whether clarity accounts for it."""
     found = foundation_run(db, repo)
     running = found if found is not None and found.workflow_id == BRAINSTORM else None
-    where = workdir(home, repo, clarity_branch)
-    if where is None:
-        data: dict[str, Any] = {"summary": {"exists": False}, "accounted": False}
-    else:
-        recorded = design.is_recorded(where / design.DESIGN_FILE)
-        data = {
-            "summary": design.brief(where),
-            "accounted": recorded and not coverage.design_problems(where / fingerprint.CLARITY_DIR),
-        }
+    where = workdir(home, repo, clarity_branch) or Path(repo.path)  # merged, branch gone
+    recorded = design.is_recorded(where / design.DESIGN_FILE)
+    data: dict[str, Any] = {
+        "summary": design.brief(where),
+        "accounted": recorded and not coverage.design_problems(where / fingerprint.CLARITY_DIR),
+    }
     data["active_run"] = views.run_brief(db, running) if running else None
     data["turn"] = _brainstorm_turn(home, running) if running else None
     return data

@@ -731,8 +731,11 @@ class Runner:
         inputs: dict[str, Any] | None = None,
         *,
         feature: str | None = None,
+        started_by: str | None = None,
     ) -> Run:
         """Validate inputs, pick the feature and write the run (status ``created``).
+
+        ``started_by`` is who starts it; without it, the repo's git user (else the OS user).
 
         No workflow means the configured default (``defaults.workflow``). A feature run
         passes the pre-run check first (:mod:`compose.clarity.preflight`): problems raise
@@ -751,6 +754,7 @@ class Runner:
             if feature:
                 raise RunError(f"{definition.id} is a repo-scoped workflow; it takes no feature")
             self._check_no_repo_run(repo)
+            self._check_resumable(definition)
             feat = None
             warnings: list[str] = []
         else:
@@ -769,7 +773,7 @@ class Runner:
             workflow_id=definition.id,
             workflow_version=definition.workflow.version,
             inputs=resolved,
-            started_by=_starter(Path(repo.path)),
+            started_by=started_by or _starter(Path(repo.path)),
         )
         files = RunFiles(self.home.run_dir(run.id))
         files.create(loaded.path.read_text(), resolved)
@@ -804,6 +808,24 @@ class Runner:
             active = (str(held.run_id), workflow_id, RunStatus.RUNNING)
         if active is not None:
             raise RunError(clarity_service.foundation_refusal(repo, *active))
+
+    def _check_resumable(self, definition: Workflow) -> None:
+        """Refuse, before anything is written, a workflow whose conversation step runs on an
+        engine that can't continue a session."""
+        default = definition.workflow.engine or self.config.defaults.engine
+        for _, step, _ in definition.iter_steps():
+            if step.kind != "conversation":
+                continue
+            name = getattr(step, "engine", None) or default
+            try:
+                engine = self.engines.get(name)
+            except EngineError:
+                continue  # reported by the step that needs it
+            if not engine.resumes_sessions:
+                raise RunError(
+                    f"{name} can't continue a session, so {definition.id} can't hold a"
+                    " conversation on it; use compose brainstorm --mode interactive"
+                )
 
     def create_child_run(
         self,

@@ -280,6 +280,22 @@ async def test_model_pass_becomes_fail_on_design_problems(env: Env) -> None:
     assert git.rev_parse(env.repo_path, "main") == main
 
 
+async def test_a_stale_design_revision_fails_without_counting_an_item(env: Env) -> None:
+    _commit_foundation(env, "stale")
+    root = env.repo_path
+    (root / ".clarity/design-summary.md").write_text(SUMMARY.replace("revision: 1", "revision: 2"))
+    items = "    - id: C-1\n      covered_by: [product/prd.md]\n"
+    (root / ".clarity/coverage.yml").write_text(f"areas: []\n{DESIGN_RECORD}{items}")
+    git.git(root, "add", ".clarity")
+    git.git(root, "commit", "-q", "-m", "design summary, revision 2")
+    env.fake.scripts = _validate_only("CLARITY: PASS")
+    run = await env.runner().start(env.repo, _workflow("clarity-validate"))
+    assert run.status is RunStatus.COMPLETED, run.error
+    output = _output(env, run, "verdict")
+    assert output["result"] == "FAIL" and output["incomplete"] == 0
+    assert [p["id"] for p in output["design_problems"]] == ["-"]
+
+
 async def test_verdict_file_unchanged_without_summary(env: Env) -> None:
     _commit_foundation(env, "stale")
     env.fake.scripts = _validate_only("CLARITY: PASS")
