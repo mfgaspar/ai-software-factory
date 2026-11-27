@@ -1003,6 +1003,7 @@ class Runner:
             state.workdir = str(worktree)
             self._install_engines(definition, worktree, run.engine)
             run.abort_requested = False
+            run.pause_requested = False  # a pause asked for while it wasn't executing
             state.error = None
             state.paused_at = None
             state.paused_by = None

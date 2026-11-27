@@ -234,3 +234,14 @@ async def test_run_engine_overrides_default(env: Env) -> None:
     auto = runner.create_run(env.repo, wf, engine="auto")
     assert auto.engine is None
     assert store.get(env.db, Run, auto.id).engine is None  # type: ignore[union-attr]
+
+
+async def test_stale_pause_flag_does_not_pause_a_new_execution(env: Env) -> None:
+    """A pause asked for while the run wasn't executing (say, just as it failed) is not
+    carried into its next execution."""
+    runner = env.runner()
+    run = runner.create_run(env.repo, env.workflow(THREE_STEPS.replace("sleep 0.5", "true")))
+    env.db.execute("UPDATE runs SET pause_requested = 1 WHERE id = ?", (run.id,))
+    done = await runner.execute(run.id)
+    assert done.status is RunStatus.COMPLETED, done.error
+    assert _flag(env, run) == 0
