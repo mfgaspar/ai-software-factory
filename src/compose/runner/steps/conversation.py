@@ -8,6 +8,11 @@ lives in ``RunState.conversations[step id]``; a message waits in ``RunState.mess
 its turn succeeds, so a failed turn reruns with the same message. A message queued in
 ``RunState.queued_message`` moves there when a person's turn takes it.
 
+A message may say it can't approve (``can_approve`` False: its speaker lacks the Tech lead
+role on a shared server). An approval on that turn is refused: compose puts the summary
+back to draft and emits ``approval_refused``, and the step waits for the next message as
+for any unapproved turn. A message without the key (CLI, local, older state) can approve.
+
 compose owns ``revision``, ``approved_by`` and ``approved_at``: whatever a turn (any turn,
 failed or not) does to them in the working file is undone after it, and so is any change to
 the recorded summary while a revision is worked on.
@@ -49,6 +54,7 @@ def _conversation(rc: RunContext, step: ConversationStep) -> dict[str, Any]:
             "reply": None,
             "file": None,
             "logged_turn": 0,
+            "can_approve": True,  # whether this turn's person message may approve
         },
     )
 
@@ -60,7 +66,7 @@ def _check_problems(rc: RunContext) -> list[str]:
     return [str(p) for p in found]
 
 
-async def _message(rc: RunContext, key: str, reply: str) -> dict[str, str] | None:
+async def _message(rc: RunContext, key: str, reply: str) -> dict[str, Any] | None:
     """The person's message for this turn: given on resume, else queued while the run had
     failed, else asked on a terminal."""
     message = rc.state.messages.get(key)
@@ -114,6 +120,7 @@ async def execute(rc: RunContext, step: ConversationStep, row: StepExec, scope: 
     turn = conv["turn"] + 1
     first = conv["turn"] == 0
     fixing = False
+    can_approve = True  # turn 1 and fix turns have no say of their own
     if first:
         settings = rc.engine_settings(step, scope)
         if not rc.runner.engines.get(settings.engine).resumes_sessions:
@@ -143,6 +150,7 @@ async def execute(rc: RunContext, step: ConversationStep, row: StepExec, scope: 
                     f"the design summary still has problems after {fixes} fix turn(s):\n- {listed}"
                 )
             text, fixing = FIX_PROMPT + listed, True
+            can_approve = bool(conv.get("can_approve", True))  # the last person's say
             _log_said(rc, conv, row, turn, None, text)
         else:
             message = await _message(rc, key, conv["reply"] or "")
@@ -157,6 +165,8 @@ async def execute(rc: RunContext, step: ConversationStep, row: StepExec, scope: 
                 )
                 raise RunPaused(step.id, "waiting for your message")
             text, by = message["text"], message["by"]
+            can_approve = bool(message.get("can_approve", True))
+            conv["can_approve"] = can_approve
             _log_said(rc, conv, row, turn, by, text)
         rc.save_state()
         task = EngineTask.prompt(text)
@@ -188,6 +198,11 @@ async def execute(rc: RunContext, step: ConversationStep, row: StepExec, scope: 
     rc.emit("agent_reply", exec_id=row.id, turn=turn, text=reply)
 
     approved = design.is_approved(path)
+    if approved and not first and not can_approve:
+        design.set_draft(path)
+        approved = False
+        refused_by = None if fixing else by  # on a fix turn compose spoke, not a person
+        rc.emit("approval_refused", exec_id=row.id, turn=turn, by=refused_by, needs="tech_lead")
     if first:
         if approved:  # turn 1 can't be approved: no person has spoken yet
             design.set_draft(path)

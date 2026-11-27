@@ -8,7 +8,6 @@ Gates never block: a run without a decision pauses and waits for
 
 import asyncio
 import logging
-import secrets
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager, suppress
 from datetime import datetime
@@ -16,11 +15,17 @@ from pathlib import Path
 from typing import Annotated, Any, Literal
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from compose import __version__
+from compose.access import audit
+from compose.access.oidc import OidcError, TokenVerifier
+from compose.access.principal import Action, Forbidden, Principal, can, require
 from compose.api import events as run_events
+from compose.api import routes_access
+from compose.api.deps import P, S, current_principal, speaker
 from compose.clarity import service as clarity
 from compose.clarity.preflight import PreflightError
 from compose.core import store
@@ -194,11 +199,19 @@ EXPECTED: tuple[type[Exception], ...] = (
 class Server:
     """What the routes share: the store, the engines and the runs executing here."""
 
-    def __init__(self, home: Home, db: Database, engines: EngineRegistry, config: Config):
+    def __init__(
+        self,
+        home: Home,
+        db: Database,
+        engines: EngineRegistry,
+        config: Config,
+        verifier: TokenVerifier | None = None,
+    ):
         self.home = home
         self.db = db
         self.engines = engines
         self.config = config
+        self.verifier = verifier  # people sign in when set; see compose.api.deps
         self.tasks: dict[str, asyncio.Task[None]] = {}
 
     def runner(self) -> Runner:
@@ -260,19 +273,39 @@ class Server:
         recover_stale_runs(self.db, self.home)
 
 
+def _verifier(config: Config) -> TokenVerifier | None:
+    auth = config.auth
+    if not auth.issuer:
+        return None
+    return TokenVerifier(auth.issuer, auth.client_ids, groups_claim=auth.groups_claim)
+
+
+def _cors_origins(home: Home | None) -> list[str]:
+    """``server.cors_origins``, read when the app is built (middleware can't change later)."""
+    if home is None:
+        return []
+    try:
+        return load_config(home).server.cors_origins
+    except ConfigError:
+        return []  # the server refuses to start with it anyway
+
+
 def create_app(
     home: Home | None = None,
     *,
     engines: Callable[[], EngineRegistry] | EngineRegistry | None = None,
+    verifier: TokenVerifier | None = None,
 ) -> FastAPI:
-    """Build the API. ``engines`` replaces the default engine registry (tests)."""
+    """Build the API. ``engines`` replaces the default engine registry (tests); ``verifier``
+    replaces the token verifier built from ``auth.issuer`` (tests)."""
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         resolved_home = home or ensure_home()
         db = open_database(resolved_home)
         registry_ = engines() if callable(engines) else engines or default_registry()
-        server = Server(resolved_home, db, registry_, load_config(resolved_home))
+        config = load_config(resolved_home)
+        server = Server(resolved_home, db, registry_, config, verifier or _verifier(config))
         recovered = recover_stale_runs(db, resolved_home)
         if recovered:
             log.warning("marked %d interrupted run(s) failed", len(recovered))
@@ -299,20 +332,50 @@ def create_app(
     for error in EXPECTED:
         app.add_exception_handler(error, expected_errors)
 
-    def get_server(request: Request) -> Server:
-        server: Server = request.app.state.server
-        return server
+    async def forbidden(request: Request, exc: Exception) -> JSONResponse:
+        return JSONResponse({"detail": str(exc)}, status_code=403)
 
-    def authorize(request: Request, authorization: Annotated[str | None, Header()] = None) -> None:
-        token = get_server(request).config.server.token
-        if not token:
-            return
-        scheme, _, given = (authorization or "").partition(" ")
-        if scheme.lower() != "bearer" or not secrets.compare_digest(given, token):
-            raise HTTPException(401, "missing or wrong bearer token")
+    async def refused_token(request: Request, exc: Exception) -> JSONResponse:
+        return JSONResponse({"detail": f"invalid token: {exc}"}, status_code=401)
 
-    S = Annotated[Server, Depends(get_server)]
-    auth = [Depends(authorize)]
+    app.add_exception_handler(Forbidden, forbidden)
+    app.add_exception_handler(OidcError, refused_token)
+
+    origins = _cors_origins(home)
+    if origins:
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=origins,
+            allow_methods=["*"],
+            allow_headers=["*"],
+        )
+
+    auth = [Depends(current_principal)]  # read routes: anyone signed in
+    app.include_router(routes_access.router)
+
+    def done(
+        server: Server,
+        p: Principal,
+        action: str,
+        repo: Repo | None = None,
+        run_id: str | None = None,
+        **detail: Any,
+    ) -> None:
+        """The audit row for a change made through the API."""
+        audit.record(
+            server.db,
+            actor_id=p.id,
+            actor_name=p.name,
+            action=action,
+            repo_id=repo.id if repo is not None else None,
+            run_id=run_id,
+            detail=detail,
+        )
+
+    def run_repo(server: Server, run_id: str) -> tuple[Run, Repo | None]:
+        """The run (404 when unknown) and the repo it belongs to."""
+        run = views.get_run(server.db, run_id)
+        return run, store.get(server.db, Repo, run.repo_id)
 
     # ------------------------------------------------------------ health
 
@@ -332,14 +395,17 @@ def create_app(
         return [repo_json(r) for r in registry.list_repos(server.db)]
 
     @app.post("/repos", tags=["repos"], dependencies=auth, status_code=201)
-    def add_repo(body: AddRepo, server: S) -> dict[str, Any]:
-        """Register a local checkout (``path``) or clone a git ``url``."""
+    def add_repo(body: AddRepo, server: S, p: P) -> dict[str, Any]:
+        """Register a local checkout (``path``) or clone a git ``url``. Admin."""
+        require(server.db, p, Action.ADMIN, None)
         if bool(body.path) == bool(body.url):
             raise HTTPException(422, "give exactly one of path or url")
         source = body.url if body.url else str(body.path)
         if body.url and not registry.is_url(body.url):
             raise HTTPException(422, f"{body.url!r} is not a git URL")
-        return repo_json(registry.add_repo(server.db, server.home, source, name=body.name))
+        added = registry.add_repo(server.db, server.home, source, name=body.name)
+        done(server, p, "add_repo", added, source=source)
+        return repo_json(added)
 
     @app.get("/repos/{repo}", tags=["repos"], dependencies=auth)
     def get_repo(repo: str, server: S) -> dict[str, Any]:
@@ -347,12 +413,14 @@ def create_app(
 
     @app.delete("/repos/{repo}", tags=["repos"], dependencies=auth)
     def remove_repo(
-        repo: str, server: S, force: bool = False, delete_clone: bool = False
+        repo: str, server: S, p: P, force: bool = False, delete_clone: bool = False
     ) -> dict[str, Any]:
-        """Unregister a repo (``force`` when it has run history)."""
+        """Unregister a repo (``force`` when it has run history). Admin."""
+        require(server.db, p, Action.ADMIN, None)
         removed = registry.remove_repo(
             server.db, server.home, repo, force=force, delete_clone=delete_clone
         )
+        done(server, p, "remove_repo", removed, name=removed.name, delete_clone=delete_clone)
         return {"removed": removed.name}
 
     # --------------------------------------------------------- workflows
@@ -458,23 +526,31 @@ def create_app(
         return {**views.run_brief(server.db, current), "run_id": run_id, "warnings": warnings}
 
     @app.post("/repos/{repo}/runs", tags=["runs"], dependencies=auth, status_code=202)
-    async def start_run(repo: str, body: StartRun, server: S) -> dict[str, Any]:
+    async def start_run(repo: str, body: StartRun, server: S, p: P) -> dict[str, Any]:
         """Create a run and start it in the background. 409 when the feature is busy or the
         pre-run check refuses (with ``problems``); its ``warnings`` otherwise."""
         found = registry.get_repo(server.db, repo)
+        require(server.db, p, Action.WORK, found)
         runner = server.runner()
-        run = runner.create_run(found, body.workflow, body.inputs, feature=body.feature)
+        run = runner.create_run(
+            found, body.workflow, body.inputs, feature=body.feature, started_by=speaker(p, None)
+        )
+        done(server, p, "start_run", found, run.id, workflow=run.workflow_id)
         return await started(server, runner, run.id)
 
     @app.post("/repos/{repo}/builds", tags=["runs"], dependencies=auth, status_code=202)
-    async def start_build(repo: str, body: StartBuild, server: S) -> dict[str, Any]:
+    async def start_build(repo: str, body: StartBuild, server: S, p: P) -> dict[str, Any]:
         """Build a feature: the default workflow with ``spec`` as its description, after the
         pre-run check (409 with ``problems`` when it refuses; ``warnings`` otherwise)."""
         found = registry.get_repo(server.db, repo)
+        require(server.db, p, Action.WORK, found)
         runner = server.runner()
         loaded = loader.resolve(body.workflow or server.config.defaults.workflow, Path(found.path))
         inputs = clarity.build_inputs(loaded.definition, body.spec, body.inputs)
-        run = runner.create_run(found, loaded, inputs, feature=body.feature)
+        run = runner.create_run(
+            found, loaded, inputs, feature=body.feature, started_by=speaker(p, None)
+        )
+        done(server, p, "start_build", found, run.id, workflow=run.workflow_id)
         return await started(server, runner, run.id)
 
     @app.get("/runs", tags=["runs"], dependencies=auth)
@@ -550,19 +626,24 @@ def create_app(
         return {"run_id": run_id, "events": page, "next": page[-1]["seq"] if page else after}
 
     @app.post("/runs/{run_id}/resume", tags=["runs"], dependencies=auth, status_code=202)
-    async def resume_run(run_id: str, body: ResumeRun, server: S) -> dict[str, Any]:
-        """Continue a paused or failed run, with new inputs or a gate decision."""
+    async def resume_run(run_id: str, body: ResumeRun, server: S, p: P) -> dict[str, Any]:
+        """Continue a paused or failed run, with new inputs or a gate decision (a decision
+        needs the Tech lead role, as at ``/gates``)."""
+        _, found = run_repo(server, run_id)
+        require(server.db, p, Action.WORK if body.choice is None else Action.APPROVE, found)
         runner = server.runner()
         runner.prepare_resume(run_id, body.inputs, choice=body.choice)
         await server.launch(runner, run_id)
+        done(server, p, "resume_run", found, run_id, choice=body.choice)
         return views.run_brief(server.db, views.get_run(server.db, run_id))
 
     @app.post("/runs/{run_id}/gates/{step_id}", tags=["runs"], dependencies=auth, status_code=202)
     async def decide_gate(
-        run_id: str, step_id: str, body: GateDecision, server: S
+        run_id: str, step_id: str, body: GateDecision, server: S, p: P
     ) -> dict[str, Any]:
-        """Answer the gate the run waits at and resume it."""
-        run = views.get_run(server.db, run_id)
+        """Answer the gate the run waits at and resume it. Tech lead."""
+        run, found = run_repo(server, run_id)
+        require(server.db, p, Action.APPROVE, found)
         waiting = views.waiting_gate(server.home, run)
         if waiting is None or views.waiting_questions(server.home, run) is not None:
             raise HTTPException(409, f"Run {run_id} is not waiting at a gate")
@@ -574,12 +655,16 @@ def create_app(
         runner = server.runner()
         runner.prepare_resume(run_id, choice=body.choice)
         await server.launch(runner, run_id)
+        done(server, p, "decide_gate", found, run_id, step_id=step_id, choice=body.choice)
         return views.run_brief(server.db, views.get_run(server.db, run_id))
 
     @app.post("/runs/{run_id}/abort", tags=["runs"], dependencies=auth)
-    def abort_run(run_id: str, server: S) -> dict[str, Any]:
+    def abort_run(run_id: str, server: S, p: P) -> dict[str, Any]:
         """Abort a run; a running one stops at its next engine event."""
+        _, found = run_repo(server, run_id)
+        require(server.db, p, Action.WORK, found)
         run = server.runner().request_abort(run_id)
+        done(server, p, "abort_run", found, run_id)
         return views.run_brief(server.db, run)
 
     # ----------------------------------------------------------- clarity
@@ -588,15 +673,17 @@ def create_app(
         return server.config.clarity.branch
 
     @app.post("/repos/{repo}/clarity", tags=["clarity"], dependencies=auth, status_code=202)
-    async def start_clarity(repo: str, body: StartClarity, server: S) -> dict[str, Any]:
+    async def start_clarity(repo: str, body: StartClarity, server: S, p: P) -> dict[str, Any]:
         """Start a clarity run (mixed or auto). 409 while another one is active."""
         found = registry.get_repo(server.db, repo)
+        require(server.db, p, Action.WORK, found)
         runner = server.runner()
         given, notes = clarity.clarity_sources(
             server.home, found, clarity_branch(server), list(body.sources)
         )
         inputs = {"sources": " ".join(given), "mode": body.mode}
-        run = runner.create_run(found, "clarity", inputs)
+        run = runner.create_run(found, "clarity", inputs, started_by=speaker(p, None))
+        done(server, p, "start_clarity", found, run.id, mode=body.mode)
         brief = await started(server, runner, run.id)
         return {**brief, "warnings": [*notes, *brief["warnings"]]}
 
@@ -615,30 +702,40 @@ def create_app(
         return [q.model_dump(mode="json") for q in pending]
 
     @app.post("/repos/{repo}/clarity/answers", tags=["clarity"], dependencies=auth)
-    async def clarity_answers(repo: str, body: Answers, server: S) -> dict[str, Any]:
+    async def clarity_answers(repo: str, body: Answers, server: S, p: P) -> dict[str, Any]:
         """Record answers, all or nothing (422 on any invalid one). Then resume the paused
-        clarity run when nothing it asked is pending."""
+        clarity run when nothing it asked is pending. Answering an approval needs the Tech
+        lead role (and to be its named approver)."""
         found = registry.get_repo(server.db, repo)
-        done = clarity.answer(
-            server.db, server.home, found, clarity_branch(server), body.answers, body.by
+        require(server.db, p, Action.WORK, found)
+        kinds = {q.id: q.kind for q in clarity.pending(server.home, found, clarity_branch(server))}
+        if any(kinds.get(qid) == "approval" for qid in body.answers):
+            require(server.db, p, Action.APPROVE, found)
+        by = speaker(p, body.by) or body.by
+        answered = clarity.answer(
+            server.db, server.home, found, clarity_branch(server), body.answers, by
         )
         resumed = None
-        if body.resume and done.resumable is not None:
+        if body.resume and answered.resumable is not None:
             runner = server.runner()
-            runner.prepare_resume(done.resumable.id)
-            await server.launch(runner, done.resumable.id)
-            resumed = done.resumable.id
-        return {"recorded": [q.id for q in done.recorded], "resumed_run": resumed}
+            runner.prepare_resume(answered.resumable.id)
+            await server.launch(runner, answered.resumable.id)
+            resumed = answered.resumable.id
+        recorded = [q.id for q in answered.recorded]
+        done(server, p, "clarity_answers", found, resumed, questions=recorded, by=by)
+        return {"recorded": recorded, "resumed_run": resumed}
 
     @app.post(
         "/repos/{repo}/clarity/validate", tags=["clarity"], dependencies=auth, status_code=202
     )
-    async def clarity_validate(repo: str, server: S) -> dict[str, Any]:
+    async def clarity_validate(repo: str, server: S, p: P) -> dict[str, Any]:
         """Start a clarity-validate run: records the verdict; on PASS refreshes the
         constitution and merges."""
         found = registry.get_repo(server.db, repo)
+        require(server.db, p, Action.WORK, found)
         runner = server.runner()
-        run = runner.create_run(found, "clarity-validate")
+        run = runner.create_run(found, "clarity-validate", started_by=speaker(p, None))
+        done(server, p, "clarity_validate", found, run.id)
         return await started(server, runner, run.id)
 
     @app.post(
@@ -648,15 +745,17 @@ def create_app(
         response_model=None,
         responses={409: {"description": "Not merged: `pending_reason` says why."}},
     )
-    def clarity_merge(repo: str, server: S) -> dict[str, Any] | JSONResponse:
-        """Retry merging a passing clarity branch into the default branch."""
+    def clarity_merge(repo: str, server: S, p: P) -> dict[str, Any] | JSONResponse:
+        """Retry merging a passing clarity branch into the default branch. Tech lead."""
         found = registry.get_repo(server.db, repo)
+        require(server.db, p, Action.APPROVE, found)
         outcome = clarity.merge(server.db, server.home, found, clarity_branch(server))
         if not outcome.merged:
             reason = outcome.pending_reason
             return JSONResponse(
                 {"detail": reason, "merged": False, "pending_reason": reason}, status_code=409
             )
+        done(server, p, "clarity_merge", found)
         return {"merged": True}
 
     # -------------------------------------------------------- brainstorm
@@ -677,24 +776,27 @@ def create_app(
             await server.settle(held.id)
         return brainstorm_run(server, found)
 
-    async def send(server: Server, run: Run, message: str, by: str | None) -> int:
+    async def send(
+        server: Server, run: Run, message: str, by: str | None, can_approve: bool
+    ) -> int:
         """Give a paused or failed brainstorm its next message and run it; the turn the
         message starts. A failed one reruns its failed turn first: the message is queued
-        for the turn after it. 409 when a task here is still executing it."""
+        for the turn after it. 409 when a task here is still executing it. ``can_approve``:
+        whether the speaker may approve the design summary on that turn."""
         if server.busy(run.id):
             raise HTTPException(409, NONE_WAITING)
         runner = server.runner()
         if run.status is RunStatus.FAILED:
             state = RunFiles(server.home.run_dir(run.id)).read_state()
             rerun = int((state.conversations.get(TALK) or {}).get("turn") or 0) + 1
-            runner.queue_message(run.id, message, by)
+            runner.queue_message(run.id, message, by, can_approve=can_approve)
             runner.prepare_resume(run.id)
             turn = rerun + 1
         else:
             waiting = views.waiting_message(server.home, run)
             if waiting is None:
                 raise HTTPException(409, NONE_WAITING)
-            runner.prepare_resume(run.id, message=message, by=by)
+            runner.prepare_resume(run.id, message=message, by=by, can_approve=can_approve)
             turn = int(waiting.get("turn") or 0) + 1
         await server.launch(runner, run.id)
         return turn
@@ -711,24 +813,28 @@ def create_app(
             }
         },
     )
-    async def start_brainstorm(repo: str, body: StartBrainstorm, server: S) -> dict[str, Any]:
+    async def start_brainstorm(repo: str, body: StartBrainstorm, server: S, p: P) -> dict[str, Any]:
         """Start a brainstorm, or continue the repo's paused or failed one: a failed one
         reruns its failed turn; ``message`` is then the next turn (a new one's opening).
         409 while another foundation run is active."""
         found = registry.get_repo(server.db, repo)
+        require(server.db, p, Action.WORK, found)
+        by = speaker(p, body.by)
         current = await claimable(server, found)
         # no await from here until a launch has registered its task
         if current is None:
             runner = server.runner()
             inputs = {"sources": " ".join(body.sources), "opening": body.message or ""}
             run = runner.create_run(
-                found, clarity.BRAINSTORM, {**inputs, "reasoning": ""}, started_by=body.by
+                found, clarity.BRAINSTORM, {**inputs, "reasoning": ""}, started_by=by
             )
+            done(server, p, "start_brainstorm", found, run.id, message=body.message)
             return await started(server, runner, run.id)
         if server.busy(current.id):
             raise HTTPException(409, NONE_WAITING)
         if body.message is not None:
-            await send(server, current, body.message, body.by)
+            approves = can(server.db, p, Action.APPROVE, found.id)
+            await send(server, current, body.message, by, approves)
         elif current.status is RunStatus.FAILED:
             runner = server.runner()
             runner.prepare_resume(current.id)
@@ -736,6 +842,7 @@ def create_app(
         elif views.waiting_message(server.home, current) is None:
             server.runner().prepare_resume(current.id)  # refuses a running one (409)
         # waiting for a message: nothing to run until one is given
+        done(server, p, "start_brainstorm", found, current.id, message=body.message)
         now = views.get_run(server.db, current.id)
         return {**views.run_brief(server.db, now), "run_id": now.id, "warnings": []}
 
@@ -772,16 +879,23 @@ def create_app(
         status_code=202,
         responses={409: {"description": f"{NONE_WAITING}, or a message is already queued for it."}},
     )
-    async def brainstorm_message(repo: str, body: BrainstormMessage, server: S) -> dict[str, Any]:
+    async def brainstorm_message(
+        repo: str, body: BrainstormMessage, server: S, p: P
+    ) -> dict[str, Any]:
         """Send the next message to the brainstorm waiting for one: ``turn`` is the turn it
         starts. A failed brainstorm reruns its failed turn first, then takes the message.
-        409 when no brainstorm is waiting for a message (none, or it is running)."""
+        409 when no brainstorm is waiting for a message (none, or it is running). A
+        message from someone without the Tech lead role can't approve the design summary."""
         found = registry.get_repo(server.db, repo)
+        require(server.db, p, Action.WORK, found)
+        approves = can(server.db, p, Action.APPROVE, found.id)
+        by = speaker(p, body.by) or body.by
         run = await claimable(server, found)
         # no await from here until send's launch has registered its task
         if run is None or run.status not in (RunStatus.PAUSED, RunStatus.FAILED):
             raise HTTPException(409, NONE_WAITING)
-        turn = await send(server, run, body.message, body.by)
+        turn = await send(server, run, body.message, by, approves)
+        done(server, p, "brainstorm_message", found, run.id, turn=turn, by=by)
         return {"run_id": run.id, "turn": turn}
 
     # ------------------------------------------------------------- costs

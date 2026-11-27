@@ -114,6 +114,14 @@ def _starter(path: Path) -> str:
     return name or getpass.getuser()
 
 
+def _said(text: str, by: str, can_approve: bool | None) -> dict[str, Any]:
+    """A person's message as the run state keeps it (``can_approve`` only when given)."""
+    message: dict[str, Any] = {"text": text, "by": by}
+    if can_approve is not None:
+        message["can_approve"] = can_approve
+    return message
+
+
 @dataclass
 class Interaction:
     """How a run talks to a person, when one is present."""
@@ -1214,9 +1222,11 @@ class Runner:
         choice: str | None = None,
         message: str | None = None,
         by: str | None = None,
+        can_approve: bool | None = None,
     ) -> Run:
         """Check a run can be resumed and record new inputs, a gate choice or a message
-        (no execution)."""
+        (no execution). ``can_approve`` False: the message's turn can't approve the design
+        summary (None: it can, as on a terminal)."""
         run, files, state, definition = self._load(run_id)
         if run.parent_run_id is not None:
             raise RunError(f"{run_id} is a child run; resume its parent {run.parent_run_id}")
@@ -1248,11 +1258,20 @@ class Runner:
         if message is not None:
             target_files, target_state = self._deepest_paused(run_id, state)
             speaker = by or self._answerer(run, state)
-            target_state.messages[target_state.paused_at or ""] = {"text": message, "by": speaker}
+            target_state.messages[target_state.paused_at or ""] = _said(
+                message, speaker, can_approve
+            )
             target_files.write_state(target_state)
         return run
 
-    def queue_message(self, run_id: str, message: str, by: str | None = None) -> Run:
+    def queue_message(
+        self,
+        run_id: str,
+        message: str,
+        by: str | None = None,
+        *,
+        can_approve: bool | None = None,
+    ) -> Run:
         """Keep a person's message for a brainstorm's next person turn (no execution).
 
         For a failed brainstorm: its resume reruns the failed turn, then the turn after it
@@ -1271,7 +1290,7 @@ class Runner:
         if state.queued_message is not None:
             queued = state.queued_message["text"]
             raise RunError(f'A message is already queued for brainstorm {run_id}: "{queued}"')
-        state.queued_message = {"text": message, "by": by or self._answerer(run, state)}
+        state.queued_message = _said(message, by or self._answerer(run, state), can_approve)
         files.write_state(state)
         return run
 

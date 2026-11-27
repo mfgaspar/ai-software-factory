@@ -8,12 +8,73 @@ Runs started through the API execute inside the server. The server and the CLI s
 store (`~/.compose`), so a run started by either can be followed, answered and resumed by
 the other. Stopping the server marks the runs it was executing `failed`; resume them later.
 
-## Authentication
+## Authentication and roles
 
-With `server.token` set in `~/.compose/config.yml` (or `COMPOSE_API_TOKEN` in the
-server's environment), every route except `/health` needs
-`Authorization: Bearer <token>`. Without a token, anyone who can reach the port can start
-runs, so keep the default localhost binding unless you set one.
+Without `auth.issuer`, the server works as it always has: with `server.token` set in
+`~/.compose/config.yml` (or `COMPOSE_API_TOKEN` in the server's environment), every route
+except `/health` and `/server` needs `Authorization: Bearer <token>`. Without a token, anyone
+who can reach the port can start runs, so keep the default localhost binding unless you set
+one. Every request then acts as `local`, with Admin rights.
+
+### Sign-in
+
+With an OpenID Connect issuer (Dex) configured, people sign in:
+
+```yaml
+auth:
+  issuer: https://dex.example.com              # Dex issuer URL
+  client_ids: [compose-desktop, compose-web]   # accepted token audiences
+  public_client_id: compose-desktop            # the client id GET /server tells clients
+  admin_groups: [compose-admins]               # token groups that make an Admin
+  groups_claim: groups                         # default
+server:
+  name: compose                                # what GET /server calls this server
+  cors_origins: [https://compose.example.com]  # browser origins allowed to call the API
+```
+
+Clients sign in to Dex themselves (authorization code with PKCE) and send
+`Authorization: Bearer <id token>`. The server checks the token's signature against the
+issuer's keys, its issuer, audience (one of `client_ids`) and expiry. A person is known by
+the token's issuer and `sub` (user id `<issuer>|<sub>`); their email and name are kept for
+display. A person is an Admin while their token's groups include one of `admin_groups`.
+
+A request with `server.token` still works and acts as `service`, with Admin rights (for
+scripts). When a person is signed in, the `by` fields of brainstorm and clarity bodies are
+ignored: the person's name is recorded instead, and runs they start carry their name in
+`started_by`.
+
+### Roles
+
+| Role | Scope | Can do |
+|---|---|---|
+| **Admin** | Whole server | Everything in every repo, plus: register and remove repos, name Superusers, read the whole audit trail |
+| **Superuser** | One repo | Everything a Tech lead can, plus: assign Tech leads and Members in that repo, change that repo's settings, read that repo's audit |
+| **Tech lead** | One repo | Everything a Member can, plus approvals: gate decisions (also `resume` with a `choice`), approving the brainstorm design summary, answering clarity approval questions, `clarity/merge` |
+| **Member** | One repo | Start, resume and abort runs; start clarity and builds; answer clarity questions; brainstorm messages |
+
+Each role includes the ones below it. Everyone signed in can read every repo. A brainstorm
+turn from someone without the Tech lead role can't approve the design summary: compose puts
+it back to draft, logs an `approval_refused` event (`{by, needs: "tech_lead"}`) and waits
+for the next message.
+
+Every change made through the API writes an audit row (who, what, which repo and run), and
+so does every refusal (`result: denied`), and a person's first sign-in each day.
+
+- `401` `{"detail": "sign in required"}` without a token; `{"detail": "invalid token: …"}`
+  for an expired, forged or foreign one.
+- `403` names the role needed: `{"detail": "Approving needs the Tech lead role on app"}`,
+  or `{"detail": "This needs the Admin role"}`.
+
+### Server, me and members
+
+| method and path | what it does |
+|---|---|
+| `GET /server` | no sign-in: `{name, version, auth: {enabled, issuer, client_id}}`, what a client needs to connect |
+| `GET /me` | `{id, name, email, admin, kind, repos: {"<repo>": "<role>"}}`; `kind` is `person`, `service` or `local` |
+| `GET /users` | people who have signed in, `[{id, name, email, last_seen}]` (a Superuser of any repo, or Admin) |
+| `GET /repos/{repo}/members` | the repo's members, highest role first; `pending` for one added by email who hasn't signed in |
+| `PUT /repos/{repo}/members` | `{user_id or email, role}` (exactly one of `user_id`, `email`; 422 otherwise): give a role, replacing an earlier one. Superuser; naming a Superuser needs Admin. A role given by email binds on that person's first sign-in |
+| `DELETE /repos/{repo}/members/{user_id or email}` | remove a member. Superuser; 409 for the repo's last Superuser unless an Admin asks |
 
 ## Errors
 
@@ -21,7 +82,8 @@ Errors are JSON `{"detail": "..."}`:
 
 | status | when |
 |---|---|
-| 401 | missing or wrong token |
+| 401 | missing or wrong token; with sign-in, no token or an invalid one |
+| 403 | the caller's role doesn't allow it (the detail names the role needed) |
 | 404 | unknown repo, workflow, feature, run or step |
 | 409 | the feature already has an active run; the repo already has an active foundation run (a clarity run, or a brainstorm running, paused or failed); the run is in the wrong state (e.g. resuming a completed run, answering a gate it is not waiting at); the pre-run check refused a feature run (see below); a clarity merge is still pending; no brainstorm is waiting for a message, or a message is already queued for it |
 | 422 | missing or invalid inputs, an invalid workflow, an unknown engine, a bad query value, an invalid clarity answer, `mode: interactive`, a blank brainstorm message or `by`, an unknown field in a brainstorm body |

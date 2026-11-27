@@ -23,9 +23,21 @@ class _Section(BaseModel):
 
 
 class ServerConfig(_Section):
+    name: str = "compose"  # what clients call this server (GET /server)
     host: str = "127.0.0.1"
     port: int = Field(default=8765, ge=1, le=65535)
     token: str | None = None
+    cors_origins: list[str] = Field(default_factory=list)  # browser origins allowed to call
+
+
+class AuthConfig(_Section):
+    # sign-in through an OpenID Connect issuer (Dex); without an issuer the server is open
+    # (or guarded by server.token alone), as before
+    issuer: str | None = None
+    client_ids: list[str] = Field(default_factory=list)  # accepted token audiences
+    public_client_id: str = "compose-desktop"  # the client id GET /server tells clients
+    admin_groups: list[str] = Field(default_factory=list)  # token groups that make an Admin
+    groups_claim: str = "groups"
 
 
 class DefaultsConfig(_Section):
@@ -56,6 +68,7 @@ class TelemetryConfig(_Section):
 
 class Config(_Section):
     server: ServerConfig = Field(default_factory=ServerConfig)
+    auth: AuthConfig = Field(default_factory=AuthConfig)
     defaults: DefaultsConfig = Field(default_factory=DefaultsConfig)
     clarity: ClarityConfig = Field(default_factory=ClarityConfig)
     features: FeaturesConfig = Field(default_factory=FeaturesConfig)

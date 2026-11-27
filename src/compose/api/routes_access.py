@@ -1,0 +1,119 @@
+"""Sign-in and roles: ``/server``, ``/me``, ``/users`` and each repo's members. (No
+postponed annotations: FastAPI reads them.)"""
+
+from typing import Any
+
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel, Field, model_validator
+
+from compose import __version__
+from compose.access import audit, members
+from compose.access.members import LastSuperuser
+from compose.access.models import Role
+from compose.access.principal import Action, require
+from compose.api.deps import P, S
+from compose.repos import registry
+
+router = APIRouter()
+
+
+class SetMember(BaseModel):
+    user_id: str | None = Field(None, description="A signed-in user's id (from GET /users).")
+    email: str | None = Field(
+        None, description="An email; the role binds when that person first signs in."
+    )
+    role: Role
+
+    @model_validator(mode="after")
+    def _one_of(self) -> "SetMember":
+        if (self.user_id is None) == (self.email is None):
+            raise ValueError("give exactly one of user_id or email")
+        return self
+
+
+@router.get("/server", tags=["server"])
+def server_info(server: S) -> dict[str, Any]:
+    """What a client needs to connect: the server's name and version, and where to sign in.
+    Needs no sign-in."""
+    auth = server.config.auth
+    enabled = server.verifier is not None
+    return {
+        "name": server.config.server.name,
+        "version": __version__,
+        "auth": {
+            "enabled": enabled,
+            "issuer": auth.issuer if enabled else None,
+            "client_id": auth.public_client_id if enabled else None,
+        },
+    }
+
+
+@router.get("/me", tags=["access"])
+def me(server: S, p: P) -> dict[str, Any]:
+    """Who is asking, whether they are an Admin, and their role in each repo."""
+    names = {r.id: r.name for r in registry.list_repos(server.db)}
+    roles = members.roles_of(server.db, p.id) if p.kind == "person" else {}
+    return {
+        "id": p.id,
+        "name": p.name,
+        "email": p.email,
+        "admin": p.is_admin,
+        "kind": p.kind,
+        "repos": {
+            names[repo_id]: role.value for repo_id, role in roles.items() if repo_id in names
+        },
+    }
+
+
+@router.get("/users", tags=["access"])
+def list_users(server: S, p: P) -> list[dict[str, Any]]:
+    """People who have signed in, for picking members (a Superuser of any repo, or Admin)."""
+    require(server.db, p, Action.MANAGE_MEMBERS, None)
+    return [
+        u.model_dump(mode="json", include={"id", "name", "email", "last_seen"})
+        for u in members.list_users(server.db)
+    ]
+
+
+@router.get("/repos/{repo}/members", tags=["access"])
+def list_members(repo: str, server: S, p: P) -> list[dict[str, Any]]:
+    """The repo's members, signed in and pending (added by email), highest role first."""
+    found = registry.get_repo(server.db, repo)
+    return members.list_members(server.db, found.id)
+
+
+@router.put("/repos/{repo}/members", tags=["access"])
+def member_set(repo: str, body: SetMember, server: S, p: P) -> dict[str, Any]:
+    """Give a user (or an email not signed in yet) a role on the repo, replacing their
+    earlier one. Tech leads and Members need a Superuser; naming a Superuser needs Admin."""
+    found = registry.get_repo(server.db, repo)
+    require(server.db, p, Action.MANAGE_MEMBERS, found)
+    if body.role is Role.SUPERUSER:
+        require(server.db, p, Action.ADMIN, found)
+    member = members.set_role(
+        server.db, found.id, user_id=body.user_id, email=body.email, role=body.role,
+        added_by=p.name,
+    )  # fmt: skip
+    audit.record(
+        server.db, actor_id=p.id, actor_name=p.name, action="member_set", repo_id=found.id,
+        detail={"user_id": member.user_id, "email": member.email, "role": body.role.value},
+    )  # fmt: skip
+    data: dict[str, Any] = member.model_dump(mode="json")
+    return data
+
+
+@router.delete("/repos/{repo}/members/{user_id_or_email:path}", tags=["access"])
+def member_remove(repo: str, user_id_or_email: str, server: S, p: P) -> dict[str, Any]:
+    """Drop a member (by user id, or a pending one by email). 409 for the repo's last
+    Superuser, unless an Admin asks."""
+    found = registry.get_repo(server.db, repo)
+    require(server.db, p, Action.MANAGE_MEMBERS, found)
+    try:
+        members.remove(server.db, found.id, user_id_or_email, allow_last=p.is_admin)
+    except LastSuperuser as exc:
+        raise HTTPException(409, f"{found.name} would be left without a Superuser") from exc
+    audit.record(
+        server.db, actor_id=p.id, actor_name=p.name, action="member_remove", repo_id=found.id,
+        detail={"member": user_id_or_email},
+    )  # fmt: skip
+    return {"removed": user_id_or_email}

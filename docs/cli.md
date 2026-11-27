@@ -205,9 +205,17 @@ telemetry:
   enabled: false             # export runs as OpenTelemetry traces and metrics (see below)
   service_name: compose
 server:
+  name: compose              # what GET /server calls this server
   host: 127.0.0.1
   port: 8765
   token: null
+  cors_origins: []           # browser origins allowed to call the API
+auth:                        # sign-in through Dex; see api.md (no issuer: as without it)
+  issuer: null
+  client_ids: []
+  public_client_id: compose-desktop
+  admin_groups: []
+  groups_claim: groups
 engines:                     # default engine_options per engine
   claude:
     transport: cli           # cli (claude -p, stream-json) or sdk (Claude Agent SDK)

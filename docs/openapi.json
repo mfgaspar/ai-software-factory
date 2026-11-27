@@ -145,6 +145,51 @@
         "title": "ResumeRun",
         "type": "object"
       },
+      "Role": {
+        "enum": [
+          "member",
+          "tech_lead",
+          "superuser"
+        ],
+        "title": "Role",
+        "type": "string"
+      },
+      "SetMember": {
+        "properties": {
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "An email; the role binds when that person first signs in.",
+            "title": "Email"
+          },
+          "role": {
+            "$ref": "#/components/schemas/Role"
+          },
+          "user_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A signed-in user's id (from GET /users).",
+            "title": "User Id"
+          }
+        },
+        "required": [
+          "role"
+        ],
+        "title": "SetMember",
+        "type": "object"
+      },
       "StartBrainstorm": {
         "additionalProperties": false,
         "properties": {
@@ -512,6 +557,58 @@
         ]
       }
     },
+    "/me": {
+      "get": {
+        "description": "Who is asking, whether they are an Admin, and their role in each repo.",
+        "operationId": "me_me_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Me Me Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Me",
+        "tags": [
+          "access"
+        ]
+      }
+    },
     "/repos": {
       "get": {
         "operationId": "list_repos_repos_get",
@@ -566,7 +663,7 @@
         ]
       },
       "post": {
-        "description": "Register a local checkout (``path``) or clone a git ``url``.",
+        "description": "Register a local checkout (``path``) or clone a git ``url``. Admin.",
         "operationId": "add_repo_repos_post",
         "parameters": [
           {
@@ -628,7 +725,7 @@
     },
     "/repos/{repo}": {
       "delete": {
-        "description": "Unregister a repo (``force`` when it has run history).",
+        "description": "Unregister a repo (``force`` when it has run history). Admin.",
         "operationId": "remove_repo_repos__repo__delete",
         "parameters": [
           {
@@ -962,7 +1059,7 @@
         ]
       },
       "post": {
-        "description": "Send the next message to the brainstorm waiting for one: ``turn`` is the turn it\nstarts. A failed brainstorm reruns its failed turn first, then takes the message.\n409 when no brainstorm is waiting for a message (none, or it is running).",
+        "description": "Send the next message to the brainstorm waiting for one: ``turn`` is the turn it\nstarts. A failed brainstorm reruns its failed turn first, then takes the message.\n409 when no brainstorm is waiting for a message (none, or it is running). A\nmessage from someone without the Tech lead role can't approve the design summary.",
         "operationId": "brainstorm_message_repos__repo__brainstorm_messages_post",
         "parameters": [
           {
@@ -1237,7 +1334,7 @@
     },
     "/repos/{repo}/clarity/answers": {
       "post": {
-        "description": "Record answers, all or nothing (422 on any invalid one). Then resume the paused\nclarity run when nothing it asked is pending.",
+        "description": "Record answers, all or nothing (422 on any invalid one). Then resume the paused\nclarity run when nothing it asked is pending. Answering an approval needs the Tech\nlead role (and to be its named approver).",
         "operationId": "clarity_answers_repos__repo__clarity_answers_post",
         "parameters": [
           {
@@ -1308,7 +1405,7 @@
     },
     "/repos/{repo}/clarity/merge": {
       "post": {
-        "description": "Retry merging a passing clarity branch into the default branch.",
+        "description": "Retry merging a passing clarity branch into the default branch. Tech lead.",
         "operationId": "clarity_merge_repos__repo__clarity_merge_post",
         "parameters": [
           {
@@ -1622,6 +1719,209 @@
         "summary": "Get Feature",
         "tags": [
           "features"
+        ]
+      }
+    },
+    "/repos/{repo}/members": {
+      "get": {
+        "description": "The repo's members, signed in and pending (added by email), highest role first.",
+        "operationId": "list_members_repos__repo__members_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "repo",
+            "required": true,
+            "schema": {
+              "title": "Repo",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "title": "Response List Members Repos  Repo  Members Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Members",
+        "tags": [
+          "access"
+        ]
+      },
+      "put": {
+        "description": "Give a user (or an email not signed in yet) a role on the repo, replacing their\nearlier one. Tech leads and Members need a Superuser; naming a Superuser needs Admin.",
+        "operationId": "member_set_repos__repo__members_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "repo",
+            "required": true,
+            "schema": {
+              "title": "Repo",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetMember"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Member Set Repos  Repo  Members Put",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Member Set",
+        "tags": [
+          "access"
+        ]
+      }
+    },
+    "/repos/{repo}/members/{user_id_or_email}": {
+      "delete": {
+        "description": "Drop a member (by user id, or a pending one by email). 409 for the repo's last\nSuperuser, unless an Admin asks.",
+        "operationId": "member_remove_repos__repo__members__user_id_or_email__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "repo",
+            "required": true,
+            "schema": {
+              "title": "Repo",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "user_id_or_email",
+            "required": true,
+            "schema": {
+              "title": "User Id Or Email",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Member Remove Repos  Repo  Members  User Id Or Email  Delete",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Member Remove",
+        "tags": [
+          "access"
         ]
       }
     },
@@ -2276,7 +2576,7 @@
     },
     "/runs/{run_id}/gates/{step_id}": {
       "post": {
-        "description": "Answer the gate the run waits at and resume it.",
+        "description": "Answer the gate the run waits at and resume it. Tech lead.",
         "operationId": "decide_gate_runs__run_id__gates__step_id__post",
         "parameters": [
           {
@@ -2356,7 +2656,7 @@
     },
     "/runs/{run_id}/resume": {
       "post": {
-        "description": "Continue a paused or failed run, with new inputs or a gate decision.",
+        "description": "Continue a paused or failed run, with new inputs or a gate decision (a decision\nneeds the Tech lead role, as at ``/gates``).",
         "operationId": "resume_run_runs__run_id__resume_post",
         "parameters": [
           {
@@ -2569,6 +2869,85 @@
         "summary": "Get Trace",
         "tags": [
           "runs"
+        ]
+      }
+    },
+    "/server": {
+      "get": {
+        "description": "What a client needs to connect: the server's name and version, and where to sign in.\nNeeds no sign-in.",
+        "operationId": "server_info_server_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Server Info Server Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Server Info",
+        "tags": [
+          "server"
+        ]
+      }
+    },
+    "/users": {
+      "get": {
+        "description": "People who have signed in, for picking members (a Superuser of any repo, or Admin).",
+        "operationId": "list_users_users_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "title": "Response List Users Users Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Users",
+        "tags": [
+          "access"
         ]
       }
     }
