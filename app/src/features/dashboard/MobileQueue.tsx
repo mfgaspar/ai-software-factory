@@ -1,0 +1,63 @@
+import { AnimatePresence, motion } from 'motion/react'
+import { Link } from 'react-router-dom'
+import type { WorkItem } from '@/api/types'
+import { fast } from '@/lib/motion'
+import { useDateRange } from '@/shell/dateRange'
+import { projectPath } from '@/shell/format'
+import { Skeleton, StatusBadge } from '@/ui'
+import { PrimaryActionButton } from './ItemActions'
+import { CostText, DiffText, ReasonLine, StageCell, typeLabel } from './ItemBits'
+
+/** Mobile companion (FR-09.1): one card per work item with its primary action. No table. */
+export function MobileQueue({ repo, items }: { repo: string; items: WorkItem[] | undefined }) {
+  const range = useDateRange()
+  if (!items)
+    return (
+      <div className="flex flex-col gap-3" aria-hidden>
+        {[0, 1, 2].map((i) => (
+          <Skeleton key={i} className="h-40 w-full" />
+        ))}
+      </div>
+    )
+  return (
+    <ul aria-label="Work items" className="flex flex-col gap-3">
+      <AnimatePresence initial={false}>
+        {items.map((item) => (
+          <motion.li
+            key={item.key}
+            layout="position"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={fast}
+            data-key={item.key}
+            className="flex min-w-0 flex-col gap-3 rounded-sm border border-line bg-card p-4"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex min-w-0 flex-col gap-0.5">
+                <span className="font-mono text-xs text-muted">
+                  <span className="font-semibold text-ink">{item.key}</span>
+                  {` · ${typeLabel(item.type)} · agent: ${item.engine}`}
+                </span>
+                <Link
+                  to={projectPath(repo, `items/${encodeURIComponent(item.key)}`) + range.search}
+                  className="font-medium break-words text-ink"
+                >
+                  {item.title}
+                </Link>
+              </div>
+              <StatusBadge status={item.status} />
+            </div>
+            <ReasonLine item={item} className="max-w-none" />
+            <StageCell item={item} />
+            <div className="flex items-center justify-between gap-3">
+              <CostText value={item.cost_usd} />
+              <DiffText diff={item.diff} />
+            </div>
+            <PrimaryActionButton item={item} mobile fullWidth />
+          </motion.li>
+        ))}
+      </AnimatePresence>
+    </ul>
+  )
+}

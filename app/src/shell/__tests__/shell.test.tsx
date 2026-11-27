@@ -32,8 +32,8 @@ describe('AppShell (desktop)', () => {
     expect(screen.getByRole('link', { name: 'Compose Build' })).toHaveAttribute('href', '/p/billing-engine-v2')
     expect(screen.getByRole('link', { name: 'Workflows' })).toHaveAttribute('href', '/p/billing-engine-v2/workflows')
     expect(screen.getByRole('link', { name: /New Feature \/ Bug/ })).toHaveAttribute('href', '/p/billing-engine-v2/new')
-    // The placeholder dashboard rendered inside the shell.
-    expect(await screen.findByRole('heading', { level: 1, name: 'Dashboard' })).toBeInTheDocument()
+    // The dashboard rendered inside the shell.
+    expect(await screen.findByRole('heading', { level: 1, name: 'billing-engine-v2' })).toBeInTheDocument()
   })
 
   it('lists both projects with their needs-attention counts and switches project', async () => {

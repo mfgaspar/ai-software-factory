@@ -131,7 +131,7 @@ export interface User {
 // ------------------------------------------------------------------ work items
 
 export interface WaitingFor {
-  kind: 'gate' | 'questions' | 'message' | string
+  kind: 'gate' | 'question' | 'message' | string
   step_id: string | null
   role: Role | null
 }

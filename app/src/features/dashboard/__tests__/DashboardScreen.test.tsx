@@ -1,0 +1,227 @@
+import { screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { http, HttpResponse } from 'msw'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { DEMO_URL, fixtures } from '@/test/msw/handlers'
+import { server } from '@/test/msw/server'
+import { renderApp } from '@/test/render'
+import DashboardScreen from '../DashboardScreen'
+
+const ROUTE = '/p/billing-engine-v2'
+const render = (route = ROUTE) => renderApp(<DashboardScreen />, { route, path: '/p/:repo' })
+
+function mockViewport(mobile: boolean) {
+  vi.spyOn(window, 'matchMedia').mockImplementation(
+    (query: string) =>
+      ({
+        matches: mobile && query.includes('max-width: 767px'),
+        media: query,
+        onchange: null,
+        addListener: () => {},
+        removeListener: () => {},
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        dispatchEvent: () => false,
+      }) as MediaQueryList,
+  )
+}
+
+/** Record POSTs to work item actions. */
+function capturePosts() {
+  const calls: { path: string; body: unknown }[] = []
+  server.use(
+    http.post(`${DEMO_URL}/repos/:repo/work-items/:key/:action`, async ({ request, params }) => {
+      const text = await request.text()
+      calls.push({ path: `${String(params.key)}/${String(params.action)}`, body: text ? JSON.parse(text) : null })
+      return HttpResponse.json(fixtures.workItems.find((i) => i.key === params.key))
+    }),
+  )
+  return calls
+}
+
+const table = () => screen.findByRole('table', { name: 'Work item queue' })
+const kpis = () => screen.findByRole('group', { name: 'Work items by status' })
+
+afterEach(() => vi.restoreAllMocks())
+
+describe('DashboardScreen (desktop)', () => {
+  it('renders the KPI counts, spend and the attention list from the fixtures', async () => {
+    render()
+    expect(await screen.findByRole('heading', { level: 1, name: 'billing-engine-v2' })).toBeInTheDocument()
+    const strip = await kpis()
+    await waitFor(() => expect(within(strip).getByRole('button', { name: /^Pending/ })).toHaveTextContent('6'))
+    expect(within(strip).getByRole('button', { name: /^Pending/ })).toHaveTextContent('3 features · 3 bugs')
+    expect(within(strip).getByRole('button', { name: /^Needs Attention/ })).toHaveTextContent('4')
+    expect(within(strip).getByRole('button', { name: /^Buggy/ })).toHaveTextContent('1 feature · 1 bug')
+    expect(screen.getByTestId('repo-spend')).toHaveTextContent('$6.03')
+    expect(screen.getByRole('tab', { name: /All\s*19/ })).toHaveAttribute('aria-selected', 'true')
+
+    const attention = screen.getByRole('region', { name: 'Needs your attention' })
+    expect(within(attention).getByText('Multi-currency invoices')).toBeInTheDocument()
+    expect(within(attention).getByRole('button', { name: 'Review Plan CB-6' })).toBeInTheDocument()
+    expect(within(attention).getByRole('button', { name: 'Retry CB-8' })).toBeInTheDocument()
+
+    const rows = within(await table()).getAllByRole('row')
+    await waitFor(() => expect(within(rows[0].closest('table')!).getAllByRole('row')).toHaveLength(fixtures.workItems.length + 1))
+  })
+
+  it('filters by clicking a KPI card and keeps the date range in the URL', async () => {
+    const user = userEvent.setup()
+    const { router } = render(`${ROUTE}?since=30d`)
+    const strip = await kpis()
+    await user.click(within(strip).getByRole('button', { name: /^Started/ }))
+    await waitFor(() => expect(router.state.location.search).toContain('status=started'))
+    expect(router.state.location.search).toContain('since=30d')
+    expect(within(strip).getByRole('button', { name: /^Started/ })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('tab', { name: /Started/ })).toHaveAttribute('aria-selected', 'true')
+    const t = await table()
+    await waitFor(() => expect(within(t).queryByText('Export orders to CSV')).not.toBeInTheDocument())
+    expect(within(t).getByText('Usage-based billing for API calls')).toBeInTheDocument()
+    expect(within(t).getByText('Duplicate refund when the Stripe webhook is retried')).toBeInTheDocument()
+
+    // Clicking the active card clears the filter.
+    await user.click(within(strip).getByRole('button', { name: /^Started/ }))
+    await waitFor(() => expect(router.state.location.search).not.toContain('status='))
+  })
+
+  it('maps each status to its action in the table', async () => {
+    render()
+    const t = await table()
+    expect(await within(t).findByRole('button', { name: 'Start CB-22' })).toBeInTheDocument()
+    expect(within(t).getByRole('button', { name: 'Pause CB-4' })).toBeInTheDocument()
+    expect(within(t).getByRole('button', { name: 'Review Plan CB-7' })).toBeInTheDocument()
+    expect(within(t).getByRole('button', { name: 'Retry CB-9' })).toBeInTheDocument()
+    expect(within(t).getByRole('button', { name: 'Resume CB-10' })).toBeInTheDocument()
+    expect(within(t).getByRole('link', { name: 'View CB-11' })).toHaveAttribute('href', '/p/billing-engine-v2/items/CB-11')
+    expect(within(t).getByRole('button', { name: 'Relaunch CB-13' })).toBeInTheDocument()
+    expect(within(t).getByRole('link', { name: 'View CB-1' })).toBeInTheDocument()
+    expect(within(t).getByText('paused by local')).toBeInTheDocument()
+  })
+
+  it('searches by key or title on the server', async () => {
+    const user = userEvent.setup()
+    render()
+    const t = await table()
+    await within(t).findByText('Export orders to CSV')
+    await user.type(screen.getByRole('searchbox', { name: 'Search work items' }), 'dunning')
+    await waitFor(() => expect(within(t).queryByText('Export orders to CSV')).not.toBeInTheDocument())
+    expect(within(t).getByText('Dunning emails for failed payments')).toBeInTheDocument()
+  })
+
+  it('Start calls POST …/start and confirms with a toast', async () => {
+    const calls = capturePosts()
+    const user = userEvent.setup()
+    render()
+    await user.click(await within(await table()).findByRole('button', { name: 'Start CB-22' }))
+    await waitFor(() => expect(calls).toContainEqual(expect.objectContaining({ path: 'CB-22/start' })))
+    expect(await screen.findByText('CB-22 started')).toBeInTheDocument()
+  })
+
+  it('Review Plan opens the gate modal and Approve sends the choice and note', async () => {
+    const calls = capturePosts()
+    const user = userEvent.setup()
+    render()
+    await user.click(await within(await table()).findByRole('button', { name: 'Review Plan CB-7' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Review plan · CB-7' })
+    expect(
+      await within(dialog).findByText(
+        'Review the clarifications in specs/007-business-customers-can-upload/spec.md before planning.',
+      ),
+    ).toBeInTheDocument()
+    expect(within(dialog).getByText('on_reject: abort')).toBeInTheDocument()
+    expect(within(dialog).getByRole('link', { name: 'Open full review →' })).toHaveAttribute(
+      'href',
+      '/p/billing-engine-v2/items/CB-7',
+    )
+    await user.type(within(dialog).getByRole('textbox', { name: /Note/ }), 'Use the ECB rate')
+    await user.click(within(dialog).getByRole('button', { name: 'Approve & Plan' }))
+    await waitFor(() =>
+      expect(calls).toContainEqual({ path: 'CB-7/gate', body: { choice: 'approve', note: 'Use the ECB rate' } }),
+    )
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  })
+
+  it('Abort needs a reason', async () => {
+    const calls = capturePosts()
+    const user = userEvent.setup()
+    render()
+    await user.click(await within(await table()).findByRole('button', { name: 'More actions for CB-4' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Abort…' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Abort CB-4?' })
+    await user.click(within(dialog).getByRole('button', { name: 'Abort CB-4' }))
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Give a reason to abort')
+    expect(calls).toHaveLength(0)
+    await user.type(within(dialog).getByRole('textbox', { name: /Reason/ }), 'Wrong approach')
+    await user.click(within(dialog).getByRole('button', { name: 'Abort CB-4' }))
+    await waitFor(() => expect(calls).toContainEqual({ path: 'CB-4/abort', body: { reason: 'Wrong approach' } }))
+  })
+
+  it('offers Edit and Delete only on pending items; Delete asks first', async () => {
+    let deleted = ''
+    server.use(
+      http.delete(`${DEMO_URL}/repos/:repo/work-items/:key`, ({ params }) => {
+        deleted = String(params.key)
+        return HttpResponse.json({ deleted: true })
+      }),
+    )
+    const user = userEvent.setup()
+    render()
+    const t = await table()
+    await user.click(await within(t).findByRole('button', { name: 'More actions for CB-1' }))
+    expect(await screen.findByRole('menuitem', { name: 'Inspect' })).toBeInTheDocument()
+    expect(screen.queryByRole('menuitem', { name: 'Delete…' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('menuitem', { name: 'Abort…' })).not.toBeInTheDocument()
+    await user.keyboard('{Escape}')
+
+    await user.click(within(t).getByRole('button', { name: 'More actions for CB-22' }))
+    expect(await screen.findByRole('menuitem', { name: 'Edit' })).toBeInTheDocument()
+    await user.click(screen.getByRole('menuitem', { name: 'Delete…' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Delete CB-22?' })
+    expect(deleted).toBe('')
+    await user.click(within(dialog).getByRole('button', { name: 'Delete CB-22' }))
+    await waitFor(() => expect(deleted).toBe('CB-22'))
+  })
+
+  it('a Member sees Approve disabled with the reason', async () => {
+    server.use(
+      http.get(`${DEMO_URL}/me`, () =>
+        HttpResponse.json({ ...fixtures.me, admin: false, repos: { 'billing-engine-v2': 'member' } }),
+      ),
+    )
+    const user = userEvent.setup()
+    render()
+    const t = await table()
+    // Member may still work: Start is enabled.
+    await waitFor(() => expect(within(t).getByRole('button', { name: 'Start CB-22' })).toBeEnabled())
+    await user.click(within(t).getByRole('button', { name: 'Review Plan CB-7' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Review plan · CB-7' })
+    expect(within(dialog).getByRole('button', { name: 'Approve & Plan' })).toBeDisabled()
+    expect(within(dialog).getByRole('button', { name: 'Reject (Abort)' })).toBeDisabled()
+    expect(within(dialog).getByText('Approving needs the Tech lead role on billing-engine-v2')).toBeInTheDocument()
+  })
+})
+
+describe('DashboardScreen (mobile)', () => {
+  it('renders the 2×3 status grid and work item cards, no table', async () => {
+    mockViewport(true)
+    const user = userEvent.setup()
+    const { router } = render()
+    const strip = await kpis()
+    expect(within(strip).getAllByRole('button')).toHaveLength(6)
+    expect(within(strip).getByRole('button', { name: /^Needs Attn/ })).toBeInTheDocument()
+    const cards = await screen.findByRole('list', { name: 'Work items' })
+    expect(await within(cards).findByRole('button', { name: 'Pause Run CB-4' })).toBeInTheDocument()
+    expect(within(cards).getByRole('link', { name: 'Review Clarifications CB-7' })).toHaveAttribute(
+      'href',
+      '/p/billing-engine-v2/items/CB-7',
+    )
+    expect(within(cards).getByRole('button', { name: 'Relaunch CB-13' })).toBeInTheDocument()
+    expect(within(cards).getAllByText(/agent: auto/).length).toBeGreaterThan(0)
+    expect(screen.queryByRole('table')).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /New \/ Import/ })).not.toBeInTheDocument()
+
+    await user.click(within(strip).getByRole('button', { name: /^Buggy/ }))
+    await waitFor(() => expect(router.state.location.search).toContain('status=buggy'))
+    await waitFor(() => expect(within(cards).queryByRole('button', { name: 'Pause Run CB-4' })).not.toBeInTheDocument())
+  })
+})
