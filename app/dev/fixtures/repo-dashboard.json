@@ -1,0 +1,217 @@
+{
+  "counts": {
+    "pending": {
+      "total": 6,
+      "features": 3,
+      "bugs": 3
+    },
+    "started": {
+      "total": 2,
+      "features": 1,
+      "bugs": 1
+    },
+    "stopped": {
+      "total": 2,
+      "features": 2,
+      "bugs": 0
+    },
+    "needs_attention": {
+      "total": 4,
+      "features": 3,
+      "bugs": 1
+    },
+    "completed": {
+      "total": 3,
+      "features": 2,
+      "bugs": 1
+    },
+    "buggy": {
+      "total": 2,
+      "features": 1,
+      "bugs": 1
+    }
+  },
+  "spend_usd": 6.0301,
+  "attention": [
+    {
+      "id": "CB-6",
+      "number": 6,
+      "repo_id": "repo_01M8FKWF0JDHGE6MGQFZAFSQK2",
+      "type": "feature",
+      "title": "Multi-currency invoices",
+      "spec": "Invoice customers in their own currency (EUR, USD, GBP) using the daily ECB rate at invoice finalisation, and show the rate on the invoice. [demo:gate]",
+      "priority": "P1",
+      "start_mode": "manual",
+      "engine": "auto",
+      "inputs": {},
+      "source": "manual",
+      "source_key": null,
+      "created_by": "local",
+      "created_at": "2026-11-27T23:01:43.523389Z",
+      "updated_at": "2026-11-27T23:01:43.631306Z",
+      "feature_id": "feat_01M8FKWGJCRXSAQ3SR1QTVF5K0",
+      "run_ids": [
+        "run_01M8FKWGJDNAFDBCAVNY0AXGAM"
+      ],
+      "start_error": null,
+      "abort_reason": null,
+      "aborted_by": null,
+      "key": "CB-6",
+      "label": "feat/",
+      "workflow": "automated",
+      "status": "needs_attention",
+      "reason": "waiting for a decision on gate 'clarify-gate': Review the clarifications in specs/006-invoice-customers-own-currency/spec.md before planning.",
+      "waiting_for": {
+        "kind": "gate",
+        "step_id": "clarify-gate",
+        "role": "tech_lead"
+      },
+      "run_id": "run_01M8FKWGJDNAFDBCAVNY0AXGAM",
+      "branch": "006-invoice-customers-own-currency",
+      "current_step": "clarify-gate",
+      "progress": {
+        "step": 3,
+        "of": 11
+      },
+      "cost_usd": 0.2771,
+      "diff": {
+        "files": 2,
+        "added": 38,
+        "removed": 0
+      }
+    },
+    {
+      "id": "CB-7",
+      "number": 7,
+      "repo_id": "repo_01M8FKWF0JDHGE6MGQFZAFSQK2",
+      "type": "feature",
+      "title": "Tax exemption certificates for B2B customers",
+      "spec": "Business customers can upload a VAT exemption certificate; once approved, invoices apply the reverse-charge rule. [demo:gate]",
+      "priority": "P2",
+      "start_mode": "manual",
+      "engine": "auto",
+      "inputs": {},
+      "source": "manual",
+      "source_key": null,
+      "created_by": "local",
+      "created_at": "2026-11-27T23:01:43.758292Z",
+      "updated_at": "2026-11-27T23:01:43.868416Z",
+      "feature_id": "feat_01M8FKWGSTG1TCCHDNFJ3SJNKZ",
+      "run_ids": [
+        "run_01M8FKWGSTG1TCCHDNFJ3SJNM0"
+      ],
+      "start_error": null,
+      "abort_reason": null,
+      "aborted_by": null,
+      "key": "CB-7",
+      "label": "feat/",
+      "workflow": "automated",
+      "status": "needs_attention",
+      "reason": "waiting for a decision on gate 'clarify-gate': Review the clarifications in specs/007-business-customers-can-upload/spec.md before planning.",
+      "waiting_for": {
+        "kind": "gate",
+        "step_id": "clarify-gate",
+        "role": "tech_lead"
+      },
+      "run_id": "run_01M8FKWGSTG1TCCHDNFJ3SJNM0",
+      "branch": "007-business-customers-can-upload",
+      "current_step": "clarify-gate",
+      "progress": {
+        "step": 3,
+        "of": 11
+      },
+      "cost_usd": 0.218,
+      "diff": {
+        "files": 2,
+        "added": 38,
+        "removed": 0
+      }
+    },
+    {
+      "id": "CB-8",
+      "number": 8,
+      "repo_id": "repo_01M8FKWF0JDHGE6MGQFZAFSQK2",
+      "type": "feature",
+      "title": "Dunning emails for failed payments",
+      "spec": "After a failed renewal payment, email the customer on day 1, 3 and 7, then suspend the subscription on day 10. [demo:fail]",
+      "priority": "P1",
+      "start_mode": "manual",
+      "engine": "auto",
+      "inputs": {},
+      "source": "manual",
+      "source_key": null,
+      "created_by": "local",
+      "created_at": "2026-11-27T23:01:43.993397Z",
+      "updated_at": "2026-11-27T23:01:44.115669Z",
+      "feature_id": "feat_01M8FKWH1HYARBKKSP8TD9MKBZ",
+      "run_ids": [
+        "run_01M8FKWH1HYARBKKSP8TD9MKC0"
+      ],
+      "start_error": null,
+      "abort_reason": null,
+      "aborted_by": null,
+      "key": "CB-8",
+      "label": "feat/",
+      "workflow": "automated",
+      "status": "needs_attention",
+      "reason": "step 'implement' failed: Engine error: API overloaded (529) after 3 retries; the session ended early",
+      "waiting_for": null,
+      "run_id": "run_01M8FKWH1HYARBKKSP8TD9MKC0",
+      "branch": "008-after-failed-renewal-payment",
+      "current_step": "implement",
+      "progress": {
+        "step": 9,
+        "of": 11
+      },
+      "cost_usd": 0.8193,
+      "diff": {
+        "files": 7,
+        "added": 107,
+        "removed": 0
+      }
+    },
+    {
+      "id": "CB-9",
+      "number": 9,
+      "repo_id": "repo_01M8FKWF0JDHGE6MGQFZAFSQK2",
+      "type": "bug",
+      "title": "Credit notes not applied to the next invoice",
+      "spec": "An open credit note is ignored when the next invoice is finalised; its balance should reduce the invoice total. [demo:fail]",
+      "priority": "P2",
+      "start_mode": "manual",
+      "engine": "auto",
+      "inputs": {},
+      "source": "manual",
+      "source_key": null,
+      "created_by": "local",
+      "created_at": "2026-11-27T23:01:44.251908Z",
+      "updated_at": "2026-11-27T23:01:44.366318Z",
+      "feature_id": "feat_01M8FKWH9C38MDG3EB0BXPAG86",
+      "run_ids": [
+        "run_01M8FKWH9C38MDG3EB0BXPAG87"
+      ],
+      "start_error": null,
+      "abort_reason": null,
+      "aborted_by": null,
+      "key": "CB-9",
+      "label": "fix/",
+      "workflow": "bugfix",
+      "status": "needs_attention",
+      "reason": "step 'fix' failed: Engine error: the session exceeded its max turns (40)",
+      "waiting_for": null,
+      "run_id": "run_01M8FKWH9C38MDG3EB0BXPAG87",
+      "branch": "009-open-credit-note-ignored",
+      "current_step": "fix",
+      "progress": {
+        "step": 3,
+        "of": 5
+      },
+      "cost_usd": 0.0448,
+      "diff": {
+        "files": 2,
+        "added": 29,
+        "removed": 0
+      }
+    }
+  ]
+}

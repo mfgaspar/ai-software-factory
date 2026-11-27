@@ -1,0 +1,116 @@
+{
+  "id": "CB-1",
+  "number": 1,
+  "repo_id": "repo_01M8FKWF0JDHGE6MGQFZAFSQK2",
+  "type": "feature",
+  "title": "Prorate plan upgrades mid-cycle",
+  "spec": "When a customer upgrades their plan mid-cycle, charge the prorated difference on the next invoice and credit the unused part of the old plan.",
+  "priority": "P1",
+  "start_mode": "manual",
+  "engine": "claude",
+  "inputs": {},
+  "source": "manual",
+  "source_key": null,
+  "created_by": "local",
+  "created_at": "2026-11-27T23:01:42.205154Z",
+  "updated_at": "2026-11-27T23:01:42.345025Z",
+  "feature_id": "feat_01M8FKWFA6R1XS7Q2K79ZV7VB8",
+  "run_ids": [
+    "run_01M8FKWFA6R1XS7Q2K79ZV7VB9"
+  ],
+  "start_error": null,
+  "abort_reason": null,
+  "aborted_by": null,
+  "key": "CB-1",
+  "label": "feat/",
+  "workflow": "automated",
+  "status": "completed",
+  "reason": null,
+  "waiting_for": null,
+  "run_id": "run_01M8FKWFA6R1XS7Q2K79ZV7VB9",
+  "branch": "001-when-customer-upgrades-plan",
+  "current_step": null,
+  "progress": {
+    "step": 11,
+    "of": 11
+  },
+  "cost_usd": 0.8198,
+  "diff": {
+    "files": 9,
+    "added": 114,
+    "removed": 6
+  },
+  "scores": {
+    "placeholder": true,
+    "merge_danger": {
+      "score": 56,
+      "tier": "medium"
+    },
+    "blast_radius": {
+      "services": 6,
+      "tier": "high"
+    },
+    "tests": {
+      "unit": {
+        "passed": 325,
+        "total": 325
+      },
+      "integration": {
+        "passed": 61,
+        "total": 61
+      },
+      "e2e": {
+        "passed": 24,
+        "total": 24
+      },
+      "security_lint": {
+        "passed": true
+      }
+    }
+  },
+  "audit": [
+    {
+      "id": "aud_01M8FKWQKMNZNETVV0DF1A0Z1Z",
+      "ts": "2026-11-27T23:01:50.836237Z",
+      "actor_id": "local",
+      "actor_name": "local",
+      "action": "work_item_gate",
+      "repo_id": "repo_01M8FKWF0JDHGE6MGQFZAFSQK2",
+      "work_item_id": "CB-1",
+      "run_id": "run_01M8FKWFA6R1XS7Q2K79ZV7VB9",
+      "detail": {
+        "step_id": "clarify-gate",
+        "choice": "approve",
+        "note": "Clarifications match what finance asked for."
+      },
+      "result": "ok"
+    },
+    {
+      "id": "aud_01M8FKWFEMYD8WRV53D1ZB5YAB",
+      "ts": "2026-11-27T23:01:42.484964Z",
+      "actor_id": "local",
+      "actor_name": "local",
+      "action": "work_item_start",
+      "repo_id": "repo_01M8FKWF0JDHGE6MGQFZAFSQK2",
+      "work_item_id": "CB-1",
+      "run_id": "run_01M8FKWFA6R1XS7Q2K79ZV7VB9",
+      "detail": {},
+      "result": "ok"
+    },
+    {
+      "id": "aud_01M8FKWF5X1NR0G58SKR7W2Z5Z",
+      "ts": "2026-11-27T23:01:42.205284Z",
+      "actor_id": "local",
+      "actor_name": "local",
+      "action": "work_item_create",
+      "repo_id": "repo_01M8FKWF0JDHGE6MGQFZAFSQK2",
+      "work_item_id": "CB-1",
+      "run_id": null,
+      "detail": {
+        "type": "feature",
+        "title": "Prorate plan upgrades mid-cycle"
+      },
+      "result": "ok"
+    }
+  ]
+}

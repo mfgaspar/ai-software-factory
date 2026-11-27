@@ -1,0 +1,48 @@
+{
+  "provider": "jira",
+  "connected": true,
+  "board": "BILLING-ENGINE-V2-ENG",
+  "sample": true,
+  "items": [
+    {
+      "source_key": "ENG-101",
+      "title": "Password reset by email",
+      "type": "feature",
+      "workflow": "automated",
+      "engine": "claude",
+      "spec": "Users can request a reset link by email; the link expires after one hour."
+    },
+    {
+      "source_key": "ENG-102",
+      "title": "Export orders to CSV",
+      "type": "feature",
+      "workflow": "automated",
+      "engine": "auto",
+      "spec": "Add an export button to the orders page that downloads the filtered list as CSV."
+    },
+    {
+      "source_key": "ENG-103",
+      "title": "Crash when the cart is empty",
+      "type": "bug",
+      "workflow": "bugfix",
+      "engine": "claude",
+      "spec": "Opening checkout with an empty cart throws a 500; it should redirect to the cart."
+    },
+    {
+      "source_key": "ENG-104",
+      "title": "Dark mode for the dashboard",
+      "type": "feature",
+      "workflow": "automated",
+      "engine": "copilot",
+      "spec": "Follow the system colour scheme and remember a manual choice."
+    },
+    {
+      "source_key": "ENG-105",
+      "title": "Duplicate emails on retry",
+      "type": "bug",
+      "workflow": "bugfix",
+      "engine": "auto",
+      "spec": "A failed payment webhook that is retried sends the receipt email twice."
+    }
+  ]
+}

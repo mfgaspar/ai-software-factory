@@ -1,0 +1,9 @@
+{
+  "name": "compose demo",
+  "version": "0.1.1",
+  "auth": {
+    "enabled": false,
+    "issuer": null,
+    "client_id": null
+  }
+}

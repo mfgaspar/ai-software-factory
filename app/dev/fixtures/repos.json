@@ -1,0 +1,18 @@
+[
+  {
+    "id": "repo_01M8FKWF0JDHGE6MGQFZAFSQK2",
+    "name": "billing-engine-v2",
+    "path": "/home/demo/.compose/demo-repos/billing-engine-v2",
+    "origin_url": null,
+    "default_branch": "main",
+    "created_at": "2026-11-27T23:01:42.094477Z"
+  },
+  {
+    "id": "repo_01M8FKWF3VYN5QT4ZMWQVN8NK9",
+    "name": "payments-api",
+    "path": "/home/demo/.compose/demo-repos/payments-api",
+    "origin_url": null,
+    "default_branch": "main",
+    "created_at": "2026-11-27T23:01:42.198505Z"
+  }
+]

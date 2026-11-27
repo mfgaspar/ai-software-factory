@@ -1,0 +1,8 @@
+{
+  "id": "local",
+  "name": "local",
+  "email": null,
+  "admin": true,
+  "kind": "local",
+  "repos": {}
+}

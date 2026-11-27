@@ -1,0 +1,22 @@
+[
+  {
+    "user_id": null,
+    "name": null,
+    "email": "ana.silva@example.com",
+    "role": "tech_lead",
+    "pending": true,
+    "added_by": "local",
+    "added_at": "2026-11-27T23:01:42.201820Z",
+    "last_seen": null
+  },
+  {
+    "user_id": null,
+    "name": null,
+    "email": "rui.costa@example.com",
+    "role": "member",
+    "pending": true,
+    "added_by": "local",
+    "added_at": "2026-11-27T23:01:42.202860Z",
+    "last_seen": null
+  }
+]

@@ -1,0 +1,49 @@
+{
+  "repo": "billing-engine-v2",
+  "started": false,
+  "branch": "clarity",
+  "worktree": null,
+  "documents": {},
+  "fingerprint": null,
+  "verdict": null,
+  "questions": {
+    "pending": 0,
+    "holding": 0,
+    "ids": []
+  },
+  "constitution": {
+    "fingerprint": null,
+    "current": false
+  },
+  "coverage": null,
+  "active_run": null,
+  "brainstorm": {
+    "summary": {
+      "exists": false,
+      "status": null,
+      "revision": null,
+      "approved_by": null,
+      "approved_at": null,
+      "recorded": false,
+      "revising": false,
+      "items": {
+        "G": 0,
+        "N": 0,
+        "A": 0,
+        "C": 0,
+        "D": 0,
+        "O": 0
+      }
+    },
+    "accounted": false,
+    "active_run": null,
+    "turn": null
+  },
+  "build": {
+    "ok": true,
+    "problems": [],
+    "warnings": [
+      "No clarity foundation: building on a guessed constitution. Run `compose clarity` for a confirmed foundation."
+    ]
+  }
+}

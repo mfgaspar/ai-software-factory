@@ -8,6 +8,8 @@ storage:
 
 web:
   http: 0.0.0.0:5556
+  # the web app calls the token endpoint from the browser (PKCE), so Dex must allow its origin
+  allowedOrigins: ["http://localhost:5173"]
 
 oauth2:
   skipApprovalScreen: true

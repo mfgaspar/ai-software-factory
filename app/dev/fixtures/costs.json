@@ -1,0 +1,334 @@
+{
+  "by": "step",
+  "filters": {
+    "repo": "billing-engine-v2",
+    "feature": null,
+    "run": null,
+    "since": null,
+    "until": null
+  },
+  "groups": [
+    {
+      "key": "analyze",
+      "cost_usd": 0.34,
+      "tokens": {
+        "input": 67101,
+        "output": 10009,
+        "cache_read": 124047,
+        "cache_write": 18242
+      },
+      "changes": {
+        "files": 0,
+        "added": 0,
+        "removed": 0
+      },
+      "runs": 5,
+      "label": "analyze"
+    },
+    {
+      "key": "assess",
+      "cost_usd": 0.3677,
+      "tokens": {
+        "input": 69559,
+        "output": 10399,
+        "cache_read": 189540,
+        "cache_write": 15750
+      },
+      "changes": {
+        "files": 4,
+        "added": 80,
+        "removed": 0
+      },
+      "runs": 4,
+      "label": "assess"
+    },
+    {
+      "key": "clarify-gate",
+      "cost_usd": 0.0,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "cache_read": 0,
+        "cache_write": 0
+      },
+      "changes": {
+        "files": 0,
+        "added": 0,
+        "removed": 0
+      },
+      "runs": 7,
+      "label": "clarify-gate"
+    },
+    {
+      "key": "clarify-run",
+      "cost_usd": 0.5203,
+      "tokens": {
+        "input": 100077,
+        "output": 13573,
+        "cache_read": 262959,
+        "cache_write": 26095
+      },
+      "changes": {
+        "files": 7,
+        "added": 49,
+        "removed": 0
+      },
+      "runs": 7,
+      "label": "clarify-run"
+    },
+    {
+      "key": "converge",
+      "cost_usd": 0.2922,
+      "tokens": {
+        "input": 60202,
+        "output": 7582,
+        "cache_read": 197788,
+        "cache_write": 14169
+      },
+      "changes": {
+        "files": 3,
+        "added": 9,
+        "removed": 0
+      },
+      "runs": 3,
+      "label": "converge"
+    },
+    {
+      "key": "converged-check",
+      "cost_usd": 0.0,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "cache_read": 0,
+        "cache_write": 0
+      },
+      "changes": {
+        "files": 0,
+        "added": 0,
+        "removed": 0
+      },
+      "runs": 5,
+      "label": "converged-check"
+    },
+    {
+      "key": "find-skills",
+      "cost_usd": 0.2373,
+      "tokens": {
+        "input": 48789,
+        "output": 7712,
+        "cache_read": 143315,
+        "cache_write": 12311
+      },
+      "changes": {
+        "files": 5,
+        "added": 40,
+        "removed": 0
+      },
+      "runs": 5,
+      "label": "find-skills"
+    },
+    {
+      "key": "fix",
+      "cost_usd": 0.5701,
+      "tokens": {
+        "input": 106969,
+        "output": 18696,
+        "cache_read": 311075,
+        "cache_write": 29693
+      },
+      "changes": {
+        "files": 9,
+        "added": 33,
+        "removed": 2
+      },
+      "runs": 4,
+      "label": "fix"
+    },
+    {
+      "key": "implement",
+      "cost_usd": 0.9236,
+      "tokens": {
+        "input": 172272,
+        "output": 17875,
+        "cache_read": 470988,
+        "cache_write": 38084
+      },
+      "changes": {
+        "files": 14,
+        "added": 108,
+        "removed": 17
+      },
+      "runs": 5,
+      "label": "implement"
+    },
+    {
+      "key": "implement-remaining",
+      "cost_usd": 0.4413,
+      "tokens": {
+        "input": 80922,
+        "output": 14466,
+        "cache_read": 296976,
+        "cache_write": 14685
+      },
+      "changes": {
+        "files": 3,
+        "added": 3,
+        "removed": 3
+      },
+      "runs": 1,
+      "label": "implement-remaining"
+    },
+    {
+      "key": "open-tasks",
+      "cost_usd": 0.0,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "cache_read": 0,
+        "cache_write": 0
+      },
+      "changes": {
+        "files": 0,
+        "added": 0,
+        "removed": 0
+      },
+      "runs": 3,
+      "label": "open-tasks"
+    },
+    {
+      "key": "plan",
+      "cost_usd": 0.6698,
+      "tokens": {
+        "input": 125821,
+        "output": 19972,
+        "cache_read": 316779,
+        "cache_write": 22391
+      },
+      "changes": {
+        "files": 5,
+        "added": 130,
+        "removed": 0
+      },
+      "runs": 5,
+      "label": "plan"
+    },
+    {
+      "key": "review-assessment",
+      "cost_usd": 0.0,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "cache_read": 0,
+        "cache_write": 0
+      },
+      "changes": {
+        "files": 0,
+        "added": 0,
+        "removed": 0
+      },
+      "runs": 4,
+      "label": "review-assessment"
+    },
+    {
+      "key": "skills-list",
+      "cost_usd": 0.0,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "cache_read": 0,
+        "cache_write": 0
+      },
+      "changes": {
+        "files": 0,
+        "added": 0,
+        "removed": 0
+      },
+      "runs": 5,
+      "label": "skills-list"
+    },
+    {
+      "key": "specify",
+      "cost_usd": 1.2227999999999999,
+      "tokens": {
+        "input": 228755,
+        "output": 25758,
+        "cache_read": 501671,
+        "cache_write": 62833
+      },
+      "changes": {
+        "files": 8,
+        "added": 248,
+        "removed": 0
+      },
+      "runs": 9,
+      "label": "specify"
+    },
+    {
+      "key": "tasks",
+      "cost_usd": 0.4014,
+      "tokens": {
+        "input": 76495,
+        "output": 10337,
+        "cache_read": 225097,
+        "cache_write": 19370
+      },
+      "changes": {
+        "files": 5,
+        "added": 65,
+        "removed": 0
+      },
+      "runs": 5,
+      "label": "tasks"
+    },
+    {
+      "key": "test",
+      "cost_usd": 0.0,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "cache_read": 0,
+        "cache_write": 0
+      },
+      "changes": {
+        "files": 0,
+        "added": 0,
+        "removed": 0
+      },
+      "runs": 2,
+      "label": "test"
+    },
+    {
+      "key": "verify",
+      "cost_usd": 0.0436,
+      "tokens": {
+        "input": 9261,
+        "output": 1817,
+        "cache_read": 25429,
+        "cache_write": 3297
+      },
+      "changes": {
+        "files": 0,
+        "added": 0,
+        "removed": 0
+      },
+      "runs": 1,
+      "label": "verify"
+    }
+  ],
+  "total": {
+    "key": null,
+    "cost_usd": 6.0301,
+    "tokens": {
+      "input": 1146223,
+      "output": 158196,
+      "cache_read": 3065664,
+      "cache_write": 276920
+    },
+    "changes": {
+      "files": 63,
+      "added": 765,
+      "removed": 22
+    },
+    "runs": 13
+  }
+}

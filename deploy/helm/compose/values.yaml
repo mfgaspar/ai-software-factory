@@ -65,6 +65,8 @@ dex:
   #       file: /var/dex/dex.db
   #   web:
   #     http: 0.0.0.0:5556
+  #     # the web app calls the token endpoint from the browser: allow its origin
+  #     allowedOrigins: [https://compose.example.com]
   #   oauth2:
   #     skipApprovalScreen: true
   #   staticClients:

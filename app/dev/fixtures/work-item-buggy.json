@@ -1,0 +1,88 @@
+{
+  "id": "CB-12",
+  "number": 12,
+  "repo_id": "repo_01M8FKWF0JDHGE6MGQFZAFSQK2",
+  "type": "feature",
+  "title": "Partial refunds on line items",
+  "spec": "Support refunding single line items or a part of one, issue a credit note and keep the audit trail. [demo:unconverged]",
+  "priority": "P1",
+  "start_mode": "manual",
+  "engine": "auto",
+  "inputs": {},
+  "source": "manual",
+  "source_key": null,
+  "created_by": "local",
+  "created_at": "2026-11-27T23:01:45.115961Z",
+  "updated_at": "2026-11-27T23:01:45.230653Z",
+  "feature_id": "feat_01M8FKWJ4CQW83RH29KJ0NT7SC",
+  "run_ids": [
+    "run_01M8FKWJ4D0Q47RYR1JR8QNM43"
+  ],
+  "start_error": null,
+  "abort_reason": null,
+  "aborted_by": null,
+  "key": "CB-12",
+  "label": "feat/",
+  "workflow": "automated",
+  "status": "buggy",
+  "reason": "step 'converged-check' failed: exit code 1",
+  "waiting_for": null,
+  "run_id": "run_01M8FKWJ4D0Q47RYR1JR8QNM43",
+  "branch": "012-support-refunding-single-line",
+  "current_step": "converged-check",
+  "progress": {
+    "step": 11,
+    "of": 11
+  },
+  "cost_usd": 1.4124,
+  "diff": {
+    "files": 15,
+    "added": 125,
+    "removed": 8
+  },
+  "audit": [
+    {
+      "id": "aud_01M8FKWT25BGJ1D0EBX1RG1V7N",
+      "ts": "2026-11-27T23:01:53.349849Z",
+      "actor_id": "local",
+      "actor_name": "local",
+      "action": "work_item_gate",
+      "repo_id": "repo_01M8FKWF0JDHGE6MGQFZAFSQK2",
+      "work_item_id": "CB-12",
+      "run_id": "run_01M8FKWJ4D0Q47RYR1JR8QNM43",
+      "detail": {
+        "step_id": "clarify-gate",
+        "choice": "approve",
+        "note": "Clarifications match what finance asked for."
+      },
+      "result": "ok"
+    },
+    {
+      "id": "aud_01M8FKWJ8BX76QE9VYW09SXQHP",
+      "ts": "2026-11-27T23:01:45.355098Z",
+      "actor_id": "local",
+      "actor_name": "local",
+      "action": "work_item_start",
+      "repo_id": "repo_01M8FKWF0JDHGE6MGQFZAFSQK2",
+      "work_item_id": "CB-12",
+      "run_id": "run_01M8FKWJ4D0Q47RYR1JR8QNM43",
+      "detail": {},
+      "result": "ok"
+    },
+    {
+      "id": "aud_01M8FKWJ0WZP6W1174D9Y4YES0",
+      "ts": "2026-11-27T23:01:45.116210Z",
+      "actor_id": "local",
+      "actor_name": "local",
+      "action": "work_item_create",
+      "repo_id": "repo_01M8FKWF0JDHGE6MGQFZAFSQK2",
+      "work_item_id": "CB-12",
+      "run_id": null,
+      "detail": {
+        "type": "feature",
+        "title": "Partial refunds on line items"
+      },
+      "result": "ok"
+    }
+  ]
+}

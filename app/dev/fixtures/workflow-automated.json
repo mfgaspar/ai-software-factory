@@ -1,0 +1,598 @@
+{
+  "id": "automated",
+  "source": "builtin",
+  "definition": {
+    "schema_version": "1.0",
+    "workflow": {
+      "engine": null,
+      "model": null,
+      "reasoning_effort": null,
+      "engine_options": {},
+      "id": "automated",
+      "name": "Compose Build Automated Flow",
+      "version": "1.6.0",
+      "author": "gaspar",
+      "description": "Chains specify, clarify, plan, find-skills, tasks, analyze, implement and converge into one guided run with a clarify gate and a post-implement convergence loop. The run fails at converged-check when the loop ends with tasks still open. The default workflow for compose run.\n",
+      "limits": {
+        "max_cost_usd": null,
+        "max_turns": null
+      },
+      "tracking": true,
+      "scope": "feature"
+    },
+    "requires": {
+      "compose_version": null,
+      "engines": []
+    },
+    "inputs": {
+      "spec": {
+        "type": "string",
+        "required": true,
+        "default": null,
+        "prompt": "Describe what you want to build",
+        "description": null,
+        "enum": null
+      },
+      "feature_name": {
+        "type": "string",
+        "required": false,
+        "default": null,
+        "prompt": null,
+        "description": "Short name for a new feature (default derived from the spec).",
+        "enum": null
+      },
+      "with_constitution": {
+        "type": "boolean",
+        "required": false,
+        "default": false,
+        "prompt": null,
+        "description": "Run the constitution step even when the project already has one (it always runs when the constitution is missing).\n",
+        "enum": null
+      },
+      "with_checklist": {
+        "type": "boolean",
+        "required": false,
+        "default": false,
+        "prompt": null,
+        "description": "Add a requirements-quality checklist after planning.",
+        "enum": null
+      },
+      "checklist_topic": {
+        "type": "string",
+        "required": false,
+        "default": "requirements",
+        "prompt": null,
+        "description": "What the checklist covers (e.g. security, ux, api).",
+        "enum": null
+      },
+      "with_skills": {
+        "type": "boolean",
+        "required": false,
+        "default": true,
+        "prompt": null,
+        "description": "After planning, look for published agent skills that fit the plan's stack (needs Node.js and network access) and offer to install them into the worktree. On by default; pass with_skills=false to leave the step out.\n",
+        "enum": null
+      },
+      "review_skills_verdict": {
+        "type": "string",
+        "required": false,
+        "default": "",
+        "prompt": null,
+        "description": "Pre-answer the skills gate (install or reject).",
+        "enum": null
+      },
+      "skip_clarify": {
+        "type": "boolean",
+        "required": false,
+        "default": false,
+        "prompt": null,
+        "description": "Skip clarify and its review gate.",
+        "enum": null
+      },
+      "review_clarify_verdict": {
+        "type": "string",
+        "required": false,
+        "default": "",
+        "prompt": null,
+        "description": "Pre-answer the clarify review gate (approve or reject).",
+        "enum": null
+      },
+      "reasoning": {
+        "type": "string",
+        "required": false,
+        "default": "",
+        "prompt": null,
+        "description": "Model for constitution, specify, clarify, find-skills, checklist, tasks, analyze and converge (empty: the configured default model).\n",
+        "enum": null
+      },
+      "plan": {
+        "type": "string",
+        "required": false,
+        "default": "",
+        "prompt": null,
+        "description": "Model for plan (empty - the configured default model).",
+        "enum": null
+      },
+      "code": {
+        "type": "string",
+        "required": false,
+        "default": "",
+        "prompt": null,
+        "description": "Model for implement (empty - the configured default model).",
+        "enum": null
+      },
+      "allowed_tools": {
+        "type": "string",
+        "required": false,
+        "default": "",
+        "prompt": null,
+        "description": "Extra tools implement may use without asking, comma-separated (e.g. \"Bash(npm test),Bash(npm run lint)\"). Needed for it to run your tests.\n",
+        "enum": null
+      }
+    },
+    "hooks": {},
+    "outputs": {},
+    "steps": [
+      {
+        "id": "constitution",
+        "name": null,
+        "description": null,
+        "quiet": false,
+        "continue_on_error": false,
+        "timeout": null,
+        "type": "if",
+        "condition": "{{ inputs.with_constitution or not context.constitution_exists }}",
+        "then": [
+          {
+            "engine": null,
+            "model": "{{ inputs.reasoning }}",
+            "reasoning_effort": null,
+            "engine_options": {},
+            "id": "constitution-run",
+            "name": null,
+            "description": null,
+            "quiet": false,
+            "continue_on_error": false,
+            "timeout": null,
+            "type": "command",
+            "command": "compose-constitution",
+            "input": {
+              "args": null
+            },
+            "limits": {
+              "max_cost_usd": null,
+              "max_turns": null
+            }
+          }
+        ],
+        "else": []
+      },
+      {
+        "engine": null,
+        "model": "{{ inputs.reasoning }}",
+        "reasoning_effort": null,
+        "engine_options": {},
+        "id": "specify",
+        "name": null,
+        "description": null,
+        "quiet": false,
+        "continue_on_error": false,
+        "timeout": null,
+        "type": "command",
+        "command": "compose-specify",
+        "input": {
+          "args": "{{ inputs.spec }}"
+        },
+        "limits": {
+          "max_cost_usd": null,
+          "max_turns": null
+        }
+      },
+      {
+        "id": "clarify",
+        "name": null,
+        "description": null,
+        "quiet": false,
+        "continue_on_error": false,
+        "timeout": null,
+        "type": "if",
+        "condition": "{{ not inputs.skip_clarify }}",
+        "then": [
+          {
+            "engine": null,
+            "model": "{{ inputs.reasoning }}",
+            "reasoning_effort": null,
+            "engine_options": {},
+            "id": "clarify-run",
+            "name": null,
+            "description": null,
+            "quiet": false,
+            "continue_on_error": false,
+            "timeout": null,
+            "type": "command",
+            "command": "compose-clarify",
+            "input": {
+              "args": null
+            },
+            "limits": {
+              "max_cost_usd": null,
+              "max_turns": null
+            }
+          },
+          {
+            "id": "clarify-gate",
+            "name": null,
+            "description": null,
+            "quiet": false,
+            "continue_on_error": false,
+            "timeout": null,
+            "type": "gate",
+            "message": "Review the clarifications in {{ context.feature.dir }}/spec.md before planning.",
+            "options": [
+              "approve",
+              "reject"
+            ],
+            "verdict_input": "review_clarify_verdict",
+            "on_reject": "abort"
+          }
+        ],
+        "else": []
+      },
+      {
+        "engine": null,
+        "model": "{{ inputs.plan }}",
+        "reasoning_effort": null,
+        "engine_options": {},
+        "id": "plan",
+        "name": null,
+        "description": null,
+        "quiet": false,
+        "continue_on_error": false,
+        "timeout": null,
+        "type": "command",
+        "command": "compose-plan",
+        "input": {
+          "args": null
+        },
+        "limits": {
+          "max_cost_usd": null,
+          "max_turns": null
+        }
+      },
+      {
+        "id": "skills",
+        "name": null,
+        "description": null,
+        "quiet": false,
+        "continue_on_error": false,
+        "timeout": null,
+        "type": "if",
+        "condition": "{{ inputs.with_skills }}",
+        "then": [
+          {
+            "engine": null,
+            "model": "{{ inputs.reasoning }}",
+            "reasoning_effort": null,
+            "engine_options": {},
+            "id": "find-skills",
+            "name": null,
+            "description": null,
+            "quiet": false,
+            "continue_on_error": true,
+            "timeout": null,
+            "type": "command",
+            "command": "compose-find-skills",
+            "input": {
+              "args": "skills that would help build what {{ context.feature.dir }}/plan.md describes (its stack, libraries, test and build tools). Suggest only skills about that stack. Leave out any skill that sets how the work is done (test-driven or behaviour-driven development, test-first, planning, specification, brainstorming, review or git workflows): this project is spec-driven and compose's own steps decide that. Do not install anything. Write your verified suggestions to {{ context.feature.dir }}/skills.md: for each, what it does, its install count and source; then a section \"## Install\" with one line per skill worth installing, exactly `npx skills add owner/repo@skill # what it is for, in a few words` and nothing else on the line. Leave that section empty if none qualify.\n"
+            },
+            "limits": {
+              "max_cost_usd": null,
+              "max_turns": null
+            }
+          },
+          {
+            "id": "skills-list",
+            "name": null,
+            "description": null,
+            "quiet": false,
+            "continue_on_error": true,
+            "timeout": null,
+            "type": "shell",
+            "run": "[ -f \"$SKILLS_FILE\" ] || exit 0\npkg='([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(@[A-Za-z0-9_.:-]+)?)'\nlist=$(awk -v skip=\"$PROCESS_SKILLS\" 'tolower($4) !~ skip' \"$SKILLS_FILE\" | sed -nE \\\n  -e \"s|^npx skills add $pkg[[:space:]]*\\$|  - \\\\1|p\" \\\n  -e \"s|^npx skills add $pkg[[:space:]]+#[[:space:]]*(.{0,120}).*\\$|  - \\\\1: \\\\3|p\")\nprintf '%s' \"$list\"\n",
+            "env": {
+              "SKILLS_FILE": "{{ context.feature.dir }}/skills.md",
+              "PROCESS_SKILLS": "(^|[^a-z])(tdd|bdd)([^a-z]|$)|test-driven|behaviou?r-driven|test-first"
+            },
+            "strict": true,
+            "output_format": "text",
+            "capture": true,
+            "capture_max_bytes": 1000000
+          },
+          {
+            "id": "skills-found",
+            "name": null,
+            "description": null,
+            "quiet": false,
+            "continue_on_error": false,
+            "timeout": null,
+            "type": "if",
+            "condition": "{{ steps.skills-list.output.stdout != '' }}",
+            "then": [
+              {
+                "id": "skills-gate",
+                "name": null,
+                "description": null,
+                "quiet": false,
+                "continue_on_error": false,
+                "timeout": null,
+                "type": "gate",
+                "message": "Install these skills into this feature's worktree?\n{{ steps.skills-list.output.stdout }}\nWhat each one does: {{ context.feature.dir }}/skills.md\n",
+                "options": [
+                  "install",
+                  "reject"
+                ],
+                "verdict_input": "review_skills_verdict",
+                "on_reject": "skip"
+              },
+              {
+                "id": "skills-install-check",
+                "name": null,
+                "description": null,
+                "quiet": false,
+                "continue_on_error": false,
+                "timeout": null,
+                "type": "if",
+                "condition": "{{ steps.skills-gate.output.choice == 'install' }}",
+                "then": [
+                  {
+                    "id": "skills-install",
+                    "name": null,
+                    "description": null,
+                    "quiet": false,
+                    "continue_on_error": true,
+                    "timeout": null,
+                    "type": "shell",
+                    "run": "# install for the engine that will use them (Copilot reads .github/skills)\ncase \"$ENGINE\" in copilot) agent=github-copilot ;; *) agent=claude-code ;; esac\npkgs=$(awk -v skip=\"$PROCESS_SKILLS\" 'tolower($4) !~ skip' \"$SKILLS_FILE\" | sed -nE 's|^npx skills add ([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(@[A-Za-z0-9_.:-]+)?)([[:space:]]+#.*)?[[:space:]]*$|\\1|p')\nif [ -z \"$pkgs\" ]; then echo \"no skills to install in $SKILLS_FILE\"; exit 0; fi\nfor pkg in $pkgs; do\n  echo \"installing $pkg\"\n  npx --yes skills add \"$pkg\" -a \"$agent\" -y || exit 1\ndone\n",
+                    "env": {
+                      "SKILLS_FILE": "{{ context.feature.dir }}/skills.md",
+                      "PROCESS_SKILLS": "(^|[^a-z])(tdd|bdd)([^a-z]|$)|test-driven|behaviou?r-driven|test-first",
+                      "ENGINE": "{{ context.engine }}"
+                    },
+                    "strict": true,
+                    "output_format": "text",
+                    "capture": true,
+                    "capture_max_bytes": 1000000
+                  }
+                ],
+                "else": []
+              }
+            ],
+            "else": []
+          }
+        ],
+        "else": []
+      },
+      {
+        "id": "checklist",
+        "name": null,
+        "description": null,
+        "quiet": false,
+        "continue_on_error": false,
+        "timeout": null,
+        "type": "if",
+        "condition": "{{ inputs.with_checklist }}",
+        "then": [
+          {
+            "engine": null,
+            "model": "{{ inputs.reasoning }}",
+            "reasoning_effort": null,
+            "engine_options": {},
+            "id": "checklist-run",
+            "name": null,
+            "description": null,
+            "quiet": false,
+            "continue_on_error": false,
+            "timeout": null,
+            "type": "command",
+            "command": "compose-checklist",
+            "input": {
+              "args": "{{ inputs.checklist_topic }}"
+            },
+            "limits": {
+              "max_cost_usd": null,
+              "max_turns": null
+            }
+          }
+        ],
+        "else": []
+      },
+      {
+        "engine": null,
+        "model": "{{ inputs.reasoning }}",
+        "reasoning_effort": null,
+        "engine_options": {},
+        "id": "tasks",
+        "name": null,
+        "description": null,
+        "quiet": false,
+        "continue_on_error": false,
+        "timeout": null,
+        "type": "command",
+        "command": "compose-tasks",
+        "input": {
+          "args": null
+        },
+        "limits": {
+          "max_cost_usd": null,
+          "max_turns": null
+        }
+      },
+      {
+        "engine": null,
+        "model": "{{ inputs.reasoning }}",
+        "reasoning_effort": null,
+        "engine_options": {},
+        "id": "analyze",
+        "name": null,
+        "description": null,
+        "quiet": false,
+        "continue_on_error": true,
+        "timeout": null,
+        "type": "command",
+        "command": "compose-analyze",
+        "input": {
+          "args": null
+        },
+        "limits": {
+          "max_cost_usd": null,
+          "max_turns": null
+        }
+      },
+      {
+        "engine": null,
+        "model": "{{ inputs.code }}",
+        "reasoning_effort": null,
+        "engine_options": {
+          "allowed_tools": [
+            "{{ inputs.allowed_tools | split(',') }}"
+          ]
+        },
+        "id": "implement",
+        "name": null,
+        "description": null,
+        "quiet": false,
+        "continue_on_error": false,
+        "timeout": null,
+        "type": "command",
+        "command": "compose-implement",
+        "input": {
+          "args": null
+        },
+        "limits": {
+          "max_cost_usd": null,
+          "max_turns": null
+        }
+      },
+      {
+        "id": "converge-loop",
+        "name": null,
+        "description": null,
+        "quiet": false,
+        "continue_on_error": false,
+        "timeout": null,
+        "type": "do-while",
+        "condition": "{{ steps.open-tasks.output.exit_code == 0\n   and steps.implement-remaining.changes.files > 0 }}",
+        "steps": [
+          {
+            "engine": null,
+            "model": "{{ inputs.reasoning }}",
+            "reasoning_effort": null,
+            "engine_options": {},
+            "id": "converge",
+            "name": null,
+            "description": null,
+            "quiet": false,
+            "continue_on_error": true,
+            "timeout": null,
+            "type": "command",
+            "command": "compose-converge",
+            "input": {
+              "args": null
+            },
+            "limits": {
+              "max_cost_usd": null,
+              "max_turns": null
+            }
+          },
+          {
+            "id": "open-tasks",
+            "name": null,
+            "description": null,
+            "quiet": false,
+            "continue_on_error": true,
+            "timeout": null,
+            "type": "shell",
+            "run": "grep -nE '^[[:space:]]*- \\[ \\]' \"{{ context.feature.dir }}/tasks.md\"",
+            "env": {},
+            "strict": false,
+            "output_format": "text",
+            "capture": true,
+            "capture_max_bytes": 1000000
+          },
+          {
+            "id": "gaps-check",
+            "name": null,
+            "description": null,
+            "quiet": false,
+            "continue_on_error": false,
+            "timeout": null,
+            "type": "if",
+            "condition": "{{ steps.open-tasks.output.exit_code == 0 }}",
+            "then": [
+              {
+                "engine": null,
+                "model": "{{ inputs.code }}",
+                "reasoning_effort": null,
+                "engine_options": {
+                  "allowed_tools": [
+                    "{{ inputs.allowed_tools | split(',') }}"
+                  ]
+                },
+                "id": "implement-remaining",
+                "name": null,
+                "description": null,
+                "quiet": false,
+                "continue_on_error": false,
+                "timeout": null,
+                "type": "command",
+                "command": "compose-implement",
+                "input": {
+                  "args": "the open tasks, starting with the latest Convergence phase"
+                },
+                "limits": {
+                  "max_cost_usd": null,
+                  "max_turns": null
+                }
+              }
+            ],
+            "else": []
+          }
+        ],
+        "max_iterations": 3
+      },
+      {
+        "id": "converged-check",
+        "name": null,
+        "description": null,
+        "quiet": false,
+        "continue_on_error": false,
+        "timeout": null,
+        "type": "shell",
+        "run": "[ -f \"$TASKS_FILE\" ] || { echo \"unconverged: no tasks.md\" >&2; exit 1; }\nif grep -qE '^[[:space:]]*- \\[ \\]' \"$TASKS_FILE\"; then\n  echo \"unconverged: open tasks remain in tasks.md\" >&2\n  exit 1\nfi\n",
+        "env": {
+          "TASKS_FILE": "{{ context.feature.dir }}/tasks.md"
+        },
+        "strict": false,
+        "output_format": "text",
+        "capture": true,
+        "capture_max_bytes": 1000000
+      }
+    ]
+  },
+  "effective_hooks": [
+    {
+      "event": "before_step",
+      "name": "compose.track.begin",
+      "builtin": true,
+      "position": "first",
+      "description": "Snapshot the worktree and open the step's trace."
+    },
+    {
+      "event": "after_step",
+      "name": "compose.track.end",
+      "builtin": true,
+      "position": "last",
+      "description": "Record files and lines changed, engine actions, tokens and cost."
+    }
+  ]
+}
