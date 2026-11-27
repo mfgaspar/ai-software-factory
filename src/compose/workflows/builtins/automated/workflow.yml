@@ -2,11 +2,12 @@ schema_version: "1.0"
 workflow:
   id: automated
   name: Compose Build Automated Flow
-  version: 1.5.0
+  version: 1.6.0
   author: gaspar
   description: >
     Chains specify, clarify, plan, find-skills, tasks, analyze, implement and
     converge into one guided run with a clarify gate and a post-implement convergence loop.
+    The run fails at converged-check when the loop ends with tasks still open.
     The default workflow for compose run.
 inputs:
   spec:
@@ -241,3 +242,15 @@ steps:
               args: "the open tasks, starting with the latest Convergence phase"
             engine_options:
               allowed_tools: ["{{ inputs.allowed_tools | split(',') }}"]
+
+  # The loop above returns ok even when it gave up; this step makes the run fail then, so
+  # unfinished work is never reported as done.
+  - id: converged-check
+    type: shell
+    env:
+      TASKS_FILE: "{{ context.feature.dir }}/tasks.md"
+    run: |
+      if grep -qE '^[[:space:]]*- \[ \]' "$TASKS_FILE"; then
+        echo "unconverged: open tasks remain in tasks.md" >&2
+        exit 1
+      fi

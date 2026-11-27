@@ -165,7 +165,12 @@ async def test_converge_stops_when_implement_changes_nothing(
     run = await builtin.runner().start(
         builtin.repo, workflow(name), {"spec": "Add login", **inputs}
     )
-    assert run.status is RunStatus.COMPLETED, run.error
+    if name == "automated":
+        # the loop gives up, so the run fails at the convergence check instead of completing
+        assert run.status is RunStatus.FAILED
+        assert builtin.exec_of(run, "converged-check")[-1].status.value == "failed"
+    else:
+        assert run.status is RunStatus.COMPLETED, run.error
     assert called(builtin).count("compose-converge") == 1
     (gaps,) = builtin.exec_of(run, step)
     assert gaps.files_changed == 0
@@ -397,9 +402,10 @@ async def test_bugfix_gives_up_after_three_tries(builtin: Env) -> None:
     assert len(script.attempts) == 3  # type: ignore[attr-defined]
     tests = builtin.exec_of(run, "test")
     assert [t.output and t.output["exit_code"] for t in tests] == [1, 1, 1]
-    assert run.status is RunStatus.COMPLETED, run.error
-    verify = builtin.fake.calls[-1][0]
-    assert "exited with code 1" in (verify.args or "").replace("\n", " ")
+    # three failed tries: the run fails at converged-check and never reaches verify
+    assert run.status is RunStatus.FAILED
+    assert builtin.exec_of(run, "converged-check")[-1].status.value == "failed"
+    assert builtin.exec_of(run, "verify") == []
 
 
 async def test_bugfix_stops_when_the_fix_changes_nothing(builtin: Env) -> None:
@@ -414,7 +420,7 @@ async def test_bugfix_stops_when_the_fix_changes_nothing(builtin: Env) -> None:
     builtin.fake.scripts = refused_after_first
     inputs = {**BUG, "review_assessment_verdict": "approve"}
     run = await builtin.runner().start(builtin.repo, workflow("bugfix"), inputs)
-    assert run.status is RunStatus.COMPLETED, run.error
+    assert run.status is RunStatus.FAILED
     assert called(builtin).count("compose-bug-fix") == 2
     assert [t.output and t.output["exit_code"] for t in builtin.exec_of(run, "test")] == [1, 1]
 
@@ -538,3 +544,93 @@ def test_brainstorm_loads_with_its_conversation_loop() -> None:
     assert (check.id, check.type, check.action) == ("check", "clarity", "check-design-summary")
     assert (approved.type, approved.action) == ("clarity", "require-design-summary")
     assert (commit.type, commit.action) == ("clarity", "commit")
+
+
+AUTOMATED = {"spec": "Add login", "skip_clarify": "true", "with_skills": "false"}
+
+
+def failed_step(env: Env, run: object) -> str | None:
+    rows = [r for r in env.exec_of(run, "converged-check")]  # type: ignore[arg-type]
+    return rows[-1].step_id if rows and rows[-1].status.value == "failed" else None
+
+
+async def test_automated_fails_unconverged_when_tasks_open(builtin: Env) -> None:
+    builtin.fake.scripts = stuck  # converge adds a gap, implement ticks nothing
+    run = await builtin.runner().start(builtin.repo, workflow("automated"), AUTOMATED)
+    assert run.status is RunStatus.FAILED
+    assert failed_step(builtin, run) == "converged-check"
+    (check,) = builtin.exec_of(run, "converged-check")
+    assert check.output and "unconverged: open tasks remain in tasks.md" in check.output["stderr"]
+
+
+async def test_automated_completes_when_tasks_done(builtin: Env) -> None:
+    builtin.fake.scripts = converging(gaps=1)  # type: ignore[assignment]
+    run = await builtin.runner().start(builtin.repo, workflow("automated"), AUTOMATED)
+    assert run.status is RunStatus.COMPLETED, run.error
+    (check,) = builtin.exec_of(run, "converged-check")
+    assert check.status.value == "completed"
+
+
+async def test_bugfix_fails_unconverged_when_tests_fail(builtin: Env) -> None:
+    builtin.fake.scripts = fixer(passes_on=None)  # type: ignore[assignment]
+    inputs = {**BUG, "test_command": "false", "review_assessment_verdict": "approve"}
+    run = await builtin.runner().start(builtin.repo, workflow("bugfix"), inputs)
+    assert run.status is RunStatus.FAILED
+    assert failed_step(builtin, run) == "converged-check"
+    (check,) = builtin.exec_of(run, "converged-check")
+    assert check.output and "unconverged: tests still fail" in check.output["stderr"]
+    assert "compose-bug-test" not in called(builtin)
+
+
+async def test_bugfix_completes_when_tests_pass(builtin: Env) -> None:
+    builtin.fake.scripts = fixer(passes_on=1)  # type: ignore[assignment]
+    inputs = {**BUG, "test_command": "true", "review_assessment_verdict": "approve"}
+    run = await builtin.runner().start(builtin.repo, workflow("bugfix"), inputs)
+    assert run.status is RunStatus.COMPLETED, run.error
+    assert called(builtin)[-1] == "compose-bug-test"
+
+
+def test_retry_workflows_validate() -> None:
+    for name in ("automated-retry", "bugfix-retry"):
+        loaded = workflow(name)
+        assert loaded.id == name and loaded.source == "builtin"
+        assert loaded.definition.workflow.scope == "feature"
+    assert workflow("bugfix-retry").definition.inputs["test_command"].required
+    assert {"reasoning", "code", "allowed_tools"} <= set(
+        workflow("automated-retry").definition.inputs
+    )
+
+
+async def test_automated_retry_runs_only_converge(builtin: Env) -> None:
+    builtin.fake.scripts = stuck
+    runner = builtin.runner()
+    first = await runner.start(builtin.repo, workflow("automated"), AUTOMATED)
+    assert first.status is RunStatus.FAILED
+    feature = builtin.db.execute(
+        "SELECT name FROM features WHERE id = ?", (first.feature_id,)
+    ).fetchone()[0]
+    builtin.fake.calls.clear()
+    builtin.fake.scripts = converging(gaps=0)  # type: ignore[assignment]
+    run = await runner.start(builtin.repo, workflow("automated-retry"), {}, feature=feature)
+    assert run.feature_id == first.feature_id
+    assert run.status is RunStatus.COMPLETED, run.error
+    assert "compose-specify" not in called(builtin)
+    assert called(builtin) == ["compose-converge", "compose-implement", "compose-converge"]
+    assert builtin.exec_of(run, "converged-check")[-1].status.value == "completed"
+
+
+async def test_bugfix_retry_runs_fix_loop_then_verify(builtin: Env) -> None:
+    builtin.fake.scripts = fixer(passes_on=None)  # type: ignore[assignment]
+    runner = builtin.runner()
+    inputs = {**BUG, "test_command": "false", "review_assessment_verdict": "approve"}
+    first = await runner.start(builtin.repo, workflow("bugfix"), inputs)
+    assert first.status is RunStatus.FAILED
+    feature = builtin.db.execute(
+        "SELECT name FROM features WHERE id = ?", (first.feature_id,)
+    ).fetchone()[0]
+    builtin.fake.calls.clear()
+    builtin.fake.scripts = fixer(passes_on=1)  # type: ignore[assignment]
+    retry = {"test_command": "true", "allowed_tools": "Bash(npm test)"}
+    run = await runner.start(builtin.repo, workflow("bugfix-retry"), retry, feature=feature)
+    assert run.status is RunStatus.COMPLETED, run.error
+    assert called(builtin) == ["compose-bug-fix", "compose-bug-test"]

@@ -31,6 +31,8 @@ def test_builtins_all_valid() -> None:
         "quick",
         "bugfix",
         "automated",
+        "automated-retry",
+        "bugfix-retry",
         "clarity",
         "clarity-validate",
         "brainstorm",

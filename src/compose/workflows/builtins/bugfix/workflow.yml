@@ -2,10 +2,11 @@ schema_version: "1.0"
 workflow:
   id: bugfix
   name: Bug fix
-  version: 2.1.0
+  version: 2.2.0
   description: >
     Assess a bug report, review the assessment, then fix and test until the tests pass
-    (up to 3 tries), and verify the fix.
+    (up to 3 tries), and verify the fix. The run fails at converged-check when the
+    tests still fail after the last try.
 inputs:
   report:
     type: string
@@ -64,6 +65,16 @@ steps:
         run: sh -c "$TEST_COMMAND"
         capture: true
         continue_on_error: true
+  # The loop above returns ok even when it gave up; fail the run then instead of verifying.
+  - id: converged-check
+    type: shell
+    env:
+      TEST_EXIT: "{{ steps.test.output.exit_code }}"
+    run: |
+      if [ "$TEST_EXIT" != "0" ]; then
+        echo "unconverged: tests still fail" >&2
+        exit 1
+      fi
   - id: verify
     command: compose-bug-test
     input:

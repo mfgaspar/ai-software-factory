@@ -635,14 +635,16 @@ Run states: `created → running → completed | paused | failed | aborted`.
 
 | id | steps | inputs |
 |---|---|---|
-| `automated` (default) | constitution (if missing or `with_constitution`) → specify → clarify + clarify review gate (unless `skip_clarify`) → plan → find skills + install gate when any are suggested (unless `with_skills=false`) → checklist (if `with_checklist`) → tasks → analyze → implement → converge | `spec`, `feature_name`, `with_constitution`, `with_skills`, `review_skills_verdict`, `with_checklist`, `checklist_topic`, `skip_clarify`, `review_clarify_verdict`, `reasoning`, `plan`, `code`, `allowed_tools` |
+| `automated` (default) | constitution (if missing or `with_constitution`) → specify → clarify + clarify review gate (unless `skip_clarify`) → plan → find skills + install gate when any are suggested (unless `with_skills=false`) → checklist (if `with_checklist`) → tasks → analyze → implement → converge loop → convergence check (fails the run, step `converged-check`, when tasks are still open) | `spec`, `feature_name`, `with_constitution`, `with_skills`, `review_skills_verdict`, `with_checklist`, `checklist_topic`, `skip_clarify`, `review_clarify_verdict`, `reasoning`, `plan`, `code`, `allowed_tools` |
 | `quick` | specify → plan → tasks → implement → converge, no gates | `spec`, `feature_name`, `converge`, `allowed_tools` |
 | `full-cycle` | constitution (if missing) → specify → clarify (if `clarify`) → spec review gate → plan → plan review gate → tasks → analyze → implement → converge | `spec`, `feature_name`, `clarify`, `review_spec_verdict`, `review_plan_verdict`, `converge`, `allowed_tools` |
 | `clarity` (repo-scoped) | draft → (questions → apply), while non-approval questions are pending, at most 4 rounds, mixed only → publish memory → validate → record verdict, commit, merge on PASS | `sources`, `mode` (`mixed` or `auto`) |
 | `clarity-validate` (repo-scoped) | validate → record verdict → publish memory (on PASS) → commit, merge on PASS | none |
 | `brainstorm` (repo-scoped) | (talk → check design summary), one turn per message, until the person has approved a summary that passes the check → commit | `sources`, `opening`, `reasoning` |
 | `brainstorm-check` (repo-scoped) | check design summary (records the approval when clean) → commit; run after `compose brainstorm --mode interactive` | none |
-| `bugfix` | bug assess → assessment review gate → (bug fix → test) until the tests pass, at most 3 times and only while the fix changes files → bug test (verify) | `report`, `test_command`, `feature_name`, `review_assessment_verdict`, `allowed_tools` |
+| `automated-retry` | the converge loop again on an existing feature (3 fresh rounds) → convergence check. Started with `feature=<existing name>` after an `automated` run failed at `converged-check` | `reasoning`, `code`, `allowed_tools` |
+| `bugfix-retry` | the fix loop again on an existing feature (3 fresh tries) → convergence check → bug test (verify). Started with `feature=<existing name>` after a `bugfix` run failed at `converged-check` | `test_command`, `allowed_tools` |
+| `bugfix` | bug assess → assessment review gate → (bug fix → test) until the tests pass, at most 3 times and only while the fix changes files → convergence check (fails the run, step `converged-check`, when the tests still fail) → bug test (verify) | `report`, `test_command`, `feature_name`, `review_assessment_verdict`, `allowed_tools` |
 
 Start the clarity workflows with `compose clarity` and `compose clarity validate`, and the
 brainstorm with `compose brainstorm` (see [Clarity and build](clarity.md)); `compose run
@@ -689,6 +691,10 @@ tasks, `implement-gaps` runs implement on them and converge checks again, up to 
 The loop stops early when implement changed no files, for example because every command
 it needed was refused: another round would only find the same gaps (in `automated` the
 step is `implement-remaining`).
+In `automated` and `bugfix` the loop alone would still end the run as completed, so a
+final `converged-check` step fails the run (`unconverged: open tasks remain in tasks.md`,
+or `unconverged: tests still fail` in `bugfix`) when the loop gave up. `automated-retry` and
+`bugfix-retry` rerun just the loop and the check on the same feature.
 Each round's steps (`converge`, `open-tasks`, `implement-gaps`) show separately in
 `compose status`, with their own cost.
 

@@ -17,6 +17,8 @@ def test_list_and_info(
         "bugfix",
         "full-cycle",
         "automated",
+        "automated-retry",
+        "bugfix-retry",
         "quick",
         "clarity",
         "clarity-validate",
