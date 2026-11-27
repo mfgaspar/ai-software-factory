@@ -229,6 +229,22 @@ def test_helm_templates_exist() -> None:
     assert "$GH_TOKEN" in deployment and "$(" not in deployment
 
 
+def test_helm_data_claim_is_kept_or_brought() -> None:
+    """``helm uninstall`` must not delete the database and audit; a claim can be brought."""
+    pvc = (HELM / "templates" / "pvc.yaml").read_text()
+    assert "helm.sh/resource-policy: keep" in pvc
+    assert pvc.startswith("{{- if not .Values.persistence.existingClaim }}")
+    assert pvc.rstrip().endswith("{{- end }}")
+    deployment = (HELM / "templates" / "deployment.yaml").read_text()
+    assert "claimName: {{ .Values.persistence.existingClaim | default (printf" in deployment
+    values = yaml.safe_load((HELM / "values.yaml").read_text())
+    assert values["persistence"]["existingClaim"] == ""
+    for doc in (HELM / "README.md", ROOT / "docs" / "deploy.md"):
+        text = doc.read_text()
+        assert "helm.sh/resource-policy: keep" in text, doc
+        assert "persistence.existingClaim" in text, doc
+
+
 @pytest.mark.skipif(shutil.which("helm") is None, reason="helm is not installed")
 def test_helm_lint_and_template() -> None:
     chart = str(HELM)

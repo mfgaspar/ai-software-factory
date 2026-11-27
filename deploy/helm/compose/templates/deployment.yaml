@@ -99,7 +99,7 @@ spec:
       volumes:
         - name: data
           persistentVolumeClaim:
-            claimName: {{ include "compose.fullname" . }}-data
+            claimName: {{ .Values.persistence.existingClaim | default (printf "%s-data" (include "compose.fullname" .)) }}
         - name: config
           configMap:
             name: {{ include "compose.fullname" . }}

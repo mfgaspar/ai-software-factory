@@ -17,7 +17,11 @@ auth:
 # origins of web apps allowed to call the API
 corsOrigins: []
 
+# The chart's claim is kept on `helm uninstall` (helm.sh/resource-policy: keep). Set
+# `existingClaim` to mount a claim you manage instead (size and storageClass are then unused),
+# e.g. the one a previous release left behind.
 persistence:
+  existingClaim: ""
   size: 20Gi
   storageClass: ""
 

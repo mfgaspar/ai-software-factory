@@ -67,6 +67,14 @@ A server owns a SQLite database and a scheduler, so it runs as exactly one repli
 not replicas. Concurrent work is capped by capacity (default 3 work item runs), set through
 `PUT /server/settings` (see `docs/api.md`), not by the chart.
 
+## Keep the data
+
+The Helm chart's data claim is annotated `helm.sh/resource-policy: keep`: `helm uninstall`
+leaves it (and the database, audit trail and repos on it) in place. Delete it with
+`kubectl delete pvc <name>` only when you mean to drop the server's data. To install a release
+on a claim you manage, or on the one an earlier release left behind, set
+`persistence.existingClaim=<name>`; the chart then creates no claim of its own.
+
 ## The first Admin
 
 Dex password users carry no groups, so nobody is an Admin by group yet. Use a connector that

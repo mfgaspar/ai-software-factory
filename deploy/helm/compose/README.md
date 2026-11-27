@@ -27,4 +27,8 @@ helm install shop deploy/helm/compose -n compose --create-namespace \
   installed; configure it under `dex.config` and make its `issuer` equal `auth.issuer`.
 - One release is one server. For several servers sharing one Dex, install one release per
   server and add each web origin to the Dex client; see `docs/deploy.md`.
+- The data volume (database, audit, repos, runs) outlives the release: its claim carries
+  `helm.sh/resource-policy: keep`, so `helm uninstall` leaves the `<release>-compose-data`
+  claim in place; delete it with `kubectl delete pvc` once you mean to. To mount a claim you manage, or the one an earlier release left, set
+  `persistence.existingClaim=<name>`: the chart then creates no claim.
 - Capacity is not a chart value: set it with `PUT /server/settings`.
