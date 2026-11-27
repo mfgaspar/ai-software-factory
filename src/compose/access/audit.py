@@ -55,15 +55,26 @@ def query(
     work_item_id: str | None = None,
     limit: int = 100,
     before: str | None = None,
+    or_actor_id: str | None = None,
 ) -> list[AuditEntry]:
-    """Entries newest first. ``repo_ids=None`` means every repo; ``before`` is an entry id."""
+    """Entries newest first. ``repo_ids=None`` means every repo; ``before`` is an entry id.
+
+    ``or_actor_id`` widens a repo set: an entry matches when it is in one of ``repo_ids`` *or*
+    was made by that actor (so an empty set plus an actor is just that actor's entries).
+    The other filters still all apply."""
     clauses: list[str] = []
     params: list[Any] = []
     if repo_ids is not None:
-        if not repo_ids:
+        scope: list[str] = []
+        if repo_ids:
+            scope.append(f"repo_id IN ({', '.join('?' for _ in repo_ids)})")
+            params.extend(sorted(repo_ids))
+        if or_actor_id is not None:
+            scope.append("actor_id = ?")
+            params.append(or_actor_id)
+        if not scope:
             return []
-        clauses.append(f"repo_id IN ({', '.join('?' for _ in repo_ids)})")
-        params.extend(sorted(repo_ids))
+        clauses.append("(" + " OR ".join(scope) + ")")
     for column, value in (
         ("actor_id", actor_id),
         ("action", action),
@@ -95,16 +106,20 @@ CSV_COLUMNS = (
 )  # fmt: skip
 
 
+def _safe_cell(value: str) -> str:
+    """Stop a spreadsheet reading the cell as a formula."""
+    return "'" + value if value.startswith(("=", "+", "-", "@", "\t", "\r")) else value
+
+
 def to_csv(entries: Sequence[AuditEntry]) -> str:
     out = io.StringIO()
     writer = csv.writer(out, lineterminator="\n")
     writer.writerow(CSV_COLUMNS)
     for e in entries:
-        writer.writerow(
-            [
-                format_ts(e.ts), e.actor_id, e.actor_name, e.action, e.repo_id or "",
-                e.work_item_id or "", e.run_id or "", e.result,
-                json.dumps(e.detail, sort_keys=True),
-            ]
-        )  # fmt: skip
+        cells = [
+            format_ts(e.ts), e.actor_id, e.actor_name, e.action, e.repo_id or "",
+            e.work_item_id or "", e.run_id or "", e.result,
+            json.dumps(e.detail, sort_keys=True),
+        ]  # fmt: skip
+        writer.writerow([_safe_cell(c) for c in cells])
     return out.getvalue()

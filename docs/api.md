@@ -143,6 +143,7 @@ empty when there are none. For clarity runs the only one is the draft design sum
 | `GET /dashboard?since=&until=` · `GET /repos/{repo}/dashboard?since=&until=` | work item counts per status, spend and the items waiting for you, see [Dashboard](#dashboard-sample-backlog-and-placeholder-scores) |
 | `GET /repos/{repo}/backlog?provider=` | a **sample** backlog (`jira`, `azure_devops`, `github`) |
 | `POST /repos/{repo}/work-items/import` | `{provider, source_keys, start_mode?}`: create work items from the sample backlog (201) |
+| `GET /audit?repo=&user=&action=&work_item=&since=&until=&limit=&before=&format=` | the audit trail, see [Audit](#audit) |
 | `GET /costs?repo=&feature=&run=&group_by=&from=&to=` | totals grouped by `step`, `run`, `feature`, `repo` or `day` |
 
 Response bodies have the same shape as the matching CLI command's `--json` output.
@@ -248,6 +249,47 @@ the provider and `source_key` to the key. A key that isn't in that provider's sa
 `medium` or `high`) and `tests` (`unit`, `integration`, `e2e` as `{passed, total}`, and
 `security_lint` as `{passed}`). The numbers are made up, seeded by the item id, so they never
 change for an item. Items in any other status have no `scores`.
+
+## Audit
+
+`GET /audit` returns the audit trail, newest first.
+
+Who sees what: an **Admin** sees every entry. Anyone else sees their own entries (in any
+repo) plus every entry of the repos where they are **Superuser**. Entries with no repo
+(`sign_in`, `server_settings`) are therefore visible to Admins and to the person who made them.
+
+| query | meaning |
+|---|---|
+| `repo` | one repo (id or name). `403` unless the caller is Admin or Superuser there; the refusal is itself audited |
+| `user` | actor id (a person's id, `service`, `local` or `scheduler`) |
+| `action` | an exact action, e.g. `work_item_gate` or `denied:approve` |
+| `work_item` | a work item key, `CB-<n>` |
+| `since`, `until` | timestamps, both inclusive |
+| `limit` | 1 to 500, default 100 |
+| `before` | an entry id: only older entries (the previous page's `next`) |
+| `format` | `json` (default) or `csv` |
+
+```
+{"entries": [{"id": "aud_…", "ts": "2026-11-27T09:30:00.000000Z", "actor_id": "…",
+              "actor_name": "Alice", "action": "work_item_start", "repo_id": "…",
+              "work_item_id": "CB-3", "run_id": "run_…", "detail": {}, "result": "ok"}],
+ "next": "aud_…"}
+```
+
+`next` is the id of the last entry when a full page came back, else `null`. With
+`format=csv` the page is sent as `text/csv` with `Content-Disposition: attachment;
+filename="compose-audit.csv"` (columns `ts, actor_id, actor_name, action, repo_id,
+work_item_id, run_id, result, detail`); cells that start with `=`, `+`, `-`, `@`, a tab or a
+carriage return get a leading `'` so spreadsheets do not read them as formulas.
+
+Audited actions: `sign_in` (first sign-in each UTC day), `add_repo`, `remove_repo`,
+`server_settings`, `repo_settings`, `member_set`, `member_remove`, `start_run`, `resume_run`,
+`abort_run`, `decide_gate`, `start_brainstorm`, `brainstorm_message`, `start_clarity`,
+`clarity_answers`, `clarity_merge`, `clarity_validate`, `start_build`, `work_item_create`,
+`work_item_edit`, `work_item_delete`, `work_item_start`, `work_item_pause`,
+`work_item_resume`, `work_item_retry`, `work_item_abort`, `work_item_gate`,
+`work_item_import`, and `denied:<action>` (`view`, `work`, `approve`, `manage_members`,
+`repo_settings`, `read_repo_audit`, `admin`) with `result: "denied"` for each refusal.
 
 ## Brainstorm
 
