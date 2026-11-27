@@ -345,7 +345,8 @@ itself directly or through others.
 
 `type: clarity` steps (recording the verdict, publishing the memory files, checking the
 coverage record and the questions with `check-questions`, checking and recording the design
-summary with `check-design-summary`, committing on the clarity branch and merging) are
+summary with `check-design-summary`, failing a brainstorm that ran out of turns before an
+approval with `require-design-summary`, committing on the clarity branch and merging) are
 compose's own bookkeeping, internal to the built-in clarity and brainstorm workflows. So is
 `type: conversation`, the brainstorm's talk step: one engine turn per execution, resuming the
 previous turn's session, pausing for the person's next message (see

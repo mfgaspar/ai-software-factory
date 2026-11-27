@@ -45,6 +45,13 @@ steps:
         type: clarity
         action: check-design-summary
 
+  # the loop ran out of turns before an approval was recorded: the run fails (its draft
+  # is committed with the failure) rather than completing without a design summary
+  - id: approved
+    quiet: true
+    type: clarity
+    action: require-design-summary
+
   - id: commit
     name: Commit on the clarity branch
     type: clarity

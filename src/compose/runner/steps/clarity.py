@@ -8,6 +8,8 @@ stamped with the fingerprint it came from;
 manifest's areas, and reports what it finds without ever failing the run;
 ``check-design-summary`` checks an approved design summary and, when it is clean, records the
 approval (a brainstorm's ``talk`` step gets a fix turn for the problems it reports);
+``require-design-summary`` fails a brainstorm whose conversation ended (out of turns) before
+``check-design-summary`` recorded an approval;
 ``commit`` commits the clarity paths on the clarity branch; ``merge`` fast-forwards the
 default branch after a PASS that still holds. Only built-in workflows may use it.
 """
@@ -40,6 +42,7 @@ if TYPE_CHECKING:
 
 CLARITY_WORKFLOWS = ("clarity", "clarity-validate", "brainstorm", "brainstorm-check")
 TALK_STEP = "talk"  # the brainstorm's conversation step, whose person approved the summary
+CHECK_STEP = "check"  # the brainstorm's check-design-summary step
 
 
 def mode_of(workflow_id: str, inputs: dict[str, Any]) -> str:
@@ -94,6 +97,8 @@ async def execute(rc: RunContext, step: ClarityStep, row: StepExec, scope: Scope
         return Outcome.ok(count=len(problems), problems=problems)
     if step.action == "check-design-summary":
         return _check_design(rc, row)
+    if step.action == "require-design-summary":
+        return _require_design(rc)
     if step.action == "commit":
         try:
             sha = branch.commit_paths(workdir, commit_message(rc))
@@ -124,6 +129,21 @@ def _check_design(rc: RunContext, row: StepExec) -> Outcome:
     by = talk.get("approved_by") or rc.run.started_by or answerer(workdir)
     design.approve(workdir, str(by), datetime.now(UTC))
     return Outcome.ok(ok=True, approved=True, problems=[])
+
+
+def _require_design(rc: RunContext) -> Outcome:
+    """Fail unless the last ``check`` recorded the approval: the conversation ran out of
+    turns. The run can't continue; its draft is committed with the failure."""
+    check = (rc.results.get(CHECK_STEP) or {}).get("output") or {}
+    if check.get("ok"):
+        return Outcome.ok(approved=True)
+    turns = (rc.state.conversations.get(TALK_STEP) or {}).get("turn") or 0
+    run_id = rc.shared.root_run_id
+    return Outcome.failed(
+        f"the conversation ended after {turns} turn(s) without an approved design summary;"
+        f" the draft is kept on the clarity branch. Abort it with compose abort {run_id},"
+        " then start a new compose brainstorm"
+    )
 
 
 def _constitution_fingerprint(workdir: Path) -> str | None:

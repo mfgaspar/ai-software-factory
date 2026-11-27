@@ -425,3 +425,48 @@ async def test_a_revision_turn_cannot_change_the_recorded_summary(env: Env) -> N
     assert (workdir / design.DESIGN_FILE).read_bytes() == approved_bytes
     events = [e["type"] for e in env.files(run).read_events()]
     assert events.count("recorded_summary_restored") == 1
+
+
+# --------------------------------------------------------------- the turn limit
+
+
+def _capped(env: Env, turns: int) -> loader.LoadedWorkflow:
+    """The built-in brainstorm with its conversation capped at ``turns`` turns."""
+    source = Path(loader.__file__).parent / "builtins" / "brainstorm" / "workflow.yml"
+    text = source.read_text()
+    assert "max_iterations: 500" in text
+    path = env.tmp / "brainstorm.yml"
+    path.write_text(text.replace("max_iterations: 500", f"max_iterations: {turns}"))
+    return loader.load_path(path, "builtin")
+
+
+async def test_running_out_of_turns_without_approval_fails_the_run(env: Env) -> None:
+    env.fake.scripts = {
+        SKILL: Script(edit(design.DESIGN_FILE, _summary("draft")), final_text="What for?"),
+        "Use Postgres": Script(final_text="Noted."),
+    }
+    runner = env.runner()
+    run = await runner.start(env.repo, _capped(env, 2))
+    assert run.status is RunStatus.PAUSED, run.error
+    runner.prepare_resume(run.id, message="Use Postgres", by="Rui")
+    run = await runner.execute(run.id)
+    assert run.status is RunStatus.FAILED, run.error
+    assert run.error is not None
+    assert "without an approved design summary" in run.error
+    assert f"compose abort {run.id}" in run.error
+    assert env.exec_of(run, "commit") == []
+    workdir = env.worktree(run)
+    assert "status: draft" in git.git(workdir, "show", f"clarity:{design.DESIGN_FILE}")
+
+
+async def test_approval_on_the_last_turn_completes(env: Env) -> None:
+    env.fake.scripts = {
+        SKILL: Script(edit(design.DESIGN_FILE, _summary("draft"))),
+        "approve": Script(edit(design.DESIGN_FILE, _summary("approved"))),
+    }
+    runner = env.runner()
+    run = await runner.start(env.repo, _capped(env, 2))
+    runner.prepare_resume(run.id, message="approve", by="Rui")
+    run = await runner.execute(run.id)
+    assert run.status is RunStatus.COMPLETED, run.error
+    assert design.is_recorded(env.worktree(run) / design.DESIGN_FILE)

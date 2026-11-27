@@ -521,7 +521,7 @@ def test_brainstorm_loads_with_its_conversation_loop() -> None:
         "opening": "",
         "reasoning": "",
     }
-    loop, commit = definition.steps
+    loop, approved, commit = definition.steps
     assert (loop.type, loop.max_iterations, loop.condition) == (
         "do-while",
         500,
@@ -536,4 +536,5 @@ def test_brainstorm_loads_with_its_conversation_loop() -> None:
     )
     assert talk.input.args == "{{ inputs.sources }} {{ inputs.opening }}"
     assert (check.id, check.type, check.action) == ("check", "clarity", "check-design-summary")
+    assert (approved.type, approved.action) == ("clarity", "require-design-summary")
     assert (commit.type, commit.action) == ("clarity", "commit")

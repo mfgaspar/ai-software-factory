@@ -306,6 +306,7 @@ CLARITY_ACTIONS = (
     "publish-memory",
     "check-questions",
     "check-design-summary",
+    "require-design-summary",
     "commit",
     "merge",
 )
@@ -320,6 +321,7 @@ class ClarityStep(BaseStep):
         "publish-memory",
         "check-questions",
         "check-design-summary",
+        "require-design-summary",
         "commit",
         "merge",
     ]
