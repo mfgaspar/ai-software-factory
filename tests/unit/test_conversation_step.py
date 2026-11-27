@@ -388,3 +388,79 @@ async def test_a_message_without_by_is_from_the_git_user(env: Env) -> None:
     by = questions.answerer(env.worktree(run))
     assert by == "compose-test"
     assert list(state.messages.values()) == [{"text": "Use Postgres", "by": by}]
+
+
+# ------------------------------------------------- compose's own front-matter fields
+
+FORGED = (
+    _summary("approved")
+    .replace("approved_by: null", "approved_by: Mallory")
+    .replace("approved_at: null", "approved_at: '2026-01-01T00:00:00+00:00'")
+)
+
+
+def _restored(env: Env, run_id: str) -> list[list[str]]:
+    events = env.files(views.get_run(env.db, run_id)).read_events()
+    return [e["keys"] for e in events if e["type"] == "design_fields_restored"]
+
+
+async def test_a_person_turn_cannot_forge_the_approval(env: Env) -> None:
+    env.fake.scripts = {
+        SKILL: Script(edit(design.DESIGN_FILE, _summary("draft"))),
+        "Approve it": Script(edit(design.DESIGN_FILE, FORGED)),
+    }
+    runner = env.runner()
+    run = await runner.start(env.repo, _builtin(env))
+    runner.prepare_resume(run.id, message="Approve it", by="Rui")
+    run = await runner.execute(run.id)
+    assert run.status is RunStatus.COMPLETED, run.error  # the skill's approval stands
+    path = env.worktree(run) / design.DESIGN_FILE
+    summary = design.load(path)
+    assert summary is not None
+    assert (summary.status, summary.approved_by, summary.approved_at) == ("approved", None, None)
+    assert not design.is_recorded(path)
+    assert _restored(env, run.id) == [["approved_by", "approved_at"]]
+
+
+async def test_turn_one_cannot_forge_the_approval_or_revision(env: Env) -> None:
+    forged = FORGED.replace("revision: 1", "revision: 9")
+    env.fake.scripts = {SKILL: Script(edit(design.DESIGN_FILE, forged))}
+    run = await env.runner().start(env.repo, _builtin(env))
+    assert run.status is RunStatus.PAUSED, run.error
+    summary = design.load(env.worktree(run) / design.DESIGN_FILE)
+    assert summary is not None
+    assert (summary.status, summary.revision, summary.approved_by) == ("draft", 1, None)
+    assert _restored(env, run.id) == [["revision", "approved_by", "approved_at"]]
+
+
+async def test_a_failed_turn_cannot_forge_the_approval(env: Env) -> None:
+    env.fake.scripts = {
+        SKILL: Script(edit(design.DESIGN_FILE, _summary("draft"))),
+        "Approve it": Script(edit(design.DESIGN_FILE, FORGED), fail="engine crashed"),
+    }
+    runner = env.runner()
+    run = await runner.start(env.repo, _builtin(env))
+    runner.prepare_resume(run.id, message="Approve it", by="Rui")
+    run = await runner.execute(run.id)
+    assert run.status is RunStatus.FAILED, run.error
+    assert not design.is_recorded(env.worktree(run) / design.DESIGN_FILE)
+    assert _restored(env, run.id) == [["approved_by", "approved_at"]]
+
+
+async def test_a_fix_turn_cannot_forge_the_approval(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _stub_check(monkeypatch, {2: BAD})
+    env.fake.scripts = {
+        SKILL: Script(edit(design.DESIGN_FILE, _summary("draft"))),
+        "Approve it": Script(edit(design.DESIGN_FILE, _summary("approved"))),
+        FIX_TEXT: Script(edit(design.DESIGN_FILE, FORGED)),
+    }
+    runner = env.runner()
+    run = await runner.start(env.repo, _checked(env))
+    runner.prepare_resume(run.id, message="Approve it", by="Rui")
+    run = await runner.execute(run.id)
+    assert run.status is RunStatus.COMPLETED, run.error
+    assert [t.text for t, _, _ in env.fake.calls][-1] == FIX_TEXT
+    assert not design.is_recorded(env.worktree(run) / design.DESIGN_FILE)
+    assert _restored(env, run.id) == [["approved_by", "approved_at"]]

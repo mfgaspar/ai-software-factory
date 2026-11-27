@@ -380,3 +380,48 @@ async def test_a_queued_message_survives_a_rerun_that_fails_again(env: Env) -> N
         (3, "agent", None, "Noted: Keep it small."),
     ]
     assert env.files(run).read_state().queued_message is None
+
+
+# ------------------------------------------------- compose's own front-matter fields
+
+FORGED = (
+    _summary("approved")
+    .replace("approved_by: null", "approved_by: Mallory")
+    .replace("approved_at: null", "approved_at: '2026-01-01T00:00:00+00:00'")
+)
+
+
+async def test_a_failed_forging_turn_commits_no_recorded_summary(env: Env) -> None:
+    env.fake.scripts = {
+        SKILL: Script(edit(design.DESIGN_FILE, _summary("draft"))),
+        "approve": Script(edit(design.DESIGN_FILE, FORGED), fail="engine crashed"),
+    }
+    runner = env.runner()
+    run = await runner.start(env.repo, _brainstorm())
+    runner.prepare_resume(run.id, message="approve", by="Rui")
+    run = await runner.execute(run.id)
+    assert run.status is RunStatus.FAILED, run.error
+    workdir = env.worktree(run)
+    committed = git.git(workdir, "show", f"clarity:{design.DESIGN_FILE}")
+    assert git.git(workdir, "log", "-1", "--format=%s", "clarity").endswith("(failed)")
+    summary, _ = design.parse(committed)
+    assert summary is not None and summary.approved_by is None and summary.approved_at is None
+    assert "Mallory" not in committed
+
+
+async def test_a_revision_turn_cannot_change_the_recorded_summary(env: Env) -> None:
+    first = views.get_run(env.db, await _approved_once(env))
+    workdir = env.worktree(first)
+    approved_bytes = (workdir / design.DESIGN_FILE).read_bytes()
+    env.fake.scripts = {
+        SKILL: Script(edit(design.NEXT_FILE, _summary("draft", "- **G-2** Count lines.\n"))),
+        "edit the recorded one": Script(edit(design.DESIGN_FILE, FORGED), final_text="Done."),
+    }
+    runner = env.runner()
+    run = await runner.start(env.repo, _brainstorm())
+    runner.prepare_resume(run.id, message="edit the recorded one", by="Ana")
+    run = await runner.execute(run.id)
+    assert run.status is RunStatus.PAUSED, run.error
+    assert (workdir / design.DESIGN_FILE).read_bytes() == approved_bytes
+    events = [e["type"] for e in env.files(run).read_events()]
+    assert events.count("recorded_summary_restored") == 1

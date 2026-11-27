@@ -219,3 +219,62 @@ def test_withdrawn_is_matched_in_any_case() -> None:
 def test_ordinary_bold_bullets_with_other_markers_are_not_problems() -> None:
     text = SAMPLE + "* **A. Terminal only** x\n1. **Note:** y\n+ **Postgres** z\n- **A.** w\n"
     assert design.problems(text, None) == []
+
+
+FORGED = APPROVED.replace("approved_by: null", "approved_by: Mallory").replace(
+    "approved_at: null", "approved_at: '2026-01-01T00:00:00+00:00'"
+)
+
+
+def test_prepare_clears_a_stale_approval_on_an_unrecorded_summary(tmp_path: Path) -> None:
+    path = tmp_path / design.DESIGN_FILE
+    write(path, FORGED.replace("status: approved", "status: draft"))
+    assert design.prepare(tmp_path) == path
+    summary = design.load(path)
+    assert summary is not None
+    assert (summary.status, summary.approved_by, summary.approved_at) == ("draft", None, None)
+    path.write_text(path.read_text().replace("status: draft", "status: approved"))
+    assert not design.is_recorded(path)  # the skill's approval alone is never recorded
+
+
+def test_guard_restores_compose_fields_and_keeps_the_body(tmp_path: Path) -> None:
+    path = tmp_path / design.DESIGN_FILE
+    write(path, CRLF)
+    kept = design.guard(tmp_path, path)
+    forged = (
+        CRLF.replace("approved_by: null", "approved_by: Mallory")
+        .replace("revision: 1", "revision: 7")
+        .replace("status: draft", "status: approved")
+    )
+    path.write_bytes(forged.encode())
+    keys, recorded = design.restore(tmp_path, kept)
+    assert (keys, recorded) == (["revision", "approved_by"], False)
+    summary = design.load(path)
+    assert summary is not None
+    assert (summary.status, summary.revision, summary.approved_by) == ("approved", 1, None)
+    assert _body(path.read_bytes()) == _body(CRLF.encode())
+    assert design.restore(tmp_path, design.guard(tmp_path, path)) == ([], False)
+
+
+def test_guard_of_a_new_summary_expects_compose_defaults(tmp_path: Path) -> None:
+    path = tmp_path / design.DESIGN_FILE
+    kept = design.guard(tmp_path, path)
+    write(path, FORGED)
+    assert design.restore(tmp_path, kept) == (["approved_by", "approved_at"], False)
+    assert not design.is_recorded(path)
+
+
+def test_guard_restores_the_recorded_file_during_a_revision(tmp_path: Path) -> None:
+    recorded = tmp_path / design.DESIGN_FILE
+    write(recorded, RECORDED.replace("revision: 1", "revision: 3"))
+    before = recorded.read_bytes()
+    working = design.prepare(tmp_path)
+    kept = design.guard(tmp_path, working)
+    write(recorded, SAMPLE)
+    working.write_text(working.read_text().replace("revision: 3", "revision: 4"))
+    assert design.restore(tmp_path, kept) == (["revision"], True)
+    assert recorded.read_bytes() == before
+    assert design.load(working).revision == 3  # type: ignore[union-attr]
+    recorded.unlink()
+    assert design.restore(tmp_path, kept) == ([], True)
+    assert recorded.read_bytes() == before

@@ -34,6 +34,7 @@ DESIGN_FILE = ".clarity/design-summary.md"
 NEXT_FILE = ".clarity/design-summary.next.md"
 PREFIXES = ("G", "N", "A", "C", "D", "O")
 _KEYS = ("status", "revision", "approved_by", "approved_at")
+OWNED = ("revision", "approved_by", "approved_at")  # compose's; the skill only sets status
 _FRONT = re.compile(r"\A---[ \t]*\r?\n(.*?)\r?\n---[ \t]*(?:\r?\n|\Z)", re.DOTALL)
 _ITEM = re.compile(r"^\s*-\s+\*\*([A-Z])-(\d+)\*\*\s*(.*)$")
 _BOLD_LED = re.compile(r"^\s*-\s+\*\*(\S+?)\*\*")
@@ -52,11 +53,15 @@ def _read(path: Path) -> str:
 
 def _write(path: Path, text: str) -> None:
     """Write UTF-8 text byte for byte (no newline translation) via a temp file and rename."""
+    _write_bytes(path, text.encode("utf-8"))
+
+
+def _write_bytes(path: Path, data: bytes) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
     try:
         with os.fdopen(fd, "wb") as handle:
-            handle.write(text.encode("utf-8"))
+            handle.write(data)
             handle.flush()
             os.fsync(handle.fileno())
         os.replace(tmp, path)
@@ -208,13 +213,79 @@ def working_path(workdir: Path) -> Path:
 
 
 def prepare(workdir: Path) -> Path:
-    """Get the working file ready for a conversation and return it."""
+    """Get the working file ready for a conversation and return it: a draft, and for a
+    first brainstorm with no approval left over (``DESIGN_FILE`` isn't recorded, so an
+    ``approved_by``/``approved_at`` pair in it is not compose's)."""
     path = working_path(workdir)
     if path.name == Path(NEXT_FILE).name and not path.exists():
         shutil.copyfile(workdir / DESIGN_FILE, path)
-    if path.exists():
+    if path == workdir / DESIGN_FILE:
+        _set_front(path, {"status": "draft", "approved_by": None, "approved_at": None})
+    elif path.exists():
         set_draft(path)
     return path
+
+
+@dataclass(frozen=True)
+class Guard:
+    """compose's own fields of the working file before an engine turn, and the recorded
+    summary's bytes during a revision: what :func:`restore` puts back."""
+
+    path: Path
+    owned: dict[str, Any]
+    recorded: bytes | None
+
+
+def guard(workdir: Path, path: Path) -> Guard:
+    """Take note of what a turn on ``path`` must not change. A missing or unusable working
+    file expects compose's values: a first brainstorm's (revision 1, no approval), or a
+    revision's copy of the recorded summary."""
+    owned: dict[str, Any] = {"revision": 1, "approved_by": None, "approved_at": None}
+    recorded = None
+    if path == workdir / NEXT_FILE:
+        try:
+            recorded = (workdir / DESIGN_FILE).read_bytes()
+        except OSError:
+            recorded = None
+        previous = load(workdir / DESIGN_FILE)
+        if previous is not None:
+            owned = {
+                "revision": previous.revision,
+                "approved_by": previous.approved_by,
+                "approved_at": previous.approved_at,
+            }
+    try:
+        data, _ = _front(_read(path))
+    except (OSError, UnicodeDecodeError):
+        data = None
+    if data is not None:
+        owned.update({key: data[key] for key in OWNED if key in data})
+    return Guard(path, owned, recorded)
+
+
+def restore(workdir: Path, kept: Guard) -> tuple[list[str], bool]:
+    """Undo what a turn did to compose's fields: the keys of the working file put back (its
+    body kept byte for byte), and whether the recorded summary's bytes were put back."""
+    restored = False
+    if kept.recorded is not None:
+        target = workdir / DESIGN_FILE
+        try:
+            now: bytes | None = target.read_bytes()
+        except OSError:
+            now = None
+        if now != kept.recorded:
+            _write_bytes(target, kept.recorded)
+            restored = True
+    try:
+        data, _ = _front(_read(kept.path))
+    except (OSError, UnicodeDecodeError):
+        return [], restored
+    if data is None:
+        return [], restored  # unusable front matter is the check's to report
+    changes = {k: v for k, v in kept.owned.items() if k not in data or data[k] != v}
+    if changes:
+        _set_front(kept.path, changes)
+    return list(changes), restored
 
 
 def is_approved(path: Path) -> bool:
@@ -250,15 +321,21 @@ def _rewrite_front(text: str, changes: dict[str, Any]) -> str | None:
     return f"---\n{front}---\n{text[match.end() :]}"
 
 
-def set_draft(path: Path) -> None:
-    """Set ``status: draft``; a file without usable front matter is left for the check."""
+def _set_front(path: Path, changes: dict[str, Any]) -> None:
+    """Apply ``changes`` to the front matter; a file without usable front matter is left for
+    the check."""
     try:
         text = _read(path)
     except (OSError, UnicodeDecodeError):
         return
-    updated = _rewrite_front(text, {"status": "draft"})
+    updated = _rewrite_front(text, changes)
     if updated is not None and updated != text:
         _write(path, updated)
+
+
+def set_draft(path: Path) -> None:
+    """Set ``status: draft``; a file without usable front matter is left for the check."""
+    _set_front(path, {"status": "draft"})
 
 
 def approve(workdir: Path, by: str, at: datetime) -> Summary:

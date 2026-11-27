@@ -7,6 +7,10 @@ a message the run pauses. The conversation's own state (session, turn count, las
 lives in ``RunState.conversations[step id]``; a message waits in ``RunState.messages[key]`` until
 its turn succeeds, so a failed turn reruns with the same message. A message queued in
 ``RunState.queued_message`` moves there when a person's turn takes it.
+
+compose owns ``revision``, ``approved_by`` and ``approved_at``: whatever a turn (any turn,
+failed or not) does to them in the working file is undone after it, and so is any change to
+the recorded summary while a revision is worked on.
 """
 
 from __future__ import annotations
@@ -87,6 +91,16 @@ def _log_person(
         rc.save_state()
 
 
+def _restore(rc: RunContext, row: StepExec, kept: design.Guard) -> None:
+    """Put back what the turn changed of compose's own: ``revision``, ``approved_by`` and
+    ``approved_at`` of the working file, and the recorded summary during a revision."""
+    keys, recorded = design.restore(rc.worktree, kept)
+    if keys:
+        rc.emit("design_fields_restored", exec_id=row.id, keys=keys)
+    if recorded:
+        rc.emit("recorded_summary_restored", exec_id=row.id, file=design.DESIGN_FILE)
+
+
 async def execute(rc: RunContext, step: ConversationStep, row: StepExec, scope: Scope) -> Outcome:
     key = scope.key(step.id)
     conv = _conversation(rc, step)
@@ -137,16 +151,21 @@ async def execute(rc: RunContext, step: ConversationStep, row: StepExec, scope: 
         rc.save_state()
         task = EngineTask.prompt(text)
 
-    result = await run_engine(
-        rc,
-        task,
-        step,
-        step.limits,
-        row,
-        step_exec_id=row.id,
-        scope=scope,
-        resume_session=conv["session_id"],
-    )
+    path = rc.worktree / (conv["file"] or design.working_path(rc.worktree))
+    kept = design.guard(rc.worktree, path)
+    try:
+        result = await run_engine(
+            rc,
+            task,
+            step,
+            step.limits,
+            row,
+            step_exec_id=row.id,
+            scope=scope,
+            resume_session=conv["session_id"],
+        )
+    finally:  # a failed or stopped turn too: its commit must not carry what compose owns
+        _restore(rc, row, kept)
     if not result.ok:
         # the message stays for the rerun, and so does the last good session
         return Outcome.failed(result.error or "failed", session_id=result.session_id)
@@ -158,7 +177,6 @@ async def execute(rc: RunContext, step: ConversationStep, row: StepExec, scope: 
     conv["reply"] = reply
     rc.emit("agent_reply", exec_id=row.id, turn=turn, text=reply)
 
-    path = rc.worktree / (conv["file"] or design.working_path(rc.worktree))
     approved = design.is_approved(path)
     if first:
         if approved:  # turn 1 can't be approved: no person has spoken yet
