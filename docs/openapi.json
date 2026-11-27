@@ -238,6 +238,43 @@
         "title": "HTTPValidationError",
         "type": "object"
       },
+      "Import": {
+        "properties": {
+          "provider": {
+            "enum": [
+              "jira",
+              "azure_devops",
+              "github"
+            ],
+            "title": "Provider",
+            "type": "string"
+          },
+          "source_keys": {
+            "description": "Keys from `GET /repos/{repo}/backlog`.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Source Keys",
+            "type": "array"
+          },
+          "start_mode": {
+            "default": "manual",
+            "description": "`auto` lets the scheduler start them.",
+            "enum": [
+              "manual",
+              "auto"
+            ],
+            "title": "Start Mode",
+            "type": "string"
+          }
+        },
+        "required": [
+          "provider",
+          "source_keys"
+        ],
+        "title": "Import",
+        "type": "object"
+      },
       "ItemGate": {
         "properties": {
           "choice": {
@@ -808,6 +845,92 @@
         ]
       }
     },
+    "/dashboard": {
+      "get": {
+        "description": "Work item counts per status, spend and the items waiting for the caller, over every\nrepo. `since` (inclusive) and `until` (exclusive) default to the last 7 days.",
+        "operationId": "all_repos_dashboard_dashboard_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "since",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Since"
+            }
+          },
+          {
+            "in": "query",
+            "name": "until",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Until"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response All Repos Dashboard Dashboard Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "All Repos Dashboard",
+        "tags": [
+          "dashboard"
+        ]
+      }
+    },
     "/health": {
       "get": {
         "description": "Liveness, version and how many runs execute in this server.",
@@ -1134,6 +1257,81 @@
         "summary": "Get Repo",
         "tags": [
           "repos"
+        ]
+      }
+    },
+    "/repos/{repo}/backlog": {
+      "get": {
+        "description": "A **sample** backlog (`\"sample\": true`): fixed items, nothing is read from the provider.",
+        "operationId": "backlog_repos__repo__backlog_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "repo",
+            "required": true,
+            "schema": {
+              "title": "Repo",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "provider",
+            "required": true,
+            "schema": {
+              "enum": [
+                "jira",
+                "azure_devops",
+                "github"
+              ],
+              "title": "Provider",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Backlog Repos  Repo  Backlog Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Backlog",
+        "tags": [
+          "dashboard"
         ]
       }
     },
@@ -1860,6 +2058,101 @@
         "summary": "Clarity Validate",
         "tags": [
           "clarity"
+        ]
+      }
+    },
+    "/repos/{repo}/dashboard": {
+      "get": {
+        "description": "The same for one repo.",
+        "operationId": "repo_dashboard_repos__repo__dashboard_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "repo",
+            "required": true,
+            "schema": {
+              "title": "Repo",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "since",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Since"
+            }
+          },
+          {
+            "in": "query",
+            "name": "until",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Until"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Repo Dashboard Repos  Repo  Dashboard Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Repo Dashboard",
+        "tags": [
+          "dashboard"
         ]
       }
     },
@@ -2591,6 +2884,80 @@
         "summary": "Create Item",
         "tags": [
           "work items"
+        ]
+      }
+    },
+    "/repos/{repo}/work-items/import": {
+      "post": {
+        "description": "Create work items from keys of the sample backlog (`source` is the provider,\n`source_key` the key). An unknown key is 422 and nothing is created.",
+        "operationId": "import_items_repos__repo__work_items_import_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "repo",
+            "required": true,
+            "schema": {
+              "title": "Repo",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Import"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "title": "Response Import Items Repos  Repo  Work Items Import Post",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Import Items",
+        "tags": [
+          "dashboard"
         ]
       }
     },

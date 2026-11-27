@@ -140,6 +140,9 @@ empty when there are none. For clarity runs the only one is the draft design sum
 | `POST /runs/{run}/resume` | `{inputs?, choice?}`: continue a paused or failed run (202) |
 | `POST /runs/{run}/gates/{step}` | `{choice}`: answer the waiting gate and resume (202) |
 | `POST /runs/{run}/abort` | abort |
+| `GET /dashboard?since=&until=` · `GET /repos/{repo}/dashboard?since=&until=` | work item counts per status, spend and the items waiting for you, see [Dashboard](#dashboard-sample-backlog-and-placeholder-scores) |
+| `GET /repos/{repo}/backlog?provider=` | a **sample** backlog (`jira`, `azure_devops`, `github`) |
+| `POST /repos/{repo}/work-items/import` | `{provider, source_keys, start_mode?}`: create work items from the sample backlog (201) |
 | `GET /costs?repo=&feature=&run=&group_by=&from=&to=` | totals grouped by `step`, `run`, `feature`, `repo` or `day` |
 
 Response bodies have the same shape as the matching CLI command's `--json` output.
@@ -209,6 +212,42 @@ curl -s $API/repos/shop/work-items?status=needs_attention | jq '.[] | {key, reas
 curl -s -X POST $API/repos/shop/work-items/CB-1/gate -H 'content-type: application/json' \
   -d '{"choice": "approve", "note": "Reviewed the plan"}'
 ```
+
+## Dashboard, sample backlog and placeholder scores
+
+`GET /dashboard` covers every repo, `GET /repos/{repo}/dashboard` one. Both take `since`
+(inclusive) and `until` (exclusive) as ISO datetimes; the default window is the last 7 days
+ending now. Viewing needs no role.
+
+```json
+{"counts": {"pending": {"total": 2, "features": 1, "bugs": 1}, "started": {...}, "stopped": {...},
+            "needs_attention": {...}, "completed": {...}, "buggy": {...}},
+ "spend_usd": 1.25,
+ "attention": [{"key": "CB-4", "status": "needs_attention", "waiting_for": {"kind": "gate", "role": "tech_lead"}, "...": "..."}]}
+```
+
+`counts` always has all six statuses (zero when empty). `spend_usd` is the cost of work done in
+the window on those repos. `attention` lists the `needs_attention` items the caller can act on:
+those waiting for a role they hold (a gate needs Tech lead, a question or message needs
+Member), and those waiting for nobody in particular (a refused start, a failed run) for any
+member of the repo. An admin sees all of them.
+
+**Backlog data is a sample.** `GET /repos/{repo}/backlog?provider=jira|azure_devops|github`
+returns fixed, made-up items and says so: `{"provider", "connected": true, "board":
+"<REPO>-ENG", "sample": true, "items": [{source_key, title, type, workflow, engine, spec}]}`.
+Nothing is read from Jira, Azure DevOps or GitHub. An unknown provider is 422.
+
+`POST /repos/{repo}/work-items/import` (needs the Member role) takes `{"provider",
+"source_keys": [...], "start_mode"?}` and creates one work item per key, with `source` set to
+the provider and `source_key` to the key. A key that isn't in that provider's sample backlog is
+422 and nothing is created. One `work_item_import` audit row is written per call, with detail
+`{provider, source_keys}`.
+
+**Scores are placeholders.** A `completed` work item's view carries `scores` with
+`"placeholder": true`: `merge_danger` and `blast_radius` (each with a `tier` of `low`,
+`medium` or `high`) and `tests` (`unit`, `integration`, `e2e` as `{passed, total}`, and
+`security_lint` as `{passed}`). The numbers are made up, seeded by the item id, so they never
+change for an item. Items in any other status have no `scores`.
 
 ## Brainstorm
 

@@ -23,7 +23,7 @@ from compose.runner.state import RunFiles
 from compose.tracking import aggregate
 from compose.workflows import loader
 from compose.workflows.schema import Workflow
-from compose.workitems import status
+from compose.workitems import samples, status
 from compose.workitems.models import INPUTS, WorkItem
 
 NO_TEST_COMMAND = "Set the repo's test command before starting a bug"
@@ -323,6 +323,7 @@ def view(db: Database, home: Home, item: WorkItem) -> dict[str, Any]:
     run = found.run
     feature = store.get(db, Feature, item.feature_id) if item.feature_id else None
     totals = [aggregate.grand_total(db, run_id=run_id) for run_id in item.run_ids]
+    extra = {"scores": samples.scores(item.id)} if found.status == "completed" else {}
     return {
         **item.model_dump(mode="json"),
         "key": item.id,
@@ -341,4 +342,5 @@ def view(db: Database, home: Home, item: WorkItem) -> dict[str, Any]:
             "added": sum(t.lines_added for t in totals),
             "removed": sum(t.lines_removed for t in totals),
         },
+        **extra,
     }

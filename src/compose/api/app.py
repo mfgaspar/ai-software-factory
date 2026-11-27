@@ -24,7 +24,7 @@ from compose.access import audit
 from compose.access.oidc import OidcError, TokenVerifier
 from compose.access.principal import Action, Forbidden, Principal, can, require
 from compose.api import events as run_events
-from compose.api import gates, routes_access, routes_work_items
+from compose.api import gates, routes_access, routes_dashboard, routes_work_items
 from compose.api.deps import P, S, current_principal, speaker
 from compose.clarity import service as clarity
 from compose.clarity.preflight import PreflightError
@@ -362,6 +362,7 @@ def create_app(
     auth = [Depends(current_principal)]  # read routes: anyone signed in
     app.include_router(routes_access.router)
     app.include_router(routes_work_items.router)
+    app.include_router(routes_dashboard.router)
 
     def done(
         server: Server,
