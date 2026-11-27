@@ -55,3 +55,19 @@ def test_env_example_has_no_real_secrets() -> None:
             values.append((name, value))
     assert values
     assert all(value in ("", "change-me") for _, value in values)
+    # any non-empty token would be a publicly known Admin bearer token
+    assert dict(values)["COMPOSE_API_TOKEN"] == ""
+
+
+def test_compose_service_requires_token_and_configures_git_credentials() -> None:
+    env = _yaml("docker-compose.yml")["services"]["compose"]["environment"]
+    assert env["COMPOSE_API_TOKEN"].startswith("${COMPOSE_API_TOKEN:?")
+    assert env["GIT_CONFIG_COUNT"] == "1"
+    assert env["GIT_CONFIG_KEY_0"] == "credential.https://github.com.helper"
+    helper = env["GIT_CONFIG_VALUE_0"]
+    assert "x-access-token" in helper and "$$GH_TOKEN" in helper
+    assert "${" not in helper  # the token is read at run time, never interpolated into config
+
+
+def test_dockerfile_uses_node_22() -> None:
+    assert "setup_22.x" in (ROOT / "Dockerfile").read_text()

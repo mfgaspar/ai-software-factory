@@ -15,6 +15,9 @@ curl http://localhost:8765/health
 All state (repos, runs, the database, config) lives in the `compose-data` volume, mounted at
 `/data`. `compose-config.yml` is mounted read-only at `/data/config.yml`.
 
+`COMPOSE_API_TOKEN` is mandatory: `docker compose up` stops if it is empty, because the shared
+token acts as an Admin. Generate one with `openssl rand -hex 32`. Never reuse a sample value.
+
 ## One issuer URL
 
 Dex puts its issuer URL into every token, and the server requires it to equal `auth.issuer`.
@@ -60,9 +63,12 @@ curl -s -X POST $API/repos/shop/work-items -H "authorization: Bearer $TOKEN" \
   -H 'content-type: application/json' -d '{"type": "feature", "title": "Add a health banner", "spec": "Show server health in the header"}'
 ```
 
-Cloning private GitHub repos over HTTPS needs credentials inside the container; use the
-engines' `GH_TOKEN` or register a repo that is already on the volume. See `docs/api.md` for
-the full API.
+Private GitHub repos clone over HTTPS with `GH_TOKEN`. Git is set up (through `GIT_CONFIG_*`
+environment variables in `docker-compose.yml`) with a credential helper that reads `$GH_TOKEN`
+when git asks for credentials. A URL rewrite (`insteadOf`) was rejected because it puts the
+token into URLs that show up in `git remote -v`, logs and error messages; with the helper the
+token stays in the environment and never reaches `.git/config` on the volume. See
+`docs/api.md` for the full API.
 
 ## Back up
 
