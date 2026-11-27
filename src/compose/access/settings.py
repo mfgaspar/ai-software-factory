@@ -7,6 +7,7 @@ from typing import Any
 
 from compose.access.models import RepoSettings
 from compose.core import store
+from compose.core.config import Config
 from compose.core.db import Database
 
 DEFAULT_CAPACITY = 3
@@ -26,8 +27,10 @@ def _put(db: Database, key: str, value: Any) -> None:
     )
 
 
-def get_capacity(db: Database) -> int:
-    return int(_get(db, "capacity", DEFAULT_CAPACITY))
+def get_capacity(db: Database, config: Config) -> int:
+    """The capacity an Admin set, else ``server.capacity`` from the config, else 3."""
+    configured = config.server.capacity
+    return int(_get(db, "capacity", DEFAULT_CAPACITY if configured is None else configured))
 
 
 def set_capacity(db: Database, n: int) -> None:

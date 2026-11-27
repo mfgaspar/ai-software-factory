@@ -282,3 +282,16 @@ def test_helm_lint_and_template() -> None:
     assert [d for d in yaml.safe_load_all(rendered.stdout) if d]
     refused = subprocess.run(["helm", "template", "r", chart], capture_output=True, text=True)
     assert refused.returncode != 0  # no apiToken, no existingSecret
+
+
+def test_capacity_is_configured_everywhere() -> None:
+    """The starting capacity is ``server.capacity`` in each deployment's config.yml."""
+    values = yaml.safe_load((HELM / "values.yaml").read_text())
+    assert values["server"]["capacity"] == 3
+    configmap = (HELM / "templates" / "configmap.yaml").read_text()
+    assert "capacity: {{ .Values.server.capacity | int }}" in configmap
+    configs = {d["metadata"]["name"]: d for d in _k8s_docs() if d["kind"] == "ConfigMap"}
+    k8s = Config.model_validate(yaml.safe_load(configs["compose-config"]["data"]["config.yml"]))
+    assert k8s.server.capacity == 3
+    assert Config.model_validate(_yaml("compose-config.yml")).server.capacity == 3
+    assert "not by the chart" not in (ROOT / "docs" / "deploy.md").read_text()

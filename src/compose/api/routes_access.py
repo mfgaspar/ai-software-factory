@@ -70,7 +70,10 @@ class RepoSettingsBody(BaseModel):
 
 
 def _server_settings(server: S) -> dict[str, Any]:
-    return {"capacity": settings.get_capacity(server.db), "slots_in_use": slots_in_use(server.db)}
+    return {
+        "capacity": settings.get_capacity(server.db, server.config),
+        "slots_in_use": slots_in_use(server.db),
+    }
 
 
 @router.get("/server/settings", tags=["server"])

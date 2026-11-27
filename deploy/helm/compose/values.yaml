@@ -5,6 +5,9 @@ image:
 
 server:
   name: compose
+  # starting capacity: work item runs created or running at once (1 to 50). An Admin's
+  # PUT /server/settings takes precedence once made.
+  capacity: 3
 
 # `issuer` is the public Dex URL (reached by browsers and the pod alike). Empty means no
 # sign-in: only the shared token works.

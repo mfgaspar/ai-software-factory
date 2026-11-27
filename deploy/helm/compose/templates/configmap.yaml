@@ -8,6 +8,7 @@ data:
   config.yml: |
     server:
       name: {{ .Values.server.name | quote }}
+      capacity: {{ .Values.server.capacity | int }}
       cors_origins: {{ .Values.corsOrigins | toJson }}
     {{- if .Values.auth.issuer }}
     auth:

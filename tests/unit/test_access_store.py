@@ -6,6 +6,7 @@ import pytest
 
 from compose.access import audit, members, settings
 from compose.access.models import RepoSettings, Role
+from compose.core.config import Config, ServerConfig
 from compose.core.db import Database
 from compose.core.home import Home
 from compose.repos import registry
@@ -201,12 +202,25 @@ def test_item_numbers_increase_from_1(db: Database) -> None:
 
 
 def test_capacity_default_3_and_bounds(db: Database) -> None:
-    assert settings.get_capacity(db) == 3
+    assert settings.get_capacity(db, Config()) == 3
     settings.set_capacity(db, 50)
-    assert settings.get_capacity(db) == 50
+    assert settings.get_capacity(db, Config()) == 50
     for bad in (0, 51):
         with pytest.raises(ValueError):
             settings.set_capacity(db, bad)
+
+
+def test_capacity_from_config_until_an_admin_sets_one(db: Database) -> None:
+    configured = Config(server=ServerConfig(capacity=7))
+    assert settings.get_capacity(db, configured) == 7
+    settings.set_capacity(db, 2)
+    assert settings.get_capacity(db, configured) == 2
+
+
+@pytest.mark.parametrize("bad", [0, 51])
+def test_config_capacity_bounds(bad: int) -> None:
+    with pytest.raises(ValueError):
+        Config.model_validate({"server": {"capacity": bad}})
 
 
 def test_repo_settings_default_and_save(db: Database, home: Home, git_repo: Path) -> None:

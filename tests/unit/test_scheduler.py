@@ -19,7 +19,7 @@ from compose.access import audit, settings
 from compose.access.oidc import TokenVerifier
 from compose.api.app import Server, create_app
 from compose.core import store
-from compose.core.config import Config, DefaultsConfig
+from compose.core.config import Config, DefaultsConfig, ServerConfig
 from compose.core.home import Home
 from compose.core.models import Run, RunStatus
 from compose.engines.fake import FakeEngine
@@ -306,6 +306,31 @@ def test_settings_routes_need_admin(
     assert _audited(client, "server_settings") == [
         {"actor": "Root", "repo": None, "detail": {"capacity": 5}}
     ]
+
+
+def test_settings_capacity_starts_from_config(
+    home: Home, compose_home: Path, issuer: FakeIssuer, admin: dict[str, str]
+) -> None:
+    """``server.capacity`` in config.yml (the Helm chart's value) until an Admin sets one."""
+    (compose_home / "config.yml").write_text(CONFIG.replace("server: {", "server: {capacity: 6, "))
+    verifier = TokenVerifier(issuer.issuer, ["compose-desktop"], jwks=issuer.jwks)
+    engines = EngineRegistry({"fake": FakeEngine({})})
+    with TestClient(create_app(home, engines=engines, verifier=verifier)) as client:
+        assert ok(client.get("/server/settings", headers=admin))["capacity"] == 6
+        ok(client.put("/server/settings", json={"capacity": 4}, headers=admin))
+        assert ok(client.get("/server/settings", headers=admin))["capacity"] == 4
+
+
+async def test_tick_uses_config_capacity(env: Env) -> None:
+    _hold(env)
+    config = Config(
+        server=ServerConfig(capacity=1), defaults=DefaultsConfig(engine="fake", model="m")
+    )
+    server = Server(env.home, env.db, EngineRegistry({"fake": env.fake}), config)
+    items = [_item(env, title=f"Item {n}") for n in range(2)]
+    assert await Scheduler(server).tick() == [items[0].id]
+    _go(env)
+    await _drain(server)
 
 
 def test_repo_settings_need_superuser(

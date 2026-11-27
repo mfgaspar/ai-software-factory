@@ -16,6 +16,7 @@ from compose.access import settings
 from compose.access.models import RepoSettings
 from compose.clarity import service as clarity
 from compose.core import store
+from compose.core.config import Config
 from compose.core.db import Database, format_ts, utcnow
 from compose.core.home import Home
 from compose.core.models import ExecStatus, Feature, Repo, Run, RunStatus, StepExec
@@ -44,6 +45,7 @@ class Host(Protocol):
 
     db: Database
     home: Home
+    config: Config
 
     def runner(self) -> Runner: ...
 

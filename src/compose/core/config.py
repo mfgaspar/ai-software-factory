@@ -28,6 +28,9 @@ class ServerConfig(_Section):
     port: int = Field(default=8765, ge=1, le=65535)
     token: str | None = None
     cors_origins: list[str] = Field(default_factory=list)  # browser origins allowed to call
+    # starting capacity (work item runs created or running at once); an Admin's
+    # PUT /server/settings takes precedence once made
+    capacity: int | None = Field(default=None, ge=1, le=50)
 
 
 class AuthConfig(_Section):

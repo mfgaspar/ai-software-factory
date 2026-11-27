@@ -30,6 +30,7 @@ auth:
 server:
   name: compose                                # what GET /server calls this server
   cors_origins: [https://compose.example.com]  # browser origins allowed to call the API
+  capacity: 3                                  # starting capacity; PUT /server/settings wins
 ```
 
 Clients sign in to Dex themselves (authorization code with PKCE) and send
@@ -80,7 +81,7 @@ so does every refusal (`result: denied`), and a person's first sign-in each day.
 
 | method and path | what it does |
 |---|---|
-| `GET /server/settings` | `{capacity, slots_in_use}` (any role) |
+| `GET /server/settings` | `{capacity, slots_in_use}` (any role); `capacity` is the Admin's value, else `server.capacity` from `config.yml`, else 3 |
 | `PUT /server/settings` | `{capacity}`, a whole number from 1 to 50 (422 otherwise). Admin; audited as `server_settings` |
 | `GET /repos/{repo}/settings` | `{test_command, allowed_tools, default_engine}` (any role) |
 | `PUT /repos/{repo}/settings` | any of `{test_command, allowed_tools, default_engine}`; fields left out are kept, `test_command: null` clears it; `default_engine` is `auto`, `claude` or `copilot`. Superuser; audited as `repo_settings` with the new values |
@@ -192,7 +193,8 @@ test command), the item stays pending and the 201 body carries `"start_error": "
 
 ### Capacity and the scheduler
 
-Capacity (`GET`/`PUT /server/settings`, default 3) caps how many work item runs may be
+Capacity (`GET`/`PUT /server/settings`; until an Admin sets it, `server.capacity` in
+`config.yml`, default 3) caps how many work item runs may be
 `created` or `running` at once; those are the slots in use. Paused runs (at a gate, a question
 or by a person) don't hold a slot. The scheduler starts `auto` items that are `pending`, by
 priority (`P0` first) and then age, while a slot is free. It looks every 30 seconds, and at once

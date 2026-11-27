@@ -31,4 +31,6 @@ helm install shop deploy/helm/compose -n compose --create-namespace \
   `helm.sh/resource-policy: keep`, so `helm uninstall` leaves the `<release>-compose-data`
   claim in place; delete it with `kubectl delete pvc` once you mean to. To mount a claim you manage, or the one an earlier release left, set
   `persistence.existingClaim=<name>`: the chart then creates no claim.
-- Capacity is not a chart value: set it with `PUT /server/settings`.
+- `server.capacity` (default 3) is the server's starting capacity, written to `config.yml` as
+  `server.capacity`. An Admin's change through `PUT /server/settings` takes precedence once
+  made, and survives upgrades.

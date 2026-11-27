@@ -159,7 +159,7 @@ class Scheduler:
         """Start waiting ``auto`` items until capacity is full; the ids started."""
         async with self._lock:
             db = self.server.db
-            free = settings.get_capacity(db) - slots_in_use(db)
+            free = settings.get_capacity(db, self.server.config) - slots_in_use(db)
             started: list[str] = []
             for queued in candidates(db):
                 if free <= 0:

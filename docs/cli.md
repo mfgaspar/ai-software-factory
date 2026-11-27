@@ -210,6 +210,7 @@ server:
   port: 8765
   token: null
   cors_origins: []           # browser origins allowed to call the API
+  capacity: null             # starting capacity (1-50, null: 3); PUT /server/settings wins
 auth:                        # sign-in through Dex; see api.md (no issuer: as without it)
   issuer: null
   client_ids: []

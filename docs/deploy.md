@@ -66,8 +66,9 @@ to the Dex client (`compose-web` redirect URI `https://<server>/callback`) and t
 
 A server owns a SQLite database and a scheduler, so it runs as exactly one replica
 (`replicas: 1`, `strategy: Recreate`) on one `ReadWriteOnce` volume. Scale by adding servers,
-not replicas. Concurrent work is capped by capacity (default 3 work item runs), set through
-`PUT /server/settings` (see `docs/api.md`), not by the chart.
+not replicas. Concurrent work is capped by capacity (default 3 work item runs). The starting value is
+`server.capacity` in `config.yml` (the Helm value `server.capacity`); an Admin's change through
+`PUT /server/settings` (see `docs/api.md`) takes precedence once made.
 
 ## Keep the data
 

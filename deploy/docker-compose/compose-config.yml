@@ -1,6 +1,7 @@
 # Mounted at /data/config.yml in the compose service.
 server:
   name: compose
+  capacity: 3   # starting capacity; PUT /server/settings overrides it
   cors_origins:
     - http://localhost:5173
 auth:

@@ -9,6 +9,7 @@ data:
   config.yml: |
     server:
       name: compose
+      capacity: 3          # starting capacity; PUT /server/settings overrides it
       cors_origins:
         - https://compose.example.com
     auth:
