@@ -24,7 +24,7 @@ from compose.access import audit
 from compose.access.oidc import OidcError, TokenVerifier
 from compose.access.principal import Action, Forbidden, Principal, can, require
 from compose.api import events as run_events
-from compose.api import routes_access
+from compose.api import gates, routes_access, routes_work_items
 from compose.api.deps import P, S, current_principal, speaker
 from compose.clarity import service as clarity
 from compose.clarity.preflight import PreflightError
@@ -47,6 +47,7 @@ from compose.runner.state import RunFiles, TransitionError
 from compose.tracking import records, views
 from compose.workflows import loader
 from compose.workflows.loader import WorkflowError
+from compose.workitems.service import WorkItemError
 
 log = logging.getLogger("compose.api")
 RunStatusName = Literal["created", "running", "paused", "completed", "failed", "aborted"]
@@ -172,7 +173,7 @@ def _status_for(exc: Exception) -> int:
         return 409
     if isinstance(exc, InputError | WorkflowError | EngineError):
         return 422
-    if isinstance(exc, RunError | TransitionError):
+    if isinstance(exc, RunError | TransitionError | WorkItemError):
         return 409
     return 400
 
@@ -190,6 +191,7 @@ EXPECTED: tuple[type[Exception], ...] = (
     WorkflowError,
     EngineError,
     ConfigError,
+    WorkItemError,
 )
 
 
@@ -352,6 +354,7 @@ def create_app(
 
     auth = [Depends(current_principal)]  # read routes: anyone signed in
     app.include_router(routes_access.router)
+    app.include_router(routes_work_items.router)
 
     def done(
         server: Server,
@@ -648,17 +651,7 @@ def create_app(
         """Answer the gate the run waits at and resume it. Tech lead."""
         run, found = run_repo(server, run_id)
         require(server.db, p, Action.APPROVE, found)
-        waiting = views.waiting_gate(server.home, run)
-        if waiting is None or views.waiting_questions(server.home, run) is not None:
-            raise HTTPException(409, f"Run {run_id} is not waiting at a gate")
-        if waiting["step_id"] != step_id:
-            raise HTTPException(409, f"Run {run_id} waits at gate {waiting['step_id']!r}")
-        options = waiting.get("options")
-        if options and body.choice not in options:
-            raise HTTPException(422, f"choice must be one of {', '.join(options)}")
-        runner = server.runner()
-        runner.prepare_resume(run_id, choice=body.choice)
-        await server.launch(runner, run_id)
+        await gates.decide(server, run, body.choice, step_id)
         done(server, p, "decide_gate", found, run_id, step_id=step_id, choice=body.choice)
         return views.run_brief(server.db, views.get_run(server.db, run_id), server.home)
 

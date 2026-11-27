@@ -1,0 +1,322 @@
+"""The work item API: create, list, act, audit and who may, over a fake Dex.
+
+``automated`` (and the bug workflow) are shadowed in the test repo by small shell ones, so
+runs finish in well under a second.
+"""
+
+from __future__ import annotations
+
+import textwrap
+import time
+from collections.abc import Callable, Iterator
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+
+from compose.access import audit
+from compose.access.oidc import TokenVerifier
+from compose.api.app import create_app
+from compose.core.home import Home
+from compose.engines.fake import FakeEngine
+from compose.engines.registry import EngineRegistry
+from tests.unit.oidc_helpers import FakeIssuer
+from tests.unit.test_api_access import CONFIG, as_, db_of, grant, ok, started_by, uid
+
+QUICK = """
+workflow: {id: automated, name: Automated}
+inputs:
+  spec: {type: string, required: true}
+steps:
+  - {id: one, run: "echo one"}
+  - {id: two, run: "echo two"}
+"""
+GATED = """
+workflow: {id: automated, name: Automated}
+inputs:
+  spec: {type: string, required: true}
+steps:
+  - {id: one, run: "echo one"}
+  - {id: review, type: gate, message: "Ship it?", options: [approve, reject]}
+  - {id: last, run: "echo last"}
+"""
+SLOW = """
+workflow: {id: automated, name: Automated}
+inputs:
+  spec: {type: string, required: true}
+steps:
+  - {id: one, run: "sleep 30"}
+  - {id: two, run: "echo two"}
+"""
+BASE = "/repos/app/work-items"
+NEW = {"type": "feature", "title": "Todo app", "spec": "build a todo app"}
+
+
+@pytest.fixture
+def issuer() -> FakeIssuer:
+    return FakeIssuer()
+
+
+@pytest.fixture
+def admin(issuer: FakeIssuer) -> dict[str, str]:
+    return as_(issuer, "root", groups=("compose-admins",))
+
+
+@pytest.fixture
+def make_client(home: Home, compose_home: Path, issuer: FakeIssuer) -> Callable[[], TestClient]:
+    (compose_home / "config.yml").write_text(CONFIG)
+    verifier = TokenVerifier(issuer.issuer, ["compose-desktop"], jwks=issuer.jwks)
+
+    def build() -> TestClient:
+        engines = EngineRegistry({"fake": FakeEngine({})})
+        return TestClient(create_app(home, engines=engines, verifier=verifier))
+
+    return build
+
+
+@pytest.fixture
+def client(make_client: Callable[[], TestClient]) -> Iterator[TestClient]:
+    with make_client() as c:
+        yield c
+
+
+@pytest.fixture
+def install(git_repo: Path) -> Callable[[str], None]:
+    def write(body: str) -> None:
+        folder = git_repo / ".compose" / "workflows" / "automated"
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "workflow.yml").write_text(textwrap.dedent(body))
+
+    write(QUICK)
+    return write
+
+
+@pytest.fixture
+def repo(
+    client: TestClient, git_repo: Path, admin: dict[str, str], install: Callable[[str], None]
+) -> str:
+    response = client.post("/repos", json={"path": str(git_repo), "name": "app"}, headers=admin)
+    assert response.status_code == 201, response.text
+    return "app"
+
+
+def status_of(client: TestClient, headers: dict[str, str], key: str, *want: str) -> dict[str, Any]:
+    deadline = time.monotonic() + 20
+    while True:
+        item: dict[str, Any] = ok(client.get(f"{BASE}/{key}", headers=headers))
+        if item["status"] in want:
+            return item
+        assert time.monotonic() < deadline, {k: item[k] for k in ("status", "reason", "run_ids")}
+        time.sleep(0.05)
+
+
+def test_create_and_list(client: TestClient, repo: str, admin: dict[str, str]) -> None:
+    first = ok(client.post(BASE, json=NEW, headers=admin), 201)
+    second = ok(
+        client.post(BASE, json={**NEW, "type": "bug", "title": "Crash", "priority": "P0"},
+                    headers=admin),
+        201,
+    )  # fmt: skip
+    assert (first["key"], first["status"], first["label"]) == ("CB-1", "pending", "feat/")
+    assert (second["key"], second["priority"], second["workflow"]) == ("CB-2", "P0", "bugfix")
+    listed = ok(client.get(BASE, headers=admin))
+    assert [i["key"] for i in listed] == ["CB-2", "CB-1"]
+    assert ok(client.get(BASE, params={"type": "bug"}, headers=admin))[0]["key"] == "CB-2"
+    blank = client.post(BASE, json={**NEW, "spec": "  "}, headers=admin)
+    assert blank.status_code == 422
+    created = audit.query(db_of(client), repo_ids=None, action="work_item_create")
+    assert sorted(r.work_item_id or "" for r in created) == ["CB-1", "CB-2"]
+
+
+def test_create_and_start(client: TestClient, repo: str, admin: dict[str, str]) -> None:
+    made = ok(client.post(BASE, json={**NEW, "start": True}, headers=admin), 201)
+    assert "start_error" not in made or made["start_error"] is None
+    done = status_of(client, admin, "CB-1", "completed")
+    assert done["run_id"] == made["run_id"] and done["run_id"]
+    actions = [r.action for r in audit.query(db_of(client), repo_ids=None, work_item_id="CB-1")]
+    assert actions == ["work_item_start", "work_item_create"]
+
+
+def test_create_with_refused_start_keeps_item(
+    client: TestClient, repo: str, admin: dict[str, str]
+) -> None:
+    bug = {**NEW, "type": "bug", "start": True}  # no test command set on the repo
+    made = ok(client.post(BASE, json=bug, headers=admin), 201)
+    assert made["start_error"] == "Set the repo's test command before starting a bug"
+    assert made["status"] == "pending"
+    shown = ok(client.get(f"{BASE}/CB-1", headers=admin))
+    assert shown["start_error"] is None and shown["run_ids"] == []
+    assert [e["action"] for e in shown["audit"]] == ["work_item_create"]
+
+
+def test_search_by_key_and_title(client: TestClient, repo: str, admin: dict[str, str]) -> None:
+    ok(client.post(BASE, json=NEW, headers=admin), 201)
+    ok(client.post(BASE, json={**NEW, "title": "Login page"}, headers=admin), 201)
+
+    def keys(q: str) -> list[str]:
+        return [i["key"] for i in ok(client.get(BASE, params={"q": q}, headers=admin))]
+
+    assert keys("cb-2") == ["CB-2"]
+    assert keys("LOGIN") == ["CB-2"]
+    assert keys("todo") == ["CB-1"]
+    assert keys("zzz") == []
+
+
+def test_filter_by_status(client: TestClient, repo: str, admin: dict[str, str]) -> None:
+    ok(client.post(BASE, json=NEW, headers=admin), 201)
+    ok(client.post(BASE, json={**NEW, "start": True}, headers=admin), 201)
+    status_of(client, admin, "CB-2", "completed")
+
+    def keys(status: str) -> list[str]:
+        return [i["key"] for i in ok(client.get(BASE, params={"status": status}, headers=admin))]
+
+    assert keys("pending") == ["CB-1"]
+    assert keys("completed") == ["CB-2"]
+    assert keys("buggy") == []
+    assert client.get(BASE, params={"status": "bogus"}, headers=admin).status_code == 422
+
+
+def test_member_can_start(
+    client: TestClient, repo: str, issuer: FakeIssuer, admin: dict[str, str]
+) -> None:
+    bob = grant(client, issuer, admin, "bob", "member")
+    ok(client.post(BASE, json=NEW, headers=bob), 201)
+    ok(client.post(f"{BASE}/CB-1/start", headers=bob))
+    item = status_of(client, bob, "CB-1", "completed")
+    assert item["created_by"] == "Bob"
+    assert started_by(client, item["run_id"]) == "Bob"
+    again = client.post(f"{BASE}/CB-1/start", headers=bob)
+    assert again.status_code == 409
+
+
+def test_viewer_without_role_cannot_start(
+    client: TestClient, repo: str, issuer: FakeIssuer, admin: dict[str, str]
+) -> None:
+    ok(client.post(BASE, json=NEW, headers=admin), 201)
+    eve = as_(issuer, "eve")
+    assert len(ok(client.get(BASE, headers=eve))) == 1  # viewing needs no role
+    refused = client.post(f"{BASE}/CB-1/start", headers=eve)
+    assert refused.status_code == 403
+    assert refused.json() == {"detail": "Changing work needs the Member role on app"}
+    assert client.post(BASE, json=NEW, headers=eve).status_code == 403
+    denied = [r for r in audit.query(db_of(client), repo_ids=None) if r.result == "denied"]
+    assert len(denied) == 2
+
+
+def test_edit_and_delete(client: TestClient, repo: str, admin: dict[str, str]) -> None:
+    ok(client.post(BASE, json=NEW, headers=admin), 201)
+    edited = ok(
+        client.patch(f"{BASE}/CB-1", json={"title": "Better", "priority": "P1"}, headers=admin)
+    )
+    assert (edited["title"], edited["priority"], edited["spec"]) == (
+        "Better", "P1", NEW["spec"]
+    )  # fmt: skip
+    assert client.patch(f"{BASE}/CB-1", json={"title": " "}, headers=admin).status_code == 422
+    assert client.get(f"{BASE}/CB-9", headers=admin).status_code == 404
+    ok(client.post(f"{BASE}/CB-1/start", headers=admin))
+    status_of(client, admin, "CB-1", "completed")
+    assert client.patch(f"{BASE}/CB-1", json={"title": "x"}, headers=admin).status_code == 409
+    assert client.delete(f"{BASE}/CB-1", headers=admin).status_code == 409
+    ok(client.post(BASE, json=NEW, headers=admin), 201)
+    assert ok(client.delete(f"{BASE}/CB-2", headers=admin)) == {"deleted": "CB-2"}
+    assert client.get(f"{BASE}/CB-2", headers=admin).status_code == 404
+
+
+def test_pause_resume_flow(
+    client: TestClient, repo: str, admin: dict[str, str], install: Callable[[str], None]
+) -> None:
+    install(SLOW.replace("sleep 30", "sleep 0.6"))
+    ok(client.post(BASE, json={**NEW, "start": True}, headers=admin), 201)
+    paused = ok(client.post(f"{BASE}/CB-1/pause", headers=admin))
+    assert paused["key"] == "CB-1"
+    stopped = status_of(client, admin, "CB-1", "stopped")
+    assert stopped["reason"] == "paused by Root"
+    ok(client.post(f"{BASE}/CB-1/resume", headers=admin))
+    status_of(client, admin, "CB-1", "completed")
+    actions = [r.action for r in audit.query(db_of(client), repo_ids=None, work_item_id="CB-1")]
+    assert actions[:3] == ["work_item_resume", "work_item_pause", "work_item_start"]
+
+
+def test_abort_needs_reason(
+    client: TestClient, repo: str, admin: dict[str, str], install: Callable[[str], None]
+) -> None:
+    install(SLOW)
+    ok(client.post(BASE, json={**NEW, "start": True}, headers=admin), 201)
+    for body in ({"reason": "  "}, {}):
+        assert client.post(f"{BASE}/CB-1/abort", json=body, headers=admin).status_code == 422
+    ok(client.post(f"{BASE}/CB-1/abort", json={"reason": "wrong spec"}, headers=admin))
+    item = status_of(client, admin, "CB-1", "stopped")
+    assert item["reason"] == "wrong spec" and item["aborted_by"] == "Root"
+    entry = audit.query(db_of(client), repo_ids=None, action="work_item_abort")[0]
+    assert entry.detail == {"reason": "wrong spec"} and entry.run_id == item["run_id"]
+
+
+def test_item_gate_needs_tech_lead(
+    client: TestClient,
+    repo: str,
+    issuer: FakeIssuer,
+    admin: dict[str, str],
+    install: Callable[[str], None],
+) -> None:
+    install(GATED)
+    bob = grant(client, issuer, admin, "bob", "member")
+    carol = grant(client, issuer, admin, "carol", "tech_lead")
+    ok(client.post(BASE, json={**NEW, "start": True}, headers=bob), 201)
+    item = status_of(client, bob, "CB-1", "needs_attention")
+    assert item["waiting_for"] == {"kind": "gate", "step_id": "review", "role": "tech_lead"}
+    body = {"choice": "approve", "note": "looks fine"}
+    refused = client.post(f"{BASE}/CB-1/gate", json=body, headers=bob)
+    assert refused.status_code == 403
+    assert refused.json() == {"detail": "Approving needs the Tech lead role on app"}
+    assert (
+        client.post(f"{BASE}/CB-1/gate", json={"choice": "maybe"}, headers=carol).status_code == 422
+    )
+    ok(client.post(f"{BASE}/CB-1/gate", json=body, headers=carol))
+    status_of(client, carol, "CB-1", "completed")
+    entry = audit.query(db_of(client), repo_ids=None, action="work_item_gate")[0]
+    assert (entry.actor_id, entry.work_item_id, entry.run_id) == (
+        uid("carol"), "CB-1", item["run_id"]
+    )  # fmt: skip
+    assert entry.detail == {"step_id": "review", "choice": "approve", "note": "looks fine"}
+    nothing = client.post(f"{BASE}/CB-1/gate", json=body, headers=carol)
+    assert nothing.status_code == 409
+
+
+def test_item_detail_has_audit(
+    client: TestClient, repo: str, issuer: FakeIssuer, admin: dict[str, str]
+) -> None:
+    bob = grant(client, issuer, admin, "bob", "member")
+    ok(client.post(BASE, json=NEW, headers=bob), 201)
+    ok(client.patch(f"{BASE}/CB-1", json={"spec": "other"}, headers=bob))
+    ok(client.post(f"{BASE}/CB-1/start", headers=bob))
+    shown = ok(client.get(f"{BASE}/CB-1", headers=bob))
+    assert [(e["action"], e["actor_name"]) for e in shown["audit"]] == [
+        ("work_item_start", "Bob"),
+        ("work_item_edit", "Bob"),
+        ("work_item_create", "Bob"),
+    ]
+    assert shown["audit"][0]["run_id"] == shown["run_id"]
+
+
+def test_restart_then_retry_resumes(
+    make_client: Callable[[], TestClient],
+    git_repo: Path,
+    tmp_path: Path,
+    admin: dict[str, str],
+    install: Callable[[str], None],
+) -> None:
+    go = tmp_path / "go"  # once it exists the slow step returns at once
+    install(SLOW.replace("sleep 30", f"[ -f {go} ] || sleep 30"))
+    with make_client() as first:
+        ok(first.post("/repos", json={"path": str(git_repo), "name": "app"}, headers=admin), 201)
+        ok(first.post(BASE, json={**NEW, "start": True}, headers=admin), 201)
+        status_of(first, admin, "CB-1", "started")
+    go.touch()
+    with make_client() as second:
+        item = ok(second.get(f"{BASE}/CB-1", headers=admin))
+        assert item["status"] == "needs_attention"
+        assert item["reason"] == "interrupted by a server restart"
+        ok(second.post(f"{BASE}/CB-1/retry", headers=admin))
+        done = status_of(second, admin, "CB-1", "completed")
+        assert done["run_ids"] == item["run_ids"]  # the same run, resumed

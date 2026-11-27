@@ -132,6 +132,57 @@ empty when there are none. For clarity runs the only one is the draft design sum
 
 Response bodies have the same shape as the matching CLI command's `--json` output.
 
+## Work items
+
+A work item is a unit of work in one repo: a `feature` (runs the `automated` workflow, branch
+label `feat/`) or a `bug` (runs `bugfix`, label `fix/`). Ids are `CB-<n>`, one sequence per
+server. Everything is under `/repos/{repo}/work-items`; viewing needs no role, changing needs
+Member, and the gate needs Tech lead. Every change writes one audit row (`work_item_create`,
+`_edit`, `_delete`, `_start`, `_pause`, `_resume`, `_retry`, `_abort`, `_gate`) carrying the
+item's key, and the run's id when there is one.
+
+| method and path | body | what it does |
+|---|---|---|
+| `GET ""?status=&type=&q=` | | items, newest first; `q` matches the key or the title (any case) |
+| `POST ""` | `{type, title, spec, priority?, start_mode?, engine?, inputs?, start?}` | create (201); `start: true` also starts it |
+| `GET /{item}` | | the item plus `audit`, its audit entries newest first |
+| `PATCH /{item}` | any of the create fields | edit a pending item |
+| `DELETE /{item}` | | delete a pending item |
+| `POST /{item}/start` | | start a pending item |
+| `POST /{item}/pause` · `/resume` | | pause at the end of the current step · continue a run a person paused |
+| `POST /{item}/retry` | | buggy: a new run of the retry workflow; failed otherwise (a restart included): resume from the failed step |
+| `POST /{item}/abort` | `{reason}` | abort; a blank reason is 422 |
+| `POST /{item}/gate` | `{choice, note?}` | answer the gate its run waits at; `note` goes in the audit detail |
+
+Fields: `priority` is `P0`, `P1` or `P2` (default `P2`); `start_mode` is `manual` (default) or
+`auto`; `engine` is `auto` (default), `claude` or `copilot`; `inputs` holds the booleans
+`with_constitution`, `with_checklist` and `skip_clarify`. An item's body adds `key`, `label`,
+`workflow`, `status`, `reason`, `waiting_for` (`{kind, step_id, role}`), `run_id` (the latest
+run), `branch`, `current_step`, `progress` (`{step, of}`), `cost_usd` and `diff`
+(`{files, added, removed}`).
+
+Bad input is 422; an action the status doesn't allow (editing a started item, starting twice,
+retrying a running one) is 409. If `start: true` is refused (for example a bug whose repo has no
+test command), the item stays pending and the 201 body carries `"start_error": "<message>"`.
+
+| status | when |
+|---|---|
+| `pending` | not started |
+| `started` | its run is created or running |
+| `needs_attention` | the run waits at a gate, a question or a message; failed for any reason but unconverged (a server restart included: `reason` is "interrupted by a server restart"); or an automatic start was refused |
+| `stopped` | paused by a person, or aborted (`reason` says who and why) |
+| `completed` | the run completed |
+| `buggy` | the run failed at `converged-check` |
+
+```sh
+curl -s -X POST $API/repos/shop/work-items -H 'content-type: application/json' \
+  -d '{"type": "feature", "title": "Wishlist", "spec": "Customers can save products", "start": true}'
+# {"key": "CB-1", "status": "started", "run_id": "run_…", …}
+curl -s $API/repos/shop/work-items?status=needs_attention | jq '.[] | {key, reason, waiting_for}'
+curl -s -X POST $API/repos/shop/work-items/CB-1/gate -H 'content-type: application/json' \
+  -d '{"choice": "approve", "note": "Reviewed the plan"}'
+```
+
 ## Brainstorm
 
 The optional first phase, [Brainstorm](clarity.md#brainstorm), over HTTP: a client sends one
