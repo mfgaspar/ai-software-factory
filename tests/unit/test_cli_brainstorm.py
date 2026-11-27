@@ -149,6 +149,23 @@ def test_start_continues_a_paused_brainstorm(
     assert prompts(fake) == [SKILL]
 
 
+IGNORED = "warning: the sources are ignored: continuing brainstorm"
+
+
+def test_sources_on_a_paused_brainstorm_are_ignored_with_a_warning(
+    cli: Callable[..., Result], fake: FakeEngine, repo: Path
+) -> None:
+    assert cli("brainstorm", "docs/idea.md", "-d").exit_code == 0
+    again = cli("brainstorm", "docs/other.md", "-d")
+    assert again.exit_code == 0, again.output
+    run_id = brainstorms()[0].id
+    assert f"{IGNORED} {run_id}" in again.stderr
+    assert len([line for line in again.stderr.splitlines() if line.strip()]) == 1
+    assert prompts(fake) == [SKILL]
+    assert fake.calls[0][0].args == "docs/idea.md"
+    assert "warning" not in cli("brainstorm", "-d").stderr  # no sources, no warning
+
+
 def _failing_turn(fake: FakeEngine) -> list[bool]:
     """Make the first person's turn fail once; the returned flag arms it."""
     armed = [True]
@@ -189,6 +206,18 @@ def test_start_resumes_a_failed_brainstorm(
     assert "Noted: Use Postgres. Anything else?" in result.output
     assert prompts(fake) == [SKILL, "Use Postgres", "Use Postgres"]
     assert len(brainstorms()) == 1
+
+
+def test_sources_on_a_failed_brainstorm_are_ignored_with_a_warning(
+    cli: Callable[..., Result], fake: FakeEngine, repo: Path
+) -> None:
+    _failing_turn(fake)
+    assert cli("brainstorm", "-d").exit_code == 0
+    assert cli("brainstorm", "say", "Use Postgres").exit_code == 1
+    result = cli("brainstorm", "docs/other.md", "-d")
+    assert result.exit_code == 0, result.output
+    assert f"{IGNORED} {brainstorms()[0].id}" in result.stderr
+    assert prompts(fake) == [SKILL, "Use Postgres", "Use Postgres"]
 
 
 def test_clarity_names_the_fix_for_a_failed_brainstorm(

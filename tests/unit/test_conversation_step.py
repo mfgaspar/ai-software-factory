@@ -204,7 +204,10 @@ async def test_engine_without_resume_refuses_before_turn_one(env: Env) -> None:
     env.fake = FakeEngine(resumes_sessions=False)
     run = await env.runner().start(env.repo, _builtin(env))
     assert run.status is RunStatus.FAILED
-    assert "--mode interactive" in (run.error or "")
+    assert (run.error or "").endswith(
+        f"fake can't continue a session; abort it with compose abort {run.id},"
+        " then use compose brainstorm --mode interactive"
+    )
     assert env.fake.calls == []
 
 

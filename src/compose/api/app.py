@@ -129,6 +129,8 @@ class StartBrainstorm(BaseModel):
 
 
 class BrainstormMessage(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     message: str = Field(min_length=1, description="The person's next message.")
     by: str = Field(min_length=1, description="Who says it.")
 

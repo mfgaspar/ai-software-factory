@@ -7,6 +7,7 @@ turn) and ``commit`` commits it on the clarity branch.
 
 from __future__ import annotations
 
+import asyncio
 from pathlib import Path
 
 import pytest
@@ -14,7 +15,7 @@ import pytest
 from compose.clarity import design, service
 from compose.core.models import RunStatus
 from compose.engines.base import EngineOptions, EngineTask
-from compose.engines.fake import Script, edit
+from compose.engines.fake import Act, Script, edit
 from compose.repos import git
 from compose.runner.errors import RunError
 from compose.tracking import views
@@ -470,3 +471,94 @@ async def test_approval_on_the_last_turn_completes(env: Env) -> None:
     run = await runner.execute(run.id)
     assert run.status is RunStatus.COMPLETED, run.error
     assert design.is_recorded(env.worktree(run) / design.DESIGN_FILE)
+
+
+# ------------------------------------------------------- what a stopped run commits
+
+
+def _committed(workdir: Path, path: str) -> str:
+    return git.git(workdir, "show", f"clarity:{path}")
+
+
+async def test_a_paused_first_turn_commits_its_draft(env: Env) -> None:
+    env.fake.scripts = {SKILL: Script(edit(design.DESIGN_FILE, _summary("draft")))}
+    run = await env.runner().start(env.repo, _brainstorm())
+    assert run.status is RunStatus.PAUSED, run.error
+    workdir = env.worktree(run)
+    assert _committed(workdir, design.DESIGN_FILE) == _summary("draft").rstrip("\n")
+    subject = git.git(workdir, "log", "-1", "--format=%s", "clarity")
+    assert subject == f"clarity: brainstorm run {run.id} (paused)"
+
+
+async def test_an_aborted_brainstorm_keeps_its_draft_on_the_clarity_branch(env: Env) -> None:
+    env.fake.scripts = {SKILL: Script(edit(design.DESIGN_FILE, _summary("draft")))}
+    runner = env.runner()
+    run = await runner.start(env.repo, _brainstorm())
+    assert run.status is RunStatus.PAUSED, run.error
+    assert runner.request_abort(run.id).status is RunStatus.ABORTED
+    workdir = env.worktree(run)
+    assert _committed(workdir, design.DESIGN_FILE) == _summary("draft").rstrip("\n")
+
+
+async def _abort_mid_turn(env: Env, run_id: str, message: str, marker: str) -> None:
+    """Send ``message`` and abort the run while its turn is still running, once the turn
+    has written ``marker`` into the working file."""
+    runner = env.runner()
+    runner.prepare_resume(run_id, message=message, by="Rui")
+    task = asyncio.create_task(runner.execute(run_id))
+    workdir = env.worktree(views.get_run(env.db, run_id))
+    working = (
+        workdir
+        / env.files(views.get_run(env.db, run_id)).read_state().conversations["talk"]["file"]
+    )
+    for _ in range(500):
+        await asyncio.sleep(0.02)
+        if working.exists() and marker in working.read_text():
+            break
+    assert marker in working.read_text(), "the turn never wrote"
+    runner.request_abort(run_id)
+    finished = await asyncio.wait_for(task, timeout=5)
+    assert finished.status is RunStatus.ABORTED, finished.error
+
+
+def _slow(*acts: list[Act]) -> Script:
+    return Script([a for group in acts for a in group] + [Act(sleep=10)])
+
+
+async def test_a_brainstorm_aborted_mid_turn_commits_what_the_turn_wrote(env: Env) -> None:
+    env.fake.scripts = {
+        SKILL: Script(edit(design.DESIGN_FILE, _summary("draft"))),
+        "more": _slow(edit(design.DESIGN_FILE, _summary("draft", "- **G-2** Count lines.\n"))),
+    }
+    run = await env.runner().start(env.repo, _brainstorm())
+    await _abort_mid_turn(env, run.id, "more", "G-2")
+    workdir = env.worktree(run)
+    assert "G-2" in _committed(workdir, design.DESIGN_FILE)
+    subject = git.git(workdir, "log", "-1", "--format=%s", "clarity")
+    assert subject == f"clarity: brainstorm run {run.id} (aborted)"
+
+
+async def test_an_aborted_revision_keeps_the_recorded_summary_and_commits_next(
+    env: Env,
+) -> None:
+    first = views.get_run(env.db, await _approved_once(env))
+    workdir = env.worktree(first)
+    recorded = _committed(workdir, design.DESIGN_FILE)
+    recorded_bytes = (workdir / design.DESIGN_FILE).read_bytes()
+    env.fake.scripts = {
+        SKILL: Script(edit(design.NEXT_FILE, _summary("draft", "- **G-2** Count lines.\n"))),
+        "more": _slow(  # the recorded file first: G-3 in .next.md means both are written
+            edit(design.DESIGN_FILE, FORGED),
+            edit(design.NEXT_FILE, _summary("draft", "- **G-3** Count bytes.\n")),
+        ),
+    }
+    run = await env.runner().start(env.repo, _brainstorm())
+    assert run.status is RunStatus.PAUSED, run.error
+    await _abort_mid_turn(env, run.id, "more", "G-3")
+    assert (workdir / design.DESIGN_FILE).read_bytes() == recorded_bytes
+    assert _committed(workdir, design.DESIGN_FILE) == recorded
+    assert "G-3" in _committed(workdir, design.NEXT_FILE)
+    events = [e["type"] for e in env.files(run).read_events()]
+    assert "recorded_summary_restored" in events
+    subject = git.git(workdir, "log", "-1", "--format=%s", "clarity")
+    assert subject == f"clarity: brainstorm run {run.id} (aborted)"

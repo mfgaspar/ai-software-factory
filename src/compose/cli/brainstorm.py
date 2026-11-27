@@ -173,6 +173,14 @@ def start(
             run_id = runner.create_run(target, WORKFLOW, inputs).id
         else:
             run_id = found.id
+            if words:
+                err_console.print(
+                    f"warning: the sources are ignored: continuing brainstorm {run_id},"
+                    " which keeps the sources it started with",
+                    highlight=False,
+                    soft_wrap=True,
+                    markup=False,
+                )
             if not chat and views.waiting_message(home, found) is not None:
                 _report(db, home, run_id, as_json, chat=False)  # nothing to run until a message
                 return

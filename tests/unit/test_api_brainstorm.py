@@ -223,6 +223,16 @@ def test_blank_message_is_422(client: TestClient, repo: str) -> None:
     assert interactive.status_code == 422
 
 
+def test_unknown_field_in_a_message_is_422(client: TestClient, repo: str) -> None:
+    run_id = ok(client.post(f"/repos/{repo}/brainstorm", json={}), 202)["run_id"]
+    wait_turn(client, run_id, 1)
+    body = {"message": "Postgres", "by": "Rui", "resume": True}
+    sent = client.post(f"/repos/{repo}/brainstorm/messages", json=body)
+    assert sent.status_code == 422, sent.text
+    assert "resume" in sent.text
+    assert len(said(client, repo)) == 1  # nothing sent
+
+
 def test_concurrent_messages_each_take_their_own_turn(client: TestClient, repo: str) -> None:
     """Two messages posted at once: each one accepted starts its own turn; none is lost."""
     run_id = ok(client.post(f"/repos/{repo}/brainstorm", json={}), 202)["run_id"]

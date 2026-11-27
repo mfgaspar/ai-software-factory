@@ -110,9 +110,11 @@ async def execute(rc: RunContext, step: ConversationStep, row: StepExec, scope: 
     if first:
         settings = rc.engine_settings(step, scope)
         if not rc.runner.engines.get(settings.engine).resumes_sessions:
+            # the failed run holds the foundation lock: interactive mode needs it gone
             return Outcome.failed(
-                f"{settings.engine} can't continue a session; "
-                "use compose brainstorm --mode interactive"
+                f"{settings.engine} can't continue a session; abort it with"
+                f" compose abort {rc.shared.root_run_id}, then use compose brainstorm"
+                " --mode interactive"
             )
         path = design.prepare(rc.worktree)
         conv["file"] = str(path.relative_to(rc.worktree))
