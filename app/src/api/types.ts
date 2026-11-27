@@ -1,0 +1,839 @@
+/*
+ * Types for the compose server API (docs/api.md), derived from real demo-server responses
+ * (app/dev/fixtures/*.json). Field names are the server's (snake_case) so responses are used
+ * as they come, with no mapping layer.
+ */
+
+// ------------------------------------------------------------------ shared
+
+/** ISO 8601 datetime string as the server sends it. */
+export type IsoDate = string
+
+export type Role = 'member' | 'tech_lead' | 'superuser'
+export type Engine = 'auto' | 'claude' | 'copilot'
+export type Priority = 'P0' | 'P1' | 'P2'
+export type StartMode = 'manual' | 'auto'
+export type WorkItemType = 'feature' | 'bug'
+export type WorkItemStatus = 'pending' | 'started' | 'stopped' | 'needs_attention' | 'completed' | 'buggy'
+export type RunStatus = 'created' | 'running' | 'paused' | 'completed' | 'failed' | 'aborted'
+export type ExecStatus = 'pending' | 'running' | 'completed' | 'failed' | 'skipped' | 'paused' | 'aborted'
+export type BacklogProvider = 'jira' | 'azure_devops' | 'github'
+
+export interface Tokens {
+  input: number
+  output: number
+  cache_read: number
+  cache_write: number
+}
+
+export interface Diff {
+  files: number
+  added: number
+  removed: number
+}
+
+/** A pre-run check problem (409 body of runs/builds, clarity `build.problems`). */
+export interface Problem {
+  message: string
+  fix: string
+}
+
+// ------------------------------------------------------------------ server, me, health
+
+export interface ServerInfo {
+  name: string
+  version: string
+  auth: {
+    enabled: boolean
+    issuer: string | null
+    client_id: string | null
+  }
+}
+
+export interface Me {
+  id: string
+  name: string
+  email: string | null
+  admin: boolean
+  kind: 'person' | 'service' | 'local' | 'scheduler'
+  /** Role per repo **name**. */
+  repos: Record<string, Role>
+}
+
+export interface Health {
+  status: string
+  version: string
+  active_runs: string[]
+}
+
+// ------------------------------------------------------------------ repos
+
+export interface Repo {
+  id: string
+  name: string
+  path: string
+  origin_url: string | null
+  default_branch: string
+  created_at: IsoDate
+}
+
+/** POST /repos: exactly one of path or url. */
+export type AddRepoBody = { name?: string } & ({ path: string; url?: never } | { url: string; path?: never })
+
+export interface RemoveRepoResult {
+  removed: string
+}
+
+// ------------------------------------------------------------------ settings, members, users
+
+export interface ServerSettings {
+  capacity: number
+  slots_in_use: number
+}
+
+export interface ServerSettingsBody {
+  capacity: number
+}
+
+export interface RepoSettings {
+  test_command: string | null
+  allowed_tools: string
+  default_engine: Engine
+}
+
+export interface RepoSettingsBody {
+  test_command?: string | null
+  allowed_tools?: string
+  default_engine?: Engine
+}
+
+export interface Member {
+  user_id: string | null
+  name: string | null
+  email: string | null
+  role: Role
+  /** Added by email, hasn't signed in yet. */
+  pending: boolean
+  added_by: string
+  added_at: IsoDate
+  last_seen: IsoDate | null
+}
+
+export type SetMemberBody = { role: Role } & ({ user_id: string; email?: never } | { email: string; user_id?: never })
+
+export interface User {
+  id: string
+  name: string
+  email: string | null
+  last_seen: IsoDate | null
+}
+
+// ------------------------------------------------------------------ work items
+
+export interface WaitingFor {
+  kind: 'gate' | 'questions' | 'message' | string
+  step_id: string | null
+  role: Role | null
+}
+
+export interface Progress {
+  step: number
+  of: number
+}
+
+export interface Scores {
+  placeholder: true
+  merge_danger: { score: number; tier: 'low' | 'medium' | 'high' }
+  blast_radius: { services: number; tier: 'low' | 'medium' | 'high' }
+  tests: {
+    unit: { passed: number; total: number }
+    integration: { passed: number; total: number }
+    e2e: { passed: number; total: number }
+    security_lint: { passed: boolean }
+  }
+}
+
+export interface WorkItemInputs {
+  with_constitution?: boolean
+  with_checklist?: boolean
+  skip_clarify?: boolean
+}
+
+export interface WorkItem {
+  id: string
+  /** Same as id: `CB-<n>`. */
+  key: string
+  number: number
+  repo_id: string
+  type: WorkItemType
+  title: string
+  spec: string
+  priority: Priority
+  start_mode: StartMode
+  engine: Engine
+  inputs: WorkItemInputs
+  source: 'manual' | BacklogProvider
+  source_key: string | null
+  created_by: string
+  created_at: IsoDate
+  updated_at: IsoDate
+  feature_id: string | null
+  run_ids: string[]
+  start_error: string | null
+  abort_reason: string | null
+  aborted_by: string | null
+  /** `feat/` or `fix/`. */
+  label: string
+  /** `automated` or `bugfix` (or their retry workflows). */
+  workflow: string
+  status: WorkItemStatus
+  reason: string | null
+  waiting_for: WaitingFor | null
+  /** The latest run. */
+  run_id: string | null
+  branch: string | null
+  current_step: string | null
+  progress: Progress | null
+  cost_usd: number
+  diff: Diff
+  /** Completed items only, always placeholders. */
+  scores?: Scores
+}
+
+/** GET /repos/{repo}/work-items/{key}: the item plus its audit entries, newest first. */
+export interface WorkItemDetail extends WorkItem {
+  audit: AuditEntry[]
+}
+
+/** POST .../work-items (201): a refused `start: true` carries start_error. */
+export type CreatedWorkItem = WorkItem
+
+export interface WorkItemFilters {
+  status?: WorkItemStatus
+  type?: WorkItemType
+  q?: string
+}
+
+export interface NewWorkItemBody {
+  type: WorkItemType
+  title: string
+  spec: string
+  priority?: Priority
+  start_mode?: StartMode
+  engine?: Engine
+  inputs?: WorkItemInputs
+  start?: boolean
+}
+
+export type EditWorkItemBody = Partial<Omit<NewWorkItemBody, 'start'>>
+
+export interface AbortBody {
+  reason: string
+}
+
+export interface GateBody {
+  choice: string
+  note?: string
+}
+
+export interface ImportBody {
+  provider: BacklogProvider
+  source_keys: string[]
+  start_mode?: StartMode
+}
+
+// ------------------------------------------------------------------ dashboard, backlog
+
+export interface StatusCount {
+  total: number
+  features: number
+  bugs: number
+}
+
+export interface Dashboard {
+  counts: Record<WorkItemStatus, StatusCount>
+  spend_usd: number
+  attention: WorkItem[]
+}
+
+export interface DateWindow {
+  /** ISO datetime, inclusive. */
+  since?: string
+  /** ISO datetime, exclusive. */
+  until?: string
+}
+
+export interface BacklogItem {
+  source_key: string
+  title: string
+  type: WorkItemType
+  workflow: string
+  engine: Engine
+  spec: string
+}
+
+export interface Backlog {
+  provider: BacklogProvider
+  connected: boolean
+  board: string
+  /** Always true: the backlog is made up. */
+  sample: boolean
+  items: BacklogItem[]
+}
+
+// ------------------------------------------------------------------ runs
+
+export interface RunBrief {
+  id: string
+  workflow_id: string
+  workflow_version: string
+  status: RunStatus
+  repo: string | null
+  feature: string | null
+  current_step_id: string | null
+  parent_run_id: string | null
+  engine: string | null
+  paused_by: string | null
+  created_at: IsoDate
+  started_at: IsoDate | null
+  ended_at: IsoDate | null
+  /** May hold an old message even when the run completed: never decide failure on it. */
+  error: string | null
+}
+
+/** 202 answer of anything that starts a run. */
+export interface StartedRun extends RunBrief {
+  run_id: string
+  warnings: string[]
+}
+
+export interface ClarityQuestion {
+  id: string
+  round?: number
+  kind: 'setup' | 'gap' | 'conflict' | 'review' | 'approval' | string
+  document: string | null
+  area?: string | null
+  question: string
+  details?: string[]
+  options: string[]
+  recommended: string | null
+  free_text: boolean
+  approver: string | null
+  answer: string | null
+  answered_by?: string | null
+  answered_at?: IsoDate | null
+  obsolete?: boolean
+}
+
+/** Where a paused run waits: a gate (message/options), questions, or a brainstorm message. */
+export interface RunWaiting {
+  run_id: string
+  key: string
+  step_id: string
+  message?: string | null
+  options?: string[] | null
+  reason?: string | null
+  questions: ClarityQuestion[] | null
+  /** `message` for a brainstorm waiting for the next message. */
+  kind?: 'message' | string
+  turn?: number
+  reply?: string
+}
+
+export type StepType = 'command' | 'if' | 'gate' | 'shell' | 'do-while' | 'workflow' | string
+
+/** One step execution; nesting is only through parent_exec_id. */
+export interface RunStep {
+  exec_id: string
+  run_id: string
+  step_id: string
+  type: StepType
+  parent_exec_id: string | null
+  iteration: number | null
+  attempt: number
+  status: ExecStatus
+  started_at: IsoDate | null
+  ended_at: IsoDate | null
+  duration_ms: number | null
+  engine: string | null
+  model: string | null
+  turns: number | null
+  cost_usd: number
+  tokens: Tokens
+  changes: Diff
+  error: string | null
+}
+
+export interface Totals {
+  key: string | null
+  cost_usd: number
+  tokens: Tokens
+  changes: Diff
+  runs: number
+}
+
+export interface RunDetail extends RunBrief {
+  worktree: string | null
+  inputs: Record<string, unknown>
+  outputs: Record<string, unknown> | null
+  waiting: RunWaiting | null
+  children: string[]
+  steps: RunStep[]
+  totals: Totals
+  run_dir: string
+}
+
+export interface RunListItem extends RunBrief {
+  cost_usd?: number
+  [extra: string]: unknown
+}
+
+export interface ResumeBody {
+  inputs?: Record<string, unknown>
+  choice?: string
+}
+
+// ------------------------------------------------------------------ events
+
+interface EventBase {
+  seq: number
+  ts: IsoDate
+  run_id: string
+}
+
+export type EngineEventBody =
+  | { kind: 'message'; text: string }
+  | { kind: 'tool_call'; call_id: string; name: string; input: unknown }
+  | { kind: 'tool_result'; call_id: string; output: string; is_error: boolean; duration_ms: number | null }
+  | {
+      kind: 'usage_update'
+      usage: {
+        input_tokens: number
+        output_tokens: number
+        cache_read_tokens: number
+        cache_write_tokens: number
+        cost_usd: number
+        turns?: number
+        estimated_cost_usd?: number
+      }
+    }
+
+export type RunEvent =
+  | (EventBase & { type: 'run_created'; feature?: string | null; warnings?: string[] })
+  | (EventBase & { type: 'run_started'; workflow: string; feature?: string | null; worktree?: string | null })
+  | (EventBase & {
+      type: 'step_started'
+      exec_id: string
+      step_id: string
+      key?: string
+      step_type: StepType
+      parent_exec_id: string | null
+      name?: string | null
+      quiet?: boolean
+    })
+  | (EventBase & {
+      type: 'step_finished'
+      exec_id: string
+      step_id: string
+      status: ExecStatus
+      error: string | null
+      cost_usd: number
+    })
+  | (EventBase & {
+      type: 'engine_started'
+      exec_id: string
+      hook_exec_id: string | null
+      task: string
+      engine: string
+      model: string | null
+    })
+  | (EventBase & { type: 'engine_event'; exec_id: string; hook_exec_id: string | null; event: EngineEventBody })
+  | (EventBase & {
+      type: 'hook_started'
+      hook_exec_id: string
+      exec_id: string | null
+      event: string
+      name: string
+      kind: string
+    })
+  | (EventBase & {
+      type: 'hook_finished'
+      hook_exec_id: string
+      exec_id: string | null
+      event: string
+      name: string
+      status: ExecStatus
+      optional: boolean
+      error: string | null
+      cost_usd: number
+    })
+  | (EventBase & { type: 'changes_recorded'; exec_id: string; files: number; added: number; removed: number })
+  | (EventBase & { type: 'gate_waiting'; exec_id: string; step_id: string; message: string; options: string[] })
+  | (EventBase & { type: 'gate_decided'; exec_id: string; step_id: string; choice: string })
+  | (EventBase & { type: 'run_paused'; step_id: string | null; reason: string | null })
+  | (EventBase & { type: 'feature_committed'; sha: string; branch: string })
+  | (EventBase & { type: 'feature_merged'; branch: string; [k: string]: unknown })
+  | (EventBase & { type: 'feature_merge_pending'; branch: string; reason: string })
+  | (EventBase & { type: 'run_finished'; status: RunStatus; outputs?: Record<string, unknown> })
+  | (EventBase & { type: 'person_message' | 'agent_reply' | 'fix_message'; turn: number; text: string; by?: string })
+
+/**
+ * The server may log other event types too (approval_refused, queued_message_dropped…);
+ * they arrive as RunEvent-shaped objects whose `type` matches none of the above. Code
+ * switching on `type` should keep a default branch.
+ */
+export type AnyRunEvent = RunEvent | (EventBase & { type: string; [k: string]: unknown })
+
+export type RunEventType = RunEvent['type']
+
+export interface EventsPage {
+  run_id: string
+  /** Typed as the known events so `switch (e.type)` narrows; keep a default branch. */
+  events: RunEvent[]
+  /** Last seq of the page (also on the final page): stop when a page comes back empty. */
+  next: number | null
+}
+
+// ------------------------------------------------------------------ trace, changes, step
+
+export interface TraceAction {
+  seq: number
+  kind: 'message' | 'tool_call' | 'tool_result' | string
+  /** tool_result actions have null here: pair them with the preceding call by order. */
+  tool_name: string | null
+  /** A JSON string for tool calls, plain text for messages. */
+  input: string | null
+  result: string | null
+  is_error: boolean
+  duration_ms: number | null
+  ts: IsoDate
+}
+
+export interface FileChange {
+  path: string
+  old_path: string | null
+  /** git status letter: A, M, D, R… */
+  status: string
+  added: number
+  removed: number
+}
+
+export interface TraceHook {
+  hook_exec_id: string
+  event: string
+  name: string
+  kind: string
+  optional: boolean
+  status: ExecStatus
+  duration_ms: number | null
+  engine: string | null
+  model: string | null
+  turns: number | null
+  cost_usd: number
+  tokens: Tokens
+  changes: Diff
+  error: string | null
+  actions: TraceAction[]
+  files: FileChange[]
+}
+
+export interface TraceStep extends RunStep {
+  actions: TraceAction[]
+  hooks: TraceHook[]
+}
+
+export interface Trace {
+  run_id: string
+  status: RunStatus
+  steps: TraceStep[]
+  run_hooks: TraceHook[]
+}
+
+export interface StepChanges {
+  exec_id: string
+  run_id: string
+  step_id: string
+  iteration: number | null
+  attempt: number
+  status: ExecStatus
+  files: FileChange[]
+  summary: Diff
+  hooks: { hook_exec_id: string; name: string; files: FileChange[]; summary?: Diff; [k: string]: unknown }[]
+}
+
+export interface Changes {
+  run_id: string
+  steps: StepChanges[]
+  totals: Diff
+}
+
+/** GET /runs/{run}/steps/{exec_id}: the StepExec record plus changes, hooks and actions. */
+export interface StepRecord {
+  id: string
+  run_id: string
+  step_id: string
+  step_type: StepType
+  parent_exec_id: string | null
+  iteration: number | null
+  attempt: number
+  status: ExecStatus
+  started_at: IsoDate | null
+  ended_at: IsoDate | null
+  duration_ms: number | null
+  output: Record<string, unknown> | null
+  error: string | null
+  engine?: string | null
+  model?: string | null
+  turns?: number | null
+  cost_usd?: number
+  changes: (FileChange & { hook_exec_id?: string | null })[]
+  hooks: (Record<string, unknown> & { id: string; name: string; changes: FileChange[]; actions: number })[]
+  actions: (TraceAction & { hook_exec_id?: string | null })[]
+}
+
+// ------------------------------------------------------------------ workflows
+
+export interface WorkflowSummary {
+  id: string
+  source: 'builtin' | 'repo' | string
+  shadowed: boolean
+  name: string
+  version: string
+  description: string
+  error: string | null
+}
+
+export interface WorkflowInput {
+  type: 'string' | 'boolean' | 'integer' | 'number' | string
+  required: boolean
+  default: unknown
+  prompt: string | null
+  description: string | null
+  enum: string[] | null
+}
+
+interface StepDefBase {
+  id: string
+  name: string | null
+  description: string | null
+  quiet: boolean
+  continue_on_error: boolean
+  timeout: number | null
+}
+
+interface EngineFields {
+  engine: string | null
+  model: string | null
+  reasoning_effort: string | null
+  engine_options: Record<string, unknown>
+  limits?: { max_cost_usd: number | null; max_turns: number | null }
+}
+
+export type WorkflowStepDef =
+  | (StepDefBase & EngineFields & { type: 'command'; command: string; input: { args: string | null } })
+  | (StepDefBase & EngineFields & { type: 'prompt'; prompt: string })
+  | (StepDefBase & {
+      type: 'shell'
+      run: string
+      env: Record<string, string>
+      strict: boolean
+      output_format: string
+      capture: boolean
+      capture_max_bytes: number
+    })
+  | (StepDefBase & { type: 'if'; condition: string; then: WorkflowStepDef[]; else?: WorkflowStepDef[] | null })
+  | (StepDefBase & {
+      type: 'gate'
+      message: string
+      options: string[]
+      verdict_input?: string | null
+      on_reject: 'abort' | 'skip' | string
+    })
+  | (StepDefBase & { type: 'do-while'; condition: string; max_iterations: number; steps: WorkflowStepDef[] })
+  | (StepDefBase & { type: 'workflow'; workflow: string; with?: Record<string, unknown> })
+
+export interface WorkflowDefinition {
+  schema_version: string
+  workflow: EngineFields & {
+    id: string
+    name: string
+    version: string
+    author: string | null
+    description: string | null
+    tracking: boolean
+    scope: 'feature' | 'repo' | string
+  }
+  requires: { compose_version: string | null; engines: string[] }
+  inputs: Record<string, WorkflowInput>
+  hooks: Record<string, unknown>
+  outputs: Record<string, unknown>
+  steps: WorkflowStepDef[]
+}
+
+export interface EffectiveHook {
+  event: string
+  name: string
+  builtin: boolean
+  position: string
+  description: string
+}
+
+export interface Workflow {
+  id: string
+  source: string
+  definition: WorkflowDefinition
+  effective_hooks: EffectiveHook[]
+}
+
+// ------------------------------------------------------------------ audit
+
+export interface AuditEntry {
+  id: string
+  ts: IsoDate
+  actor_id: string
+  actor_name: string
+  action: string
+  repo_id: string | null
+  work_item_id: string | null
+  run_id: string | null
+  detail: Record<string, unknown>
+  result: 'ok' | 'denied' | string
+}
+
+export interface AuditPage {
+  entries: AuditEntry[]
+  /** Id of the last entry when a full page came back, else null. */
+  next: string | null
+}
+
+export interface AuditFilters {
+  repo?: string
+  user?: string
+  action?: string
+  work_item?: string
+  since?: string
+  until?: string
+  limit?: number
+}
+
+// ------------------------------------------------------------------ brainstorm, clarity
+
+export interface DesignSummary {
+  exists: boolean
+  status: 'draft' | 'approved' | string | null
+  revision: number | null
+  approved_by: string | null
+  approved_at: IsoDate | null
+  recorded: boolean
+  revising: boolean
+  items: Record<string, number>
+}
+
+export interface BrainstormStatus {
+  summary: DesignSummary
+  active_run: (RunBrief & Record<string, unknown>) | null
+  turn: number | null
+  accounted: boolean
+}
+
+export interface BrainstormMessage {
+  turn: number
+  from: 'person' | 'agent' | 'compose'
+  by?: string | null
+  text: string
+  at: IsoDate
+}
+
+export interface StartBrainstormBody {
+  sources?: string[]
+  message?: string
+  by?: string
+}
+
+export interface SendBrainstormBody {
+  message: string
+  by: string
+}
+
+export interface SentBrainstormMessage {
+  run_id: string
+  turn: number
+}
+
+export interface ClarityVerdict {
+  result: 'PASS' | 'FAIL' | string
+  incomplete: number
+  fingerprint: string
+  run_id: string
+  at: IsoDate
+  current: boolean
+}
+
+export interface ClarityStatus {
+  repo: string
+  started: boolean
+  branch: string
+  worktree: string | null
+  /** document path → status (complete, draft…). */
+  documents: Record<string, string>
+  fingerprint: string | null
+  verdict: ClarityVerdict | null
+  questions: { pending: number; holding: number; ids: string[] }
+  constitution: { fingerprint: string | null; current: boolean }
+  coverage: Record<string, number> | null
+  active_run: (RunBrief & Record<string, unknown>) | null
+  brainstorm: BrainstormStatus
+  build: { ok: boolean; problems: Problem[]; warnings: string[] }
+}
+
+export interface StartClarityBody {
+  sources?: string[]
+  mode?: 'mixed' | 'auto'
+}
+
+export interface ClarityAnswersBody {
+  answers: Record<string, string>
+  by: string
+  resume?: boolean
+}
+
+export interface ClarityAnswersResult {
+  recorded: string[]
+  resumed_run: string | null
+}
+
+export interface ClarityMergeResult {
+  merged: boolean
+  pending_reason?: string
+}
+
+export interface StartBuildBody {
+  spec: string
+  workflow?: string
+  feature?: string
+  inputs?: Record<string, unknown>
+}
+
+// ------------------------------------------------------------------ costs
+
+export type CostGroupBy = 'step' | 'run' | 'feature' | 'repo' | 'day'
+
+export interface CostGroup extends Totals {
+  label: string
+}
+
+export interface Costs {
+  by: CostGroupBy
+  filters: { repo: string | null; feature: string | null; run: string | null; since: string | null; until: string | null }
+  groups: CostGroup[]
+  total: Totals
+}
+
+export interface CostFilters {
+  repo?: string
+  feature?: string
+  run?: string
+  group_by?: CostGroupBy
+  from?: string
+  to?: string
+}
