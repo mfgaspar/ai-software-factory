@@ -129,7 +129,7 @@ empty when there are none. For clarity runs the only one is the draft design sum
 | `GET /repos/{repo}/workflows/{id}` | definition and effective hooks |
 | `GET /repos/{repo}/features` | features with run counts |
 | `GET /repos/{repo}/features/{feature}` | paths, which spec files exist, worktree, runs, totals |
-| `POST /repos/{repo}/runs` | `{workflow, feature?, inputs}`: start a run (202, with the pre-run check's `warnings`) |
+| `POST /repos/{repo}/runs` | `{workflow, feature?, inputs}`: start a run (202, with the pre-run check's `warnings`). `test_command` or `allowed_tools` in `inputs` needs the Superuser role (they are the repo's settings), as on `/builds` and `/runs/{run}/resume` |
 | `GET /runs?repo=&feature=&status=&since=&limit=` | root runs, newest first, with cost |
 | `GET /runs/{run}` | status, current step, `waiting` (the gate or questions step it's paused at; at a questions step, `waiting.questions` lists the pending questions it waits for; a brainstorm waiting for a message has `waiting.kind: "message"`, see [Brainstorm](#brainstorm)), every step, totals, `worktree` (the clarity worktree for repo-scoped runs) |
 | `GET /runs/{run}/steps/{exec_id}` | one step execution: totals, hooks, files, actions |
@@ -137,9 +137,9 @@ empty when there are none. For clarity runs the only one is the draft design sum
 | `GET /runs/{run}/changes?step=` | files and lines per step |
 | `GET /runs/{run}/events?after=&limit=` | the event log, paged |
 | `GET /runs/{run}/events?stream=true` | the event log as Server-Sent Events |
-| `POST /runs/{run}/resume` | `{inputs?, choice?}`: continue a paused or failed run (202) |
+| `POST /runs/{run}/resume` | `{inputs?, choice?}`: continue a paused or failed run (202). A work item's run keeps the repo settings' `test_command` and `allowed_tools`, whatever `inputs` says |
 | `POST /runs/{run}/gates/{step}` | `{choice}`: answer the waiting gate and resume (202) |
-| `POST /runs/{run}/abort` | abort |
+| `POST /runs/{run}/abort` | `{reason?}`: abort. A work item's run needs a `reason` (422 without one), shown on the item with who aborted it |
 | `GET /dashboard?since=&until=` · `GET /repos/{repo}/dashboard?since=&until=` | work item counts per status, spend and the items waiting for you, see [Dashboard](#dashboard-sample-backlog-and-placeholder-scores) |
 | `GET /repos/{repo}/backlog?provider=` | a **sample** backlog (`jira`, `azure_devops`, `github`) |
 | `POST /repos/{repo}/work-items/import` | `{provider, source_keys, start_mode?}`: create work items from the sample backlog (201) |

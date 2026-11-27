@@ -88,6 +88,12 @@ class GateDecision(BaseModel):
     choice: str
 
 
+class AbortRun(BaseModel):
+    reason: str | None = Field(
+        None, description="Why; required for a work item's run, and shown on the item."
+    )
+
+
 class StartClarity(BaseModel):
     sources: list[str] = Field(
         default_factory=list, description="Paths or URLs to draft from, passed to /clarity."
@@ -374,13 +380,16 @@ def create_app(
         run_id: str | None = None,
         **detail: Any,
     ) -> None:
-        """The audit row for a change made through the API."""
+        """The audit row for a change made through the API (on a work item's run, the
+        item's too)."""
+        item = work_items.for_run(server.db, run_id) if run_id is not None else None
         audit.record(
             server.db,
             actor_id=p.id,
             actor_name=p.name,
             action=action,
             repo_id=repo.id if repo is not None else None,
+            work_item_id=item.id if item is not None else None,
             run_id=run_id,
             detail=detail,
         )
@@ -681,13 +690,23 @@ def create_app(
         return views.run_brief(server.db, views.get_run(server.db, run_id), server.home)
 
     @app.post("/runs/{run_id}/abort", tags=["runs"], dependencies=auth)
-    def abort_run(run_id: str, server: S, p: P) -> dict[str, Any]:
-        """Abort a run; a running one stops at its next engine event."""
+    async def abort_run(
+        run_id: str, server: S, p: P, body: AbortRun | None = None
+    ) -> dict[str, Any]:
+        """Abort a run; a running one stops at its next engine event. A work item's run
+        needs a `reason` (422 without one), shown on the item with who aborted it."""
         _, found = run_repo(server, run_id)
         require(server.db, p, Action.WORK, found)
-        run = server.runner().request_abort(run_id)
-        done(server, p, "abort_run", found, run_id)
-        return views.run_brief(server.db, run, server.home)
+        reason = (body.reason or "").strip() if body is not None else ""
+        item = work_items.for_run(server.db, run_id)
+        if item is not None and not reason:
+            raise HTTPException(422, "Aborting a work item's run needs a reason")
+        if item is not None and item.latest_run_id == run_id:
+            work_items.abort(server, item, speaker(p, None) or p.name, reason)
+        else:
+            server.runner().request_abort(run_id)
+        done(server, p, "abort_run", found, run_id, **({"reason": reason} if reason else {}))
+        return views.run_brief(server.db, views.get_run(server.db, run_id), server.home)
 
     # ----------------------------------------------------------- clarity
 

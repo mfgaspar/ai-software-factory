@@ -15,6 +15,24 @@
         "title": "Abort",
         "type": "object"
       },
+      "AbortRun": {
+        "properties": {
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why; required for a work item's run, and shown on the item.",
+            "title": "Reason"
+          }
+        },
+        "title": "AbortRun",
+        "type": "object"
+      },
       "AddRepo": {
         "properties": {
           "name": {
@@ -4147,7 +4165,7 @@
     },
     "/runs/{run_id}/abort": {
       "post": {
-        "description": "Abort a run; a running one stops at its next engine event.",
+        "description": "Abort a run; a running one stops at its next engine event. A work item's run\nneeds a `reason` (422 without one), shown on the item with who aborted it.",
         "operationId": "abort_run_runs__run_id__abort_post",
         "parameters": [
           {
@@ -4176,6 +4194,23 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/AbortRun"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "content": {

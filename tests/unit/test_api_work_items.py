@@ -367,3 +367,47 @@ def test_resume_keeps_repo_owned_inputs_of_an_item_run(
     status_of(client, admin, "CB-1", "completed")
     run = ok(client.get(f"/runs/{run_id}", headers=admin))
     assert run["inputs"]["allowed_tools"] == "Bash(npm test)"
+
+
+def test_run_routes_on_an_item_run_land_in_its_audit(
+    client: TestClient, repo: str, admin: dict[str, str], install: Callable[[str], None]
+) -> None:
+    """Gate decisions, resumes and aborts through /runs/{id} show in the item's audit, and
+    an abort there needs a reason, kept on the item."""
+    install(GATED)
+    ok(client.post(BASE, json={**NEW, "start": True}, headers=admin), 201)
+    run_id = status_of(client, admin, "CB-1", "needs_attention")["run_id"]
+    body = {"choice": "approve"}
+    ok(client.post(f"/runs/{run_id}/gates/review", json=body, headers=admin), 202)
+    status_of(client, admin, "CB-1", "completed")
+    ok(client.post(f"{BASE}", json={**NEW, "start": True}, headers=admin), 201)
+    second = status_of(client, admin, "CB-2", "needs_attention")["run_id"]
+    ok(client.post(f"/runs/{second}/resume", json={}, headers=admin), 202)
+    status_of(client, admin, "CB-2", "needs_attention")  # back at the gate
+    for refused in (None, {}, {"reason": "  "}):
+        kwargs: dict[str, Any] = {} if refused is None else {"json": refused}
+        answer = client.post(f"/runs/{second}/abort", headers=admin, **kwargs)
+        assert answer.status_code == 422, answer.text
+    ok(client.post(f"/runs/{second}/abort", json={"reason": "wrong spec"}, headers=admin))
+    item = status_of(client, admin, "CB-2", "stopped")
+    assert (item["reason"], item["abort_reason"], item["aborted_by"]) == (
+        "wrong spec", "wrong spec", "Root"
+    )  # fmt: skip
+    first = audit.query(db_of(client), repo_ids=None, work_item_id="CB-1")
+    assert [r.action for r in first] == ["decide_gate", "work_item_start", "work_item_create"]
+    rows = audit.query(db_of(client), repo_ids=None, work_item_id="CB-2")
+    assert [r.action for r in rows] == [
+        "abort_run", "resume_run", "work_item_start", "work_item_create"
+    ]  # fmt: skip
+    assert rows[0].detail == {"reason": "wrong spec"} and rows[0].run_id == second
+
+
+def test_abort_of_a_plain_run_needs_no_reason(
+    client: TestClient, repo: str, admin: dict[str, str], install: Callable[[str], None]
+) -> None:
+    install(SLOW)
+    body = {"workflow": "automated", "inputs": {"spec": "x"}}
+    run_id = ok(client.post("/repos/app/runs", json=body, headers=admin), 202)["run_id"]
+    ok(client.post(f"/runs/{run_id}/abort", headers=admin))
+    (row,) = audit.query(db_of(client), repo_ids=None, action="abort_run")
+    assert (row.work_item_id, row.detail) == (None, {})
