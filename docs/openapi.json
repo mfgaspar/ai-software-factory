@@ -690,7 +690,7 @@
   "paths": {
     "/audit": {
       "get": {
-        "description": "The audit trail, newest first. An admin sees everything; anyone else sees their own\nentries (in any repo) plus every entry of the repos where they are Superuser. `repo`\nnarrows to one repo and is 403 unless the caller is Superuser there. A full page sets\n`next`, the id to pass as `before` for the following page. `format=csv` downloads the\npage as `compose-audit.csv` instead, with `next` in the `X-Next-Before` header.",
+        "description": "The audit trail, newest first. An admin sees everything; anyone else sees their own\nentries (in any repo) plus every entry of the repos where they are Superuser. `repo`\nnarrows to one repo: all of its entries for its Superusers, only the caller's own entries\nthere for anyone else. A full page sets\n`next`, the id to pass as `before` for the following page. `format=csv` downloads the\npage as `compose-audit.csv` instead, with `next` in the `X-Next-Before` header.",
         "operationId": "read_audit_audit_get",
         "parameters": [
           {

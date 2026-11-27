@@ -7,7 +7,7 @@ from fastapi import APIRouter, Query, Response
 
 from compose.access import audit, members
 from compose.access.models import AuditEntry, Role
-from compose.access.principal import Action, require
+from compose.access.principal import Action, can
 from compose.api.deps import P, S
 from compose.core.db import format_ts
 from compose.repos import registry
@@ -39,15 +39,20 @@ def read_audit(
 ) -> Any:
     """The audit trail, newest first. An admin sees everything; anyone else sees their own
     entries (in any repo) plus every entry of the repos where they are Superuser. `repo`
-    narrows to one repo and is 403 unless the caller is Superuser there. A full page sets
+    narrows to one repo: all of its entries for its Superusers, only the caller's own entries
+    there for anyone else. A full page sets
     `next`, the id to pass as `before` for the following page. `format=csv` downloads the
     page as `compose-audit.csv` instead, with `next` in the `X-Next-Before` header."""
     repo_ids: set[str] | None = None
     or_actor: str | None = None
     if repo is not None:
         found = registry.get_repo(server.db, repo)
-        require(server.db, p, Action.READ_REPO_AUDIT, found)
         repo_ids = {found.id}
+        if not can(server.db, p, Action.READ_REPO_AUDIT, found.id):
+            # not a Superuser there: only their own entries in that repo
+            if user not in (None, p.id):
+                repo_ids = set()  # asked for someone else's: nothing to show
+            user = p.id
     elif not p.is_admin:
         roles = members.roles_of(server.db, p.id)
         repo_ids = {r for r, role in roles.items() if role == Role.SUPERUSER}

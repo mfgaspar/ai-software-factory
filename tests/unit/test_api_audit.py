@@ -92,24 +92,36 @@ def test_own_entries_in_any_repo_plus_superuser_repos(
     assert "elsewhere" in actions and "theirs" not in actions and "member_set" in actions
 
 
-def test_member_repo_filter_403(
+def test_member_sees_only_own_entries_in_repo(
     client: TestClient, repo: str, issuer: FakeIssuer, admin: dict[str, str]
 ) -> None:
+    """``repo=`` for someone who isn't Superuser there narrows their own entries to that
+    repo (not a 403): everyone reads their own entries."""
     alice = grant(client, issuer, admin, "alice", "tech_lead")
-    response = client.get("/audit", params={"repo": "app"}, headers=alice)
-    assert response.status_code == 403
-    assert response.json() == {"detail": "Reading the audit needs the Superuser role on app"}
+    db = db_of(client)
+    audit.record(db, actor_id=uid("alice"), actor_name="Alice", action="mine", repo_id="gone")
+    app_id = db.execute("SELECT id FROM repos WHERE name = 'app'").fetchone()["id"]
+    audit.record(db, actor_id=uid("alice"), actor_name="Alice", action="here", repo_id=app_id)
+    audit.record(db, actor_id=uid("zed"), actor_name="Zed", action="theirs", repo_id=app_id)
+    seen = entries(client, alice, repo="app")
+    assert [e["action"] for e in seen] == ["here"]  # not "mine" (another repo) nor Zed's
+    assert entries(client, alice, repo="app", user=uid("zed")) == []
+    assert entries(client, alice, repo="app", user=uid("alice")) == seen
+    assert entries(client, admin, action="denied:read_repo_audit") == []
+    stranger = as_(issuer, "nobody")
+    assert entries(client, stranger, repo="app") == []
 
 
 def test_denied_attempts_listed(
     client: TestClient, repo: str, issuer: FakeIssuer, admin: dict[str, str]
 ) -> None:
     alice = grant(client, issuer, admin, "alice", "member")
-    assert client.get("/audit", params={"repo": "app"}, headers=alice).status_code == 403
-    denied = [e for e in entries(client, admin, action="denied:read_repo_audit")]
+    refused = client.put("/repos/app/members/x@example.com", json={"role": "member"}, headers=alice)
+    assert refused.status_code == 403
+    denied = [e for e in entries(client, admin, action="denied:manage_members")]
     assert len(denied) == 1 and denied[0]["result"] == "denied"
     assert denied[0]["actor_id"] == uid("alice")
-    assert [e["result"] for e in entries(client, alice, action="denied:read_repo_audit")] == [
+    assert [e["result"] for e in entries(client, alice, action="denied:manage_members")] == [
         "denied"
     ]
 

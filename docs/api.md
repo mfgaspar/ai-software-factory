@@ -264,7 +264,7 @@ repo) plus every entry of the repos where they are **Superuser**. Entries with n
 
 | query | meaning |
 |---|---|
-| `repo` | one repo (id or name). `403` unless the caller is Admin or Superuser there; the refusal is itself audited |
+| `repo` | one repo (id or name): all of its entries for an Admin or a Superuser there, only the caller's own entries in it for anyone else |
 | `user` | actor id (a person's id, `service`, `local` or `scheduler`) |
 | `action` | an exact action, e.g. `work_item_gate` or `denied:approve` |
 | `work_item` | a work item key, `CB-<n>` |
@@ -294,7 +294,7 @@ Audited actions: `sign_in` (first sign-in each UTC day), `add_repo`, `remove_rep
 `work_item_edit`, `work_item_delete`, `work_item_start`, `work_item_pause`,
 `work_item_resume`, `work_item_retry`, `work_item_abort`, `work_item_gate`,
 `work_item_import`, and `denied:<action>` (`view`, `work`, `approve`, `manage_members`,
-`repo_settings`, `read_repo_audit`, `admin`) with `result: "denied"` for each refusal.
+`repo_settings`, `admin`) with `result: "denied"` for each refusal.
 
 ## Brainstorm
 
