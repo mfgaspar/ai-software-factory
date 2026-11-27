@@ -128,14 +128,18 @@ def remove(db: Database, repo_id: str, user_id_or_email: str, *, allow_last: boo
     key = _email(user_id_or_email) or user_id_or_email
     with db.transaction():
         row = db.execute(
-            "SELECT role FROM repo_members WHERE repo_id = ? AND (user_id = ? OR email = ?)",
+            "SELECT role, user_id FROM repo_members "
+            "WHERE repo_id = ? AND (user_id = ? OR email = ?)",
             (repo_id, user_id_or_email, key),
         ).fetchone()
         if row is None:
             return
-        if row["role"] == Role.SUPERUSER and not allow_last:
+        # Only a signed-in Superuser can administer the repo, so pending rows never count,
+        # and removing a pending row is never blocked.
+        if row["role"] == Role.SUPERUSER and row["user_id"] is not None and not allow_last:
             count = db.execute(
-                "SELECT COUNT(*) AS n FROM repo_members WHERE repo_id = ? AND role = ?",
+                "SELECT COUNT(*) AS n FROM repo_members "
+                "WHERE repo_id = ? AND role = ? AND user_id IS NOT NULL",
                 (repo_id, Role.SUPERUSER.value),
             ).fetchone()["n"]
             if count <= 1:

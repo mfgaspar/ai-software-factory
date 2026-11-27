@@ -47,8 +47,8 @@ class RepoMember(Record):
     """A role on one repo, for a signed-in user or (pending) for an email."""
 
     TABLE: ClassVar[str] = "repo_members"
-    PK: ClassVar[str] = "repo_id"  # not unique alone; rows are changed with explicit SQL
 
+    id: str = Field(default_factory=lambda: new_id("mem"))
     repo_id: str
     user_id: str | None = None
     email: str | None = None

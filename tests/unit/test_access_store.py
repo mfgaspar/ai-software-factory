@@ -48,6 +48,33 @@ def test_remove_last_superuser_refused(db: Database, home: Home, git_repo: Path)
     assert members.role_of(db, user.id, repo) is None
 
 
+def test_pending_superuser_does_not_count_for_the_guard(
+    db: Database, home: Home, git_repo: Path
+) -> None:
+    repo = _repo(db, home, git_repo, "app")
+    user = members.upsert_user(db, issuer="i", sub="s", email=None, name="Ann")
+    members.set_role(db, repo, user_id=user.id, role=Role.SUPERUSER, added_by="x")
+    members.set_role(db, repo, email="p@x.io", role=Role.SUPERUSER, added_by="x")
+    with pytest.raises(members.LastSuperuser):
+        members.remove(db, repo, user.id)
+    members.remove(db, repo, "p@x.io")  # a pending Superuser can always be removed
+    assert [m["user_id"] for m in members.list_members(db, repo)] == [user.id]
+
+
+def test_repo_member_has_its_own_primary_key(db: Database, home: Home, git_repo: Path) -> None:
+    from compose.access.models import RepoMember
+    from compose.core import store
+
+    repo = _repo(db, home, git_repo, "app")
+    a = members.set_role(db, repo, email="a@x.io", role=Role.MEMBER, added_by="x")
+    b = members.set_role(db, repo, email="b@x.io", role=Role.MEMBER, added_by="x")
+    assert a.id != b.id
+    a.role = Role.TECH_LEAD
+    store.update(db, a)
+    assert store.get(db, RepoMember, b.id).role == Role.MEMBER  # type: ignore[union-attr]
+    assert store.get(db, RepoMember, a.id).role == Role.TECH_LEAD  # type: ignore[union-attr]
+
+
 def test_audit_query_filters_and_pages(db: Database) -> None:
     for repo, action in (("a", "one"), ("b", "two"), ("a", "three")):
         audit.record(db, actor_id="u", actor_name="U", action=action, repo_id=repo)

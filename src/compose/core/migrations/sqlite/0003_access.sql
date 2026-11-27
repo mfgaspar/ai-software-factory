@@ -11,6 +11,7 @@ CREATE TABLE users (
 );
 
 CREATE TABLE repo_members (
+    id        TEXT PRIMARY KEY,
     repo_id   TEXT NOT NULL REFERENCES repos(id) ON DELETE CASCADE,
     user_id   TEXT REFERENCES users(id) ON DELETE CASCADE,
     email     TEXT,                         -- pending: the person has not signed in yet
