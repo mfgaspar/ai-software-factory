@@ -26,6 +26,7 @@ export const STATUS_META: Record<Status, StatusMeta> = {
   paused: { label: 'Paused', variant: 'neutral' },
   failed: { label: 'Failed', variant: 'critical' },
   aborted: { label: 'Aborted', variant: 'neutral' },
+  skipped: { label: 'Skipped', variant: 'neutral' },
 }
 
 /** The six work item statuses in dashboard order. */

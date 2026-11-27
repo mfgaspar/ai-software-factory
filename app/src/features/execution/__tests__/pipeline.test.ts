@@ -1,0 +1,74 @@
+import { describe, expect, it } from 'vitest'
+import type { RunStep } from '@/api/types'
+import { fixtures } from '@/test/msw/handlers'
+import { activeCard, allCards, buildPipeline, formatDuration, previousCommand, stagesFor } from '../pipeline'
+
+const def = fixtures.workflowAutomated.definition
+
+describe('stagesFor', () => {
+  it("groups the automated workflow's top-level steps into the design's five stages", () => {
+    expect(stagesFor(def.steps.map((s) => s.id))).toEqual([
+      { label: '1. specify & clarify', ids: ['constitution', 'specify', 'clarify'] },
+      { label: '2. plan & tasks', ids: ['plan', 'skills', 'checklist', 'tasks'] },
+      { label: '3. analyze', ids: ['analyze'] },
+      { label: '4. implement', ids: ['implement'] },
+      { label: '5. converge-loop', ids: ['converge-loop', 'converged-check'] },
+    ])
+  })
+
+  it('uses one stage per top-level step for any other workflow (bugfix)', () => {
+    expect(stagesFor(['assess', 'review-assessment', 'fix'])).toEqual([
+      { label: '1. assess', ids: ['assess'] },
+      { label: '2. review-assessment', ids: ['review-assessment'] },
+      { label: '3. fix', ids: ['fix'] },
+    ])
+  })
+})
+
+describe('buildPipeline', () => {
+  it('lists every step of the definition in order, merged with a completed run', () => {
+    const groups = buildPipeline(def, fixtures.runCompleted.steps, true)
+    expect(groups.map((g) => g.label)).toHaveLength(5)
+    expect(groups[0].cards.map((c) => c.id)).toEqual(['constitution-run', 'specify', 'clarify-run', 'clarify-gate'])
+    const byId = Object.fromEntries(allCards(groups).map((c) => [c.id, c]))
+    expect(byId['constitution-run'].status).toBe('skipped')
+    expect(byId.specify).toMatchObject({ status: 'completed', command: 'compose-specify', engine: 'claude', costUsd: 0.0552 })
+    expect(byId['clarify-gate'].gate).toEqual(expect.objectContaining({ onReject: 'abort', options: ['approve', 'reject'] }))
+    expect(byId.converge).toMatchObject({ loop: 'converge-loop', iterations: 1, maxIterations: 3 })
+    // never reached in a completed run: skipped, not pending
+    expect(byId['skills-install'].status).toBe('skipped')
+    expect(groups[4].cards.map((c) => c.id)).toEqual(['converge', 'open-tasks', 'implement-remaining', 'converged-check'])
+  })
+
+  it('shows the steps not run yet as pending and the waiting gate as paused', () => {
+    const groups = buildPipeline(def, fixtures.runGate.steps)
+    const byId = Object.fromEntries(allCards(groups).map((c) => [c.id, c]))
+    expect(byId['clarify-gate'].status).toBe('paused')
+    expect(byId.plan.status).toBe('pending')
+    expect(byId['converged-check'].status).toBe('pending')
+    expect(activeCard(groups)?.id).toBe('clarify-gate')
+    expect(previousCommand(groups, 'clarify-gate')?.id).toBe('clarify-run')
+  })
+
+  it('without a definition, groups the executed steps by top-level step', () => {
+    const groups = buildPipeline(null, fixtures.runGate.steps)
+    expect(groups.map((g) => g.label)).toEqual(['1. specify & clarify'])
+    expect(groups[0].cards.map((c) => c.id)).toEqual(['constitution', 'specify', 'clarify-run', 'clarify-gate'])
+  })
+
+  it('follows the running step', () => {
+    const steps: RunStep[] = fixtures.runGate.steps.map((s) =>
+      s.step_id === 'clarify-run' ? { ...s, status: 'running' } : s,
+    )
+    expect(activeCard(buildPipeline(def, steps))?.id).toBe('clarify-run')
+  })
+})
+
+describe('formatDuration', () => {
+  it('formats ms, seconds and minutes', () => {
+    expect(formatDuration(null)).toBe('—')
+    expect(formatDuration(140)).toBe('140ms')
+    expect(formatDuration(5198)).toBe('5.2s')
+    expect(formatDuration(64_000)).toBe('1m 04s')
+  })
+})
