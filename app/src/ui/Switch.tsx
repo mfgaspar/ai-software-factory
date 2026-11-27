@@ -1,0 +1,31 @@
+import * as SwitchPrimitive from '@radix-ui/react-switch'
+import { forwardRef, type ComponentPropsWithoutRef } from 'react'
+import { cn } from '@/lib/cn'
+import { useFieldControl } from './Field'
+
+/** On/off switch (Radix Switch: role="switch", Space toggles). Wrap in <Field inline> for a label. */
+export const Switch = forwardRef<HTMLButtonElement, ComponentPropsWithoutRef<typeof SwitchPrimitive.Root>>(
+  function Switch({ className, ...props }, ref) {
+    const field = useFieldControl(props)
+    return (
+      <SwitchPrimitive.Root
+        ref={ref}
+        className={cn(
+          'relative inline-flex h-6 w-10 shrink-0 items-center rounded-control border border-line-strong bg-paper-2 transition-tone',
+          'data-[state=checked]:border-ink data-[state=checked]:bg-ink',
+          'disabled:cursor-not-allowed disabled:opacity-60',
+          className,
+        )}
+        {...props}
+        {...field}
+      >
+        <SwitchPrimitive.Thumb
+          className={cn(
+            'block size-4 translate-x-0.5 rounded-sm bg-card transition-transform duration-150 ease-standard',
+            'border border-line-strong data-[state=checked]:translate-x-[1.125rem] data-[state=checked]:border-transparent',
+          )}
+        />
+      </SwitchPrimitive.Root>
+    )
+  },
+)

@@ -1,0 +1,110 @@
+@import "tailwindcss";
+@import "./tokens.css";
+
+/* Tailwind theme from the tokens only: default palettes, shadows, fonts, radii and type
+   scale are cleared so nothing outside the OFE system can be used by accident. */
+@theme inline {
+  --color-*: initial;
+  --color-paper: var(--paper);
+  --color-paper-2: var(--paper-2);
+  --color-card: var(--card);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-inverse: var(--inverse);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-canvas: var(--canvas);
+  --color-critical: var(--critical);
+  --color-critical-surface: var(--critical-surface);
+  --color-critical-ink: var(--critical-ink);
+  --color-info-tint: var(--info-tint);
+  --color-info-ink: var(--info-ink);
+  --color-positive-tint: var(--positive-tint);
+  --color-positive-ink: var(--positive-ink);
+  --color-attention-tint: var(--attention-tint);
+  --color-attention-ink: var(--attention-ink);
+  --color-neutral-tint: var(--neutral-tint);
+  --color-term-text: var(--term-text);
+  --color-term-tool: var(--term-tool);
+  --color-term-result: var(--term-result);
+  --color-term-error: var(--term-error);
+  --color-term-system: var(--term-system);
+  --color-term-line: var(--term-line);
+
+  --font-*: initial;
+  --font-sans: var(--font-archivo);
+  --font-mono: var(--font-jetbrains);
+
+  --shadow-*: initial;
+  --inset-shadow-*: initial;
+  --drop-shadow-*: initial;
+
+  --radius-*: initial;
+  --radius-control: var(--control-radius); /* buttons, inputs, selects */
+  --radius-sm: var(--radius-quarter-rem);  /* .25rem container */
+  --radius-md: var(--radius-markdown-code-radius); /* .45rem container, code chips */
+  --radius-lg: var(--radius-xl-theme);     /* .75rem container */
+  --radius-full: var(--radius-avatar-circle); /* avatar only */
+
+  /* DESIGN.md's fixed size stops: 10, 12, 14, 16, 24, 36. */
+  --text-*: initial;
+  --text-caption: 10px;
+  --text-caption--line-height: 1.4;
+  --text-xs: 12px;
+  --text-xs--line-height: 1.5;
+  --text-sm: 14px;
+  --text-sm--line-height: 1.5;
+  --text-base: 16px;
+  --text-base--line-height: 1.55;
+  --text-heading: 24px;
+  --text-heading--line-height: 1.25;
+  --text-display: 36px;
+  --text-display--line-height: 1.15;
+
+  --ease-standard: var(--motion-ease);
+  --default-transition-duration: var(--motion-color);
+  --default-transition-timing-function: var(--motion-ease);
+  --spacing-header: var(--layout-header-height);
+}
+
+@layer base {
+  html {
+    color-scheme: light;
+  }
+  body {
+    margin: 0;
+    background-color: var(--paper);
+    color: var(--ink);
+    font-family: var(--font-archivo);
+    font-size: 16px;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+  }
+  :focus-visible {
+    /* DESIGN.md focus outline: 2px solid red. */
+    outline: 2px solid var(--critical);
+    outline-offset: 2px;
+  }
+  ::selection {
+    background-color: var(--info-tint);
+  }
+}
+
+/* `tabular-nums` (Tailwind built-in) is the utility for metrics, costs and counts. */
+
+@utility transition-tone {
+  transition-property: color, background-color, border-color, outline-color, opacity;
+  transition-duration: var(--motion-color);
+  transition-timing-function: var(--motion-ease);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

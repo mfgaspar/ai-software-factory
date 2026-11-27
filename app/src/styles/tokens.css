@@ -1,0 +1,73 @@
+/*
+ * OFE design tokens (design/DESIGN.md, design/css-variables.css).
+ * Components never use raw colour values: they use these through the Tailwind theme
+ * (globals.css) or var(--…).
+ */
+:root {
+  /* --- From design/css-variables.css (verbatim) --- */
+  --color-accent: #b938190f;
+  --color-canvas: #06111f;
+  --color-critical-red: #c63224;
+  --color-surface: #f7e7e3;
+  --color-info-tint-blue: #4b7bbf24;
+  --color-text-muted: #0e0e149e;
+  --color-canvas-2: #fff;
+  --color-positive-tint-green: #2e8b5724;
+  --radius-avatar-circle: 50%;
+  --radius-markdown-code-radius: .45rem;
+  --radius-none: 0;
+  --radius-quarter-rem: .25rem;
+  --radius-xl-theme: .75rem;
+  --radius-rounded-20px: 20px;
+  --radius-pill: 3.40282e+38px;
+  --layout-header-height: 55px;
+  --font-body-sm: monospace, "JetBrains Mono", ui-monospace;
+  --font-display-md: Archivo, system-ui, sans-serif;
+  --font-heading-md: Archivo, system-ui, sans-serif;
+  --font-ui: "JetBrains Mono", ui-monospace, monospace;
+  --font-caption: Archivo, system-ui, sans-serif;
+  --font-body: Archivo, system-ui, sans-serif;
+
+  /* --- Named in DESIGN.md prose. Literal values (not var(--color-…)) so the Tailwind
+     theme, which re-emits --color-*, can never form a reference cycle. --- */
+  --paper: #f7f6f1;                 /* page surface, secondary button fill */
+  --paper-2: #efede6;               /* hover lift on paper (ghost hover, rows); derived from paper */
+  --card: #ffffff;    /* white: cards, panels, inputs, tertiary button */
+  --ink: #0e0e14;                   /* primary text, primary button fill */
+  --muted: #0e0e149e; /* secondary text, disabled labels (5.3:1 on paper) */
+  --inverse: #ffffff;               /* text on ink / critical fills */
+  --line: rgba(14, 14, 20, 0.12);   /* hairline: panels, pills, segmented controls, topbar edge */
+  --line-strong: rgba(14, 14, 20, 0.22); /* inputs, secondary button edge */
+  --canvas: #06111f;    /* dark canvas: terminals and code only */
+  --critical: #c63224;       /* destructive fill, errors, focus ring */
+  --critical-surface: #f7e7e3;    /* error callouts */
+  --info-tint: #4b7bbf24;
+  --positive-tint: #2e8b5724;
+  --attention-tint: #d4920a29; /* not in DESIGN.md: needs-attention tint */
+  --neutral-tint: #0e0e140f;        /* ink at 6%: neutral badge fill */
+
+  /* Text on each tint, all >= 4.5:1 (WCAG AA) over the tint on paper and on white. */
+  --critical-ink: #a3291c;   /* 6.0:1 on critical-surface */
+  --info-ink: #2b5288;       /* 6.2:1 on info-tint */
+  --positive-ink: #1d6340;   /* 5.7:1 on positive-tint */
+  --attention-ink: #7a4d00;  /* 5.9:1 on attention-tint; not in DESIGN.md */
+
+  /* Terminal (dark canvas) line colours, all >= 6:1 on #06111f. */
+  --term-text: #e4e7ec;     /* message   15.3:1 */
+  --term-tool: #8db4ea;     /* tool call  8.9:1 */
+  --term-result: #86cfa5;   /* result    10.4:1 */
+  --term-error: #f2897c;    /* error      7.8:1 */
+  --term-system: #9aa3b2;   /* system     7.5:1 */
+  --term-line: rgba(228, 231, 236, 0.14);
+
+  /* Type */
+  --font-archivo: Archivo, system-ui, sans-serif;
+  --font-jetbrains: "JetBrains Mono", ui-monospace, monospace;
+
+  /* Shape */
+  --control-radius: 4px;
+
+  /* Motion: DESIGN.md, short colour transitions only. */
+  --motion-ease: cubic-bezier(.4, 0, .2, 1);
+  --motion-color: .15s;
+}
