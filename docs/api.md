@@ -74,7 +74,7 @@ so does every refusal (`result: denied`), and a person's first sign-in each day.
 | `GET /me` | `{id, name, email, admin, kind, repos: {"<repo>": "<role>"}}`; `kind` is `person`, `service` or `local` |
 | `GET /users` | people who have signed in, `[{id, name, email, last_seen}]` (a Superuser of any repo, or Admin) |
 | `GET /repos/{repo}/members` | the repo's members, highest role first; `pending` for one added by email who hasn't signed in |
-| `PUT /repos/{repo}/members` | `{user_id or email, role}` (exactly one of `user_id`, `email`; 422 otherwise): give a role, replacing an earlier one. Superuser; naming a Superuser, or changing a Superuser's role, needs Admin (an Admin may demote the last one). A role given by email goes to the signed-in user with that email only when the identity provider verified it (`email_verified`) and no other verified user has it; otherwise it stays pending and binds when such a user signs in |
+| `PUT /repos/{repo}/members/{user_id or email}` | `{role}` (`superuser`, `tech_lead` or `member`): give a role, replacing an earlier one. The path names a signed-in user's id (from `GET /users`; 404 for an id nobody signed in with) or an email (someone not signed in yet). Superuser; naming a Superuser, or changing a Superuser's role, needs Admin (an Admin may demote the last one). A role given by email goes to the signed-in user with that email only when the identity provider verified it (`email_verified`) and no other verified user has it; otherwise it stays pending and binds when such a user signs in |
 | `DELETE /repos/{repo}/members/{user_id or email}` | remove a member. Superuser; 404 when no member matches; 409 for the repo's last Superuser unless an Admin asks |
 
 ### Settings

@@ -78,8 +78,8 @@ Dex password users cannot carry a `groups` value, so nobody is an Admin by group
   added above:
 
 ```sh
-curl -s -X PUT $API/repos/shop/members -H "authorization: Bearer $TOKEN" \
-  -H 'content-type: application/json' -d '{"email": "admin@example.com", "role": "superuser"}'
+curl -s -X PUT $API/repos/shop/members/admin@example.com -H "authorization: Bearer $TOKEN" \
+  -H 'content-type: application/json' -d '{"role": "superuser"}'
 ```
 
 The role binds when that person first signs in (Dex vouches for its password users' emails;

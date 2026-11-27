@@ -4,14 +4,15 @@ repo's members and settings. (No postponed annotations: FastAPI reads them.)"""
 from typing import Any
 
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field
 
 from compose import __version__
 from compose.access import audit, members, settings
 from compose.access.members import LastSuperuser
-from compose.access.models import RepoSettings, Role
+from compose.access.models import RepoSettings, Role, User
 from compose.access.principal import Action, require
 from compose.api.deps import P, S
+from compose.core import store
 from compose.core.db import Database
 from compose.repos import registry
 from compose.workitems.models import EngineName
@@ -21,17 +22,9 @@ router = APIRouter()
 
 
 class SetMember(BaseModel):
-    user_id: str | None = Field(None, description="A signed-in user's id (from GET /users).")
-    email: str | None = Field(
-        None, description="An email; the role binds when that person first signs in."
-    )
-    role: Role
+    model_config = ConfigDict(extra="forbid")
 
-    @model_validator(mode="after")
-    def _one_of(self) -> "SetMember":
-        if (self.user_id is None) == (self.email is None):
-            raise ValueError("give exactly one of user_id or email")
-        return self
+    role: Role
 
 
 @router.get("/server", tags=["server"])
@@ -164,30 +157,44 @@ def list_members(repo: str, server: S, p: P) -> list[dict[str, Any]]:
     return members.list_members(server.db, found.id)
 
 
-def _current_role(db: Database, repo_id: str, body: SetMember) -> Role | None:
-    """The role the member PUT names holds on the repo now (by user id, or by email: a
+def _addressed(db: Database, user: str) -> tuple[str | None, str | None]:
+    """``(user_id, email)`` for the member path's ``{user}``: a signed-in user's id, else an
+    email (someone not signed in yet). 404 for anything else."""
+    if store.get(db, User, user) is not None:
+        return user, None
+    if "@" in user:
+        return None, user
+    raise HTTPException(404, f"No user {user!r}; give an email to add someone not signed in yet")
+
+
+def _current_role(
+    db: Database, repo_id: str, user_id: str | None, email: str | None
+) -> Role | None:
+    """The role the addressed member holds on the repo now (by user id, or by email: a
     signed-in user's or a pending one's)."""
-    email = body.email.strip().lower() if body.email else None
+    email = email.strip().lower() if email else None
     for m in members.list_members(db, repo_id):
-        if (body.user_id is not None and m["user_id"] == body.user_id) or (
+        if (user_id is not None and m["user_id"] == user_id) or (
             email is not None and (m["email"] or "").lower() == email
         ):
             return Role(m["role"])
     return None
 
 
-@router.put("/repos/{repo}/members", tags=["access"])
-def member_set(repo: str, body: SetMember, server: S, p: P) -> dict[str, Any]:
-    """Give a user (or an email not signed in yet) a role on the repo, replacing their
-    earlier one. Tech leads and Members need a Superuser; naming a Superuser, or changing
-    a Superuser's role, needs Admin."""
+@router.put("/repos/{repo}/members/{user:path}", tags=["access"])
+def member_set(repo: str, user: str, body: SetMember, server: S, p: P) -> dict[str, Any]:
+    """Give ``{user}`` (a user id from GET /users, or an email: the role binds when that
+    person first signs in) a role on the repo, replacing their earlier one. Tech leads and
+    Members need a Superuser; naming a Superuser, or changing a Superuser's role, needs
+    Admin. 404 for a user id nobody signed in with."""
     found = registry.get_repo(server.db, repo)
     require(server.db, p, Action.MANAGE_MEMBERS, found)
-    if body.role is Role.SUPERUSER or _current_role(server.db, found.id, body) is Role.SUPERUSER:
+    user_id, email = _addressed(server.db, user)
+    current = _current_role(server.db, found.id, user_id, email)
+    if body.role is Role.SUPERUSER or current is Role.SUPERUSER:
         require(server.db, p, Action.ADMIN, found)
     member = members.set_role(
-        server.db, found.id, user_id=body.user_id, email=body.email, role=body.role,
-        added_by=p.name,
+        server.db, found.id, user_id=user_id, email=email, role=body.role, added_by=p.name,
     )  # fmt: skip
     audit.record(
         server.db, actor_id=p.id, actor_name=p.name, action="member_set", repo_id=found.id,

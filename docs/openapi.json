@@ -485,33 +485,10 @@
         "type": "object"
       },
       "SetMember": {
+        "additionalProperties": false,
         "properties": {
-          "email": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "An email; the role binds when that person first signs in.",
-            "title": "Email"
-          },
           "role": {
             "$ref": "#/components/schemas/Role"
-          },
-          "user_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "A signed-in user's id (from GET /users).",
-            "title": "User Id"
           }
         },
         "required": [
@@ -2564,75 +2541,6 @@
         "tags": [
           "access"
         ]
-      },
-      "put": {
-        "description": "Give a user (or an email not signed in yet) a role on the repo, replacing their\nearlier one. Tech leads and Members need a Superuser; naming a Superuser, or changing\na Superuser's role, needs Admin.",
-        "operationId": "member_set_repos__repo__members_put",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "repo",
-            "required": true,
-            "schema": {
-              "title": "Repo",
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SetMember"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Member Set Repos  Repo  Members Put",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Member Set",
-        "tags": [
-          "access"
-        ]
       }
     },
     "/repos/{repo}/members/{user_id_or_email}": {
@@ -2700,6 +2608,86 @@
           }
         },
         "summary": "Member Remove",
+        "tags": [
+          "access"
+        ]
+      }
+    },
+    "/repos/{repo}/members/{user}": {
+      "put": {
+        "description": "Give ``{user}`` (a user id from GET /users, or an email: the role binds when that\nperson first signs in) a role on the repo, replacing their earlier one. Tech leads and\nMembers need a Superuser; naming a Superuser, or changing a Superuser's role, needs\nAdmin. 404 for a user id nobody signed in with.",
+        "operationId": "member_set_repos__repo__members__user__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "repo",
+            "required": true,
+            "schema": {
+              "title": "Repo",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "user",
+            "required": true,
+            "schema": {
+              "title": "User",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetMember"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Member Set Repos  Repo  Members  User  Put",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Member Set",
         "tags": [
           "access"
         ]

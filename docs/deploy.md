@@ -140,8 +140,8 @@ on a claim you manage, or on the one an earlier release left behind, set
 
 Dex password users carry no groups, so nobody is an Admin by group yet. Use a connector that
 returns groups and add `compose-admins` to the person's groups, or use the shared token (an Admin)
-to make the first Superuser for a repo: `PUT /repos/<repo>/members` with
-`{"email": "...", "role": "superuser"}`.
+to make the first Superuser for a repo: `PUT /repos/<repo>/members/<email>` with
+`{"role": "superuser"}`.
 
 ## Back up
 

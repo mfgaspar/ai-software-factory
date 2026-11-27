@@ -111,9 +111,13 @@ def grant(
     """Sign ``sub`` in, give them ``role`` on app; their headers."""
     headers = as_(issuer, sub)
     ok(client.get("/me", headers=headers))
-    body = {"user_id": uid(sub), "role": role}
-    ok(client.put("/repos/app/members", json=body, headers=admin))
+    ok(put_member(client, uid(sub), role, admin))
     return headers
+
+
+def put_member(client: TestClient, user: str, role: str, headers: dict[str, str]) -> Any:
+    """``PUT /repos/app/members/{user}`` (a user id or an email) with ``{"role": role}``."""
+    return client.put(f"/repos/app/members/{user}", json={"role": role}, headers=headers)
 
 
 def wait(client: TestClient, run_id: str, *statuses: str, timeout: float = 20) -> dict[str, Any]:
@@ -422,49 +426,62 @@ def test_only_admin_names_superuser(
     client: TestClient, repo: str, issuer: FakeIssuer, admin: dict[str, str]
 ) -> None:
     boss = grant(client, issuer, admin, "sue", "superuser")
-    body = {"email": "new@example.com", "role": "superuser"}
-    refused = client.put("/repos/app/members", json=body, headers=boss)
+    new = "new@example.com"
+    refused = put_member(client, new, "superuser", boss)
     assert refused.status_code == 403
     assert refused.json() == {"detail": "This needs the Admin role"}
-    ok(client.put("/repos/app/members", json={**body, "role": "tech_lead"}, headers=boss))
-    ok(client.put("/repos/app/members", json=body, headers=admin))
+    ok(put_member(client, new, "tech_lead", boss))
+    ok(put_member(client, new, "superuser", admin))
     lead = grant(client, issuer, admin, "carol", "tech_lead")
-    refused = client.put("/repos/app/members", json={**body, "role": "member"}, headers=lead)
+    refused = put_member(client, new, "member", lead)
     assert refused.json() == {"detail": "Managing members needs the Superuser role on app"}
-    both = {"user_id": uid("carol"), "email": "c@example.com", "role": "member"}
-    assert client.put("/repos/app/members", json=both, headers=admin).status_code == 422
-    neither = {"role": "member"}
-    assert client.put("/repos/app/members", json=neither, headers=admin).status_code == 422
+    bad = client.put(f"/repos/app/members/{uid('carol')}", json={"role": "boss"}, headers=admin)
+    assert bad.status_code == 422
+    extra = {"role": "member", "user_id": uid("carol")}  # the old body-addressed shape
+    assert client.put(f"/repos/app/members/{new}", json=extra, headers=admin).status_code == 422
+    assert client.put("/repos/app/members", json=extra, headers=admin).status_code == 405
     set_rows = audit.query(db_of(client), repo_ids=None, action="member_set")
     assert len(set_rows) == 4  # sue, the email (twice), carol
+    assert set_rows[0].detail == {"user_id": uid("carol"), "email": None, "role": "tech_lead"}
+
+
+def test_member_put_addresses_user_id_or_email(
+    client: TestClient, repo: str, issuer: FakeIssuer, admin: dict[str, str]
+) -> None:
+    """``{user}`` is a signed-in user's id or an email; another id is 404, not audited."""
+    ok(client.get("/me", headers=as_(issuer, "bob")))
+    by_id = ok(put_member(client, uid("bob"), "member", admin))
+    assert (by_id["user_id"], by_id["role"]) == (uid("bob"), "member")
+    by_email = ok(put_member(client, "Bob@Example.com", "tech_lead", admin))  # verified owner
+    assert (by_email["user_id"], by_email["role"]) == (uid("bob"), "tech_lead")
+    pending = ok(put_member(client, "eve@example.com", "member", admin))
+    assert (pending["user_id"], pending["email"]) == (None, "eve@example.com")
+    missing = put_member(client, uid("nobody"), "member", admin)
+    assert missing.status_code == 404, missing.text
+    assert len(audit.query(db_of(client), repo_ids=None, action="member_set")) == 3
 
 
 def test_only_admin_changes_a_superusers_role(
     client: TestClient, repo: str, issuer: FakeIssuer, admin: dict[str, str]
 ) -> None:
     boss = grant(client, issuer, admin, "sue", "superuser")
-    self_demote = {"user_id": uid("sue"), "role": "tech_lead"}
-    refused = client.put("/repos/app/members", json=self_demote, headers=boss)
+    refused = put_member(client, uid("sue"), "tech_lead", boss)
     assert refused.status_code == 403
     assert refused.json() == {"detail": "This needs the Admin role"}
     grant(client, issuer, admin, "sam", "superuser")
-    peer = client.put(
-        "/repos/app/members", json={"user_id": uid("sam"), "role": "member"}, headers=boss
-    )
+    peer = put_member(client, uid("sam"), "member", boss)
     assert peer.status_code == 403
     roles = {m["user_id"]: m["role"] for m in ok(client.get("/repos/app/members", headers=boss))}
     assert roles == {uid("sue"): "superuser", uid("sam"): "superuser"}
     # by email too
-    by_email = {"email": "SAM@example.com", "role": "member"}
-    assert client.put("/repos/app/members", json=by_email, headers=boss).status_code == 403
+    assert put_member(client, "SAM@example.com", "member", boss).status_code == 403
 
 
 def test_admin_demotes_the_last_superuser(
     client: TestClient, repo: str, issuer: FakeIssuer, admin: dict[str, str]
 ) -> None:
     grant(client, issuer, admin, "sue", "superuser")
-    body = {"user_id": uid("sue"), "role": "member"}
-    ok(client.put("/repos/app/members", json=body, headers=admin))
+    ok(put_member(client, uid("sue"), "member", admin))
     roles = [(m["user_id"], m["role"]) for m in ok(client.get("/repos/app/members", headers=admin))]
     assert roles == [(uid("sue"), "member")]
 
@@ -485,8 +502,7 @@ def test_last_superuser_kept(
 def test_pending_email_member_binds_on_sign_in(
     client: TestClient, repo: str, issuer: FakeIssuer, admin: dict[str, str]
 ) -> None:
-    body = {"email": "Dana@Example.com", "role": "member"}
-    ok(client.put("/repos/app/members", json=body, headers=admin))
+    ok(put_member(client, "Dana@Example.com", "member", admin))
     pending = ok(client.get("/repos/app/members", headers=admin))
     assert [(m["email"], m["pending"]) for m in pending] == [("dana@example.com", True)]
     me = ok(client.get("/me", headers=as_(issuer, "dana")))
@@ -498,8 +514,7 @@ def test_pending_email_member_binds_on_sign_in(
 def test_unverified_email_sign_in_leaves_member_pending(
     client: TestClient, repo: str, issuer: FakeIssuer, admin: dict[str, str]
 ) -> None:
-    body = {"email": "dana@example.com", "role": "superuser"}
-    ok(client.put("/repos/app/members", json=body, headers=admin))
+    ok(put_member(client, "dana@example.com", "superuser", admin))
     for verified in (False, None):  # said false, or not said
         token = issuer.token("mallory", email="dana@example.com", email_verified=verified)
         me = ok(client.get("/me", headers={"Authorization": f"Bearer {token}"}))
@@ -515,8 +530,7 @@ def test_removing_no_member_is_404_and_not_audited(
         missing = client.delete(f"/repos/app/members/{who}", headers=admin)
         assert missing.status_code == 404, missing.text
     assert audit.query(db_of(client), repo_ids=None, action="member_remove") == []
-    body = {"email": "dana@example.com", "role": "member"}
-    ok(client.put("/repos/app/members", json=body, headers=admin))
+    ok(put_member(client, "dana@example.com", "member", admin))
     ok(client.delete("/repos/app/members/dana@example.com", headers=admin))
     assert len(audit.query(db_of(client), repo_ids=None, action="member_remove")) == 1
 
