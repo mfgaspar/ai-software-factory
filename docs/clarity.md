@@ -58,14 +58,15 @@ summary: no code, no scaffolding, no other clarity document.
 
 A brainstorm is a run of the built-in `brainstorm` workflow, on the clarity branch and
 worktree like a clarity run, and shows in `compose status`, `compose trace` and
-`compose cost`. Its `talk` step (`type: conversation`) and `check` step sit in a do-while,
-followed by `commit`:
+`compose cost`. Its `talk` step (`type: conversation`) and `check` step sit in a do-while
+of up to 500 turns, followed by `commit`:
 
 - **One turn per message.** Turn 1 runs `/clarity-brainstorm` with the sources (and, over the
   API, the opening message). Every later turn sends the person's next message and resumes the
   same engine session. Each turn is a step execution with its own cost, tokens, transcript and
   trace. Both sides are in the run's event log: `person_message` (with `by` and the turn) and
-  `agent_reply`.
+  `agent_reply`. An opening message is turn 1's `person_message`, credited to the run's
+  starter.
 - **Between turns the run is paused**, waiting for a message:
   `waiting: {step_id: "talk", kind: "message", turn, reply}`, where `turn` is the last turn
   that finished and `reply` its last message. `compose status <run>` shows
@@ -81,6 +82,10 @@ followed by `commit`:
   design summary; change no item's meaning", followed by the problems. The person's approval
   stands. After 3 fix turns that leave problems, the run fails with them and the working file
   is set back to `draft`; resuming it gets 3 more.
+- **Out of turns.** A conversation that reaches 500 turns without a recorded approval fails
+  the run (it doesn't complete without a design summary); the draft is committed on the
+  clarity branch. Abort it with `compose abort <run>` and start a new brainstorm, which
+  continues from the draft.
 - **Stopping.** A paused brainstorm waits as long as needed: come back the next day with
   `compose brainstorm` or `compose brainstorm say "…"`. `compose abort <run>` ends it; the
   draft stays on the clarity branch and the next brainstorm continues from it.
@@ -88,10 +93,12 @@ followed by `commit`:
   and the last good session when the brainstorm is resumed. `compose brainstorm`,
   `compose brainstorm say` and the API's `POST /repos/{repo}/brainstorm` and
   `…/brainstorm/messages` resume a failed brainstorm by themselves; a message sent then is the
-  turn after the rerun one.
+  turn after the rerun one. Sources given to `compose brainstorm` when it continues a paused or
+  failed brainstorm are ignored, with a warning: the run keeps the sources it started with.
 
 The engine must be able to continue a session (Claude Code and Copilot both can); an engine
-that can't fails turn 1 and points to `--mode interactive`.
+that can't fails turn 1 and says to abort that run (`compose abort <run>`, since the failed
+run holds the foundation lock) and use `--mode interactive`.
 
 ### Chat and interactive
 
@@ -152,7 +159,12 @@ A single script, a package with a CLI entry point, or an editor plugin. …
 - **The front matter** has four keys, in this order: `status`, `revision`, `approved_by`,
   `approved_at`. The skill only ever sets `status`. compose alone writes `revision`,
   `approved_by` and `approved_at`, so the record of who approved comes from compose, not the
-  model.
+  model. compose enforces it after every turn (person, fix and turn 1, failed or stopped
+  ones too): a change the turn made to any of the three in the working file is put back,
+  the body kept byte for byte (event `design_fields_restored` with the `keys`), and while a
+  revision is worked on in `design-summary.next.md`, any change to the recorded
+  `design-summary.md` is undone byte for byte (event `recorded_summary_restored`). Starting
+  a first brainstorm clears an `approved_by`/`approved_at` pair compose didn't record.
 - **An approval counts only when compose recorded it**: `status: approved` with `approved_by`
   and `approved_at` set. A file the skill marked approved that compose never recorded (a
   conversation stopped right after approval, or a summary approved by hand outside compose)

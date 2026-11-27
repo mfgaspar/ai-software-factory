@@ -80,8 +80,8 @@ session, so the API offers the tracked conversation only.
 |---|---|---|
 | `POST /repos/{repo}/brainstorm` | `{sources?: [str], message?: str, by?: str}` | 202, the run brief with `run_id` and `warnings` (always empty). Starts a brainstorm, with `message` as the person's opening idea, sent with the skill on turn 1 (credited to the run's starter). With a paused or failed brainstorm, continues it instead: a failed one reruns its failed turn, and `message` (by `by`, default the git user) is the next turn. 409 while another foundation run is active, or the brainstorm is running. Unknown fields (such as `mode`) give 422 |
 | `GET /repos/{repo}/brainstorm` | — | `{summary, active_run, turn, accounted}`, as `compose brainstorm status --json` (below). No model call |
-| `GET /repos/{repo}/brainstorm/messages` | — | the conversation of the active brainstorm, else the latest one, in order: `[{turn, from: "person" \| "agent", by?, text, at}]` (fix turns have `by: "compose"`) |
-| `POST /repos/{repo}/brainstorm/messages` | `{message: str, by: str}` | 202 `{run_id, turn}`, where `turn` is the turn the message starts; the turn then runs in the background. 409 `No brainstorm is waiting for a message` when none is paused for one (none, or it is running). 422 for a blank `message` or `by` |
+| `GET /repos/{repo}/brainstorm/messages` | — | the conversation of the active brainstorm, else the latest one, in order: `[{turn, from: "person" \| "agent", by?, text, at}]` (an opening message is turn 1's person message, by the run's starter; fix turns have `by: "compose"`) |
+| `POST /repos/{repo}/brainstorm/messages` | `{message: str, by: str}` | 202 `{run_id, turn}`, where `turn` is the turn the message starts; the turn then runs in the background. 409 `No brainstorm is waiting for a message` when none is paused for one (none, or it is running). 422 for a blank `message` or `by`, or an unknown field |
 
 A brainstorm waiting for a message shows it in `GET /runs/{run}`. `turn` is the last turn that
 finished, `reply` its last message; the next message starts turn `turn + 1`:
@@ -116,6 +116,10 @@ summary); `revising` is true while a revision is in progress in `design-summary.
   `turn`). The queued message survives the rerun failing again. A second message while one is
   queued gets 409, naming the queued text. A queued message no turn took when the run completes
   or is aborted is dropped, with a `queued_message_dropped` event in its log.
+- **compose owns `revision`, `approved_by` and `approved_at`**: a turn that changes them gets
+  them put back (`design_fields_restored`), and during a revision a change to the recorded
+  `design-summary.md` is undone (`recorded_summary_restored`). A brainstorm that runs out of
+  turns (500) without a recorded approval fails; abort it and start another.
 - **Replies stream** through `GET /runs/{run}/events?stream=true`: each turn's
   `person_message` and `agent_reply` events, and the stream ends when the run pauses for the
   next message (`run_paused`); reconnect after sending it.
