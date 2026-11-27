@@ -18,6 +18,11 @@ EXPECTED_TABLES = {
     "hook_execs",
     "locks",
     "schema_migrations",
+    "users",
+    "repo_members",
+    "audit",
+    "repo_settings",
+    "server_settings",
 }
 
 
@@ -28,15 +33,15 @@ def _tables(db: Database) -> set[str]:
 
 def test_migrate_creates_schema(db: Database) -> None:
     assert _tables(db) == EXPECTED_TABLES
-    assert db.schema_version() == 2
+    assert db.schema_version() == 3
 
 
 def test_migrate_is_idempotent(db: Database, home: Home) -> None:
-    assert db.migrate() == 2
+    assert db.migrate() == 3
     again = open_database(home)
-    assert again.migrate() == 2
+    assert again.migrate() == 3
     count = again.execute("SELECT COUNT(*) FROM schema_migrations").fetchone()[0]
-    assert count == 2
+    assert count == 3
     again.close()
 
 
