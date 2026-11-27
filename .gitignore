@@ -9,3 +9,7 @@ build/
 .mypy_cache/
 .coverage
 .DS_Store
+
+# Helm dependencies fetched by `helm dependency update`
+deploy/helm/compose/charts/
+deploy/helm/compose/Chart.lock

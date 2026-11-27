@@ -36,10 +36,11 @@ browsers and the pod alike, so no network trick is needed.
 ## Helm
 
 ```sh
+helm dependency update deploy/helm/compose   # always first; fetches the declared Dex dependency
 helm install shop deploy/helm/compose -n compose --create-namespace -f my-values.yaml
 ```
 
-Set `secrets.apiToken` (or `secrets.existingSecret`), `auth.issuer`, `corsOrigins` and the
+`helm dependency update` is needed before lint, template and install even when Dex is off, because Helm requires every declared dependency to be fetched (the repository URL in `Chart.yaml` is enough; no `helm repo add`). Set `secrets.apiToken` (or `secrets.existingSecret`), `auth.issuer`, `corsOrigins` and the
 ingress host. Enable the bundled Dex subchart with `dex.enabled=true`.
 
 ## Secrets each server needs

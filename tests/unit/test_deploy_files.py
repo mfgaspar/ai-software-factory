@@ -232,6 +232,9 @@ def test_helm_templates_exist() -> None:
 @pytest.mark.skipif(shutil.which("helm") is None, reason="helm is not installed")
 def test_helm_lint_and_template() -> None:
     chart = str(HELM)
+    deps = subprocess.run(["helm", "dependency", "update", chart], capture_output=True, text=True)
+    if deps.returncode != 0:
+        pytest.skip(f"helm dependency update failed (no network?): {deps.stderr.strip()[:200]}")
     lint = subprocess.run(
         ["helm", "lint", chart, "--set", "secrets.apiToken=x"],
         capture_output=True,
