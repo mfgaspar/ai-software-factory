@@ -13,6 +13,7 @@ from enum import StrEnum
 from pathlib import Path
 
 import typer
+from rich.markup import escape
 
 from compose.clarity import branch as clarity_branch
 from compose.clarity import design, service
@@ -68,7 +69,8 @@ app = typer.Typer(
 
 
 def _print_reply(reply: str) -> None:
-    console.print(f"[bold cyan]agent>[/bold cyan] {reply}", highlight=False, soft_wrap=True)
+    """The model's reply, printed as text: brackets in it are not Rich markup."""
+    console.print(f"[bold cyan]agent>[/bold cyan] {escape(reply)}", highlight=False, soft_wrap=True)
 
 
 def _prompt(progress: Progress | None) -> Callable[[str], str | None]:

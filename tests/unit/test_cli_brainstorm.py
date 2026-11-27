@@ -241,6 +241,40 @@ def test_chat_sends_each_line_and_pauses_on_eof(
     assert brainstorms()[0].status.value == "paused"
 
 
+MARKUP_REPLY = "Pick [x] or close the [/note] tag"
+
+
+def test_chat_prints_markup_in_replies_literally(
+    fake: FakeEngine, repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def script(task: EngineTask, cwd: Path, options: EngineOptions) -> Script:
+        if task.text == SKILL:
+            return Script(edit(design.DESIGN_FILE, _summary("draft")), final_text=MARKUP_REPLY)
+        return Script(final_text=f"[bold]{task.text}[/bold] [/note]")
+
+    fake.scripts = script
+    result = _chat(monkeypatch, "Use [x] here\n")
+    assert result.exit_code == 0, result.output
+    assert f"agent> {MARKUP_REPLY}" in result.output
+    assert "agent> [bold]Use [x] here[/bold] [/note]" in result.output
+    assert brainstorms()[0].status.value == "paused"
+
+
+def test_detached_reply_with_markup_prints_literally(
+    cli: Callable[..., Result], fake: FakeEngine, repo: Path
+) -> None:
+    def script(task: EngineTask, cwd: Path, options: EngineOptions) -> Script:
+        return Script(edit(design.DESIGN_FILE, _summary("draft")), final_text=MARKUP_REPLY)
+
+    fake.scripts = script
+    result = cli("brainstorm", "-d")
+    assert result.exit_code == 0, result.output
+    assert f"agent> {MARKUP_REPLY}" in result.output
+    result = cli("brainstorm", "say", "more")
+    assert result.exit_code == 0, result.output
+    assert f"agent> {MARKUP_REPLY}" in result.output
+
+
 def test_chat_continues_a_paused_brainstorm_with_its_last_reply(
     cli: Callable[..., Result], fake: FakeEngine, repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
