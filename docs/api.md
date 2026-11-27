@@ -189,7 +189,7 @@ test command), the item stays pending and the 201 body carries `"start_error": "
 | `needs_attention` | the run waits at a gate, a question or a message; failed for any reason but unconverged (a server restart included: `reason` is "interrupted by a server restart"); or an automatic start was refused |
 | `stopped` | paused by a person, or aborted (`reason` says who and why) |
 | `completed` | the run completed |
-| `buggy` | the run failed at `converged-check` |
+| `buggy` | the run failed at `converged-check`: open tasks remain (`automated`), or the tests still fail or the bug's verification failed (`bugfix`) |
 
 ### Capacity and the scheduler
 

@@ -2,11 +2,11 @@ schema_version: "1.0"
 workflow:
   id: bugfix
   name: Bug fix
-  version: 2.2.0
+  version: 2.3.0
   description: >
     Assess a bug report, review the assessment, then fix and test until the tests pass
     (up to 3 tries), and verify the fix. The run fails at converged-check when the
-    tests still fail after the last try.
+    tests still fail after the last try or the verification failed.
 inputs:
   report:
     type: string
@@ -65,21 +65,32 @@ steps:
         run: sh -c "$TEST_COMMAND"
         capture: true
         continue_on_error: true
-  # The loop above returns ok even when it gave up; fail the run then instead of verifying.
+  # The loop above returns ok even when it gave up: verify only a fix whose tests pass.
+  - id: verify-if-passing
+    type: if
+    condition: "{{ steps.test.output.exit_code == 0 }}"
+    then:
+      - id: verify
+        command: compose-bug-test
+        input:
+          args: >
+            The test command is {{ inputs.test_command }}; its last run in this workflow
+            exited with code {{ steps.test.output.exit_code }}.
+        engine_options:
+          allowed_tools: ["{{ inputs.allowed_tools | split(',') }}"]
+  # Fail the run (unconverged) when the tests still fail or the verification failed
+  # (compose-bug-test ends with "RESULT: failed"); a partial verification passes.
   - id: converged-check
     type: shell
     env:
       TEST_EXIT: "{{ steps.test.output.exit_code }}"
+      VERIFY_REPORT: "{{ steps.verify.output.text | default('') }}"
     run: |
       if [ "$TEST_EXIT" != "0" ]; then
         echo "unconverged: tests still fail" >&2
         exit 1
       fi
-  - id: verify
-    command: compose-bug-test
-    input:
-      args: >
-        The test command is {{ inputs.test_command }}; its last run in this workflow exited
-        with code {{ steps.test.output.exit_code }}.
-    engine_options:
-      allowed_tools: ["{{ inputs.allowed_tools | split(',') }}"]
+      if printf '%s\n' "$VERIFY_REPORT" | grep -Eq '^[[:space:]*]*RESULT:[[:space:]]*failed'; then
+        echo "unconverged: verification failed" >&2
+        exit 1
+      fi

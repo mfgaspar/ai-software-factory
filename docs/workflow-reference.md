@@ -643,8 +643,8 @@ Run states: `created → running → completed | paused | failed | aborted`.
 | `brainstorm` (repo-scoped) | (talk → check design summary), one turn per message, until the person has approved a summary that passes the check → commit | `sources`, `opening`, `reasoning` |
 | `brainstorm-check` (repo-scoped) | check design summary (records the approval when clean) → commit; run after `compose brainstorm --mode interactive` | none |
 | `automated-retry` | the converge loop again on an existing feature (3 fresh rounds) → convergence check. Started with `feature=<existing name>` after an `automated` run failed at `converged-check` | `reasoning`, `code`, `allowed_tools` |
-| `bugfix-retry` | the fix loop again on an existing feature (3 fresh tries) → convergence check → bug test (verify). Started with `feature=<existing name>` after a `bugfix` run failed at `converged-check` | `test_command`, `allowed_tools` |
-| `bugfix` | bug assess → assessment review gate → (bug fix → test) until the tests pass, at most 3 times and only while the fix changes files → convergence check (fails the run, step `converged-check`, when the tests still fail) → bug test (verify) | `report`, `test_command`, `feature_name`, `review_assessment_verdict`, `allowed_tools` |
+| `bugfix-retry` | the fix loop again on an existing feature (3 fresh tries) → bug test (verify, when the tests pass) → convergence check. Started with `feature=<existing name>` after a `bugfix` run failed at `converged-check` | `test_command`, `allowed_tools` |
+| `bugfix` | bug assess → assessment review gate → (bug fix → test) until the tests pass, at most 3 times and only while the fix changes files → bug test (verify, when the tests pass) → convergence check (fails the run, step `converged-check`, when the tests still fail or the bug test says `RESULT: failed`) | `report`, `test_command`, `feature_name`, `review_assessment_verdict`, `allowed_tools` |
 
 Start the clarity workflows with `compose clarity` and `compose clarity validate`, and the
 brainstorm with `compose brainstorm` (see [Clarity and build](clarity.md)); `compose run
@@ -693,8 +693,11 @@ it needed was refused: another round would only find the same gaps (in `automate
 step is `implement-remaining`).
 In `automated` and `bugfix` the loop alone would still end the run as completed, so a
 final `converged-check` step fails the run (`unconverged: open tasks remain in tasks.md`,
-or `unconverged: tests still fail` in `bugfix`) when the loop gave up. `automated-retry` and
-`bugfix-retry` rerun just the loop and the check on the same feature.
+or `unconverged: tests still fail` in `bugfix`) when the loop gave up. In `bugfix` the check
+comes after the bug test (which runs only when the tests pass) and also fails the run
+(`unconverged: verification failed`) when the bug test ends with `RESULT: failed`; `partial`
+passes. `automated-retry` and `bugfix-retry` rerun just the loop and the check (and, in
+`bugfix-retry`, the bug test) on the same feature.
 Each round's steps (`converge`, `open-tasks`, `implement-gaps`) show separately in
 `compose status`, with their own cost.
 

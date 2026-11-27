@@ -13,6 +13,7 @@ from compose.engines.base import EngineOptions, EngineTask, Usage
 from compose.engines.claude.adapter import ALWAYS_ALLOWED, build_options
 from compose.engines.fake import Act, Script, edit
 from compose.workflows import loader
+from compose.workitems import status
 from tests.unit.runner_helpers import Env
 
 SKILL_FILES = {
@@ -326,7 +327,7 @@ async def test_automated_rejected_clarify_aborts(builtin: Env) -> None:
     assert "compose-plan" not in called(builtin)
 
 
-def fixer(passes_on: int | None) -> object:
+def fixer(passes_on: int | None, verdict: str = "verified") -> object:
     attempts: list[str] = []
 
     def script(task: EngineTask, cwd: Path, options: EngineOptions) -> Script:
@@ -339,8 +340,10 @@ def fixer(passes_on: int | None) -> object:
             fixed = passes_on is not None and n >= passes_on
             return Script(edit("attempt.txt", f"{n}\n{'fixed' if fixed else 'broken'}\n"))
         assert task.text == "compose-bug-test"
+        report = f"Checks run; see test.md.\nRESULT: {verdict}"
         return Script(
-            [*edit(f"{feature_dir}/test.md", "Result: verified\n"), Act(say="RESULT: verified")]
+            [*edit(f"{feature_dir}/test.md", f"Result: {verdict}\n"), Act(say=report)],
+            final_text=report,
         )
 
     script.attempts = attempts  # type: ignore[attr-defined]
@@ -406,6 +409,37 @@ async def test_bugfix_gives_up_after_three_tries(builtin: Env) -> None:
     assert run.status is RunStatus.FAILED
     assert builtin.exec_of(run, "converged-check")[-1].status.value == "failed"
     assert builtin.exec_of(run, "verify") == []
+
+
+@pytest.mark.parametrize("name", ["bugfix", "bugfix-retry"])
+async def test_bugfix_failed_verification_fails_at_converged_check(builtin: Env, name: str) -> None:
+    """The tests pass but compose-bug-test says ``RESULT: failed``: the run fails at
+    converged-check (so its work item is Buggy and Retry runs bugfix-retry)."""
+    runner = builtin.runner()
+    inputs: dict[str, str] = {**BUG, "review_assessment_verdict": "approve"}
+    feature = None
+    if name == "bugfix-retry":
+        builtin.fake.scripts = fixer(passes_on=None)  # type: ignore[assignment]
+        first = await runner.start(builtin.repo, workflow("bugfix"), inputs)
+        assert first.status is RunStatus.FAILED
+        feature = builtin.db.execute(
+            "SELECT name FROM features WHERE id = ?", (first.feature_id,)
+        ).fetchone()[0]
+        inputs = {"test_command": "true"}
+    builtin.fake.scripts = fixer(passes_on=1, verdict="failed")  # type: ignore[assignment]
+    run = await runner.start(builtin.repo, workflow(name), inputs, feature=feature)
+    assert run.status is RunStatus.FAILED
+    assert called(builtin)[-1] == "compose-bug-test"
+    check = builtin.exec_of(run, "converged-check")[-1]
+    assert check.status.value == "failed"
+    assert status.unconverged(builtin.db, run)
+
+
+async def test_bugfix_partial_verification_completes(builtin: Env) -> None:
+    builtin.fake.scripts = fixer(passes_on=1, verdict="partial")  # type: ignore[assignment]
+    inputs = {**BUG, "review_assessment_verdict": "approve"}
+    run = await builtin.runner().start(builtin.repo, workflow("bugfix"), inputs)
+    assert run.status is RunStatus.COMPLETED, run.error
 
 
 async def test_bugfix_stops_when_the_fix_changes_nothing(builtin: Env) -> None:
