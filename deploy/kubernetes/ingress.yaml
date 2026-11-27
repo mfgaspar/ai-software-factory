@@ -1,0 +1,34 @@
+# Two host names: the compose API and Dex. The Dex host serves the issuer URL
+# (https://dex.example.com/dex) that browsers and the compose pod both use. Set `ingressClassName`
+# and TLS for your cluster; sign-in needs https.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: compose
+  namespace: compose
+spec:
+  # ingressClassName: nginx
+  tls:
+    - hosts: [compose.example.com, dex.example.com]
+      secretName: compose-tls
+  rules:
+    - host: compose.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: compose
+                port:
+                  name: http
+    - host: dex.example.com
+      http:
+        paths:
+          - path: /dex
+            pathType: Prefix
+            backend:
+              service:
+                name: dex
+                port:
+                  name: http

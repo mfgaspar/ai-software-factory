@@ -1,0 +1,48 @@
+# Dex for the compose server. `issuer` must equal auth.issuer in compose-configmap.yaml.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: dex
+  namespace: compose
+data:
+  config.yml: |
+    issuer: https://dex.example.com/dex
+
+    storage:
+      type: sqlite3
+      config:
+        file: /var/dex/dex.db
+
+    web:
+      http: 0.0.0.0:5556
+
+    oauth2:
+      skipApprovalScreen: true
+
+    staticClients:
+      # the desktop app: a public client; Dex accepts loopback redirects on any port (RFC 8252)
+      - id: compose-desktop
+        name: Compose desktop
+        public: true
+        redirectURIs:
+          - http://127.0.0.1
+          - http://localhost
+      # the web app: add each server's web origin callback here
+      - id: compose-web
+        name: Compose web
+        public: true
+        redirectURIs:
+          - https://compose.example.com/callback
+
+    enablePasswordDB: true
+
+    # Placeholder user, password "change-me-admin". CHANGE IT before real use:
+    # htpasswd -bnBC 10 "" 'your-password' | tr -d ':\n'
+    staticPasswords:
+      - email: admin@example.com
+        hash: "$2b$10$I.xnKl7UMKqK7yySWtkykey0y1Z0G5.ClXxFywgqR4gPanRHhtKO."
+        username: admin
+        userID: 08a8684b-db88-4b73-90a9-3cd1661f5466
+
+    # For a team add a connector that carries groups (LDAP, GitHub, generic OIDC); see the
+    # commented examples in deploy/docker-compose/dex.yml.

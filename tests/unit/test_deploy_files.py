@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import re
+import shutil
+import subprocess
 from pathlib import Path
 from typing import Any
 
+import pytest
 import yaml
 
 from compose.core.config import Config
@@ -71,3 +74,176 @@ def test_compose_service_requires_token_and_configures_git_credentials() -> None
 
 def test_dockerfile_uses_node_22() -> None:
     assert "setup_22.x" in (ROOT / "Dockerfile").read_text()
+
+
+# --- Kubernetes manifests and the Helm chart -------------------------------------------
+
+K8S = ROOT / "deploy" / "kubernetes"
+HELM = ROOT / "deploy" / "helm" / "compose"
+
+K8S_FILES = [
+    "namespace.yaml",
+    "compose-configmap.yaml",
+    "compose-secret.example.yaml",
+    "compose-pvc.yaml",
+    "compose-deployment.yaml",
+    "compose-service.yaml",
+    "ingress.yaml",
+    "dex-configmap.yaml",
+    "dex-deployment.yaml",
+    "dex-service.yaml",
+    "kustomization.yaml",
+]
+
+
+def _k8s_docs() -> list[dict[str, Any]]:
+    docs: list[dict[str, Any]] = []
+    for name in K8S_FILES:
+        loaded = [d for d in yaml.safe_load_all((K8S / name).read_text()) if d]
+        assert loaded, name
+        docs.extend(loaded)
+    return docs
+
+
+def _deployment(name: str) -> dict[str, Any]:
+    for doc in _k8s_docs():
+        if doc.get("kind") == "Deployment" and doc["metadata"]["name"] == name:
+            return doc
+    raise AssertionError(name)
+
+
+def test_k8s_manifests_parse() -> None:
+    docs = _k8s_docs()
+    assert {d["kind"] for d in docs} >= {
+        "Namespace",
+        "ConfigMap",
+        "Secret",
+        "PersistentVolumeClaim",
+        "Deployment",
+        "Service",
+        "Ingress",
+    }
+    spec = _deployment("compose")["spec"]
+    assert spec["replicas"] == 1
+    assert spec["strategy"] == {"type": "Recreate"}
+
+
+def test_k8s_compose_deployment_is_hardened_and_probed() -> None:
+    pod = _deployment("compose")["spec"]["template"]["spec"]
+    assert pod["securityContext"]["runAsNonRoot"] is True
+    assert pod["securityContext"]["fsGroup"] == 10001
+    container = pod["containers"][0]
+    assert container["resources"]["requests"] and container["resources"]["limits"]
+    for probe in ("livenessProbe", "readinessProbe"):
+        assert container[probe]["httpGet"]["path"] == "/health"
+    mounts = {m["mountPath"]: m for m in container["volumeMounts"]}
+    assert mounts["/data"]
+    assert mounts["/data/config.yml"]["subPath"] == "config.yml"
+
+
+def test_k8s_compose_deployment_env_matches_docker_compose() -> None:
+    container = _deployment("compose")["spec"]["template"]["spec"]["containers"][0]
+    env = {e["name"]: e for e in container["env"]}
+    token = env["COMPOSE_API_TOKEN"]["valueFrom"]["secretKeyRef"]
+    assert not token.get("optional")
+    assert "value" not in env["COMPOSE_API_TOKEN"]
+    assert env["GIT_CONFIG_KEY_0"]["value"] == "credential.https://github.com.helper"
+    helper = env["GIT_CONFIG_VALUE_0"]["value"]
+    # Kubernetes expands only $(VAR); a bare $GH_TOKEN reaches git untouched
+    assert "x-access-token" in helper and "$GH_TOKEN" in helper and "$(" not in helper
+    assert "GH_TOKEN" in env and "ANTHROPIC_API_KEY" in env
+
+
+def test_k8s_secret_example_has_no_real_secrets() -> None:
+    secret = next(d for d in _k8s_docs() if d["kind"] == "Secret")
+    data = secret["stringData"]
+    assert data["COMPOSE_API_TOKEN"] == "REPLACE_ME"
+    assert data["ANTHROPIC_API_KEY"] in ("", "REPLACE_ME")
+    assert data["GH_TOKEN"] in ("", "REPLACE_ME")
+
+
+def test_k8s_dex_uses_pinned_image_and_matching_issuer() -> None:
+    dex = _deployment("dex")["spec"]["template"]["spec"]["containers"][0]
+    assert dex["image"] == "ghcr.io/dexidp/dex:v2.41.1"
+    configs = {d["metadata"]["name"]: d for d in _k8s_docs() if d["kind"] == "ConfigMap"}
+    dex_config = yaml.safe_load(configs["dex"]["data"]["config.yml"])
+    compose_config = Config.model_validate(
+        yaml.safe_load(configs["compose-config"]["data"]["config.yml"])
+    )
+    assert compose_config.auth.issuer == dex_config["issuer"]
+    assert dex_config["issuer"].startswith("https://")
+
+
+def test_k8s_kustomization_lists_every_manifest_but_the_secret_example() -> None:
+    kustomization = yaml.safe_load((K8S / "kustomization.yaml").read_text())
+    expected = set(K8S_FILES) - {"kustomization.yaml", "compose-secret.example.yaml"}
+    assert set(kustomization["resources"]) == expected
+
+
+def _chart() -> dict[str, Any]:
+    chart = yaml.safe_load((HELM / "Chart.yaml").read_text())
+    assert isinstance(chart, dict)
+    return chart
+
+
+def test_helm_chart_metadata() -> None:
+    chart = _chart()
+    assert chart["apiVersion"] == "v2"
+    assert chart["name"] == "compose"
+    (dex,) = chart["dependencies"]
+    assert dex["name"] == "dex"
+    assert dex["repository"] == "https://charts.dexidp.io"
+    assert dex["condition"] == "dex.enabled"
+
+
+def test_helm_values_have_expected_keys() -> None:
+    values = yaml.safe_load((HELM / "values.yaml").read_text())
+    assert set(values["image"]) >= {"repository", "tag", "pullPolicy"}
+    assert "name" in values["server"]
+    assert set(values["auth"]) >= {"issuer", "clientIds", "publicClientId", "adminGroups"}
+    assert "corsOrigins" in values
+    assert set(values["persistence"]) >= {"size", "storageClass"}
+    assert set(values["ingress"]) >= {"enabled", "className", "host", "tls"}
+    assert set(values["secrets"]) >= {"existingSecret", "anthropicApiKey", "ghToken", "apiToken"}
+    assert "resources" in values
+    assert values["dex"]["enabled"] is False
+    # no default token: an empty value makes the chart refuse to render
+    assert values["secrets"]["apiToken"] == ""
+
+
+def test_helm_templates_exist() -> None:
+    for name in (
+        "_helpers.tpl",
+        "configmap.yaml",
+        "secret.yaml",
+        "pvc.yaml",
+        "deployment.yaml",
+        "service.yaml",
+        "ingress.yaml",
+        "NOTES.txt",
+    ):
+        assert (HELM / "templates" / name).is_file(), name
+    # Helm templates hold {{ }} and are deliberately not parsed as plain YAML
+    deployment = (HELM / "templates" / "deployment.yaml").read_text()
+    assert "type: Recreate" in deployment and "replicas: 1" in deployment
+    assert "$GH_TOKEN" in deployment and "$(" not in deployment
+
+
+@pytest.mark.skipif(shutil.which("helm") is None, reason="helm is not installed")
+def test_helm_lint_and_template() -> None:
+    chart = str(HELM)
+    lint = subprocess.run(
+        ["helm", "lint", chart, "--set", "secrets.apiToken=x"],
+        capture_output=True,
+        text=True,
+    )
+    assert lint.returncode == 0, lint.stdout + lint.stderr
+    rendered = subprocess.run(
+        ["helm", "template", "r", chart, "--set", "secrets.apiToken=x"],
+        capture_output=True,
+        text=True,
+    )
+    assert rendered.returncode == 0, rendered.stderr
+    assert [d for d in yaml.safe_load_all(rendered.stdout) if d]
+    refused = subprocess.run(["helm", "template", "r", chart], capture_output=True, text=True)
+    assert refused.returncode != 0  # no apiToken, no existingSecret

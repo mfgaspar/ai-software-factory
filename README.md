@@ -281,6 +281,7 @@ other's. Live progress streams as Server-Sent Events from `/runs/{id}/events?str
 
 - [CLI reference](docs/cli.md)
 - [HTTP API](docs/api.md)
+- [Deploying the server](docs/deploy.md): Docker Compose, Kubernetes and Helm
 - [Writing workflows and hooks](docs/custom-workflows.md)
 - [Workflow reference](docs/workflow-reference.md): every field and behavior
 - [Clarity and build](docs/clarity.md): the brainstorm and its design summary, modes, the
