@@ -28,6 +28,8 @@ from compose.workitems import samples, status
 from compose.workitems.models import INPUTS, WorkItem
 
 NO_TEST_COMMAND = "Set the repo's test command before starting a bug"
+# run inputs a repo's settings own (a Superuser sets them): what runs, with which tools
+REPO_OWNED_INPUTS = frozenset({"test_command", "allowed_tools"})
 EDITABLE = frozenset(
     {"type", "title", "spec", "priority", "start_mode", "engine", "inputs", "source_key"}
 )
@@ -55,6 +57,18 @@ class Host(Protocol):
 
 def get(db: Database, item_id: str) -> WorkItem | None:
     return store.get(db, WorkItem, item_id)
+
+
+def for_run(db: Database, run_id: str) -> WorkItem | None:
+    """The work item one of whose runs is ``run_id``."""
+    found = store.select(
+        db,
+        WorkItem,
+        "id IN (SELECT w.id FROM work_items AS w, json_each(w.run_ids_json) AS j"
+        " WHERE j.value = ?)",
+        (run_id,),
+    )
+    return found[0] if found else None
 
 
 def items(db: Database, repo_id: str) -> list[WorkItem]:
@@ -233,6 +247,19 @@ def _repo_inputs(definition: Workflow, repo_settings: RepoSettings) -> dict[str,
     if "allowed_tools" in definition.inputs and repo_settings.allowed_tools:
         inputs["allowed_tools"] = repo_settings.allowed_tools
     return inputs
+
+
+def resume_inputs(db: Database, item: WorkItem, inputs: dict[str, Any]) -> dict[str, Any]:
+    """New inputs for resuming one of the item's runs: those the repo's settings own take
+    the settings' values, whatever was given."""
+    repo_settings = settings.repo_settings(db, item.repo_id)
+    owned = {
+        "test_command": repo_settings.test_command,
+        "allowed_tools": repo_settings.allowed_tools,
+    }
+    kept = {k: v for k, v in inputs.items() if k not in REPO_OWNED_INPUTS}
+    kept.update({k: v for k, v in owned.items() if k in inputs and v})
+    return kept
 
 
 async def start(server: Host, item: WorkItem, *, by: str) -> WorkItem:

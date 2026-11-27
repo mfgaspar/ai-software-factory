@@ -337,3 +337,33 @@ def test_item_changes_run_on_the_event_loop() -> None:
     ]  # fmt: skip
     assert len(changing) == 9
     assert [r.name for r in changing if not inspect.iscoroutinefunction(r.endpoint)] == []
+
+
+TOOLS_GATED = """
+workflow: {id: automated, name: Automated}
+inputs:
+  spec: {type: string, required: true}
+  allowed_tools: {type: string, default: ""}
+steps:
+  - {id: one, run: "echo one"}
+  - {id: review, type: gate, message: "Ship it?", options: [approve, reject]}
+  - {id: last, run: "echo last"}
+"""
+
+
+def test_resume_keeps_repo_owned_inputs_of_an_item_run(
+    client: TestClient, repo: str, admin: dict[str, str], install: Callable[[str], None]
+) -> None:
+    """A work item's run takes its allowed tools from the repo's settings, even when a
+    resume passes others."""
+    install(TOOLS_GATED)
+    body = {"allowed_tools": "Bash(npm test)"}
+    ok(client.put("/repos/app/settings", json=body, headers=admin))
+    ok(client.post(BASE, json={**NEW, "start": True}, headers=admin), 201)
+    waiting = status_of(client, admin, "CB-1", "needs_attention")
+    run_id = waiting["run_id"]
+    resume = {"inputs": {"allowed_tools": "*"}, "choice": "approve"}
+    ok(client.post(f"/runs/{run_id}/resume", json=resume, headers=admin), 202)
+    status_of(client, admin, "CB-1", "completed")
+    run = ok(client.get(f"/runs/{run_id}", headers=admin))
+    assert run["inputs"]["allowed_tools"] == "Bash(npm test)"

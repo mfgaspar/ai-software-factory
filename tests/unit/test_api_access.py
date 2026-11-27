@@ -269,6 +269,38 @@ def test_tech_lead_can_decide_gate(
     assert [(r.actor_name, r.run_id) for r in decided] == [("Carol", run_id)]
 
 
+@pytest.mark.parametrize("name", ["test_command", "allowed_tools"])
+def test_member_cannot_set_repo_owned_inputs(
+    client: TestClient, repo: str, issuer: FakeIssuer, admin: dict[str, str], name: str
+) -> None:
+    """The repo's test command and allowed tools are a Superuser's: a Member can't pass
+    them as run inputs on any route."""
+    headers = grant(client, issuer, admin, "bob", "member")
+    paused = gated_run(client, headers)
+    inputs = {"spec": "x", name: "rm -rf /"}
+    tries = [
+        client.post(
+            "/repos/app/runs", json={"workflow": "demo", "inputs": inputs}, headers=headers
+        ),
+        client.post("/repos/app/builds", json={"spec": "x", "inputs": inputs}, headers=headers),
+        client.post(f"/runs/{paused}/resume", json={"inputs": {name: "*"}}, headers=headers),
+    ]
+    for refused in tries:
+        assert refused.status_code == 403, refused.text
+        assert refused.json() == {
+            "detail": "Changing repo settings needs the Superuser role on app"
+        }
+    denied = audit.query(db_of(client), repo_ids=None, action="denied:repo_settings")
+    assert [(r.actor_id, r.result) for r in denied] == [(uid("bob"), "denied")] * 3
+    db = db_of(client)
+    assert len(audit.query(db, repo_ids=None, action="start_run")) == 1  # the gated run only
+    assert audit.query(db, repo_ids=None, action="start_build") == []
+    assert audit.query(db, repo_ids=None, action="resume_run") == []
+    boss = grant(client, issuer, admin, "sue", "superuser")
+    body = {"workflow": "demo", "inputs": inputs}
+    assert client.post("/repos/app/runs", json=body, headers=boss).status_code != 403
+
+
 def test_view_needs_no_role(client: TestClient, repo: str, issuer: FakeIssuer) -> None:
     stranger = as_(issuer, "eve")
     assert [r["name"] for r in ok(client.get("/repos", headers=stranger))] == ["app"]

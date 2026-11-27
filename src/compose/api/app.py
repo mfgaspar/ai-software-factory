@@ -47,8 +47,9 @@ from compose.runner.state import RunFiles, TransitionError
 from compose.tracking import records, views
 from compose.workflows import loader
 from compose.workflows.loader import WorkflowError
+from compose.workitems import service as work_items
 from compose.workitems.scheduler import Scheduler
-from compose.workitems.service import WorkItemError
+from compose.workitems.service import REPO_OWNED_INPUTS, WorkItemError
 
 log = logging.getLogger("compose.api")
 RunStatusName = Literal["created", "running", "paused", "completed", "failed", "aborted"]
@@ -384,6 +385,14 @@ def create_app(
             detail=detail,
         )
 
+    def owned_inputs(
+        server: Server, p: Principal, repo: Repo | None, inputs: dict[str, Any]
+    ) -> None:
+        """Inputs a repo's settings own (its test command, the tools an agent may use) need
+        the role that changes those settings."""
+        if REPO_OWNED_INPUTS & set(inputs):
+            require(server.db, p, Action.REPO_SETTINGS, repo)
+
     def run_repo(server: Server, run_id: str) -> tuple[Run, Repo | None]:
         """The run (404 when unknown) and the repo it belongs to."""
         run = views.get_run(server.db, run_id)
@@ -547,6 +556,7 @@ def create_app(
         pre-run check refuses (with ``problems``); its ``warnings`` otherwise."""
         found = registry.get_repo(server.db, repo)
         require(server.db, p, Action.WORK, found)
+        owned_inputs(server, p, found, body.inputs)
         runner = server.runner()
         run = runner.create_run(
             found, body.workflow, body.inputs, feature=body.feature, started_by=speaker(p, None)
@@ -560,6 +570,7 @@ def create_app(
         pre-run check (409 with ``problems`` when it refuses; ``warnings`` otherwise)."""
         found = registry.get_repo(server.db, repo)
         require(server.db, p, Action.WORK, found)
+        owned_inputs(server, p, found, body.inputs)
         runner = server.runner()
         loaded = loader.resolve(body.workflow or server.config.defaults.workflow, Path(found.path))
         inputs = clarity.build_inputs(loaded.definition, body.spec, body.inputs)
@@ -647,8 +658,13 @@ def create_app(
         needs the Tech lead role, as at ``/gates``)."""
         _, found = run_repo(server, run_id)
         require(server.db, p, Action.WORK if body.choice is None else Action.APPROVE, found)
+        owned_inputs(server, p, found, body.inputs)
+        inputs = body.inputs
+        item = work_items.for_run(server.db, run_id)
+        if item is not None:  # a work item's runs take these from the repo's settings
+            inputs = work_items.resume_inputs(server.db, item, inputs)
         runner = server.runner()
-        runner.prepare_resume(run_id, body.inputs, choice=body.choice)
+        runner.prepare_resume(run_id, inputs, choice=body.choice)
         await server.launch(runner, run_id)
         done(server, p, "resume_run", found, run_id, choice=body.choice)
         return views.run_brief(server.db, views.get_run(server.db, run_id), server.home)
