@@ -43,8 +43,11 @@ This change makes that information accessible after setup without changing who o
 - Read existing repository documents and run records through the server. Limit reads
   to the selected project's foundation documents and runs, with the same project access
   rules as other views. Do not copy documents or introduce a second run store.
-- After running Brainstorm and Clarity in the Todo Lite CLI demo, the project shows its
-  saved conversation, documents, and Clarity run details in both Desktop and Web.
+- Verify with Todo Lite by starting Brainstorm and Clarity from each client: CLI,
+  Desktop, and Web. For the same project and store, all three follow the same approval,
+  validation, and merge rules. Desktop and Web show the same saved conversation,
+  documents, and run details for each run, regardless of which client started it.
+  CLI prompts and app controls can differ; the project state and history must not.
 - If an updated foundation has not merged, the app still identifies the published
   version that builds see. If nothing is published yet or a history record lacks
   saved details, the app says so rather than substituting another run or revision.
