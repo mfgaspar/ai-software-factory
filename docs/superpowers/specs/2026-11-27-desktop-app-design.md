@@ -27,7 +27,9 @@ Playwright for an end-to-end smoke test, `electron-builder` for packaging.
 
 `app/` at the repo root: one renderer codebase that builds as the **web app** (`npm run build`)
 and runs inside **Electron** (`app/electron/`). The Python package and CLI are untouched apart
-from a dev-only demo server and a Dex CORS line.
+from a dev-only demo server, a Dex CORS line, and one server fix found while building
+the app: an event stream stops once its client disconnects (it used to keep writing to the
+closed socket until the run ended).
 
 ## Screens
 
