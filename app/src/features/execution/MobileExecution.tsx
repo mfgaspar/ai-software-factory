@@ -5,7 +5,7 @@ import { Link } from 'react-router-dom'
 import { cn } from '@/lib/cn'
 import { medium } from '@/lib/motion'
 import { formatUsd, projectPath } from '@/shell/format'
-import { Badge, Eyebrow, Field, Panel, StatusBadge, Textarea } from '@/ui'
+import { Badge, Eyebrow, Field, Panel, STATUS_META, StatusBadge, Textarea } from '@/ui'
 import { Activity } from './Activity'
 import { Evidence } from './Evidence'
 import { DiffValue, ReasonCallout } from './parts'
@@ -60,7 +60,7 @@ export function MobileExecution({ repo, x }: { repo: string; x: Execution }) {
       </dl>
 
       {!atGate && <ReasonCallout item={item} />}
-      {!atGate && <ItemActions repo={repo} item={item} run={run} size="md" />}
+      {!atGate && <ItemActions repo={repo} item={item} run={run} size="md" authoring={false} />}
 
       {atGate && (
         <section aria-label="Gate review" className="flex flex-col gap-3 rounded-sm border border-attention-ink bg-attention-tint p-4">
@@ -101,7 +101,7 @@ export function MobileExecution({ repo, x }: { repo: string; x: Execution }) {
                   aria-hidden
                   className={cn(
                     'absolute top-1.5 -left-[21px] size-2 rounded-[1px]',
-                    c.status === 'completed' ? 'bg-ink' : c.status === 'failed' ? 'bg-critical' : 'bg-line-strong',
+                    STATUS_META[c.status].marker,
                   )}
                 />
                 {i === 0 && <p className="mb-1 font-mono text-caption font-semibold text-muted uppercase">{g.label}</p>}

@@ -12,7 +12,8 @@
  *   edit / delete  no run yet
  *
  * A paused run waiting for nothing and paused by nobody (needs_attention, no waiting_for)
- * can't be retried or resumed: only viewed (or aborted).
+ * can't be retried or resumed: only viewed (or aborted). The item's `run_status` tells the
+ * two needs_attention cases apart when the run itself isn't loaded (the dashboard).
  */
 import type { AccessAction } from './access'
 import type { RunBrief, WorkItem, WorkflowDefinition, WorkflowStepDef } from './types'
@@ -34,7 +35,8 @@ export interface PrimaryAction {
   needs: AccessAction | null
 }
 
-export type ActionItem = Pick<WorkItem, 'status' | 'reason' | 'waiting_for' | 'abort_reason' | 'run_id'>
+export type ActionItem = Pick<WorkItem, 'status' | 'reason' | 'waiting_for' | 'abort_reason' | 'run_id'> &
+  Partial<Pick<WorkItem, 'run_status'>>
 /** The item's latest run, when loaded (more exact than the item alone). */
 export type ActionRun = Pick<RunBrief, 'id' | 'status' | 'paused_by'>
 
@@ -56,6 +58,11 @@ function latest(item: ActionItem, run: ActionRun | null | undefined): ActionRun 
   return run && item.run_id && run.id === item.run_id ? run : null
 }
 
+/** The latest run's status: from the loaded run, else the item's `run_status`. */
+function latestStatus(item: ActionItem, run: ActionRun | null | undefined): RunBrief['status'] | null {
+  return latest(item, run)?.status ?? item.run_status ?? null
+}
+
 /** No run yet: pending, or an auto start the server refused (`start_error`). */
 export function notStarted(item: ActionItem): boolean {
   return !item.run_id && (item.status === 'pending' || item.status === 'needs_attention')
@@ -69,7 +76,8 @@ export function notStarted(item: ActionItem): boolean {
 export function isPausedByPerson(item: ActionItem, run?: ActionRun | null): boolean {
   if (item.status !== 'stopped' || item.abort_reason) return false
   const r = latest(item, run)
-  if (r?.status === 'aborted') return false
+  const s = latestStatus(item, run)
+  if (s === 'aborted') return false
   if (r?.status === 'paused') return !!r.paused_by
   return /^paused by\b/i.test(item.reason ?? '')
 }
@@ -81,15 +89,14 @@ export function isPausedByPerson(item: ActionItem, run?: ActionRun | null): bool
  */
 export function isFailedRun(item: ActionItem, run?: ActionRun | null): boolean {
   if (item.status !== 'needs_attention' || !item.run_id || item.waiting_for) return false
-  const r = latest(item, run)
-  return r ? r.status === 'failed' : true
+  return latestStatus(item, run) === 'failed'
 }
 
 /** service.abort accepts: a run exists and is neither completed nor aborted. */
 export function canAbort(item: ActionItem, run?: ActionRun | null): boolean {
   if (!item.run_id) return false
-  const r = latest(item, run)
-  if (r && (r.status === 'completed' || r.status === 'aborted')) return false
+  const s = latestStatus(item, run)
+  if (s === 'completed' || s === 'aborted') return false
   switch (item.status) {
     case 'started':
     case 'needs_attention':

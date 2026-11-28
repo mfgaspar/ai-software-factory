@@ -23,24 +23,27 @@ window.MonacoEnvironment = {
 
 loader.config({ monaco })
 
-/** Fallbacks: the values in tokens.css, for when the variables can't be read. */
-const FALLBACK: Record<string, string> = {
-  '--canvas': '#06111f',
-  '--term-text': '#e4e7ec',
-  '--term-tool': '#8db4ea',
-  '--term-result': '#86cfa5',
-  '--term-error': '#f2897c',
-  '--term-system': '#9aa3b2',
-}
+const hex2 = (n: number) => Math.round(n).toString(16).padStart(2, '0')
 
-/** A CSS token as `#rrggbb` (Monaco wants hex), else its fallback. */
-export function tokenHex(name: string): string {
+/**
+ * A CSS token as `#rrggbb` (Monaco wants hex). tokens.css is the only source: a hex value is
+ * used as is; any other colour (rgb(), a name) is resolved by the browser on a probe element.
+ * Undefined when the token isn't set, and Monaco keeps its base theme's colour.
+ */
+export function tokenHex(name: string): string | undefined {
   const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim()
-  return /^#[0-9a-f]{3,8}$/i.test(v) ? v : FALLBACK[name]
+  if (!v) return undefined
+  if (/^#[0-9a-f]{3,8}$/i.test(v)) return v
+  const probe = document.createElement('span')
+  probe.style.color = v
+  document.body.appendChild(probe)
+  const rgb = getComputedStyle(probe).color.match(/\d+(\.\d+)?/g)
+  probe.remove()
+  return rgb && rgb.length >= 3 ? `#${rgb.slice(0, 3).map(Number).map(hex2).join('')}` : undefined
 }
 
-/** Hex without `#` (Monaco token rules want that). */
-const bare = (color: string) => color.replace(/^#/, '')
+const withoutUnset = <T,>(entries: [string, T | undefined][]) =>
+  Object.fromEntries(entries.filter((e): e is [string, T] => e[1] !== undefined))
 
 export const JSON_THEME = 'compose-canvas'
 export const YAML_THEME = 'compose-yaml'
@@ -51,14 +54,14 @@ let defined = false
 export function defineThemes(m: typeof monaco = monaco) {
   if (defined) return
   defined = true
-  const c = (name: string) => tokenHex(name)
-  const colors = {
-    'editor.background': c('--canvas'),
-    'editor.foreground': c('--term-text'),
-    'editorLineNumber.foreground': c('--term-system'),
-    'editorGutter.background': c('--canvas'),
-  }
-  const rule = (token: string, name: string) => ({ token, foreground: bare(c(name)) })
+  const colors = withoutUnset([
+    ['editor.background', tokenHex('--canvas')],
+    ['editor.foreground', tokenHex('--term-text')],
+    ['editorLineNumber.foreground', tokenHex('--term-system')],
+    ['editorGutter.background', tokenHex('--canvas')],
+  ])
+  // Token rules want hex without `#`; a token that isn't set leaves the base theme's colour.
+  const rule = (token: string, name: string) => ({ token, foreground: tokenHex(name)?.replace(/^#/, '') })
   m.editor.defineTheme(JSON_THEME, {
     base: 'vs-dark',
     inherit: true,

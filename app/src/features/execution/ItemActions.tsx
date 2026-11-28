@@ -1,7 +1,7 @@
 import { useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { useCan } from '@/api/access'
 import {
-  useAbortWorkItem,
   usePauseWorkItem,
   useResumeWorkItem,
   useRetryWorkItem,
@@ -9,15 +9,21 @@ import {
 } from '@/api/queries'
 import type { RunDetail, WorkItem } from '@/api/types'
 import { itemActions } from '@/api/workItemActions'
-import { Button, Dialog, DialogClose, DialogContent, DialogFooter, Field, Textarea, Tip, toast } from '@/ui'
+import { AbortDialog, DeleteDialog } from '@/features/work-items/ConfirmDialogs'
+import { projectPath } from '@/shell/format'
+import { Button, Tip, toast } from '@/ui'
 
-/** Start / Pause / Resume / Retry and Abort… (reason required), role-gated. One primary. */
+/**
+ * Start / Pause / Resume / Retry, Edit and Delete… before the first run, and Abort… (reason
+ * required), role-gated. One primary. `authoring: false` (mobile) leaves Edit out.
+ */
 export function ItemActions({
   repo,
   item,
   run,
   extra,
   size = 'sm',
+  authoring = true,
 }: {
   repo: string
   item: WorkItem
@@ -25,8 +31,14 @@ export function ItemActions({
   /** Trailing controls (View Traceability JSON). */
   extra?: React.ReactNode
   size?: 'sm' | 'md'
+  authoring?: boolean
 }) {
   const { can } = useCan()
+  const navigate = useNavigate()
+  const [dialog, setDialog] = useState<'abort' | 'delete' | null>(null)
+  // Radix returns focus to the button that opened the dialog when it closes.
+  const openDialog = (kind: 'abort' | 'delete') => () => setDialog(kind)
+  const closeDialog = () => setDialog(null)
   const work = can('work', repo)
   // The shared rules (api/workItemActions), with the loaded run for the exact run status.
   const a = itemActions(item, { run })
@@ -76,92 +88,40 @@ export function ItemActions({
           </Button>
         </Tip>
       )}
+      {a.edit && authoring && (
+        <Tip content={tip}>
+          <Button
+            size={size}
+            variant="secondary"
+            disabled={disabled}
+            onClick={() => navigate(projectPath(repo, `items/${encodeURIComponent(item.key)}/edit`))}
+          >
+            Edit
+          </Button>
+        </Tip>
+      )}
       {extra}
-      {a.abort && <AbortButton repo={repo} itemKey={item.key} disabled={disabled} reason={tip} size={size} />}
+      {a.delete && (
+        <Tip content={tip}>
+          <Button size={size} variant="danger" disabled={disabled} onClick={openDialog('delete')}>
+            Delete…
+          </Button>
+        </Tip>
+      )}
+      {a.abort && (
+        <Tip content={tip}>
+          <Button size={size} variant="danger" disabled={disabled} onClick={openDialog('abort')}>
+            Abort…
+          </Button>
+        </Tip>
+      )}
+      <AbortDialog repo={repo} item={dialog === 'abort' ? item : null} onOpenChange={(o) => !o && closeDialog()} />
+      <DeleteDialog
+        repo={repo}
+        item={dialog === 'delete' ? item : null}
+        onOpenChange={(o) => !o && closeDialog()}
+        onDeleted={() => navigate(projectPath(repo))}
+      />
     </div>
-  )
-}
-
-export function AbortButton({
-  repo,
-  itemKey,
-  disabled,
-  reason,
-  size = 'sm',
-  label = 'Abort…',
-  defaultReason = '',
-}: {
-  repo: string
-  itemKey: string
-  disabled: boolean
-  reason?: string
-  size?: 'sm' | 'md'
-  label?: string
-  defaultReason?: string
-}) {
-  const [open, setOpen] = useState(false)
-  const [text, setText] = useState(defaultReason)
-  const [error, setError] = useState<string | null>(null)
-  const abort = useAbortWorkItem(repo)
-  const submit = (e: React.FormEvent) => {
-    e.preventDefault()
-    const r = text.trim()
-    if (!r) {
-      setError('Give a reason: it goes in the audit trail.')
-      return
-    }
-    abort.mutate(
-      { key: itemKey, reason: r },
-      {
-        onSuccess: () => {
-          toast({ title: 'Aborted', description: itemKey, variant: 'success' })
-          setOpen(false)
-          setText('')
-        },
-      },
-    )
-  }
-  return (
-    <Dialog
-      open={open}
-      onOpenChange={(o) => {
-        setOpen(o)
-        if (o) {
-          setError(null)
-          setText((t) => t || defaultReason)
-        }
-      }}
-    >
-      <Tip content={reason}>
-        <Button size={size} variant="danger" disabled={disabled} onClick={() => setOpen(true)}>
-          {label}
-        </Button>
-      </Tip>
-      <DialogContent title={`Abort ${itemKey}?`} description="The run stops for good. The reason goes in the audit trail." size="sm">
-        <form onSubmit={submit} noValidate>
-          <Field label="Reason" required error={error}>
-            <Textarea
-              value={text}
-              onChange={(e) => {
-                setText(e.target.value)
-                if (error) setError(null)
-              }}
-              rows={3}
-              placeholder="Why stop it?"
-            />
-          </Field>
-          <DialogFooter>
-            <DialogClose asChild>
-              <Button size="sm" variant="secondary">
-                Cancel
-              </Button>
-            </DialogClose>
-            <Button size="sm" variant="danger" type="submit" loading={abort.isPending}>
-              Abort
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
   )
 }

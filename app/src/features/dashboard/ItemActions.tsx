@@ -25,7 +25,7 @@ import {
   Tip,
   toast,
 } from '@/ui'
-import { AbortDialog, DeleteDialog } from './ConfirmDialogs'
+import { AbortDialog, DeleteDialog } from '@/features/work-items/ConfirmDialogs'
 import { GateDialog } from './GateDialog'
 
 type Dialogs = { kind: 'gate' | 'abort' | 'delete'; item: WorkItem } | null

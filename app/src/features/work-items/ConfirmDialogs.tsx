@@ -4,6 +4,11 @@ import type { WorkItem } from '@/api/types'
 import { Button, Dialog, DialogClose, DialogContent, DialogFooter, Field, Textarea, toast } from '@/ui'
 import { useLatest } from './useLatest'
 
+/*
+ * The work item confirmations both the dashboard and the execution screen open: Abort… (a
+ * reason is required) and Delete… (pending items only). Controlled by `item`: null is closed.
+ */
+
 interface Props {
   repo: string
   item: WorkItem | null
@@ -67,11 +72,21 @@ function AbortBody({ repo, item, onDone }: { repo: string; item: WorkItem; onDon
 }
 
 /** Delete… (pending items only): confirm first, it can't be undone. */
-export function DeleteDialog({ repo, item, onOpenChange }: Props) {
+export function DeleteDialog({ repo, item, onOpenChange, onDeleted }: Props & { onDeleted?(): void }) {
   const shown = useLatest(item)
   return (
     <Dialog open={!!item} onOpenChange={onOpenChange}>
-      {shown && <DeleteBody key={shown.key} repo={repo} item={shown} onDone={() => onOpenChange(false)} />}
+      {shown && (
+        <DeleteBody
+          key={shown.key}
+          repo={repo}
+          item={shown}
+          onDone={() => {
+            onOpenChange(false)
+            onDeleted?.()
+          }}
+        />
+      )}
     </Dialog>
   )
 }

@@ -1,9 +1,11 @@
 import { Cross2Icon, PauseIcon, PlayIcon } from '@radix-ui/react-icons'
 import { useMemo, useState } from 'react'
 import type { RunEvent, StepChanges } from '@/api/types'
-import { Button, IconButton, Panel, Terminal, type TerminalLine } from '@/ui'
+import { Button, IconButton, Panel, Terminal, Tip, Toggle, type TerminalLine } from '@/ui'
 import { linesFor } from './logLines'
 import type { StepCard } from './pipeline'
+
+const FILE_STATUS: Record<string, string> = { A: 'Added', D: 'Deleted', M: 'Modified', R: 'Renamed' }
 
 export function FileList({ changes, empty = 'No files changed.' }: { changes: StepChanges[]; empty?: string }) {
   const files = changes.flatMap((c) => c.files)
@@ -12,12 +14,12 @@ export function FileList({ changes, empty = 'No files changed.' }: { changes: St
     <ul className="flex flex-col divide-y divide-line font-mono text-xs">
       {files.map((f, i) => (
         <li key={`${f.path}-${i}`} className="flex items-center gap-3 py-1.5">
-          <span
-            className="w-4 shrink-0 font-bold text-ink"
-            title={f.status === 'A' ? 'Added' : f.status === 'D' ? 'Deleted' : f.status === 'M' ? 'Modified' : f.status}
-          >
-            {f.status}
-          </span>
+          <Tip content={FILE_STATUS[f.status] ?? f.status}>
+            <span className="w-4 shrink-0 font-bold text-ink">
+              <span aria-hidden>{f.status}</span>
+              <span className="sr-only">{FILE_STATUS[f.status] ?? f.status}</span>
+            </span>
+          </Tip>
           <span className="min-w-0 flex-1 truncate text-ink">{f.path}</span>
           <span className="shrink-0 text-positive-ink tabular-nums">+{f.added}</span>
           <span className="shrink-0 text-critical-ink tabular-nums">−{f.removed}</span>
@@ -67,15 +69,12 @@ export function StepLog({
       actions={
         <>
           {streaming && (
-            <Button
-              size="sm"
-              variant="secondary"
-              aria-pressed={!!frozen}
-              onClick={() => setFrozen((f) => (f ? null : lines))}
-            >
-              {frozen ? <PlayIcon /> : <PauseIcon />}
-              {frozen ? `Resume${buffered > 0 ? ` (${buffered} new)` : ''}` : 'Pause stream'}
-            </Button>
+            <Toggle asChild pressed={!!frozen} onPressedChange={(on) => setFrozen(on ? lines : null)}>
+              <Button size="sm" variant="secondary">
+                {frozen ? <PlayIcon /> : <PauseIcon />}
+                {frozen ? `Resume${buffered > 0 ? ` (${buffered} new)` : ''}` : 'Pause stream'}
+              </Button>
+            </Toggle>
           )}
           <IconButton aria-label="Close the step log" size="sm" onClick={onClose}>
             <Cross2Icon />

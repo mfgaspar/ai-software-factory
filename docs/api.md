@@ -175,7 +175,8 @@ Fields: `priority` is `P0`, `P1` or `P2` (default `P2`); `start_mode` is `manual
 `auto`; `engine` is `auto` (default), `claude` or `copilot`; `inputs` holds the booleans
 `with_constitution`, `with_checklist` and `skip_clarify`. An item's body adds `key`, `label`,
 `workflow`, `status`, `reason`, `waiting_for` (`{kind, step_id, role}`), `run_id` (the latest
-run), `branch`, `current_step`, `progress` (`{step, of}`), `cost_usd` and `diff`
+run), `run_status` (that run's status: `created`, `running`, `paused`, `failed`, `completed` or
+`aborted`; null before the first run), `branch`, `current_step`, `progress` (`{step, of}`), `cost_usd` and `diff`
 (`{files, added, removed}`).
 
 Bad input is 422; an action the status doesn't allow (editing a started item, starting twice,

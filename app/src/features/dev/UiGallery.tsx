@@ -44,7 +44,6 @@ import {
   SelectGroup,
   SelectItem,
   SelectLabel,
-  SelectSeparator,
   SelectTrigger,
   Separator,
   Sheet,
@@ -258,10 +257,6 @@ function Forms() {
                 <SelectItem value="claude">claude (Claude Code)</SelectItem>
                 <SelectItem value="copilot">copilot (GitHub Copilot)</SelectItem>
               </SelectGroup>
-              <SelectSeparator />
-              <SelectItem value="gemini" disabled>
-                gemini (not offered)
-              </SelectItem>
             </SelectContent>
           </Select>
         </Field>

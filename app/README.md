@@ -14,6 +14,6 @@ npm test && npm run typecheck && npm run lint
 npm run test:e2e                                         # Playwright; starts its own servers on 8767 and 4173
 ```
 
-Code: `src/ui` (the Radix-based components, gallery at `/dev/ui`), `src/shell` (top bar,
+Code: `src/ui` (the Radix-based components, gallery at `/dev/ui` in `npm run dev`), `src/shell` (top bar,
 switchers), `src/features/*` (one folder per screen), `src/api` (client, queries, servers and
 sign-in), `electron/` (main process), `e2e/` (Playwright), `dev/` (demo server and fixtures).

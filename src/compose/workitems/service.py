@@ -412,7 +412,8 @@ def _progress(db: Database, home: Home, run: Run) -> dict[str, int] | None:
 
 
 def view(db: Database, home: Home, item: WorkItem) -> dict[str, Any]:
-    """The item as the API shows it: its fields, status, branch, progress, cost and diff."""
+    """The item as the API shows it: its fields, status, its latest run's status, branch,
+    progress, cost and diff."""
     found = status.derive(db, home, item)
     run = found.run
     feature = store.get(db, Feature, item.feature_id) if item.feature_id else None
@@ -427,6 +428,7 @@ def view(db: Database, home: Home, item: WorkItem) -> dict[str, Any]:
         "reason": found.reason,
         "waiting_for": found.waiting_for,
         "run_id": item.latest_run_id,
+        "run_status": run.status.value if run else None,
         "branch": feature.branch if feature else None,
         "current_step": run.current_step_id if run else None,
         "progress": _progress(db, home, run) if run else None,

@@ -1,30 +1,30 @@
 id: 1
 event: run_created
-data: {"seq": 1, "ts": "2026-11-28T00:45:37.896661+00:00", "type": "run_created", "run_id": "run_01M8FSTRQ6HAJDARTYNSA9G8N1", "feature": "005-charge-refunded-webhook-retried", "warnings": ["No clarity foundation: building on a guessed constitution. Run `compose clarity` for a confirmed foundation."]}
+data: {"seq": 1, "ts": "2026-11-28T04:10:45.160797+00:00", "type": "run_created", "run_id": "run_01M8G5JBH7EC8MJQ84VHNKST48", "feature": "005-charge-refunded-webhook-retried", "warnings": ["No clarity foundation: building on a guessed constitution. Run `compose clarity` for a confirmed foundation."]}
 
 id: 2
 event: run_started
-data: {"seq": 2, "ts": "2026-11-28T00:45:37.997065+00:00", "type": "run_started", "run_id": "run_01M8FSTRQ6HAJDARTYNSA9G8N1", "workflow": "Bug fix", "feature": "005-charge-refunded-webhook-retried", "worktree": "/home/demo/.compose/worktrees/billing-engine-v2/005-charge-refunded-webhook-retried"}
+data: {"seq": 2, "ts": "2026-11-28T04:10:45.274291+00:00", "type": "run_started", "run_id": "run_01M8G5JBH7EC8MJQ84VHNKST48", "workflow": "Bug fix", "feature": "005-charge-refunded-webhook-retried", "worktree": "/home/demo/.compose/worktrees/billing-engine-v2/005-charge-refunded-webhook-retried"}
 
 id: 3
 event: step_started
-data: {"seq": 3, "ts": "2026-11-28T00:45:37.997550+00:00", "type": "step_started", "run_id": "run_01M8FSTRQ6HAJDARTYNSA9G8N1", "exec_id": "exec_01M8FSTRTD05HXT0H1S4XNBGEN", "step_id": "assess", "key": "assess", "step_type": "command", "parent_exec_id": null, "name": null, "quiet": false}
+data: {"seq": 3, "ts": "2026-11-28T04:10:45.274855+00:00", "type": "step_started", "run_id": "run_01M8G5JBH7EC8MJQ84VHNKST48", "exec_id": "exec_01M8G5JBMTEN4S3BKXBZ24MDJM", "step_id": "assess", "key": "assess", "step_type": "command", "parent_exec_id": null, "name": null, "quiet": false}
 
 id: 4
 event: hook_started
-data: {"seq": 4, "ts": "2026-11-28T00:45:37.997688+00:00", "type": "hook_started", "run_id": "run_01M8FSTRQ6HAJDARTYNSA9G8N1", "hook_exec_id": "hook_01M8FSTRTD05HXT0H1S4XNBGEP", "exec_id": "exec_01M8FSTRTD05HXT0H1S4XNBGEN", "event": "before_step", "name": "compose.track.begin", "kind": "builtin"}
+data: {"seq": 4, "ts": "2026-11-28T04:10:45.275265+00:00", "type": "hook_started", "run_id": "run_01M8G5JBH7EC8MJQ84VHNKST48", "hook_exec_id": "hook_01M8G5JBMVCGXFGK58KVVRPF5T", "exec_id": "exec_01M8G5JBMTEN4S3BKXBZ24MDJM", "event": "before_step", "name": "compose.track.begin", "kind": "builtin"}
 
 id: 5
 event: hook_finished
-data: {"seq": 5, "ts": "2026-11-28T00:45:38.231825+00:00", "type": "hook_finished", "run_id": "run_01M8FSTRQ6HAJDARTYNSA9G8N1", "hook_exec_id": "hook_01M8FSTRTD05HXT0H1S4XNBGEP", "exec_id": "exec_01M8FSTRTD05HXT0H1S4XNBGEN", "event": "before_step", "name": "compose.track.begin", "status": "completed", "optional": false, "error": null, "cost_usd": 0.0}
+data: {"seq": 5, "ts": "2026-11-28T04:10:45.531035+00:00", "type": "hook_finished", "run_id": "run_01M8G5JBH7EC8MJQ84VHNKST48", "hook_exec_id": "hook_01M8G5JBMVCGXFGK58KVVRPF5T", "exec_id": "exec_01M8G5JBMTEN4S3BKXBZ24MDJM", "event": "before_step", "name": "compose.track.begin", "status": "completed", "optional": false, "error": null, "cost_usd": 0.0}
 
 id: 6
 event: engine_started
-data: {"seq": 6, "ts": "2026-11-28T00:45:38.232417+00:00", "type": "engine_started", "run_id": "run_01M8FSTRQ6HAJDARTYNSA9G8N1", "exec_id": "exec_01M8FSTRTD05HXT0H1S4XNBGEN", "hook_exec_id": null, "task": "/compose-bug-assess A charge.refunded webhook retried by Stripe creates a second credit note. Refunds must be idempotent by event id. [demo:slow]", "engine": "copilot", "model": null}
+data: {"seq": 6, "ts": "2026-11-28T04:10:45.531905+00:00", "type": "engine_started", "run_id": "run_01M8G5JBH7EC8MJQ84VHNKST48", "exec_id": "exec_01M8G5JBMTEN4S3BKXBZ24MDJM", "hook_exec_id": null, "task": "/compose-bug-assess A charge.refunded webhook retried by Stripe creates a second credit note. Refunds must be idempotent by event id. [demo:slow]", "engine": "copilot", "model": null}
 
 id: 7
 event: engine_event
-data: {"seq": 7, "ts": "2026-11-28T00:45:39.199041+00:00", "type": "engine_event", "run_id": "run_01M8FSTRQ6HAJDARTYNSA9G8N1", "exec_id": "exec_01M8FSTRTD05HXT0H1S4XNBGEN", "hook_exec_id": null, "event": {"text": "Reproducing the report against the code.", "kind": "message"}}
+data: {"seq": 7, "ts": "2026-11-28T04:10:46.063492+00:00", "type": "engine_event", "run_id": "run_01M8G5JBH7EC8MJQ84VHNKST48", "exec_id": "exec_01M8G5JBMTEN4S3BKXBZ24MDJM", "hook_exec_id": null, "event": {"text": "Reproducing the report against the code.", "kind": "message"}}
 
 id: 8
 event: engine_event

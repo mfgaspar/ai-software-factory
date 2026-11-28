@@ -17,7 +17,7 @@ export function InputsPanel({ inputs }: { inputs: Record<string, WorkflowInput> 
               <span className="flex flex-wrap items-center gap-2">
                 <span className="font-mono text-xs font-bold text-ink">{name}</span>
                 <Badge variant="outline">{input.type}</Badge>
-                {input.required && <Badge variant="critical">required</Badge>}
+                {input.required && <Badge className="font-bold">required</Badge>}
                 {input.enum?.length ? <Badge>{input.enum.join(' | ')}</Badge> : null}
               </span>
               {!input.required && <span className="font-mono text-caption text-muted">default: {show(input.default)}</span>}

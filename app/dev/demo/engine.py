@@ -1,0 +1,87 @@
+"""The fake engine: `Steps` picks the script for each task; `registry()` registers it as
+`fake`, `claude` and `copilot`."""
+
+from __future__ import annotations
+
+import threading
+from pathlib import Path
+
+from compose.engines.base import EngineOptions, EngineTask
+from compose.engines.fake import FakeEngine, Script
+from compose.engines.registry import EngineRegistry
+from demo.base import Ctx
+from demo.features import (
+    analyze,
+    assess,
+    bug_fix,
+    bug_test,
+    checklist,
+    clarify,
+    constitution,
+    converge,
+    find_skills,
+    implement,
+    plan,
+    specify,
+    tasks,
+)
+from demo.foundation import brainstorm, clarity, clarity_validate
+
+
+class Steps:
+    """The scripts for every built-in skill. Behaviour comes from the marker in the work
+    item's spec, which reaches the engine as the args of specify/assess and is then read
+    back from the feature's spec.md / assessment.md."""
+
+    def __init__(self) -> None:
+        self.lock = threading.Lock()
+        self.first_run: dict[str, str] = {}  # feature -> its first run (later ones are retries)
+        self.attempts: dict[str, int] = {}  # run -> fix/converge rounds so far
+
+    # ------------------------------------------------------------------ helpers
+
+    def __call__(self, task: EngineTask, cwd: Path, options: EngineOptions) -> Script:
+        feature = options.env.get("COMPOSE_FEATURE", "000-demo")
+        run_id = options.env.get("COMPOSE_RUN_ID", "run")
+        with self.lock:
+            first = self.first_run.setdefault(feature, run_id)
+        ctx = Ctx(task, cwd, feature, run_id, retry=first != run_id, steps=self)
+        ctx.env = options.env
+        workflow = Path(options.env.get("COMPOSE_WORKFLOW_DIR", "")).name
+        if task.text == "clarity-brainstorm" or (
+            task.kind == "prompt" and workflow == "brainstorm"
+        ):
+            return brainstorm(ctx, first=task.kind == "skill")
+        handler = HANDLERS.get(task.text)
+        if handler is None:
+            return Script([*ctx.think(f"Running {task.text}."), ctx.say("Done."), ctx.cost(0.03)])
+        return handler(ctx)
+
+    def bump(self, run_id: str) -> int:
+        with self.lock:
+            self.attempts[run_id] = self.attempts.get(run_id, 0) + 1
+            return self.attempts[run_id]
+
+
+HANDLERS = {
+    "compose-constitution": constitution,
+    "compose-specify": specify,
+    "compose-clarify": clarify,
+    "compose-plan": plan,
+    "compose-find-skills": find_skills,
+    "compose-checklist": checklist,
+    "compose-tasks": tasks,
+    "compose-analyze": analyze,
+    "compose-implement": implement,
+    "compose-converge": converge,
+    "compose-bug-assess": assess,
+    "compose-bug-fix": bug_fix,
+    "compose-bug-test": bug_test,
+    "clarity": clarity,
+    "clarity-validate": clarity_validate,
+}
+
+
+def registry() -> EngineRegistry:
+    steps = Steps()
+    return EngineRegistry({n: FakeEngine(steps, name=n) for n in ("fake", "claude", "copilot")})

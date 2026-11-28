@@ -405,9 +405,11 @@ async def test_progress_counts_top_level_steps(env: Env, server: Server) -> None
     _install(env, GATED)
     item = _item(env)
     assert service.view(env.db, env.home, item)["progress"] is None
+    assert service.view(env.db, env.home, item)["run_status"] is None
     item = await _started(server, env)
     view = service.view(env.db, env.home, item)
     assert view["progress"] == {"step": 3, "of": 4}  # one and loop done; at review
+    assert view["run_status"] == "paused"
     assert view["current_step"] == "review"
 
     runner = server.runner()
@@ -416,6 +418,7 @@ async def test_progress_counts_top_level_steps(env: Env, server: Server) -> None
     await _settled(server, item)
     view = service.view(env.db, env.home, _fresh(env, item))
     assert view["status"] == "completed"
+    assert view["run_status"] == "completed"
     assert view["progress"] == {"step": 4, "of": 4}
 
 

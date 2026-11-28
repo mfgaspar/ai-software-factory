@@ -149,11 +149,11 @@ describe('ExecutionScreen: not completed', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Abort…' })).toBeEnabled())
     await user.click(screen.getByRole('button', { name: 'Abort…' }))
     const dialog = await screen.findByRole('dialog', { name: 'Abort CB-4?' })
-    await user.click(within(dialog).getByRole('button', { name: 'Abort' }))
+    await user.click(within(dialog).getByRole('button', { name: 'Abort CB-4' }))
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('Give a reason')
     expect(bodies).toEqual([])
     await user.type(within(dialog).getByRole('textbox', { name: /Reason/ }), 'Wrong spec')
-    await user.click(within(dialog).getByRole('button', { name: 'Abort' }))
+    await user.click(within(dialog).getByRole('button', { name: 'Abort CB-4' }))
     await waitFor(() => expect(bodies).toEqual([{ reason: 'Wrong spec' }]))
   })
 
@@ -200,6 +200,27 @@ describe('ExecutionScreen: actions (the shared rules)', () => {
     expect(await screen.findByRole('button', { name: 'Start' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Abort…' })).not.toBeInTheDocument()
+  })
+
+  it('a pending item offers Start, Edit and Delete…; deleting confirms, then goes to the dashboard', async () => {
+    const pending = fixtures.items.pending
+    const deleted: string[] = []
+    server.use(
+      http.delete(`${DEMO_URL}/repos/:repo/work-items/:key`, ({ params }) => {
+        deleted.push(String(params.key))
+        return new HttpResponse(null, { status: 204 })
+      }),
+    )
+    const user = userEvent.setup()
+    const { router } = open(pending.key)
+    await header()
+    expect(await screen.findByRole('button', { name: 'Start' })).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Edit' })).toBeEnabled())
+    await user.click(screen.getByRole('button', { name: 'Delete…' }))
+    const dialog = await screen.findByRole('dialog', { name: `Delete ${pending.key}?` })
+    await user.click(within(dialog).getByRole('button', { name: `Delete ${pending.key}` }))
+    await waitFor(() => expect(deleted).toEqual([pending.key]))
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/p/${REPO}`))
   })
 })
 

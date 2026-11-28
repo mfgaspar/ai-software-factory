@@ -1,7 +1,7 @@
 {
   "id": "CB-14",
   "number": 14,
-  "repo_id": "repo_01M8FSTQJQ50VAG5AHVSRVD722",
+  "repo_id": "repo_01M8G5JA6H7GEJ9ZJPARB5KVC2",
   "type": "feature",
   "title": "Invoice numbering per legal entity",
   "spec": "Each legal entity (PT, DE, US) gets its own gapless invoice number sequence with its own prefix, as local tax law requires.",
@@ -12,8 +12,8 @@
   "source": "manual",
   "source_key": null,
   "created_by": "local",
-  "created_at": "2026-11-28T00:45:40.008451Z",
-  "updated_at": "2026-11-28T00:45:40.008451Z",
+  "created_at": "2026-11-28T04:10:47.441761Z",
+  "updated_at": "2026-11-28T04:10:47.441761Z",
   "feature_id": null,
   "run_ids": [],
   "start_error": null,
@@ -26,6 +26,7 @@
   "reason": null,
   "waiting_for": null,
   "run_id": null,
+  "run_status": null,
   "branch": null,
   "current_step": null,
   "progress": null,
@@ -37,12 +38,12 @@
   },
   "audit": [
     {
-      "id": "aud_01M8FSTTSSS21APYYBPR04B0MK",
-      "ts": "2026-11-28T00:45:40.025913Z",
+      "id": "aud_01M8G5JDRJGJ52JEHDG5QJ5JRT",
+      "ts": "2026-11-28T04:10:47.442097Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_create",
-      "repo_id": "repo_01M8FSTQJQ50VAG5AHVSRVD722",
+      "repo_id": "repo_01M8G5JA6H7GEJ9ZJPARB5KVC2",
       "work_item_id": "CB-14",
       "run_id": null,
       "detail": {

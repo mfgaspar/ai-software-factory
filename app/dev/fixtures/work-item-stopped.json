@@ -1,7 +1,7 @@
 {
   "id": "CB-10",
   "number": 10,
-  "repo_id": "repo_01M8FSTQJQ50VAG5AHVSRVD722",
+  "repo_id": "repo_01M8G5JA6H7GEJ9ZJPARB5KVC2",
   "type": "feature",
   "title": "Annual plan discounts",
   "spec": "Offer 2 months free on annual plans; show the saving at checkout and on the invoice as a separate discount line.",
@@ -12,11 +12,11 @@
   "source": "manual",
   "source_key": null,
   "created_by": "local",
-  "created_at": "2026-11-28T00:45:38.948014Z",
-  "updated_at": "2026-11-28T00:45:39.065122Z",
-  "feature_id": "feat_01M8FSTSVP8WH84JYXQ8RPBX3K",
+  "created_at": "2026-11-28T04:10:46.336887Z",
+  "updated_at": "2026-11-28T04:10:46.461089Z",
+  "feature_id": "feat_01M8G5JCST5Z5EDC7A2M8DW1NY",
   "run_ids": [
-    "run_01M8FSTSVQ5PHPZX16W88P0NMF"
+    "run_01M8G5JCSVSY6CX2CM8M3BDDJR"
   ],
   "start_error": null,
   "abort_reason": null,
@@ -27,14 +27,15 @@
   "status": "stopped",
   "reason": "paused by local",
   "waiting_for": null,
-  "run_id": "run_01M8FSTSVQ5PHPZX16W88P0NMF",
+  "run_id": "run_01M8G5JCSVSY6CX2CM8M3BDDJR",
+  "run_status": "paused",
   "branch": "010-offer-2-months-free",
   "current_step": "specify",
   "progress": {
     "step": 3,
     "of": 11
   },
-  "cost_usd": 0.2013,
+  "cost_usd": 0.0508,
   "diff": {
     "files": 1,
     "added": 31,
@@ -42,36 +43,36 @@
   },
   "audit": [
     {
-      "id": "aud_01M8FSTT0FT3757ET7V19T6B2M",
-      "ts": "2026-11-28T00:45:39.215358Z",
+      "id": "aud_01M8G5JCZ9EHN28ST0Y44Q2G4Y",
+      "ts": "2026-11-28T04:10:46.633809Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_pause",
-      "repo_id": "repo_01M8FSTQJQ50VAG5AHVSRVD722",
+      "repo_id": "repo_01M8G5JA6H7GEJ9ZJPARB5KVC2",
       "work_item_id": "CB-10",
-      "run_id": "run_01M8FSTSVQ5PHPZX16W88P0NMF",
+      "run_id": "run_01M8G5JCSVSY6CX2CM8M3BDDJR",
       "detail": {},
       "result": "ok"
     },
     {
-      "id": "aud_01M8FSTSZR9R3BZN83RXW53F89",
-      "ts": "2026-11-28T00:45:39.192690Z",
+      "id": "aud_01M8G5JCXVYCVGMVBSKD5QXJBY",
+      "ts": "2026-11-28T04:10:46.587862Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_start",
-      "repo_id": "repo_01M8FSTQJQ50VAG5AHVSRVD722",
+      "repo_id": "repo_01M8G5JA6H7GEJ9ZJPARB5KVC2",
       "work_item_id": "CB-10",
-      "run_id": "run_01M8FSTSVQ5PHPZX16W88P0NMF",
+      "run_id": "run_01M8G5JCSVSY6CX2CM8M3BDDJR",
       "detail": {},
       "result": "ok"
     },
     {
-      "id": "aud_01M8FSTSR46ZEVEX69ZD596RDS",
-      "ts": "2026-11-28T00:45:38.948157Z",
+      "id": "aud_01M8G5JCP1MVP8E48XQH64HJVK",
+      "ts": "2026-11-28T04:10:46.337045Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_create",
-      "repo_id": "repo_01M8FSTQJQ50VAG5AHVSRVD722",
+      "repo_id": "repo_01M8G5JA6H7GEJ9ZJPARB5KVC2",
       "work_item_id": "CB-10",
       "run_id": null,
       "detail": {

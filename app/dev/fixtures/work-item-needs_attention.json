@@ -1,7 +1,7 @@
 {
   "id": "CB-6",
   "number": 6,
-  "repo_id": "repo_01M8FSTQJQ50VAG5AHVSRVD722",
+  "repo_id": "repo_01M8G5JA6H7GEJ9ZJPARB5KVC2",
   "type": "feature",
   "title": "Multi-currency invoices",
   "spec": "Invoice customers in their own currency (EUR, USD, GBP) using the daily ECB rate at invoice finalisation, and show the rate on the invoice. [demo:gate]",
@@ -12,11 +12,11 @@
   "source": "manual",
   "source_key": null,
   "created_by": "local",
-  "created_at": "2026-11-28T00:45:38.008407Z",
-  "updated_at": "2026-11-28T00:45:38.116737Z",
-  "feature_id": "feat_01M8FSTRY2G7WWAVR18FPSSH0V",
+  "created_at": "2026-11-28T04:10:45.285689Z",
+  "updated_at": "2026-11-28T04:10:45.401882Z",
+  "feature_id": "feat_01M8G5JBRQCHGPPHDF69AC2DRS",
   "run_ids": [
-    "run_01M8FSTRY2G7WWAVR18FPSSH0W"
+    "run_01M8G5JBRQCHGPPHDF69AC2DRT"
   ],
   "start_error": null,
   "abort_reason": null,
@@ -31,14 +31,15 @@
     "step_id": "clarify-gate",
     "role": "tech_lead"
   },
-  "run_id": "run_01M8FSTRY2G7WWAVR18FPSSH0W",
+  "run_id": "run_01M8G5JBRQCHGPPHDF69AC2DRT",
+  "run_status": "paused",
   "branch": "006-invoice-customers-own-currency",
   "current_step": "clarify-gate",
   "progress": {
     "step": 3,
     "of": 11
   },
-  "cost_usd": 0.2945,
+  "cost_usd": 0.2831,
   "diff": {
     "files": 2,
     "added": 38,
@@ -46,24 +47,24 @@
   },
   "audit": [
     {
-      "id": "aud_01M8FSTS1EZAF0BBV4F0PYK6NS",
-      "ts": "2026-11-28T00:45:38.222419Z",
+      "id": "aud_01M8G5JBWHXKCXWCA67FV6FPR9",
+      "ts": "2026-11-28T04:10:45.521301Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_start",
-      "repo_id": "repo_01M8FSTQJQ50VAG5AHVSRVD722",
+      "repo_id": "repo_01M8G5JA6H7GEJ9ZJPARB5KVC2",
       "work_item_id": "CB-6",
-      "run_id": "run_01M8FSTRY2G7WWAVR18FPSSH0W",
+      "run_id": "run_01M8G5JBRQCHGPPHDF69AC2DRT",
       "detail": {},
       "result": "ok"
     },
     {
-      "id": "aud_01M8FSTRTRNAGQD5828BYFD0NY",
-      "ts": "2026-11-28T00:45:38.008526Z",
+      "id": "aud_01M8G5JBN5M0BCNBC47QWY6QN9",
+      "ts": "2026-11-28T04:10:45.285791Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_create",
-      "repo_id": "repo_01M8FSTQJQ50VAG5AHVSRVD722",
+      "repo_id": "repo_01M8G5JA6H7GEJ9ZJPARB5KVC2",
       "work_item_id": "CB-6",
       "run_id": null,
       "detail": {

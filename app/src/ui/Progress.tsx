@@ -1,5 +1,6 @@
 import * as ProgressPrimitive from '@radix-ui/react-progress'
 import { cn } from '@/lib/cn'
+import type { ProgressTone } from './StatusBadge'
 
 export interface ProgressProps {
   /** 0..max; null/undefined renders indeterminate. */
@@ -10,7 +11,7 @@ export interface ProgressProps {
   /** Right-aligned text beside the label, e.g. "3/7". */
   valueText?: string
   hideLabel?: boolean
-  tone?: 'ink' | 'positive' | 'critical'
+  tone?: ProgressTone
   className?: string
 }
 

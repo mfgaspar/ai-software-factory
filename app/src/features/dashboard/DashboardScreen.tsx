@@ -27,7 +27,7 @@ import { ItemActionsProvider } from './ItemActions'
 import { KpiStrip } from './KpiStrip'
 import { MobileQueue } from './MobileQueue'
 import { QueueTable } from './QueueTable'
-import { useLatest } from './useLatest'
+import { useLatest } from '@/features/work-items/useLatest'
 import { useQueueFilters } from './useQueueFilters'
 
 const total = (counts: Dashboard['counts'] | undefined) =>

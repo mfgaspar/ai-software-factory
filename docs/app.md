@@ -165,4 +165,5 @@ numbers, one primary button per row, red only for destructive actions and errors
 - **Components:** `app/src/ui/` wraps Radix primitives (dialog, dropdown menu, select, tabs,
   tooltip, popover, toast, …) with our styling and CVA variants; import them from `@/ui`.
   `Tip` explains disabled controls.
-- **Gallery:** `/dev/ui` shows every component and state (`http://localhost:5173/dev/ui`).
+- **Gallery:** `/dev/ui` shows every component and state (`http://localhost:5173/dev/ui`). It exists
+  only in the dev server (`npm run dev`), not in production builds.

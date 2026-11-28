@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom'
 import type { WorkItem } from '@/api/types'
 import { useDateRange } from '@/shell/dateRange'
 import { projectPath } from '@/shell/format'
-import { Badge, Panel } from '@/ui'
+import { Badge, Panel, Tip } from '@/ui'
 import { waitingText } from '@/api/workItemActions'
 import { PrimaryActionButton } from './ItemActions'
 
@@ -28,9 +28,9 @@ export function AttentionPanel({ repo, items }: { repo: string; items: WorkItem[
               >
                 {item.title}
               </Link>
-              <span className="truncate font-mono text-xs text-muted" title={item.reason ?? undefined}>
-                {waitingText(item)}
-              </span>
+              <Tip content={item.reason ?? undefined}>
+                <span className="truncate font-mono text-xs text-muted">{waitingText(item)}</span>
+              </Tip>
             </div>
             <PrimaryActionButton item={item} />
           </li>

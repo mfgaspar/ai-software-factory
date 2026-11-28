@@ -184,9 +184,9 @@ function Documents({ status }: { status: ClarityStatus }) {
             return (
               <li key={path} className="flex items-center justify-between gap-3 px-3 py-2">
                 <span className="truncate font-mono text-xs">{path}</span>
-                <Badge variant={meta.variant} title={st}>
-                  {meta.label}
-                </Badge>
+                <Tip content={st === meta.label.toLowerCase() ? undefined : st}>
+                  <Badge variant={meta.variant}>{meta.label}</Badge>
+                </Tip>
               </li>
             )
           })}

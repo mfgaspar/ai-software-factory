@@ -27,9 +27,9 @@ Playwright for an end-to-end smoke test, `electron-builder` for packaging.
 
 `app/` at the repo root: one renderer codebase that builds as the **web app** (`npm run build`)
 and runs inside **Electron** (`app/electron/`). The Python package and CLI are untouched apart
-from a dev-only demo server, a Dex CORS line, and one server fix found while building
-the app: an event stream stops once its client disconnects (it used to keep writing to the
-closed socket until the run ended).
+from a dev-only demo server, a Dex CORS line, one server fix found while building the app
+(an event stream stops once its client disconnects; it used to keep writing to the closed
+socket until the run ended) and a `run_status` field on the work item body.
 
 ## Screens
 
@@ -110,6 +110,13 @@ Last 30 days, custom), total spend for the window, Workflows / Audit / Settings 
   and demoed without Dex, Claude or Copilot.
 - The web app is served on its own (`npm run build` → static files); serving it from
   `compose serve` is left for later.
+- **Added while building (not in `design/test.md`):** a **Pause stream** toggle on the step log,
+  which freezes the view to read it while new lines buffer ("Resume (n new)"); and below
+  1200 px the top bar folds Workflows / Audit / Settings into a **More** menu so it fits from
+  768 px. The `/dev/ui` UI kit gallery exists only in the dev server, not in production builds.
+- **One more server field:** a work item's body carries `run_status` (its latest run's status),
+  so the dashboard offers Retry only for a failed run: a run paused with nothing to wait for is
+  also "Needs Attention", and the server refuses to retry it.
 
 ## Not in scope
 

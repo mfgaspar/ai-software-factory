@@ -2,7 +2,7 @@
   {
     "id": "CB-22",
     "number": 22,
-    "repo_id": "repo_01M8FSTQJQ50VAG5AHVSRVD722",
+    "repo_id": "repo_01M8G5JA6H7GEJ9ZJPARB5KVC2",
     "type": "bug",
     "title": "Duplicate emails on retry",
     "spec": "A failed payment webhook that is retried sends the receipt email twice.",
@@ -13,8 +13,8 @@
     "source": "jira",
     "source_key": "ENG-105",
     "created_by": "local",
-    "created_at": "2026-11-28T00:46:32.265317Z",
-    "updated_at": "2026-11-28T00:46:32.265317Z",
+    "created_at": "2026-11-28T04:11:34.658433Z",
+    "updated_at": "2026-11-28T04:11:34.658433Z",
     "feature_id": null,
     "run_ids": [],
     "start_error": null,
@@ -27,6 +27,7 @@
     "reason": null,
     "waiting_for": null,
     "run_id": null,
+    "run_status": null,
     "branch": null,
     "current_step": null,
     "progress": null,
@@ -40,7 +41,7 @@
   {
     "id": "CB-21",
     "number": 21,
-    "repo_id": "repo_01M8FSTQJQ50VAG5AHVSRVD722",
+    "repo_id": "repo_01M8G5JA6H7GEJ9ZJPARB5KVC2",
     "type": "feature",
     "title": "Export orders to CSV",
     "spec": "Add an export button to the orders page that downloads the filtered list as CSV.",
@@ -51,8 +52,8 @@
     "source": "jira",
     "source_key": "ENG-102",
     "created_by": "local",
-    "created_at": "2026-11-28T00:46:32.265232Z",
-    "updated_at": "2026-11-28T00:46:32.265232Z",
+    "created_at": "2026-11-28T04:11:34.658321Z",
+    "updated_at": "2026-11-28T04:11:34.658321Z",
     "feature_id": null,
     "run_ids": [],
     "start_error": null,
@@ -65,6 +66,7 @@
     "reason": null,
     "waiting_for": null,
     "run_id": null,
+    "run_status": null,
     "branch": null,
     "current_step": null,
     "progress": null,
@@ -78,7 +80,7 @@
   {
     "id": "CB-20",
     "number": 20,
-    "repo_id": "repo_01M8FSTQJQ50VAG5AHVSRVD722",
+    "repo_id": "repo_01M8G5JA6H7GEJ9ZJPARB5KVC2",
     "type": "bug",
     "title": "Webhook retries ignore the Retry-After header",
     "spec": "Our outgoing webhooks retry immediately on a 429 instead of honouring Retry-After, so partners rate-limit us further.",
@@ -89,8 +91,8 @@
     "source": "manual",
     "source_key": null,
     "created_by": "local",
-    "created_at": "2026-11-28T00:46:32.263277Z",
-    "updated_at": "2026-11-28T00:46:32.263277Z",
+    "created_at": "2026-11-28T04:11:34.655935Z",
+    "updated_at": "2026-11-28T04:11:34.655935Z",
     "feature_id": null,
     "run_ids": [],
     "start_error": null,
@@ -103,6 +105,7 @@
     "reason": null,
     "waiting_for": null,
     "run_id": null,
+    "run_status": null,
     "branch": null,
     "current_step": null,
     "progress": null,
@@ -116,7 +119,7 @@
   {
     "id": "CB-19",
     "number": 19,
-    "repo_id": "repo_01M8FSTQJQ50VAG5AHVSRVD722",
+    "repo_id": "repo_01M8G5JA6H7GEJ9ZJPARB5KVC2",
     "type": "feature",
     "title": "Coupon stacking rules",
     "spec": "Allow at most one percentage coupon plus one fixed-amount coupon per invoice; apply percentage first.",
@@ -127,8 +130,8 @@
     "source": "manual",
     "source_key": null,
     "created_by": "local",
-    "created_at": "2026-11-28T00:46:32.261487Z",
-    "updated_at": "2026-11-28T00:46:32.261487Z",
+    "created_at": "2026-11-28T04:11:34.653718Z",
+    "updated_at": "2026-11-28T04:11:34.653718Z",
     "feature_id": null,
     "run_ids": [],
     "start_error": null,
@@ -141,6 +144,7 @@
     "reason": null,
     "waiting_for": null,
     "run_id": null,
+    "run_status": null,
     "branch": null,
     "current_step": null,
     "progress": null,
@@ -154,7 +158,7 @@
   {
     "id": "CB-15",
     "number": 15,
-    "repo_id": "repo_01M8FSTQJQ50VAG5AHVSRVD722",
+    "repo_id": "repo_01M8G5JA6H7GEJ9ZJPARB5KVC2",
     "type": "bug",
     "title": "Timezone drift in billing period end dates",
     "spec": "Billing periods for customers in America/Los_Angeles end one day early because period ends are computed in UTC.",
@@ -165,8 +169,8 @@
     "source": "manual",
     "source_key": null,
     "created_by": "local",
-    "created_at": "2026-11-28T00:45:40.067080Z",
-    "updated_at": "2026-11-28T00:45:40.067080Z",
+    "created_at": "2026-11-28T04:10:47.469858Z",
+    "updated_at": "2026-11-28T04:10:47.469858Z",
     "feature_id": null,
     "run_ids": [],
     "start_error": null,
@@ -179,6 +183,7 @@
     "reason": null,
     "waiting_for": null,
     "run_id": null,
+    "run_status": null,
     "branch": null,
     "current_step": null,
     "progress": null,
@@ -192,7 +197,7 @@
   {
     "id": "CB-14",
     "number": 14,
-    "repo_id": "repo_01M8FSTQJQ50VAG5AHVSRVD722",
+    "repo_id": "repo_01M8G5JA6H7GEJ9ZJPARB5KVC2",
     "type": "feature",
     "title": "Invoice numbering per legal entity",
     "spec": "Each legal entity (PT, DE, US) gets its own gapless invoice number sequence with its own prefix, as local tax law requires.",
@@ -203,8 +208,8 @@
     "source": "manual",
     "source_key": null,
     "created_by": "local",
-    "created_at": "2026-11-28T00:45:40.008451Z",
-    "updated_at": "2026-11-28T00:45:40.008451Z",
+    "created_at": "2026-11-28T04:10:47.441761Z",
+    "updated_at": "2026-11-28T04:10:47.441761Z",
     "feature_id": null,
     "run_ids": [],
     "start_error": null,
@@ -217,6 +222,7 @@
     "reason": null,
     "waiting_for": null,
     "run_id": null,
+    "run_status": null,
     "branch": null,
     "current_step": null,
     "progress": null,
@@ -230,7 +236,7 @@
   {
     "id": "CB-13",
     "number": 13,
-    "repo_id": "repo_01M8FSTQJQ50VAG5AHVSRVD722",
+    "repo_id": "repo_01M8G5JA6H7GEJ9ZJPARB5KVC2",
     "type": "bug",
     "title": "Proration rounds down by one cent on 3-day periods",
     "spec": "Cancelling after 1 day of a 3-day trial period credits 333 cents instead of 334; finance expects rounding in the customer's favour. [demo:unconverged]",
@@ -241,11 +247,11 @@
     "source": "manual",
     "source_key": null,
     "created_by": "local",
-    "created_at": "2026-11-28T00:45:39.719480Z",
-    "updated_at": "2026-11-28T00:45:39.853825Z",
-    "feature_id": "feat_01M8FSTTMBZ7JRD2RJXHXBYGJH",
+    "created_at": "2026-11-28T04:10:47.154268Z",
+    "updated_at": "2026-11-28T04:10:47.273442Z",
+    "feature_id": "feat_01M8G5JDK7075KK19EM2E36DVX",
     "run_ids": [
-      "run_01M8FSTTMBZ7JRD2RJXHXBYGJJ"
+      "run_01M8G5JDK7075KK19EM2E36DVY"
     ],
     "start_error": null,
     "abort_reason": null,
@@ -256,14 +262,15 @@
     "status": "buggy",
     "reason": "step 'converged-check' failed: exit code 1",
     "waiting_for": null,
-    "run_id": "run_01M8FSTTMBZ7JRD2RJXHXBYGJJ",
+    "run_id": "run_01M8G5JDK7075KK19EM2E36DVY",
+    "run_status": "failed",
     "branch": "013-cancelling-after-1-day",
     "current_step": "converged-check",
     "progress": {
       "step": 5,
       "of": 5
     },
-    "cost_usd": 0.5568,
+    "cost_usd": 0.6668000000000001,
     "diff": {
       "files": 7,
       "added": 34,
@@ -273,7 +280,7 @@
   {
     "id": "CB-12",
     "number": 12,
-    "repo_id": "repo_01M8FSTQJQ50VAG5AHVSRVD722",
+    "repo_id": "repo_01M8G5JA6H7GEJ9ZJPARB5KVC2",
     "type": "feature",
     "title": "Partial refunds on line items",
     "spec": "Support refunding single line items or a part of one, issue a credit note and keep the audit trail. [demo:unconverged]",
@@ -284,11 +291,11 @@
     "source": "manual",
     "source_key": null,
     "created_by": "local",
-    "created_at": "2026-11-28T00:45:39.481467Z",
-    "updated_at": "2026-11-28T00:45:39.590931Z",
-    "feature_id": "feat_01M8FSTTC4QFTK8VHVRCFSFVS6",
+    "created_at": "2026-11-28T04:10:46.892994Z",
+    "updated_at": "2026-11-28T04:10:47.004694Z",
+    "feature_id": "feat_01M8G5JDATHWE6YYQRYWB7CBSW",
     "run_ids": [
-      "run_01M8FSTTC5JE0B8D5H4HQYZEXN"
+      "run_01M8G5JDATHWE6YYQRYWB7CBSX"
     ],
     "start_error": null,
     "abort_reason": null,
@@ -299,14 +306,15 @@
     "status": "buggy",
     "reason": "step 'converged-check' failed: exit code 1",
     "waiting_for": null,
-    "run_id": "run_01M8FSTTC5JE0B8D5H4HQYZEXN",
+    "run_id": "run_01M8G5JDATHWE6YYQRYWB7CBSX",
+    "run_status": "failed",
     "branch": "012-support-refunding-single-line",
     "current_step": "converged-check",
     "progress": {
       "step": 11,
       "of": 11
     },
-    "cost_usd": 1.7139,
+    "cost_usd": 1.5359,
     "diff": {
       "files": 15,
       "added": 125,
@@ -316,7 +324,7 @@
   {
     "id": "CB-11",
     "number": 11,
-    "repo_id": "repo_01M8FSTQJQ50VAG5AHVSRVD722",
+    "repo_id": "repo_01M8G5JA6H7GEJ9ZJPARB5KVC2",
     "type": "feature",
     "title": "Legacy XML invoice export",
     "spec": "Export finalised invoices as UBL 2.1 XML for the two customers whose ERP still imports XML.",
@@ -327,11 +335,11 @@
     "source": "manual",
     "source_key": null,
     "created_by": "local",
-    "created_at": "2026-11-28T00:45:39.228831Z",
-    "updated_at": "2026-11-28T00:45:40.974318Z",
-    "feature_id": "feat_01M8FSTT4BC1F0G4KEFK516ABZ",
+    "created_at": "2026-11-28T04:10:46.639882Z",
+    "updated_at": "2026-11-28T04:10:48.396281Z",
+    "feature_id": "feat_01M8G5JD2XAC0XHKY5NE3WJZ95",
     "run_ids": [
-      "run_01M8FSTT4BC1F0G4KEFK516AC0"
+      "run_01M8G5JD2XAC0XHKY5NE3WJZ96"
     ],
     "start_error": null,
     "abort_reason": "Superseded: finance moved to the PDF and CSV exports, no customer still uses XML.",
@@ -342,7 +350,8 @@
     "status": "stopped",
     "reason": "Superseded: finance moved to the PDF and CSV exports, no customer still uses XML.",
     "waiting_for": null,
-    "run_id": "run_01M8FSTT4BC1F0G4KEFK516AC0",
+    "run_id": "run_01M8G5JD2XAC0XHKY5NE3WJZ96",
+    "run_status": "aborted",
     "branch": "011-export-finalised-invoices-ubl",
     "current_step": "specify",
     "progress": {
@@ -359,7 +368,7 @@
   {
     "id": "CB-10",
     "number": 10,
-    "repo_id": "repo_01M8FSTQJQ50VAG5AHVSRVD722",
+    "repo_id": "repo_01M8G5JA6H7GEJ9ZJPARB5KVC2",
     "type": "feature",
     "title": "Annual plan discounts",
     "spec": "Offer 2 months free on annual plans; show the saving at checkout and on the invoice as a separate discount line.",
@@ -370,11 +379,11 @@
     "source": "manual",
     "source_key": null,
     "created_by": "local",
-    "created_at": "2026-11-28T00:45:38.948014Z",
-    "updated_at": "2026-11-28T00:45:39.065122Z",
-    "feature_id": "feat_01M8FSTSVP8WH84JYXQ8RPBX3K",
+    "created_at": "2026-11-28T04:10:46.336887Z",
+    "updated_at": "2026-11-28T04:10:46.461089Z",
+    "feature_id": "feat_01M8G5JCST5Z5EDC7A2M8DW1NY",
     "run_ids": [
-      "run_01M8FSTSVQ5PHPZX16W88P0NMF"
+      "run_01M8G5JCSVSY6CX2CM8M3BDDJR"
     ],
     "start_error": null,
     "abort_reason": null,
@@ -385,14 +394,15 @@
     "status": "stopped",
     "reason": "paused by local",
     "waiting_for": null,
-    "run_id": "run_01M8FSTSVQ5PHPZX16W88P0NMF",
+    "run_id": "run_01M8G5JCSVSY6CX2CM8M3BDDJR",
+    "run_status": "paused",
     "branch": "010-offer-2-months-free",
     "current_step": "specify",
     "progress": {
       "step": 3,
       "of": 11
     },
-    "cost_usd": 0.2013,
+    "cost_usd": 0.0508,
     "diff": {
       "files": 1,
       "added": 31,
@@ -402,7 +412,7 @@
   {
     "id": "CB-9",
     "number": 9,
-    "repo_id": "repo_01M8FSTQJQ50VAG5AHVSRVD722",
+    "repo_id": "repo_01M8G5JA6H7GEJ9ZJPARB5KVC2",
     "type": "bug",
     "title": "Credit notes not applied to the next invoice",
     "spec": "An open credit note is ignored when the next invoice is finalised; its balance should reduce the invoice total. [demo:fail]",
@@ -413,11 +423,11 @@
     "source": "manual",
     "source_key": null,
     "created_by": "local",
-    "created_at": "2026-11-28T00:45:38.724963Z",
-    "updated_at": "2026-11-28T00:45:38.833200Z",
-    "feature_id": "feat_01M8FSTSMFH77SASNF609H0BBW",
+    "created_at": "2026-11-28T04:10:46.071673Z",
+    "updated_at": "2026-11-28T04:10:46.184825Z",
+    "feature_id": "feat_01M8G5JCH6KT012C5N1GE1N3V7",
     "run_ids": [
-      "run_01M8FSTSMFH77SASNF609H0BBX"
+      "run_01M8G5JCH74JPJ7GDP7W2X1ZQX"
     ],
     "start_error": null,
     "abort_reason": null,
@@ -428,14 +438,15 @@
     "status": "needs_attention",
     "reason": "step 'fix' failed: Engine error: the session exceeded its max turns (40)",
     "waiting_for": null,
-    "run_id": "run_01M8FSTSMFH77SASNF609H0BBX",
+    "run_id": "run_01M8G5JCH74JPJ7GDP7W2X1ZQX",
+    "run_status": "failed",
     "branch": "009-open-credit-note-ignored",
     "current_step": "fix",
     "progress": {
       "step": 3,
       "of": 5
     },
-    "cost_usd": 0.1749,
+    "cost_usd": 0.0789,
     "diff": {
       "files": 2,
       "added": 29,
@@ -445,7 +456,7 @@
   {
     "id": "CB-8",
     "number": 8,
-    "repo_id": "repo_01M8FSTQJQ50VAG5AHVSRVD722",
+    "repo_id": "repo_01M8G5JA6H7GEJ9ZJPARB5KVC2",
     "type": "feature",
     "title": "Dunning emails for failed payments",
     "spec": "After a failed renewal payment, email the customer on day 1, 3 and 7, then suspend the subscription on day 10. [demo:fail]",
@@ -456,11 +467,11 @@
     "source": "manual",
     "source_key": null,
     "created_by": "local",
-    "created_at": "2026-11-28T00:45:38.487338Z",
-    "updated_at": "2026-11-28T00:45:38.601787Z",
-    "feature_id": "feat_01M8FSTSD7CWGE349YM77F01JZ",
+    "created_at": "2026-11-28T04:10:45.818816Z",
+    "updated_at": "2026-11-28T04:10:45.936895Z",
+    "feature_id": "feat_01M8G5JC9FM2Y98E5ZM5BMGTV5",
     "run_ids": [
-      "run_01M8FSTSD7CWGE349YM77F01K0"
+      "run_01M8G5JC9FM2Y98E5ZM5BMGTV6"
     ],
     "start_error": null,
     "abort_reason": null,
@@ -471,14 +482,15 @@
     "status": "needs_attention",
     "reason": "step 'implement' failed: Engine error: API overloaded (529) after 3 retries; the session ended early",
     "waiting_for": null,
-    "run_id": "run_01M8FSTSD7CWGE349YM77F01K0",
+    "run_id": "run_01M8G5JC9FM2Y98E5ZM5BMGTV6",
+    "run_status": "failed",
     "branch": "008-after-failed-renewal-payment",
     "current_step": "implement",
     "progress": {
       "step": 9,
       "of": 11
     },
-    "cost_usd": 0.7531,
+    "cost_usd": 0.9127,
     "diff": {
       "files": 7,
       "added": 107,
@@ -488,7 +500,7 @@
   {
     "id": "CB-7",
     "number": 7,
-    "repo_id": "repo_01M8FSTQJQ50VAG5AHVSRVD722",
+    "repo_id": "repo_01M8G5JA6H7GEJ9ZJPARB5KVC2",
     "type": "feature",
     "title": "Tax exemption certificates for B2B customers",
     "spec": "Business customers can upload a VAT exemption certificate; once approved, invoices apply the reverse-charge rule. [demo:gate]",
@@ -499,11 +511,11 @@
     "source": "manual",
     "source_key": null,
     "created_by": "local",
-    "created_at": "2026-11-28T00:45:38.234872Z",
-    "updated_at": "2026-11-28T00:45:38.356054Z",
-    "feature_id": "feat_01M8FSTS5JNDF8WJZSJV8YKKW3",
+    "created_at": "2026-11-28T04:10:45.534413Z",
+    "updated_at": "2026-11-28T04:10:45.652823Z",
+    "feature_id": "feat_01M8G5JC0JDB5TABF4G3SXSFGJ",
     "run_ids": [
-      "run_01M8FSTS5JNDF8WJZSJV8YKKW4"
+      "run_01M8G5JC0JDB5TABF4G3SXSFGK"
     ],
     "start_error": null,
     "abort_reason": null,
@@ -518,14 +530,15 @@
       "step_id": "clarify-gate",
       "role": "tech_lead"
     },
-    "run_id": "run_01M8FSTS5JNDF8WJZSJV8YKKW4",
+    "run_id": "run_01M8G5JC0JDB5TABF4G3SXSFGK",
+    "run_status": "paused",
     "branch": "007-business-customers-can-upload",
     "current_step": "clarify-gate",
     "progress": {
       "step": 3,
       "of": 11
     },
-    "cost_usd": 0.1379,
+    "cost_usd": 0.21140000000000003,
     "diff": {
       "files": 2,
       "added": 38,
@@ -535,7 +548,7 @@
   {
     "id": "CB-6",
     "number": 6,
-    "repo_id": "repo_01M8FSTQJQ50VAG5AHVSRVD722",
+    "repo_id": "repo_01M8G5JA6H7GEJ9ZJPARB5KVC2",
     "type": "feature",
     "title": "Multi-currency invoices",
     "spec": "Invoice customers in their own currency (EUR, USD, GBP) using the daily ECB rate at invoice finalisation, and show the rate on the invoice. [demo:gate]",
@@ -546,11 +559,11 @@
     "source": "manual",
     "source_key": null,
     "created_by": "local",
-    "created_at": "2026-11-28T00:45:38.008407Z",
-    "updated_at": "2026-11-28T00:45:38.116737Z",
-    "feature_id": "feat_01M8FSTRY2G7WWAVR18FPSSH0V",
+    "created_at": "2026-11-28T04:10:45.285689Z",
+    "updated_at": "2026-11-28T04:10:45.401882Z",
+    "feature_id": "feat_01M8G5JBRQCHGPPHDF69AC2DRS",
     "run_ids": [
-      "run_01M8FSTRY2G7WWAVR18FPSSH0W"
+      "run_01M8G5JBRQCHGPPHDF69AC2DRT"
     ],
     "start_error": null,
     "abort_reason": null,
@@ -565,14 +578,15 @@
       "step_id": "clarify-gate",
       "role": "tech_lead"
     },
-    "run_id": "run_01M8FSTRY2G7WWAVR18FPSSH0W",
+    "run_id": "run_01M8G5JBRQCHGPPHDF69AC2DRT",
+    "run_status": "paused",
     "branch": "006-invoice-customers-own-currency",
     "current_step": "clarify-gate",
     "progress": {
       "step": 3,
       "of": 11
     },
-    "cost_usd": 0.2945,
+    "cost_usd": 0.2831,
     "diff": {
       "files": 2,
       "added": 38,
@@ -582,7 +596,7 @@
   {
     "id": "CB-5",
     "number": 5,
-    "repo_id": "repo_01M8FSTQJQ50VAG5AHVSRVD722",
+    "repo_id": "repo_01M8G5JA6H7GEJ9ZJPARB5KVC2",
     "type": "bug",
     "title": "Duplicate refund when the Stripe webhook is retried",
     "spec": "A charge.refunded webhook retried by Stripe creates a second credit note. Refunds must be idempotent by event id. [demo:slow]",
@@ -593,11 +607,11 @@
     "source": "manual",
     "source_key": null,
     "created_by": "local",
-    "created_at": "2026-11-28T00:45:37.791384Z",
-    "updated_at": "2026-11-28T00:45:37.896741Z",
-    "feature_id": "feat_01M8FSTRQ6HAJDARTYNSA9G8N0",
+    "created_at": "2026-11-28T04:10:45.042077Z",
+    "updated_at": "2026-11-28T04:10:45.160899Z",
+    "feature_id": "feat_01M8G5JBH6F2TR4NS8NKK00T4Y",
     "run_ids": [
-      "run_01M8FSTRQ6HAJDARTYNSA9G8N1"
+      "run_01M8G5JBH7EC8MJQ84VHNKST48"
     ],
     "start_error": null,
     "abort_reason": null,
@@ -608,14 +622,15 @@
     "status": "started",
     "reason": null,
     "waiting_for": null,
-    "run_id": "run_01M8FSTRQ6HAJDARTYNSA9G8N1",
+    "run_id": "run_01M8G5JBH7EC8MJQ84VHNKST48",
+    "run_status": "running",
     "branch": "005-charge-refunded-webhook-retried",
     "current_step": "fix",
     "progress": {
       "step": 3,
       "of": 5
     },
-    "cost_usd": 0.0869,
+    "cost_usd": 0.1792,
     "diff": {
       "files": 1,
       "added": 20,
@@ -625,7 +640,7 @@
   {
     "id": "CB-4",
     "number": 4,
-    "repo_id": "repo_01M8FSTQJQ50VAG5AHVSRVD722",
+    "repo_id": "repo_01M8G5JA6H7GEJ9ZJPARB5KVC2",
     "type": "feature",
     "title": "Usage-based billing for API calls",
     "spec": "Meter API calls per customer per day and bill them in tiers (first 10k free, then 0.2 cents per call) on the monthly invoice. [demo:slow]",
@@ -636,11 +651,11 @@
     "source": "manual",
     "source_key": null,
     "created_by": "local",
-    "created_at": "2026-11-28T00:45:37.567048Z",
-    "updated_at": "2026-11-28T00:45:37.675127Z",
-    "feature_id": "feat_01M8FSTRG9Q503V2RST15R6CW7",
+    "created_at": "2026-11-28T04:10:44.775163Z",
+    "updated_at": "2026-11-28T04:10:44.899932Z",
+    "feature_id": "feat_01M8G5JB922R8FK7HQASYQ2T5P",
     "run_ids": [
-      "run_01M8FSTRG9Q503V2RST15R6CW8"
+      "run_01M8G5JB922R8FK7HQASYQ2T5Q"
     ],
     "start_error": null,
     "abort_reason": null,
@@ -651,14 +666,15 @@
     "status": "started",
     "reason": null,
     "waiting_for": null,
-    "run_id": "run_01M8FSTRG9Q503V2RST15R6CW8",
+    "run_id": "run_01M8G5JB922R8FK7HQASYQ2T5Q",
+    "run_status": "running",
     "branch": "004-meter-api-calls-per",
     "current_step": "implement",
     "progress": {
       "step": 9,
       "of": 11
     },
-    "cost_usd": 0.7088,
+    "cost_usd": 0.6562,
     "diff": {
       "files": 5,
       "added": 85,
@@ -668,7 +684,7 @@
   {
     "id": "CB-3",
     "number": 3,
-    "repo_id": "repo_01M8FSTQJQ50VAG5AHVSRVD722",
+    "repo_id": "repo_01M8G5JA6H7GEJ9ZJPARB5KVC2",
     "type": "feature",
     "title": "Webhook signature verification (HMAC-SHA256)",
     "spec": "Verify the Stripe-Signature header on every payment webhook with HMAC-SHA256 and the endpoint secret; reject events older than 5 minutes.",
@@ -679,11 +695,11 @@
     "source": "manual",
     "source_key": null,
     "created_by": "local",
-    "created_at": "2026-11-28T00:45:37.342443Z",
-    "updated_at": "2026-11-28T00:45:37.445046Z",
-    "feature_id": "feat_01M8FSTR93CA7FJ45TG0BC1HB6",
+    "created_at": "2026-11-28T04:10:44.506883Z",
+    "updated_at": "2026-11-28T04:10:44.638078Z",
+    "feature_id": "feat_01M8G5JB0VMY3BJV1649K6P1JY",
     "run_ids": [
-      "run_01M8FSTR93CA7FJ45TG0BC1HB7"
+      "run_01M8G5JB0VMY3BJV1649K6P1JZ"
     ],
     "start_error": null,
     "abort_reason": null,
@@ -694,14 +710,15 @@
     "status": "completed",
     "reason": null,
     "waiting_for": null,
-    "run_id": "run_01M8FSTR93CA7FJ45TG0BC1HB7",
+    "run_id": "run_01M8G5JB0VMY3BJV1649K6P1JZ",
+    "run_status": "completed",
     "branch": "003-verify-stripe-signature-header",
     "current_step": null,
     "progress": {
       "step": 11,
       "of": 11
     },
-    "cost_usd": 0.887,
+    "cost_usd": 1.0976,
     "diff": {
       "files": 9,
       "added": 114,
@@ -743,7 +760,7 @@
   {
     "id": "CB-2",
     "number": 2,
-    "repo_id": "repo_01M8FSTQJQ50VAG5AHVSRVD722",
+    "repo_id": "repo_01M8G5JA6H7GEJ9ZJPARB5KVC2",
     "type": "bug",
     "title": "Invoice PDF shows the wrong VAT total for EU customers",
     "spec": "For customers in DE the PDF shows 23% VAT (the PT rate) while the ledger charges 19%. The PDF must use the customer's country rate.",
@@ -754,11 +771,11 @@
     "source": "manual",
     "source_key": null,
     "created_by": "local",
-    "created_at": "2026-11-28T00:45:37.130059Z",
-    "updated_at": "2026-11-28T00:45:37.232143Z",
-    "feature_id": "feat_01M8FSTR2EC0WXKT1VDHQ103F2",
+    "created_at": "2026-11-28T04:10:44.269443Z",
+    "updated_at": "2026-11-28T04:10:44.382576Z",
+    "feature_id": "feat_01M8G5JARWJZVS5CH1EKV30NPB",
     "run_ids": [
-      "run_01M8FSTR2EC0WXKT1VDHQ103F3"
+      "run_01M8G5JARWJZVS5CH1EKV30NPC"
     ],
     "start_error": null,
     "abort_reason": null,
@@ -769,14 +786,15 @@
     "status": "completed",
     "reason": null,
     "waiting_for": null,
-    "run_id": "run_01M8FSTR2EC0WXKT1VDHQ103F3",
+    "run_id": "run_01M8G5JARWJZVS5CH1EKV30NPC",
+    "run_status": "completed",
     "branch": "002-customers-de-pdf-shows",
     "current_step": null,
     "progress": {
       "step": 5,
       "of": 5
     },
-    "cost_usd": 0.3717,
+    "cost_usd": 0.3634,
     "diff": {
       "files": 3,
       "added": 30,
@@ -818,7 +836,7 @@
   {
     "id": "CB-1",
     "number": 1,
-    "repo_id": "repo_01M8FSTQJQ50VAG5AHVSRVD722",
+    "repo_id": "repo_01M8G5JA6H7GEJ9ZJPARB5KVC2",
     "type": "feature",
     "title": "Prorate plan upgrades mid-cycle",
     "spec": "When a customer upgrades their plan mid-cycle, charge the prorated difference on the next invoice and credit the unused part of the old plan.",
@@ -829,11 +847,11 @@
     "source": "manual",
     "source_key": null,
     "created_by": "local",
-    "created_at": "2026-11-28T00:45:36.886309Z",
-    "updated_at": "2026-11-28T00:45:37.000015Z",
-    "feature_id": "feat_01M8FSTQV5H2QQQYFDJDNDD6W8",
+    "created_at": "2026-11-28T04:10:43.993939Z",
+    "updated_at": "2026-11-28T04:10:44.119282Z",
+    "feature_id": "feat_01M8G5JAGNDPZPXYD84R94C8A0",
     "run_ids": [
-      "run_01M8FSTQV5H2QQQYFDJDNDD6W9"
+      "run_01M8G5JAGNDPZPXYD84R94C8A1"
     ],
     "start_error": null,
     "abort_reason": null,
@@ -844,14 +862,15 @@
     "status": "completed",
     "reason": null,
     "waiting_for": null,
-    "run_id": "run_01M8FSTQV5H2QQQYFDJDNDD6W9",
+    "run_id": "run_01M8G5JAGNDPZPXYD84R94C8A1",
+    "run_status": "completed",
     "branch": "001-when-customer-upgrades-plan",
     "current_step": null,
     "progress": {
       "step": 11,
       "of": 11
     },
-    "cost_usd": 1.0069,
+    "cost_usd": 0.91,
     "diff": {
       "files": 9,
       "added": 114,

@@ -41,7 +41,7 @@ function capturePosts() {
 }
 
 const table = () => screen.findByRole('table', { name: 'Work item queue' })
-const kpis = () => screen.findByRole('group', { name: 'Work items by status' })
+const kpis = () => screen.findByRole('radiogroup', { name: 'Work items by status' })
 
 afterEach(() => vi.restoreAllMocks())
 
@@ -50,10 +50,10 @@ describe('DashboardScreen (desktop)', () => {
     render()
     expect(await screen.findByRole('heading', { level: 1, name: 'billing-engine-v2' })).toBeInTheDocument()
     const strip = await kpis()
-    await waitFor(() => expect(within(strip).getByRole('button', { name: /^Pending/ })).toHaveTextContent('6'))
-    expect(within(strip).getByRole('button', { name: /^Pending/ })).toHaveTextContent('3 features · 3 bugs')
-    expect(within(strip).getByRole('button', { name: /^Needs Attention/ })).toHaveTextContent('4')
-    expect(within(strip).getByRole('button', { name: /^Buggy/ })).toHaveTextContent('1 feature · 1 bug')
+    await waitFor(() => expect(within(strip).getByRole('radio', { name: /^Pending/ })).toHaveTextContent('6'))
+    expect(within(strip).getByRole('radio', { name: /^Pending/ })).toHaveTextContent('3 features · 3 bugs')
+    expect(within(strip).getByRole('radio', { name: /^Needs Attention/ })).toHaveTextContent('4')
+    expect(within(strip).getByRole('radio', { name: /^Buggy/ })).toHaveTextContent('1 feature · 1 bug')
     expect(screen.getByTestId('repo-spend')).toHaveTextContent(formatUsd(fixtures.repoDashboard.spend_usd))
     expect(screen.getByRole('tab', { name: /All\s*19/ })).toHaveAttribute('aria-selected', 'true')
 
@@ -70,10 +70,10 @@ describe('DashboardScreen (desktop)', () => {
     const user = userEvent.setup()
     const { router } = render(`${ROUTE}?since=30d`)
     const strip = await kpis()
-    await user.click(within(strip).getByRole('button', { name: /^Started/ }))
+    await user.click(within(strip).getByRole('radio', { name: /^Started/ }))
     await waitFor(() => expect(router.state.location.search).toContain('status=started'))
     expect(router.state.location.search).toContain('since=30d')
-    expect(within(strip).getByRole('button', { name: /^Started/ })).toHaveAttribute('aria-pressed', 'true')
+    expect(within(strip).getByRole('radio', { name: /^Started/ })).toHaveAttribute('aria-checked', 'true')
     expect(screen.getByRole('tab', { name: /Started/ })).toHaveAttribute('aria-selected', 'true')
     const t = await table()
     await waitFor(() => expect(within(t).queryByText('Export orders to CSV')).not.toBeInTheDocument())
@@ -81,7 +81,7 @@ describe('DashboardScreen (desktop)', () => {
     expect(within(t).getByText('Duplicate refund when the Stripe webhook is retried')).toBeInTheDocument()
 
     // Clicking the active card clears the filter.
-    await user.click(within(strip).getByRole('button', { name: /^Started/ }))
+    await user.click(within(strip).getByRole('radio', { name: /^Started/ }))
     await waitFor(() => expect(router.state.location.search).not.toContain('status='))
   })
 
@@ -265,8 +265,8 @@ describe('DashboardScreen (mobile)', () => {
     const user = userEvent.setup()
     const { router } = render()
     const strip = await kpis()
-    expect(within(strip).getAllByRole('button')).toHaveLength(6)
-    expect(within(strip).getByRole('button', { name: /^Needs Attn/ })).toBeInTheDocument()
+    expect(within(strip).getAllByRole('radio')).toHaveLength(6)
+    expect(within(strip).getByRole('radio', { name: /^Needs Attention/ })).toBeInTheDocument()
     const cards = await screen.findByRole('list', { name: 'Work items' })
     expect(await within(cards).findByRole('button', { name: 'Pause Run CB-4' })).toBeInTheDocument()
     expect(within(cards).getByRole('link', { name: 'Review Clarifications CB-7' })).toHaveAttribute(
@@ -278,7 +278,7 @@ describe('DashboardScreen (mobile)', () => {
     expect(screen.queryByRole('table')).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: /New \/ Import/ })).not.toBeInTheDocument()
 
-    await user.click(within(strip).getByRole('button', { name: /^Buggy/ }))
+    await user.click(within(strip).getByRole('radio', { name: /^Buggy/ }))
     await waitFor(() => expect(router.state.location.search).toContain('status=buggy'))
     await waitFor(() => expect(within(cards).queryByRole('button', { name: 'Pause Run CB-4' })).not.toBeInTheDocument())
   })

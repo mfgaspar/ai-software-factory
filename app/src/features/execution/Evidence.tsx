@@ -38,14 +38,15 @@ function Row({ label, passed, total }: { label: string } & PassCount) {
 }
 
 /**
- * Verification evidence: only rendered for Completed items (FR-07.1). Each panel shows the
- * Placeholder badge its part of the scores carries (today all three, always).
+ * Verification evidence: only rendered for Completed items (FR-07.1). Every panel always
+ * carries the Placeholder badge: compose has no real scoring yet (the spec's rule), whatever
+ * the payload's own `placeholder` flags say.
  */
 export function Evidence({ scores, className }: { scores: Scores; className?: string }) {
   const t = scores.tests
   return (
     <div className={cn('flex flex-col gap-4', className)}>
-      <Panel title="Test execution matrix" actions={t.placeholder && <PlaceholderBadge />}>
+      <Panel title="Test execution matrix" actions={<PlaceholderBadge />}>
         <table className="w-full font-mono text-xs">
           <tbody>
             <Row label="Unit tests" {...t.unit} />
@@ -55,7 +56,7 @@ export function Evidence({ scores, className }: { scores: Scores; className?: st
           </tbody>
         </table>
       </Panel>
-      <Panel title="Merge danger score" actions={scores.merge_danger.placeholder && <PlaceholderBadge />}>
+      <Panel title="Merge danger score" actions={<PlaceholderBadge />}>
         <div className="flex items-end justify-between gap-3">
           <p className="font-mono text-display font-bold tabular-nums">
             {scores.merge_danger.score}
@@ -64,7 +65,7 @@ export function Evidence({ scores, className }: { scores: Scores; className?: st
           <TierBadge tier={scores.merge_danger.tier} />
         </div>
       </Panel>
-      <Panel title="Blast radius" actions={scores.blast_radius.placeholder && <PlaceholderBadge />}>
+      <Panel title="Blast radius" actions={<PlaceholderBadge />}>
         <div className="flex items-end justify-between gap-3">
           <p className="font-mono text-display font-bold tabular-nums">
             {scores.blast_radius.services}

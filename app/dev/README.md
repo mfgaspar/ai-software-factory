@@ -3,6 +3,11 @@
 `demo_server.py` serves the **real** compose API (`create_app`) with a scripted fake engine and
 seeded data, so the app can be developed without Dex, Claude or Copilot.
 
+It is the command line only; the parts are in `demo/`: `base.py` (repo names, spec markers, the
+step context), `engine.py` (the fake engine and which script each skill gets), `features.py`
+(feature and bug skills), `foundation.py` (brainstorm, clarity, clarity-validate), `repos.py` (the
+two demo git repos and the server config) and `seed.py` (the work items it seeds).
+
 ```sh
 uv run python app/dev/demo_server.py                 # http://127.0.0.1:8765
 uv run python app/dev/demo_server.py --idle          # started items never finish (tests)

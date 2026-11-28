@@ -51,11 +51,18 @@ const TABLE: Row[] = [
     ['retry', 'abort'],
   ],
   [
-    'failed run, run not loaded',
-    { status: 'needs_attention', reason: "step 'implement' failed", run_id: RUN },
+    'failed run, run not loaded (the item carries run_status)',
+    { status: 'needs_attention', reason: "step 'implement' failed", run_id: RUN, run_status: 'failed' },
     null,
     ['retry', 'Retry'],
     ['retry', 'abort'],
+  ],
+  [
+    'paused waiting for nothing, run not loaded: no retry (the server would 409)',
+    { status: 'needs_attention', run_id: RUN, run_status: 'paused' },
+    null,
+    ['view', 'View'],
+    ['abort'],
   ],
   [
     'restart',
@@ -108,6 +115,7 @@ const TABLE: Row[] = [
   ],
   ['buggy', { status: 'buggy', run_id: RUN }, run('failed'), ['retry', 'Relaunch'], ['retry', 'abort']],
   ['completed', { status: 'completed', run_id: RUN }, run('completed'), ['view', 'View'], []],
+  ['completed, run not loaded', { status: 'completed', run_id: RUN, run_status: 'completed' }, null, ['view', 'View'], []],
 ]
 
 const VERBS: Verbs[] = ['start', 'pause', 'resume', 'retry', 'abort', 'edit', 'delete']

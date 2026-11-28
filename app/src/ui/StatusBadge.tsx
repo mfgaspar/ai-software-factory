@@ -12,21 +12,43 @@ interface StatusMeta {
   variant: BadgeVariant
   /** Dot pulses for things that are in motion right now. */
   live?: boolean
+  /** The small tint square on a dashboard KPI card (only the two that call for attention). */
+  chip?: string
+  /** Fill of a progress bar for an item in this status. */
+  progress: ProgressTone
+  /** The square marking a step on the mobile timeline. */
+  marker: string
 }
 
+/** Progress bar fills (ui/Progress `tone`). */
+export type ProgressTone = 'ink' | 'positive' | 'critical'
+
+/** Every status's label and colours, in one map: the badge, KPI chip, progress bar and timeline read it. */
 export const STATUS_META: Record<Status, StatusMeta> = {
-  pending: { label: 'Pending', variant: 'neutral' },
-  started: { label: 'Started', variant: 'info', live: true },
-  stopped: { label: 'Stopped', variant: 'neutral' },
-  needs_attention: { label: 'Needs Attention', variant: 'attention' },
-  completed: { label: 'Completed', variant: 'positive' },
-  buggy: { label: 'Buggy', variant: 'critical' },
-  created: { label: 'Created', variant: 'neutral' },
-  running: { label: 'Running', variant: 'info', live: true },
-  paused: { label: 'Paused', variant: 'neutral' },
-  failed: { label: 'Failed', variant: 'critical' },
-  aborted: { label: 'Aborted', variant: 'neutral' },
-  skipped: { label: 'Skipped', variant: 'neutral' },
+  pending: { label: 'Pending', variant: 'neutral', progress: 'ink', marker: 'bg-line-strong' },
+  started: { label: 'Started', variant: 'info', live: true, progress: 'ink', marker: 'bg-line-strong' },
+  stopped: { label: 'Stopped', variant: 'neutral', progress: 'ink', marker: 'bg-line-strong' },
+  needs_attention: {
+    label: 'Needs Attention',
+    variant: 'attention',
+    chip: 'bg-attention-tint text-attention-ink',
+    progress: 'ink',
+    marker: 'bg-line-strong',
+  },
+  completed: { label: 'Completed', variant: 'positive', progress: 'positive', marker: 'bg-ink' },
+  buggy: {
+    label: 'Buggy',
+    variant: 'critical',
+    chip: 'bg-critical-surface text-critical-ink',
+    progress: 'critical',
+    marker: 'bg-critical',
+  },
+  created: { label: 'Created', variant: 'neutral', progress: 'ink', marker: 'bg-line-strong' },
+  running: { label: 'Running', variant: 'info', live: true, progress: 'ink', marker: 'bg-line-strong' },
+  paused: { label: 'Paused', variant: 'neutral', progress: 'ink', marker: 'bg-line-strong' },
+  failed: { label: 'Failed', variant: 'critical', progress: 'critical', marker: 'bg-critical' },
+  aborted: { label: 'Aborted', variant: 'neutral', progress: 'ink', marker: 'bg-line-strong' },
+  skipped: { label: 'Skipped', variant: 'neutral', progress: 'ink', marker: 'bg-line-strong' },
 }
 
 /** The six work item statuses in dashboard order. */
@@ -50,7 +72,7 @@ export interface StatusBadgeProps {
 }
 
 export function StatusBadge({ status, className }: StatusBadgeProps) {
-  const meta: StatusMeta = STATUS_META[status as Status] ?? { label: status, variant: 'neutral' }
+  const meta: StatusMeta = STATUS_META[status as Status] ?? { ...STATUS_META.pending, label: status }
   const reduce = useReducedMotion()
   const pulse = meta.live && !reduce
   return (

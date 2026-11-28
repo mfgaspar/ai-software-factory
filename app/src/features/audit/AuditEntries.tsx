@@ -24,19 +24,21 @@ function Actor({ entry }: { entry: AuditEntry }) {
         >
           <GearIcon />
         </span>
-        <span className="truncate font-mono text-xs text-muted" title={SYSTEM_ACTOR_LABEL[entry.actor_id]}>
-          {entry.actor_name}
-          <span className="sr-only"> (system)</span>
-        </span>
+        <Tip content={SYSTEM_ACTOR_LABEL[entry.actor_id]}>
+          <span className="truncate font-mono text-xs text-muted">
+            {entry.actor_name}
+            <span className="sr-only"> (system)</span>
+          </span>
+        </Tip>
       </span>
     )
   }
   return (
     <span className="flex min-w-0 items-center gap-2">
       <Avatar name={entry.actor_name} size="sm" />
-      <span className="truncate text-sm text-ink" title={entry.actor_id}>
-        {entry.actor_name}
-      </span>
+      <Tip content={entry.actor_id}>
+        <span className="truncate text-sm text-ink">{entry.actor_name}</span>
+      </Tip>
     </span>
   )
 }

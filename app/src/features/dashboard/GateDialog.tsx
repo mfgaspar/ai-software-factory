@@ -5,7 +5,7 @@ import { useGateWorkItem, useRun, useWorkflow } from '@/api/queries'
 import type { WorkItem } from '@/api/types'
 import { gateChoiceLabel, gateChoices, gateOnReject } from '@/api/workItemActions'
 import { Badge, Button, Dialog, DialogContent, DialogFooter, Field, Textarea, Tip, toast } from '@/ui'
-import { useLatest } from './useLatest'
+import { useLatest } from '@/features/work-items/useLatest'
 
 /** Quick clarify-gate review (screen 3's "Review Plan"): gate message, optional note, decide. */
 export function GateDialog({

@@ -1,7 +1,7 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import type { WorkflowStepDef } from '@/api/types'
 import { cn } from '@/lib/cn'
-import { Badge } from '@/ui'
+import { Badge, Toggle } from '@/ui'
 import { branchesOf, isExpression, typeLabel } from './graph'
 
 export interface WorkflowGraphProps {
@@ -56,7 +56,7 @@ function StepBlock({ step, selectedId, onSelect }: { step: WorkflowStepDef } & O
         {node}
         <Edge />
         <StepList steps={step.steps ?? []} selectedId={selectedId} onSelect={onSelect} label={`Loop body of ${step.id}`} />
-        <BackEdge condition={step.condition} max={step.max_iterations} />
+        <BackEdge max={step.max_iterations} />
       </div>
     )
   }
@@ -99,12 +99,11 @@ const TYPE_TONE: Record<string, string> = {
 function StepNode({ step, selected, onSelect }: { step: WorkflowStepDef; selected: boolean; onSelect: (id: string) => void }) {
   const kind = typeLabel(step.type)
   return (
-    <button
-      type="button"
+    <Toggle
       data-step-id={step.id}
-      aria-pressed={selected}
+      pressed={selected}
       aria-label={`${kind} step ${step.id}`}
-      onClick={() => onSelect(step.id)}
+      onPressedChange={() => onSelect(step.id)}
       className={cn(
         'flex w-full max-w-[480px] flex-col gap-1.5 rounded-sm border bg-card px-3 py-2.5 text-left transition-tone',
         'hover:border-ink/50',
@@ -125,7 +124,7 @@ function StepNode({ step, selected, onSelect }: { step: WorkflowStepDef; selecte
       </span>
       <NodeBody step={step} />
       <NodeBadges step={step} />
-    </button>
+    </Toggle>
   )
 }
 
@@ -208,10 +207,10 @@ function Terminal({ label }: { label: string }) {
 }
 
 /** The loop's back-edge on the right of its frame: from the last body step up to the header. */
-function BackEdge({ condition, max }: { condition: string; max: number }) {
+function BackEdge({ max }: { max: number }) {
   return (
     <>
-      <div aria-hidden className="pointer-events-none absolute top-6 right-3 bottom-8 w-5" title={`repeat while ${condition}`}>
+      <div aria-hidden className="pointer-events-none absolute top-6 right-3 bottom-8 w-5">
         <div className="absolute inset-y-0 right-0 left-1 rounded-r-md border-2 border-l-0 border-ink/45" />
         <svg width="10" height="10" viewBox="0 0 10 10" className="absolute -top-[4px] -left-1 text-ink/60">
           <path d="M9 1 L1 5 L9 9" fill="none" stroke="currentColor" strokeWidth="1.5" />

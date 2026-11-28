@@ -28,7 +28,7 @@ test('dashboard: six status cards with counts and a queue of items', async ({ pa
   await expect(page).toHaveURL(new RegExp(`/p/${REPO}`))
   await expect(page.getByRole('heading', { level: 1, name: REPO })).toBeVisible()
 
-  const cards = page.getByRole('group', { name: 'Work items by status' }).getByRole('button')
+  const cards = page.getByRole('radiogroup', { name: 'Work items by status' }).getByRole('radio')
   await expect(cards).toHaveCount(6)
   for (const status of STATUSES) {
     const count = page.getByTestId(`kpi-${status}`)
@@ -102,7 +102,7 @@ test.describe('phone (390 × 844)', () => {
 
   test('dashboard: 3 × 2 status grid, item cards, no sideways scroll', async ({ page }) => {
     await page.goto(`/p/${REPO}`)
-    const cards = page.getByRole('group', { name: 'Work items by status' }).getByRole('button')
+    const cards = page.getByRole('radiogroup', { name: 'Work items by status' }).getByRole('radio')
     await expect(cards).toHaveCount(6)
     await expect(page.getByTestId('kpi-pending')).toHaveText(/^\d+$/)
     const boxes = await cards.evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).map((r) => [r.x, r.y]))

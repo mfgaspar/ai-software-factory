@@ -19,7 +19,10 @@ function screen(load: () => Promise<{ default: ComponentType }>) {
 
 const Connect = lazy(() => import('@/features/connect/ConnectScreen'))
 const Callback = lazy(() => import('@/features/connect/CallbackScreen'))
-const UiGallery = lazy(() => import('@/features/dev/UiGallery').then((m) => ({ default: m.UiGallery })))
+// Dev only: in a production build this is null and the gallery's chunk isn't emitted.
+const UiGallery = import.meta.env.DEV
+  ? lazy(() => import('@/features/dev/UiGallery').then((m) => ({ default: m.UiGallery })))
+  : null
 
 function Bare({ children }: { children: ReactNode }) {
   return <Suspense fallback={<ScreenSkeleton />}>{children}</Suspense>
@@ -59,7 +62,8 @@ export const routes: RouteObject[] = [
     errorElement: <RouteError />,
     children: [
       { path: '/callback', element: <Bare><Callback /></Bare> },
-      { path: '/dev/ui', element: <Bare><UiGallery /></Bare> },
+      // The UI kit gallery is a development page: not in production builds (web or desktop).
+      ...(UiGallery ? [{ path: '/dev/ui', element: <Bare><UiGallery /></Bare> }] : []),
       {
         element: <ConnectGate />,
         children: [{ path: '/connect', element: <Bare><Connect /></Bare> }],

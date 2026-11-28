@@ -54,7 +54,7 @@ describe('AppShell (desktop)', () => {
       expect.stringContaining('payments-api'),
     ])
     const billingAttention = fixtures.repoDashboard.counts.needs_attention.total
-    await waitFor(() => expect(within(items[0]).getByLabelText(`${billingAttention} need attention`)).toBeInTheDocument())
+    await waitFor(() => expect(within(items[0]).getByText(String(billingAttention))).toHaveTextContent(`${billingAttention} need attention`))
     expect(within(menu).getByRole('menuitem', { name: /New project/ })).toBeInTheDocument()
     await user.click(items[1])
     // Keeps the section and the date range.

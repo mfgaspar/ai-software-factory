@@ -31,12 +31,12 @@
       "bugs": 1
     }
   },
-  "spend_usd": 6.8937,
+  "spend_usd": 6.946,
   "attention": [
     {
       "id": "CB-6",
       "number": 6,
-      "repo_id": "repo_01M8FSTQJQ50VAG5AHVSRVD722",
+      "repo_id": "repo_01M8G5JA6H7GEJ9ZJPARB5KVC2",
       "type": "feature",
       "title": "Multi-currency invoices",
       "spec": "Invoice customers in their own currency (EUR, USD, GBP) using the daily ECB rate at invoice finalisation, and show the rate on the invoice. [demo:gate]",
@@ -47,11 +47,11 @@
       "source": "manual",
       "source_key": null,
       "created_by": "local",
-      "created_at": "2026-11-28T00:45:38.008407Z",
-      "updated_at": "2026-11-28T00:45:38.116737Z",
-      "feature_id": "feat_01M8FSTRY2G7WWAVR18FPSSH0V",
+      "created_at": "2026-11-28T04:10:45.285689Z",
+      "updated_at": "2026-11-28T04:10:45.401882Z",
+      "feature_id": "feat_01M8G5JBRQCHGPPHDF69AC2DRS",
       "run_ids": [
-        "run_01M8FSTRY2G7WWAVR18FPSSH0W"
+        "run_01M8G5JBRQCHGPPHDF69AC2DRT"
       ],
       "start_error": null,
       "abort_reason": null,
@@ -66,14 +66,15 @@
         "step_id": "clarify-gate",
         "role": "tech_lead"
       },
-      "run_id": "run_01M8FSTRY2G7WWAVR18FPSSH0W",
+      "run_id": "run_01M8G5JBRQCHGPPHDF69AC2DRT",
+      "run_status": "paused",
       "branch": "006-invoice-customers-own-currency",
       "current_step": "clarify-gate",
       "progress": {
         "step": 3,
         "of": 11
       },
-      "cost_usd": 0.2945,
+      "cost_usd": 0.2831,
       "diff": {
         "files": 2,
         "added": 38,
@@ -83,7 +84,7 @@
     {
       "id": "CB-7",
       "number": 7,
-      "repo_id": "repo_01M8FSTQJQ50VAG5AHVSRVD722",
+      "repo_id": "repo_01M8G5JA6H7GEJ9ZJPARB5KVC2",
       "type": "feature",
       "title": "Tax exemption certificates for B2B customers",
       "spec": "Business customers can upload a VAT exemption certificate; once approved, invoices apply the reverse-charge rule. [demo:gate]",
@@ -94,11 +95,11 @@
       "source": "manual",
       "source_key": null,
       "created_by": "local",
-      "created_at": "2026-11-28T00:45:38.234872Z",
-      "updated_at": "2026-11-28T00:45:38.356054Z",
-      "feature_id": "feat_01M8FSTS5JNDF8WJZSJV8YKKW3",
+      "created_at": "2026-11-28T04:10:45.534413Z",
+      "updated_at": "2026-11-28T04:10:45.652823Z",
+      "feature_id": "feat_01M8G5JC0JDB5TABF4G3SXSFGJ",
       "run_ids": [
-        "run_01M8FSTS5JNDF8WJZSJV8YKKW4"
+        "run_01M8G5JC0JDB5TABF4G3SXSFGK"
       ],
       "start_error": null,
       "abort_reason": null,
@@ -113,14 +114,15 @@
         "step_id": "clarify-gate",
         "role": "tech_lead"
       },
-      "run_id": "run_01M8FSTS5JNDF8WJZSJV8YKKW4",
+      "run_id": "run_01M8G5JC0JDB5TABF4G3SXSFGK",
+      "run_status": "paused",
       "branch": "007-business-customers-can-upload",
       "current_step": "clarify-gate",
       "progress": {
         "step": 3,
         "of": 11
       },
-      "cost_usd": 0.1379,
+      "cost_usd": 0.21140000000000003,
       "diff": {
         "files": 2,
         "added": 38,
@@ -130,7 +132,7 @@
     {
       "id": "CB-8",
       "number": 8,
-      "repo_id": "repo_01M8FSTQJQ50VAG5AHVSRVD722",
+      "repo_id": "repo_01M8G5JA6H7GEJ9ZJPARB5KVC2",
       "type": "feature",
       "title": "Dunning emails for failed payments",
       "spec": "After a failed renewal payment, email the customer on day 1, 3 and 7, then suspend the subscription on day 10. [demo:fail]",
@@ -141,11 +143,11 @@
       "source": "manual",
       "source_key": null,
       "created_by": "local",
-      "created_at": "2026-11-28T00:45:38.487338Z",
-      "updated_at": "2026-11-28T00:45:38.601787Z",
-      "feature_id": "feat_01M8FSTSD7CWGE349YM77F01JZ",
+      "created_at": "2026-11-28T04:10:45.818816Z",
+      "updated_at": "2026-11-28T04:10:45.936895Z",
+      "feature_id": "feat_01M8G5JC9FM2Y98E5ZM5BMGTV5",
       "run_ids": [
-        "run_01M8FSTSD7CWGE349YM77F01K0"
+        "run_01M8G5JC9FM2Y98E5ZM5BMGTV6"
       ],
       "start_error": null,
       "abort_reason": null,
@@ -156,14 +158,15 @@
       "status": "needs_attention",
       "reason": "step 'implement' failed: Engine error: API overloaded (529) after 3 retries; the session ended early",
       "waiting_for": null,
-      "run_id": "run_01M8FSTSD7CWGE349YM77F01K0",
+      "run_id": "run_01M8G5JC9FM2Y98E5ZM5BMGTV6",
+      "run_status": "failed",
       "branch": "008-after-failed-renewal-payment",
       "current_step": "implement",
       "progress": {
         "step": 9,
         "of": 11
       },
-      "cost_usd": 0.7531,
+      "cost_usd": 0.9127,
       "diff": {
         "files": 7,
         "added": 107,
@@ -173,7 +176,7 @@
     {
       "id": "CB-9",
       "number": 9,
-      "repo_id": "repo_01M8FSTQJQ50VAG5AHVSRVD722",
+      "repo_id": "repo_01M8G5JA6H7GEJ9ZJPARB5KVC2",
       "type": "bug",
       "title": "Credit notes not applied to the next invoice",
       "spec": "An open credit note is ignored when the next invoice is finalised; its balance should reduce the invoice total. [demo:fail]",
@@ -184,11 +187,11 @@
       "source": "manual",
       "source_key": null,
       "created_by": "local",
-      "created_at": "2026-11-28T00:45:38.724963Z",
-      "updated_at": "2026-11-28T00:45:38.833200Z",
-      "feature_id": "feat_01M8FSTSMFH77SASNF609H0BBW",
+      "created_at": "2026-11-28T04:10:46.071673Z",
+      "updated_at": "2026-11-28T04:10:46.184825Z",
+      "feature_id": "feat_01M8G5JCH6KT012C5N1GE1N3V7",
       "run_ids": [
-        "run_01M8FSTSMFH77SASNF609H0BBX"
+        "run_01M8G5JCH74JPJ7GDP7W2X1ZQX"
       ],
       "start_error": null,
       "abort_reason": null,
@@ -199,14 +202,15 @@
       "status": "needs_attention",
       "reason": "step 'fix' failed: Engine error: the session exceeded its max turns (40)",
       "waiting_for": null,
-      "run_id": "run_01M8FSTSMFH77SASNF609H0BBX",
+      "run_id": "run_01M8G5JCH74JPJ7GDP7W2X1ZQX",
+      "run_status": "failed",
       "branch": "009-open-credit-note-ignored",
       "current_step": "fix",
       "progress": {
         "step": 3,
         "of": 5
       },
-      "cost_usd": 0.1749,
+      "cost_usd": 0.0789,
       "diff": {
         "files": 2,
         "added": 29,

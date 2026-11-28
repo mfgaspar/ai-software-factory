@@ -1,12 +1,13 @@
 import type { WorkItem } from '@/api/types'
 import { cn } from '@/lib/cn'
 import { formatUsd } from '@/shell/format'
-import { Badge, Progress } from '@/ui'
+import { Badge, Progress, STATUS_META, Tip } from '@/ui'
 
 /** `P0` in critical ink as text only (never a red fill); P1/P2 neutral outline. */
 export function PriorityBadge({ priority }: { priority: WorkItem['priority'] }) {
   return (
-    <Badge variant="outline" className={cn(priority === 'P0' && 'border-critical/40 text-critical-ink')} title={`Priority ${priority}`}>
+    <Badge variant="outline" className={cn(priority === 'P0' && 'border-critical/40 text-critical-ink')}>
+      <span className="sr-only">Priority </span>
       {priority}
     </Badge>
   )
@@ -38,7 +39,7 @@ export function StageCell({ item, className }: { item: WorkItem; className?: str
         value={p ? p.step : 0}
         max={p?.of || 1}
         valueText={p ? `${p.step}/${p.of}` : undefined}
-        tone={item.status === 'buggy' ? 'critical' : item.status === 'completed' ? 'positive' : 'ink'}
+        tone={STATUS_META[item.status].progress}
       />
     </div>
   )
@@ -65,8 +66,9 @@ export function ReasonLine({ item, className }: { item: WorkItem; className?: st
   const text = item.start_error ?? item.reason
   if (!text) return null
   return (
-    <p className={cn('line-clamp-2 max-w-64 text-xs text-muted', className)} title={text}>
-      {text}
-    </p>
+    // Clamped to two lines; the whole text is in the DOM for screen readers, the Tip shows it on hover.
+    <Tip content={text}>
+      <p className={cn('line-clamp-2 max-w-64 text-xs text-muted', className)}>{text}</p>
+    </Tip>
   )
 }

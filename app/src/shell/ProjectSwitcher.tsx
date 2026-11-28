@@ -70,10 +70,9 @@ export function ProjectSwitcher({ allowNew = true, className }: { allowNew?: boo
                   <Badge
                     variant={attention > 0 ? 'attention' : 'neutral'}
                     className="ml-auto tabular-nums"
-                    aria-label={`${attention} need attention`}
-                    title={`${attention} need attention`}
                   >
                     {attention}
+                    <span className="sr-only"> need attention</span>
                   </Badge>
                 )}
               </DropdownMenuRadioItem>

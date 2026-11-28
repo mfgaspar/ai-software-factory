@@ -204,6 +204,8 @@ export interface WorkItem {
   waiting_for: WaitingFor | null
   /** The latest run. */
   run_id: string | null
+  /** The latest run's status (null before the first run). */
+  run_status: RunStatus | null
   branch: string | null
   current_step: string | null
   progress: Progress | null
