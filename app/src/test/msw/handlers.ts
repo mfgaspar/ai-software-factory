@@ -196,6 +196,19 @@ export function createHandlers(base = DEMO_URL): HttpHandler[] {
       HttpResponse.json({ ...fixtures.settingsRepo, ...((await request.json()) as object) }),
     ),
     http.get(u('/repos/:repo/members'), () => HttpResponse.json(fixtures.members)),
+    // the path names a signed-in user's id or an email; the body is {role}
+    http.put(u('/repos/:repo/members/:who'), async ({ request, params }) => {
+      const who = String(params.who)
+      const { role } = (await request.json()) as { role: Member['role'] }
+      const found = fixtures.members.find((m) => m.user_id === who || m.email === who)
+      const byEmail = who.includes('@')
+      return HttpResponse.json(
+        found
+          ? { ...found, role }
+          : { user_id: byEmail ? null : who, email: byEmail ? who : null, name: null, role, pending: byEmail },
+      )
+    }),
+    http.delete(u('/repos/:repo/members/:who'), ({ params }) => HttpResponse.json({ removed: params.who })),
     http.get(u('/repos/:repo/brainstorm'), () => HttpResponse.json(fixtures.brainstorm)),
     http.get(u('/repos/:repo/brainstorm/messages'), () => HttpResponse.json([])),
     http.get(u('/repos/:repo/clarity'), () => HttpResponse.json(fixtures.clarity)),

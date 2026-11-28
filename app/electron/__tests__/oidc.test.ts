@@ -1,7 +1,16 @@
 // @vitest-environment node
+import net from 'node:net'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { clearDiscoveryCache } from '../../src/api/oidc'
-import { callbackPage, parseCallback, refresh, signIn, startLoopback } from '../oidc'
+import {
+  CALLBACK_PORT,
+  PORT_BUSY_MESSAGE,
+  callbackPage,
+  parseCallback,
+  refresh,
+  signIn,
+  startLoopback,
+} from '../oidc'
 
 const ISSUER = 'http://dex.test/dex'
 const discovery = {
@@ -50,6 +59,18 @@ function browser(answer: (params: URLSearchParams) => Record<string, string>) {
   return { openExternal, seen }
 }
 
+/** Is something listening on the callback port? (A bare TCP connect, so no pooled socket.) */
+function listening(): Promise<boolean> {
+  return new Promise((resolve) => {
+    const socket = net.connect(CALLBACK_PORT, '127.0.0.1')
+    socket.once('connect', () => {
+      socket.destroy()
+      resolve(true)
+    })
+    socket.once('error', () => resolve(false))
+  })
+}
+
 afterEach(() => clearDiscoveryCache())
 
 describe('parseCallback', () => {
@@ -93,7 +114,8 @@ describe('signIn (loopback PKCE)', () => {
     expect(a.searchParams.get('client_id')).toBe('compose-desktop')
     expect(a.searchParams.get('scope')).toBe('openid offline_access')
     expect(a.searchParams.get('code_challenge_method')).toBe('S256')
-    expect(a.searchParams.get('redirect_uri')).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/callback$/)
+    // The fixed callback the Dex configs register (Dex matches redirect URIs exactly).
+    expect(a.searchParams.get('redirect_uri')).toBe('http://127.0.0.1:53682/callback')
     const form = dex.calls[0]
     expect(form.get('grant_type')).toBe('authorization_code')
     expect(form.get('code')).toBe('the-code')
@@ -123,6 +145,35 @@ describe('signIn (loopback PKCE)', () => {
     ).rejects.toThrow('Code expired')
   })
 
+  it('cancels a sign-in still waiting, and the new one gets the port', async () => {
+    const dex = dexFetch({ id_token: jwt({ exp: 2_000_000_000 }) })
+    const first = signIn(
+      { issuer: ISSUER, clientId: 'c', scopes: ['openid'] },
+      { openExternal: async () => {}, fetch: dex.fetch },
+    )
+    const rejected = expect(first).rejects.toThrow(/cancelled/)
+    await vi.waitFor(() => expect(listening()).resolves.toBe(true)) // the first one listens
+    const b = browser((p) => ({ code: 'c2', state: p.get('state')! }))
+    const second = signIn({ issuer: ISSUER, clientId: 'c', scopes: ['openid'] }, { openExternal: b.openExternal, fetch: dex.fetch })
+    await rejected
+    await expect(second).resolves.toMatchObject({ expiresAt: 2_000_000_000_000 })
+  })
+
+  it('says so when the callback port is busy', async () => {
+    const blocker = net.createServer()
+    await new Promise<void>((resolve) => blocker.listen(CALLBACK_PORT, '127.0.0.1', resolve))
+    try {
+      const dex = dexFetch({})
+      const openExternal = vi.fn(async () => {})
+      await expect(
+        signIn({ issuer: ISSUER, clientId: 'c', scopes: ['openid'] }, { openExternal, fetch: dex.fetch }),
+      ).rejects.toThrow(PORT_BUSY_MESSAGE)
+      expect(openExternal).not.toHaveBeenCalled()
+    } finally {
+      await new Promise((r) => blocker.close(r))
+    }
+  })
+
   it('times out when the browser never comes back', async () => {
     const dex = dexFetch({})
     await expect(
@@ -137,11 +188,13 @@ describe('signIn (loopback PKCE)', () => {
 describe('startLoopback', () => {
   it('404s stray requests and keeps waiting, then closes after the callback', async () => {
     const loop = await startLoopback('s1', 5000)
+    expect(loop.redirectUri).toBe(`http://127.0.0.1:${CALLBACK_PORT}/callback`)
     const base = loop.redirectUri.replace('/callback', '')
     expect((await fetch(`${base}/favicon.ico`)).status).toBe(404)
     expect((await fetch(`${loop.redirectUri}?code=k&state=s1`)).status).toBe(200)
     await expect(loop.code).resolves.toBe('k')
     await expect(fetch(`${loop.redirectUri}?code=k2&state=s1`)).rejects.toThrow()
+    await loop.closed
   })
 })
 

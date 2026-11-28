@@ -192,6 +192,7 @@ describe('Import tab', () => {
     const { router } = renderApp(null, { route: `${NEW}?tab=import` })
     await waitFor(() => expect(screen.getByTestId('board')).toHaveTextContent(`Jira · ${fixtures.backlog.board}`))
     expect(screen.getByText('Sample data')).toBeInTheDocument()
+    expect(screen.getByText('Not connected')).toBeInTheDocument()
     const button = screen.getByRole('button', { name: 'Import Selected (0) to Queue' })
     expect(button).toBeDisabled()
     await user.click(await screen.findByRole('checkbox', { name: `Select ${items[0].source_key}` }))

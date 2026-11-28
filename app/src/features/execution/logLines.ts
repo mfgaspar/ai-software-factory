@@ -1,4 +1,5 @@
 import type { AuditEntry, RunEvent } from '@/api/types'
+import { PROVIDERS } from '@/features/work-item-new/meta'
 import type { TerminalLine } from '@/ui'
 
 /*
@@ -164,7 +165,7 @@ function sentence(action: string): string {
   return s.charAt(0).toUpperCase() + s.slice(1)
 }
 
-/** `Answered the gate: approve`, `Aborted it: wrong spec`, `Denied: approve`. */
+/** `Answered the gate: approve`, `Aborted it: wrong spec`, `Imported from Jira ENG-102`, `Denied: approve`. */
 export function describeAudit(entry: AuditEntry): string {
   const d = entry.detail ?? {}
   if (entry.action.startsWith('denied:')) return `Was refused: ${entry.action.slice('denied:'.length)}`
@@ -172,6 +173,12 @@ export function describeAudit(entry: AuditEntry): string {
   if (entry.action === 'work_item_gate' && typeof d.choice === 'string') return `${base}: ${d.choice}`
   if (entry.action === 'work_item_abort' && typeof d.reason === 'string') return `${base}: ${d.reason}`
   if (entry.action === 'work_item_start' && d.auto) return `${base} (auto start)`
+  // An import writes one work_item_create per item: {source, source_key, import: true}.
+  if (entry.action === 'work_item_create' && d.import) {
+    const provider = PROVIDERS.find((p) => p.value === d.source)?.short ?? (typeof d.source === 'string' ? d.source : null)
+    const from = [provider, typeof d.source_key === 'string' ? d.source_key : null].filter(Boolean).join(' ')
+    return from ? `Imported from ${from}` : 'Imported it'
+  }
   return base
 }
 

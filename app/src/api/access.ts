@@ -2,15 +2,12 @@ import { useCallback } from 'react'
 import { useMe } from './queries'
 import type { Me, Role } from './types'
 
-/** The server's actions (compose.access.principal.Action). */
-export type AccessAction =
-  | 'view'
-  | 'work'
-  | 'approve'
-  | 'manage_members'
-  | 'repo_settings'
-  | 'read_repo_audit'
-  | 'admin'
+/**
+ * The server's actions (compose.access.principal.Action) that can be refused. The server's
+ * `read_repo_audit` is left out: it is never refused, it only decides how much of a repo's
+ * audit someone sees (seesWholeRepoAudit).
+ */
+export type AccessAction = 'view' | 'work' | 'approve' | 'manage_members' | 'repo_settings' | 'admin'
 
 export interface Access {
   allowed: boolean
@@ -28,7 +25,6 @@ const NEEDS: Record<AccessAction, Role | 'admin' | null> = {
   approve: 'tech_lead',
   manage_members: 'superuser',
   repo_settings: 'superuser',
-  read_repo_audit: 'superuser',
   admin: 'admin',
 }
 
@@ -38,7 +34,6 @@ const LABEL: Record<AccessAction, string> = {
   approve: 'Approving',
   manage_members: 'Managing members',
   repo_settings: 'Changing repo settings',
-  read_repo_audit: 'Reading the audit',
   admin: 'This',
 }
 
@@ -62,6 +57,14 @@ export function canDo(me: Me | null | undefined, action: AccessAction, repo?: st
   const held = repo ? [me.repos[repo]].filter(Boolean) : Object.values(me.repos)
   const ok = held.some((r) => ROLE_RANK[r as Role] >= ROLE_RANK[needed])
   return ok ? { allowed: true, reason: null } : { allowed: false, reason: refusal(action, repo) }
+}
+
+/**
+ * Whether `me` sees every audit entry of `repo` (a repo name): an Admin or a Superuser there
+ * does; anyone else filtering by that repo gets only their own entries in it.
+ */
+export function seesWholeRepoAudit(me: Me | null | undefined, repo: string): boolean {
+  return !!me && (me.admin || me.repos[repo] === 'superuser')
 }
 
 /**

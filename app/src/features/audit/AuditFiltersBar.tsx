@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { refusal, useCan } from '@/api/access'
+import { useCan } from '@/api/access'
 import { useRepos, useUsers } from '@/api/queries'
 import {
   Button,
@@ -45,8 +45,8 @@ export function AuditFiltersBar({ f }: { f: Filters }) {
   const users = useUsers({ enabled: usersAllowed })
   const { values, set } = f
 
-  const readableRepos = (repos.data ?? []).filter((r) => me?.admin || me?.repos[r.name] === 'superuser')
-  const repoReason = readableRepos.length ? undefined : refusal('read_repo_audit')
+  // Every project is offered; where the person isn't Superuser they see only their own entries.
+  const repoHint = me && !me.admin ? 'Where you aren’t Superuser you see only your own entries' : undefined
 
   const known = new Set<string>([...SYSTEM_ACTORS, ...(users.data ?? []).map((u) => u.id)])
   const [otherOpen, setOtherOpen] = useState(false)
@@ -58,14 +58,14 @@ export function AuditFiltersBar({ f }: { f: Filters }) {
     <div className="grid grid-cols-2 items-end gap-3 lg:grid-cols-[repeat(6,minmax(0,1fr))_auto]">
       <Field label="Project">
         <Select value={values.repo || ALL} onValueChange={(v) => set({ repo: v === ALL ? null : v })}>
-          <Tip content={repoReason}>
-            <SelectTrigger disabled={!!repoReason} aria-label="Project" className={TRIGGER}>
+          <Tip content={repoHint}>
+            <SelectTrigger aria-label="Project" className={TRIGGER}>
               <SelectValue />
             </SelectTrigger>
           </Tip>
           <SelectContent>
             <SelectItem value={ALL}>All projects</SelectItem>
-            {readableRepos.map((r) => (
+            {(repos.data ?? []).map((r) => (
               <SelectItem key={r.id} value={r.name}>
                 {r.name}
               </SelectItem>

@@ -2,6 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { formatUsd } from '@/shell/format'
 import { DEMO_URL, fixtures } from '@/test/msw/handlers'
 import { server } from '@/test/msw/server'
 import { renderApp } from '@/test/render'
@@ -53,7 +54,7 @@ describe('DashboardScreen (desktop)', () => {
     expect(within(strip).getByRole('button', { name: /^Pending/ })).toHaveTextContent('3 features · 3 bugs')
     expect(within(strip).getByRole('button', { name: /^Needs Attention/ })).toHaveTextContent('4')
     expect(within(strip).getByRole('button', { name: /^Buggy/ })).toHaveTextContent('1 feature · 1 bug')
-    expect(screen.getByTestId('repo-spend')).toHaveTextContent('$6.03')
+    expect(screen.getByTestId('repo-spend')).toHaveTextContent(formatUsd(fixtures.repoDashboard.spend_usd))
     expect(screen.getByRole('tab', { name: /All\s*19/ })).toHaveAttribute('aria-selected', 'true')
 
     const attention = screen.getByRole('region', { name: 'Needs your attention' })

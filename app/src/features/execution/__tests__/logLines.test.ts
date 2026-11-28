@@ -77,6 +77,13 @@ describe('audit', () => {
     expect(describeAudit(entry('work_item_abort', { reason: 'wrong spec' }))).toBe('Aborted it: wrong spec')
     expect(describeAudit(entry('denied:approve'))).toBe('Was refused: approve')
     expect(describeAudit(entry('work_item_frobnicate'))).toBe('Frobnicate')
+    expect(describeAudit(entry('work_item_create', { source: 'jira', source_key: 'ENG-102', import: true }))).toBe(
+      'Imported from Jira ENG-102',
+    )
+    expect(describeAudit(entry('work_item_create', { source: 'azure_devops', source_key: 'AB#7', import: true }))).toBe(
+      'Imported from Azure DevOps AB#7',
+    )
+    expect(describeAudit(entry('work_item_create'))).toBe('Created the work item')
   })
 
   it('knows when the gate passed', () => {

@@ -659,6 +659,8 @@ def bug_fix(c: Ctx) -> Script:
 
 
 def bug_test(c: Ctx) -> Script:
+    # Ends like the real skill: converged-check fails the run on "RESULT: failed". It only
+    # runs once the tests pass (a [demo:unconverged] bug fails at converged-check before it).
     return Script(
         [
             c.bash(TEST_COMMAND, "Ran 6 tests in 0.003s\n\nOK"),
@@ -666,7 +668,7 @@ def bug_test(c: Ctx) -> Script:
             c.say("Verified: the regression test passes and nothing else broke."),
             c.cost(0.02, 0.1),
         ],
-        final_text="Verified",
+        final_text="The regression test passes and nothing else broke.\n\nRESULT: verified",
     )
 
 
@@ -1847,9 +1849,9 @@ class Seeder:
                       json={"test_command": TEST_COMMAND, "default_engine": "claude"})  # fmt: skip
         for email, role in (("ana.silva@example.com", "tech_lead"),
                             ("rui.costa@example.com", "member")):  # fmt: skip
-            self.call("PUT", f"/repos/{BILLING}/members", json={"email": email, "role": role})
-        self.call("PUT", f"/repos/{PAYMENTS}/members",
-                  json={"email": "ana.silva@example.com", "role": "superuser"})  # fmt: skip
+            self.call("PUT", f"/repos/{BILLING}/members/{email}", json={"role": role})
+        self.call("PUT", f"/repos/{PAYMENTS}/members/ana.silva@example.com",
+                  json={"role": "superuser"})  # fmt: skip
 
     def item(self, repo: str, key: str) -> dict[str, Any]:
         found: dict[str, Any] = self.call("GET", f"/repos/{repo}/work-items/{key}")

@@ -54,7 +54,7 @@ import type {
   ServerInfo,
   ServerSettings,
   ServerSettingsBody,
-  SetMemberBody,
+  SetMemberArgs,
   StartBrainstormBody,
   StartBuildBody,
   StartClarityBody,
@@ -507,10 +507,13 @@ export const useMembers = (repo: string | undefined) =>
   useApiQuery<Member[]>((s) => qk.members(s, repo ?? ''), `${repoPath(repo ?? '')}/members`, { enabled: !!repo })
 
 export function useSetMember(repo: string) {
-  return useApiMutation((api, body: SetMemberBody) => api.put<Member>(`${repoPath(repo)}/members`, body), {
-    errorTitle: "Couldn't change the role",
-    invalidate: (s) => [qk.members(s, repo), qk.me(s)],
-  })
+  return useApiMutation(
+    (api, { who, role }: SetMemberArgs) => api.put<Member>(`${repoPath(repo)}/members/${enc(who)}`, { role }),
+    {
+      errorTitle: "Couldn't change the role",
+      invalidate: (s) => [qk.members(s, repo), qk.me(s)],
+    },
+  )
 }
 
 /** `who` is a user id or an email. */

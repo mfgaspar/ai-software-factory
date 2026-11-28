@@ -1,20 +1,27 @@
 /*
  * Desktop sign-in: the OAuth 2.0 loopback flow for native apps (RFC 8252) with PKCE, run in the
  * main process. The system browser goes to Dex; Dex redirects to
- * http://127.0.0.1:<random port>/callback where a one-shot server takes the code; the code is
+ * http://127.0.0.1:53682/callback where a one-shot server takes the code; the code is
  * exchanged with Node's fetch (no CORS). Tokens come back in the renderer's TokenSet shape,
  * built by the same helpers the web flow uses (src/api/oidc.ts).
+ *
+ * The port is fixed: Dex matches redirect URIs exactly (it has no any-port loopback rule), and
+ * the compose-desktop client registers http://127.0.0.1:53682/callback (and the localhost
+ * spelling) in deploy/docker-compose/dex.yml and the Kubernetes and Helm Dex configs.
  *
  * No Electron imports: the browser opener is passed in, so this is unit-testable.
  */
 import http from 'node:http'
-import type { AddressInfo } from 'node:net'
 import type { DesktopRefreshOptions, DesktopSignInOptions, TokenSet } from '../src/platform/bridge'
 import { authorizeUrl, discover, exchangeCode, refreshTokens } from '../src/api/oidc'
 import { createPkce } from '../src/api/pkce'
 
 export const SIGN_IN_TIMEOUT_MS = 5 * 60_000
 export const CALLBACK_PATH = '/callback'
+/** The callback port every Dex config registers for compose-desktop. */
+export const CALLBACK_PORT = 53682
+export const REDIRECT_URI = `http://127.0.0.1:${CALLBACK_PORT}${CALLBACK_PATH}`
+export const PORT_BUSY_MESSAGE = `Another sign-in is in progress or port ${CALLBACK_PORT} is in use. Finish or close it, then sign in again.`
 
 export type CallbackOutcome =
   | { kind: 'code'; code: string }
@@ -67,10 +74,19 @@ export interface LoopbackServer {
   /** Resolves with the code; rejects on an error answer, timeout or close(). */
   code: Promise<string>
   close(): void
+  /** Resolves once the listener is gone and the port is free again. */
+  closed: Promise<void>
 }
 
-/** One-shot callback server on 127.0.0.1, a random port. */
-export async function startLoopback(state: string, timeoutMs = SIGN_IN_TIMEOUT_MS): Promise<LoopbackServer> {
+/**
+ * One-shot callback server on 127.0.0.1:53682 (`port` is for tests). Rejects with
+ * PORT_BUSY_MESSAGE when the port is taken, by another sign-in or another program.
+ */
+export async function startLoopback(
+  state: string,
+  timeoutMs = SIGN_IN_TIMEOUT_MS,
+  port = CALLBACK_PORT,
+): Promise<LoopbackServer> {
   let settle!: { resolve: (code: string) => void; reject: (e: Error) => void }
   const code = new Promise<string>((resolve, reject) => {
     settle = { resolve, reject }
@@ -94,7 +110,7 @@ export async function startLoopback(state: string, timeoutMs = SIGN_IN_TIMEOUT_M
       .end(callbackPage(ok, ok ? undefined : outcome.message))
     finish(ok ? null : new Error(outcome.message), ok ? outcome.code : undefined)
   })
-  const timer = setTimeout(() => finish(new Error('Sign-in timed out. Sign in again.')), timeoutMs)
+  const closed = new Promise<void>((resolve) => server.once('close', () => resolve()))
   function finish(err: Error | null, value?: string) {
     if (done) return
     done = true
@@ -105,14 +121,18 @@ export async function startLoopback(state: string, timeoutMs = SIGN_IN_TIMEOUT_M
     else settle.resolve(value!)
   }
   await new Promise<void>((resolve, reject) => {
-    server.once('error', reject)
-    server.listen(0, '127.0.0.1', () => resolve())
+    server.once('error', (e: NodeJS.ErrnoException) =>
+      reject(e.code === 'EADDRINUSE' ? new Error(PORT_BUSY_MESSAGE) : e),
+    )
+    server.listen(port, '127.0.0.1', () => resolve())
   })
-  const { port } = server.address() as AddressInfo
+  // Only after listen: a busy port mustn't leave a timer behind. finish() can't run before this.
+  const timer = setTimeout(() => finish(new Error('Sign-in timed out. Sign in again.')), timeoutMs)
   return {
     redirectUri: `http://127.0.0.1:${port}${CALLBACK_PATH}`,
     code,
     close: () => finish(new Error('Sign-in was cancelled.')),
+    closed,
   }
 }
 
@@ -124,12 +144,20 @@ export interface FlowDeps {
 
 let active: LoopbackServer | null = null
 
-/** Run the whole sign-in. Starting a new one cancels any sign-in still waiting. */
+/**
+ * Run the whole sign-in. Starting a new one cancels any sign-in still waiting and waits for
+ * its listener to free the port.
+ */
 export async function signIn(opts: DesktopSignInOptions, deps: FlowDeps): Promise<TokenSet> {
   const doFetch = deps.fetch ?? fetch
   const config = await discover(opts.issuer, doFetch)
   const pkce = await createPkce()
-  active?.close()
+  if (active) {
+    const previous = active
+    active = null
+    previous.close()
+    await previous.closed
+  }
   const loop = await startLoopback(pkce.state, deps.timeoutMs)
   active = loop
   try {

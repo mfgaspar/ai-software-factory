@@ -1,4 +1,4 @@
-import type { Scores } from '@/api/types'
+import type { PassCount, Scores } from '@/api/types'
 import { cn } from '@/lib/cn'
 import { Badge, Panel, Tip } from '@/ui'
 
@@ -20,7 +20,7 @@ function TierBadge({ tier }: { tier: string }) {
   return <Badge variant={TIER[tier] ?? 'neutral'}>{tier} risk</Badge>
 }
 
-function Row({ label, passed, total }: { label: string; passed: number; total: number }) {
+function Row({ label, passed, total }: { label: string } & PassCount) {
   const ok = passed === total
   return (
     <tr className="border-b border-line last:border-0">
@@ -37,32 +37,25 @@ function Row({ label, passed, total }: { label: string; passed: number; total: n
   )
 }
 
-/** Verification evidence: only rendered for Completed items (FR-07.1). Always placeholder. */
+/**
+ * Verification evidence: only rendered for Completed items (FR-07.1). Each panel shows the
+ * Placeholder badge its part of the scores carries (today all three, always).
+ */
 export function Evidence({ scores, className }: { scores: Scores; className?: string }) {
   const t = scores.tests
   return (
     <div className={cn('flex flex-col gap-4', className)}>
-      <Panel title="Test execution matrix" actions={<PlaceholderBadge />}>
+      <Panel title="Test execution matrix" actions={t.placeholder && <PlaceholderBadge />}>
         <table className="w-full font-mono text-xs">
           <tbody>
             <Row label="Unit tests" {...t.unit} />
             <Row label="Integration" {...t.integration} />
             <Row label="E2E tests" {...t.e2e} />
-            <tr>
-              <th scope="row" className="py-2 text-left font-normal">
-                Security / Lint
-              </th>
-              <td />
-              <td className="py-2 pl-3 text-right">
-                <Badge variant={t.security_lint.passed ? 'positive' : 'critical'}>
-                  {t.security_lint.passed ? 'passed' : 'failed'}
-                </Badge>
-              </td>
-            </tr>
+            <Row label="Security / Lint" {...t.security_lint} />
           </tbody>
         </table>
       </Panel>
-      <Panel title="Merge danger score" actions={<PlaceholderBadge />}>
+      <Panel title="Merge danger score" actions={scores.merge_danger.placeholder && <PlaceholderBadge />}>
         <div className="flex items-end justify-between gap-3">
           <p className="font-mono text-display font-bold tabular-nums">
             {scores.merge_danger.score}
@@ -71,7 +64,7 @@ export function Evidence({ scores, className }: { scores: Scores; className?: st
           <TierBadge tier={scores.merge_danger.tier} />
         </div>
       </Panel>
-      <Panel title="Blast radius" actions={<PlaceholderBadge />}>
+      <Panel title="Blast radius" actions={scores.blast_radius.placeholder && <PlaceholderBadge />}>
         <div className="flex items-end justify-between gap-3">
           <p className="font-mono text-display font-bold tabular-nums">
             {scores.blast_radius.services}

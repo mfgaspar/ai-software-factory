@@ -123,9 +123,12 @@ function cardFrom(
   }
 }
 
-/** Group top-level ids into stages (the design's five when they match, else one per step). */
+/**
+ * Group top-level ids into stages (the design's five when they match, else one per step).
+ * `converged-check` alone doesn't count as a match: the bugfix workflows end with one too.
+ */
 export function stagesFor(topIds: string[]): { label: string; ids: string[] }[] {
-  const known = new Set(STAGES.flatMap((s) => s.ids))
+  const known = new Set(STAGES.flatMap((s) => s.ids).filter((id) => id !== 'converged-check'))
   const matches = topIds.some((id) => known.has(id))
   const out: { name: string; ids: string[] }[] = []
   if (matches) {

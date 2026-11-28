@@ -1,12 +1,12 @@
 {
   "entries": [
     {
-      "id": "aud_01M8FKY4KGZ4B78YCTSW4YRYPJ",
-      "ts": "2026-11-27T23:02:36.912758Z",
+      "id": "aud_01M8FSWDT974SXY8GHC1E9ZSCD",
+      "ts": "2026-11-28T00:46:32.265422Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_import",
-      "repo_id": "repo_01M8FKWF0JDHGE6MGQFZAFSQK2",
+      "repo_id": "repo_01M8FSTQJQ50VAG5AHVSRVD722",
       "work_item_id": null,
       "run_id": null,
       "detail": {
@@ -19,12 +19,44 @@
       "result": "ok"
     },
     {
-      "id": "aud_01M8FKY4KDA3V4SVSE4GPD4240",
-      "ts": "2026-11-27T23:02:36.909801Z",
+      "id": "aud_01M8FSWDT974SXY8GHC1E9ZSCC",
+      "ts": "2026-11-28T00:46:32.265395Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_create",
-      "repo_id": "repo_01M8FKWF0JDHGE6MGQFZAFSQK2",
+      "repo_id": "repo_01M8FSTQJQ50VAG5AHVSRVD722",
+      "work_item_id": "CB-22",
+      "run_id": null,
+      "detail": {
+        "source": "jira",
+        "source_key": "ENG-105",
+        "import": true
+      },
+      "result": "ok"
+    },
+    {
+      "id": "aud_01M8FSWDT974SXY8GHC1E9ZSCB",
+      "ts": "2026-11-28T00:46:32.265361Z",
+      "actor_id": "local",
+      "actor_name": "local",
+      "action": "work_item_create",
+      "repo_id": "repo_01M8FSTQJQ50VAG5AHVSRVD722",
+      "work_item_id": "CB-21",
+      "run_id": null,
+      "detail": {
+        "source": "jira",
+        "source_key": "ENG-102",
+        "import": true
+      },
+      "result": "ok"
+    },
+    {
+      "id": "aud_01M8FSWDT7PG1NX0DMW2TYBZ01",
+      "ts": "2026-11-28T00:46:32.263343Z",
+      "actor_id": "local",
+      "actor_name": "local",
+      "action": "work_item_create",
+      "repo_id": "repo_01M8FSTQJQ50VAG5AHVSRVD722",
       "work_item_id": "CB-20",
       "run_id": null,
       "detail": {
@@ -34,12 +66,12 @@
       "result": "ok"
     },
     {
-      "id": "aud_01M8FKY4KBYPMCH81WW80QZWRQ",
-      "ts": "2026-11-27T23:02:36.907677Z",
+      "id": "aud_01M8FSWDT5SNV507Z2J5ZGT7QV",
+      "ts": "2026-11-28T00:46:32.261562Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_create",
-      "repo_id": "repo_01M8FKWF0JDHGE6MGQFZAFSQK2",
+      "repo_id": "repo_01M8FSTQJQ50VAG5AHVSRVD722",
       "work_item_id": "CB-19",
       "run_id": null,
       "detail": {
@@ -49,8 +81,8 @@
       "result": "ok"
     },
     {
-      "id": "aud_01M8FKY4KAGMZ32DXA6VATVKFZ",
-      "ts": "2026-11-27T23:02:36.906440Z",
+      "id": "aud_01M8FSWDT4Y5H36SSG0AG2WDMH",
+      "ts": "2026-11-28T00:46:32.260344Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "server_settings",
@@ -63,14 +95,14 @@
       "result": "ok"
     },
     {
-      "id": "aud_01M8FKWTYFGN6YZBQ1ANT7V4ED",
-      "ts": "2026-11-27T23:01:54.255468Z",
+      "id": "aud_01M8FSV2JB17W9KPANGNKXBKD8",
+      "ts": "2026-11-28T00:45:47.979111Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_gate",
-      "repo_id": "repo_01M8FKWF3VYN5QT4ZMWQVN8NK9",
+      "repo_id": "repo_01M8FSTQNZ3ENER1EFVAAKMYAC",
       "work_item_id": "CB-16",
-      "run_id": "run_01M8FKWJNRZS1F2Q6502KDNG78",
+      "run_id": "run_01M8FSTTYCTEHG52DB4MC66SFX",
       "detail": {
         "step_id": "clarify-gate",
         "choice": "approve",
@@ -79,14 +111,14 @@
       "result": "ok"
     },
     {
-      "id": "aud_01M8FKWT25BGJ1D0EBX1RG1V7N",
-      "ts": "2026-11-27T23:01:53.349849Z",
+      "id": "aud_01M8FSV28GYXPE90CCD8GWG6WK",
+      "ts": "2026-11-28T00:45:47.664729Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_gate",
-      "repo_id": "repo_01M8FKWF0JDHGE6MGQFZAFSQK2",
+      "repo_id": "repo_01M8FSTQJQ50VAG5AHVSRVD722",
       "work_item_id": "CB-12",
-      "run_id": "run_01M8FKWJ4D0Q47RYR1JR8QNM43",
+      "run_id": "run_01M8FSTTC5JE0B8D5H4HQYZEXN",
       "detail": {
         "step_id": "clarify-gate",
         "choice": "approve",
@@ -95,14 +127,14 @@
       "result": "ok"
     },
     {
-      "id": "aud_01M8FKWSNQCV8N9FM1P89AYY31",
-      "ts": "2026-11-27T23:01:52.951215Z",
+      "id": "aud_01M8FSV1SMC14283JNDZYA0AWC",
+      "ts": "2026-11-28T00:45:47.188382Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_gate",
-      "repo_id": "repo_01M8FKWF0JDHGE6MGQFZAFSQK2",
+      "repo_id": "repo_01M8FSTQJQ50VAG5AHVSRVD722",
       "work_item_id": "CB-4",
-      "run_id": "run_01M8FKWG2KD54QCSWN02RAA9FW",
+      "run_id": "run_01M8FSTRG9Q503V2RST15R6CW8",
       "detail": {
         "step_id": "clarify-gate",
         "choice": "approve",
@@ -111,30 +143,14 @@
       "result": "ok"
     },
     {
-      "id": "aud_01M8FKWS96X6HXSF6R77CRD2F5",
-      "ts": "2026-11-27T23:01:52.550797Z",
+      "id": "aud_01M8FSV15DPFRNFX0TJR3K3KAX",
+      "ts": "2026-11-28T00:45:46.541702Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_gate",
-      "repo_id": "repo_01M8FKWF0JDHGE6MGQFZAFSQK2",
-      "work_item_id": "CB-8",
-      "run_id": "run_01M8FKWH1HYARBKKSP8TD9MKC0",
-      "detail": {
-        "step_id": "clarify-gate",
-        "choice": "approve",
-        "note": "Clarifications match what finance asked for."
-      },
-      "result": "ok"
-    },
-    {
-      "id": "aud_01M8FKWRPN91HD2DT5ARFSAAHE",
-      "ts": "2026-11-27T23:01:51.957042Z",
-      "actor_id": "local",
-      "actor_name": "local",
-      "action": "work_item_gate",
-      "repo_id": "repo_01M8FKWF0JDHGE6MGQFZAFSQK2",
+      "repo_id": "repo_01M8FSTQJQ50VAG5AHVSRVD722",
       "work_item_id": "CB-3",
-      "run_id": "run_01M8FKWFT6B007PZ214YQCWEK1",
+      "run_id": "run_01M8FSTR93CA7FJ45TG0BC1HB7",
       "detail": {
         "step_id": "clarify-gate",
         "choice": "approve",
@@ -143,14 +159,30 @@
       "result": "ok"
     },
     {
-      "id": "aud_01M8FKWQKMNZNETVV0DF1A0Z1Z",
-      "ts": "2026-11-27T23:01:50.836237Z",
+      "id": "aud_01M8FSV0JHDSPVX1PPRSN7K3JJ",
+      "ts": "2026-11-28T00:45:45.937435Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_gate",
-      "repo_id": "repo_01M8FKWF0JDHGE6MGQFZAFSQK2",
+      "repo_id": "repo_01M8FSTQJQ50VAG5AHVSRVD722",
+      "work_item_id": "CB-8",
+      "run_id": "run_01M8FSTSD7CWGE349YM77F01K0",
+      "detail": {
+        "step_id": "clarify-gate",
+        "choice": "approve",
+        "note": "Clarifications match what finance asked for."
+      },
+      "result": "ok"
+    },
+    {
+      "id": "aud_01M8FSTZM0J66SAMQF2J67Y4SG",
+      "ts": "2026-11-28T00:45:44.960627Z",
+      "actor_id": "local",
+      "actor_name": "local",
+      "action": "work_item_gate",
+      "repo_id": "repo_01M8FSTQJQ50VAG5AHVSRVD722",
       "work_item_id": "CB-1",
-      "run_id": "run_01M8FKWFA6R1XS7Q2K79ZV7VB9",
+      "run_id": "run_01M8FSTQV5H2QQQYFDJDNDD6W9",
       "detail": {
         "step_id": "clarify-gate",
         "choice": "approve",
@@ -159,14 +191,14 @@
       "result": "ok"
     },
     {
-      "id": "aud_01M8FKWQGW1TC3MYKRFS1B80GR",
-      "ts": "2026-11-27T23:01:50.748128Z",
+      "id": "aud_01M8FSTYVGYP33EJ3CNWP0A2PP",
+      "ts": "2026-11-28T00:45:44.176103Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_gate",
-      "repo_id": "repo_01M8FKWF0JDHGE6MGQFZAFSQK2",
+      "repo_id": "repo_01M8FSTQJQ50VAG5AHVSRVD722",
       "work_item_id": "CB-13",
-      "run_id": "run_01M8FKWJCQST093MMA3ESYYSX0",
+      "run_id": "run_01M8FSTTMBZ7JRD2RJXHXBYGJJ",
       "detail": {
         "step_id": "review-assessment",
         "choice": "approve",
@@ -175,14 +207,14 @@
       "result": "ok"
     },
     {
-      "id": "aud_01M8FKWPJD55WPZKTWDENZW82D",
-      "ts": "2026-11-27T23:01:49.773133Z",
+      "id": "aud_01M8FSTY6DSTWFPHMZTPQ4FRJC",
+      "ts": "2026-11-28T00:45:43.501096Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_gate",
-      "repo_id": "repo_01M8FKWF0JDHGE6MGQFZAFSQK2",
+      "repo_id": "repo_01M8FSTQJQ50VAG5AHVSRVD722",
       "work_item_id": "CB-5",
-      "run_id": "run_01M8FKWGAZD1ZB9Z5PXTNCT60C",
+      "run_id": "run_01M8FSTRQ6HAJDARTYNSA9G8N1",
       "detail": {
         "step_id": "review-assessment",
         "choice": "approve",
@@ -191,14 +223,14 @@
       "result": "ok"
     },
     {
-      "id": "aud_01M8FKWPG4YWVM8JJ2SZW9WT1S",
-      "ts": "2026-11-27T23:01:49.700611Z",
+      "id": "aud_01M8FSTXWVW0HD3YD4NC50NKH0",
+      "ts": "2026-11-28T00:45:43.195697Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_gate",
-      "repo_id": "repo_01M8FKWF0JDHGE6MGQFZAFSQK2",
+      "repo_id": "repo_01M8FSTQJQ50VAG5AHVSRVD722",
       "work_item_id": "CB-9",
-      "run_id": "run_01M8FKWH9C38MDG3EB0BXPAG87",
+      "run_id": "run_01M8FSTSMFH77SASNF609H0BBX",
       "detail": {
         "step_id": "review-assessment",
         "choice": "approve",
@@ -207,14 +239,14 @@
       "result": "ok"
     },
     {
-      "id": "aud_01M8FKWNH28N5D9G2Q9HG9HBD0",
-      "ts": "2026-11-27T23:01:48.706338Z",
+      "id": "aud_01M8FSTWTJT9VDYHR2NN4V1Z31",
+      "ts": "2026-11-28T00:45:42.098690Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_gate",
-      "repo_id": "repo_01M8FKWF0JDHGE6MGQFZAFSQK2",
+      "repo_id": "repo_01M8FSTQJQ50VAG5AHVSRVD722",
       "work_item_id": "CB-2",
-      "run_id": "run_01M8FKWFJBFV73BJ84HBZ8P251",
+      "run_id": "run_01M8FSTR2EC0WXKT1VDHQ103F3",
       "detail": {
         "step_id": "review-assessment",
         "choice": "approve",
@@ -223,26 +255,26 @@
       "result": "ok"
     },
     {
-      "id": "aud_01M8FKWKFNVGSQZQ11N50J6BPZ",
-      "ts": "2026-11-27T23:01:46.613730Z",
+      "id": "aud_01M8FSTVQE63TS0023NQJ0TG31",
+      "ts": "2026-11-28T00:45:40.974402Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_abort",
-      "repo_id": "repo_01M8FKWF0JDHGE6MGQFZAFSQK2",
+      "repo_id": "repo_01M8FSTQJQ50VAG5AHVSRVD722",
       "work_item_id": "CB-11",
-      "run_id": "run_01M8FKWHVSCQ0F0YZ3EJAR5A5P",
+      "run_id": "run_01M8FSTT4BC1F0G4KEFK516AC0",
       "detail": {
         "reason": "Superseded: finance moved to the PDF and CSV exports, no customer still uses XML."
       },
       "result": "ok"
     },
     {
-      "id": "aud_01M8FKWK33YTC1PD06T06XATE0",
-      "ts": "2026-11-27T23:01:46.211829Z",
+      "id": "aud_01M8FSTV9K3ETMQG7BG0Q92D1Y",
+      "ts": "2026-11-28T00:45:40.531368Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_create",
-      "repo_id": "repo_01M8FKWF3VYN5QT4ZMWQVN8NK9",
+      "repo_id": "repo_01M8FSTQNZ3ENER1EFVAAKMYAC",
       "work_item_id": "CB-18",
       "run_id": null,
       "detail": {
@@ -252,24 +284,24 @@
       "result": "ok"
     },
     {
-      "id": "aud_01M8FKWK0TA8MCE1JRPH0CEESW",
-      "ts": "2026-11-27T23:01:46.138546Z",
+      "id": "aud_01M8FSTV93XE88828MCN7KPBT7",
+      "ts": "2026-11-28T00:45:40.515141Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_start",
-      "repo_id": "repo_01M8FKWF3VYN5QT4ZMWQVN8NK9",
+      "repo_id": "repo_01M8FSTQNZ3ENER1EFVAAKMYAC",
       "work_item_id": "CB-17",
-      "run_id": "run_01M8FKWJXEEZ7HWM1VV8A6VCGS",
+      "run_id": "run_01M8FSTV58GFNT8A38K7Z1CANC",
       "detail": {},
       "result": "ok"
     },
     {
-      "id": "aud_01M8FKWJT59F8CZTCWD2GZMHGG",
-      "ts": "2026-11-27T23:01:45.925229Z",
+      "id": "aud_01M8FSTV1ZAFYF6FM2NXV0VNEV",
+      "ts": "2026-11-28T00:45:40.287460Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_create",
-      "repo_id": "repo_01M8FKWF3VYN5QT4ZMWQVN8NK9",
+      "repo_id": "repo_01M8FSTQNZ3ENER1EFVAAKMYAC",
       "work_item_id": "CB-17",
       "run_id": null,
       "detail": {
@@ -279,24 +311,24 @@
       "result": "ok"
     },
     {
-      "id": "aud_01M8FKWJSJHVG20QVWWXVK728T",
-      "ts": "2026-11-27T23:01:45.906150Z",
+      "id": "aud_01M8FSTV1JMC313BD08YRQ3049",
+      "ts": "2026-11-28T00:45:40.274454Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_start",
-      "repo_id": "repo_01M8FKWF3VYN5QT4ZMWQVN8NK9",
+      "repo_id": "repo_01M8FSTQNZ3ENER1EFVAAKMYAC",
       "work_item_id": "CB-16",
-      "run_id": "run_01M8FKWJNRZS1F2Q6502KDNG78",
+      "run_id": "run_01M8FSTTYCTEHG52DB4MC66SFX",
       "detail": {},
       "result": "ok"
     },
     {
-      "id": "aud_01M8FKWJJ4JG8ZMM6W9769RRPW",
-      "ts": "2026-11-27T23:01:45.668536Z",
+      "id": "aud_01M8FSTTV85NPJ9VAWS0VCHQVA",
+      "ts": "2026-11-28T00:45:40.072218Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_create",
-      "repo_id": "repo_01M8FKWF3VYN5QT4ZMWQVN8NK9",
+      "repo_id": "repo_01M8FSTQNZ3ENER1EFVAAKMYAC",
       "work_item_id": "CB-16",
       "run_id": null,
       "detail": {
@@ -306,12 +338,12 @@
       "result": "ok"
     },
     {
-      "id": "aud_01M8FKWJHXJJPYWYP5HJNPK0H8",
-      "ts": "2026-11-27T23:01:45.661869Z",
+      "id": "aud_01M8FSTTV3VDG78JXJBFP7TXQ2",
+      "ts": "2026-11-28T00:45:40.067193Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_create",
-      "repo_id": "repo_01M8FKWF0JDHGE6MGQFZAFSQK2",
+      "repo_id": "repo_01M8FSTQJQ50VAG5AHVSRVD722",
       "work_item_id": "CB-15",
       "run_id": null,
       "detail": {
@@ -321,12 +353,12 @@
       "result": "ok"
     },
     {
-      "id": "aud_01M8FKWJH2J5HMWGJWWCJY63AH",
-      "ts": "2026-11-27T23:01:45.634220Z",
+      "id": "aud_01M8FSTTSSS21APYYBPR04B0MK",
+      "ts": "2026-11-28T00:45:40.025913Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_create",
-      "repo_id": "repo_01M8FKWF0JDHGE6MGQFZAFSQK2",
+      "repo_id": "repo_01M8FSTQJQ50VAG5AHVSRVD722",
       "work_item_id": "CB-14",
       "run_id": null,
       "detail": {
@@ -336,24 +368,24 @@
       "result": "ok"
     },
     {
-      "id": "aud_01M8FKWJGD6Y5PW1H0M6Q4QXW3",
-      "ts": "2026-11-27T23:01:45.613816Z",
+      "id": "aud_01M8FSTTR0J5N2QGGZERJBG1VK",
+      "ts": "2026-11-28T00:45:39.968578Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_start",
-      "repo_id": "repo_01M8FKWF0JDHGE6MGQFZAFSQK2",
+      "repo_id": "repo_01M8FSTQJQ50VAG5AHVSRVD722",
       "work_item_id": "CB-13",
-      "run_id": "run_01M8FKWJCQST093MMA3ESYYSX0",
+      "run_id": "run_01M8FSTTMBZ7JRD2RJXHXBYGJJ",
       "detail": {},
       "result": "ok"
     },
     {
-      "id": "aud_01M8FKWJ94DZJGXV6T7WTC5EBB",
-      "ts": "2026-11-27T23:01:45.380020Z",
+      "id": "aud_01M8FSTTG7EFBEFS8PBDBESEY2",
+      "ts": "2026-11-28T00:45:39.719802Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_create",
-      "repo_id": "repo_01M8FKWF0JDHGE6MGQFZAFSQK2",
+      "repo_id": "repo_01M8FSTQJQ50VAG5AHVSRVD722",
       "work_item_id": "CB-13",
       "run_id": null,
       "detail": {
@@ -363,24 +395,24 @@
       "result": "ok"
     },
     {
-      "id": "aud_01M8FKWJ8BX76QE9VYW09SXQHP",
-      "ts": "2026-11-27T23:01:45.355098Z",
+      "id": "aud_01M8FSTTFSRJ6KB96Y0SNA1HVS",
+      "ts": "2026-11-28T00:45:39.705064Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_start",
-      "repo_id": "repo_01M8FKWF0JDHGE6MGQFZAFSQK2",
+      "repo_id": "repo_01M8FSTQJQ50VAG5AHVSRVD722",
       "work_item_id": "CB-12",
-      "run_id": "run_01M8FKWJ4D0Q47RYR1JR8QNM43",
+      "run_id": "run_01M8FSTTC5JE0B8D5H4HQYZEXN",
       "detail": {},
       "result": "ok"
     },
     {
-      "id": "aud_01M8FKWJ0WZP6W1174D9Y4YES0",
-      "ts": "2026-11-27T23:01:45.116210Z",
+      "id": "aud_01M8FSTT8SEBC7YG4WBV54EJ9P",
+      "ts": "2026-11-28T00:45:39.481674Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_create",
-      "repo_id": "repo_01M8FKWF0JDHGE6MGQFZAFSQK2",
+      "repo_id": "repo_01M8FSTQJQ50VAG5AHVSRVD722",
       "work_item_id": "CB-12",
       "run_id": null,
       "detail": {
@@ -390,24 +422,24 @@
       "result": "ok"
     },
     {
-      "id": "aud_01M8FKWJ0BDF4B71ZNPXKRGEVS",
-      "ts": "2026-11-27T23:01:45.099212Z",
+      "id": "aud_01M8FSTT7WV20HFMZG0QR05TT4",
+      "ts": "2026-11-28T00:45:39.452988Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_start",
-      "repo_id": "repo_01M8FKWF0JDHGE6MGQFZAFSQK2",
+      "repo_id": "repo_01M8FSTQJQ50VAG5AHVSRVD722",
       "work_item_id": "CB-11",
-      "run_id": "run_01M8FKWHVSCQ0F0YZ3EJAR5A5P",
+      "run_id": "run_01M8FSTT4BC1F0G4KEFK516AC0",
       "detail": {},
       "result": "ok"
     },
     {
-      "id": "aud_01M8FKWHQFP1YCYYN893V2GBZD",
-      "ts": "2026-11-27T23:01:44.815103Z",
+      "id": "aud_01M8FSTT0XJKY953AG699GGBM0",
+      "ts": "2026-11-28T00:45:39.229034Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_create",
-      "repo_id": "repo_01M8FKWF0JDHGE6MGQFZAFSQK2",
+      "repo_id": "repo_01M8FSTQJQ50VAG5AHVSRVD722",
       "work_item_id": "CB-11",
       "run_id": null,
       "detail": {
@@ -417,36 +449,36 @@
       "result": "ok"
     },
     {
-      "id": "aud_01M8FKWHPZWFBSX120DZYF5G6Y",
-      "ts": "2026-11-27T23:01:44.799320Z",
+      "id": "aud_01M8FSTT0FT3757ET7V19T6B2M",
+      "ts": "2026-11-28T00:45:39.215358Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_pause",
-      "repo_id": "repo_01M8FKWF0JDHGE6MGQFZAFSQK2",
+      "repo_id": "repo_01M8FSTQJQ50VAG5AHVSRVD722",
       "work_item_id": "CB-10",
-      "run_id": "run_01M8FKWHHTTZK9M0W86X07P8MR",
+      "run_id": "run_01M8FSTSVQ5PHPZX16W88P0NMF",
       "detail": {},
       "result": "ok"
     },
     {
-      "id": "aud_01M8FKWHNXK4KW9DNSED6FD577",
-      "ts": "2026-11-27T23:01:44.765539Z",
+      "id": "aud_01M8FSTSZR9R3BZN83RXW53F89",
+      "ts": "2026-11-28T00:45:39.192690Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_start",
-      "repo_id": "repo_01M8FKWF0JDHGE6MGQFZAFSQK2",
+      "repo_id": "repo_01M8FSTQJQ50VAG5AHVSRVD722",
       "work_item_id": "CB-10",
-      "run_id": "run_01M8FKWHHTTZK9M0W86X07P8MR",
+      "run_id": "run_01M8FSTSVQ5PHPZX16W88P0NMF",
       "detail": {},
       "result": "ok"
     },
     {
-      "id": "aud_01M8FKWHDWS7KXP42Z3EN273AJ",
-      "ts": "2026-11-27T23:01:44.508332Z",
+      "id": "aud_01M8FSTSR46ZEVEX69ZD596RDS",
+      "ts": "2026-11-28T00:45:38.948157Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_create",
-      "repo_id": "repo_01M8FKWF0JDHGE6MGQFZAFSQK2",
+      "repo_id": "repo_01M8FSTQJQ50VAG5AHVSRVD722",
       "work_item_id": "CB-10",
       "run_id": null,
       "detail": {
@@ -456,24 +488,24 @@
       "result": "ok"
     },
     {
-      "id": "aud_01M8FKWHD984NG2C5SW2ZS3MVK",
-      "ts": "2026-11-27T23:01:44.489997Z",
+      "id": "aud_01M8FSTSQRF6SFQ6PPEV8DRF7E",
+      "ts": "2026-11-28T00:45:38.936937Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_start",
-      "repo_id": "repo_01M8FKWF0JDHGE6MGQFZAFSQK2",
+      "repo_id": "repo_01M8FSTQJQ50VAG5AHVSRVD722",
       "work_item_id": "CB-9",
-      "run_id": "run_01M8FKWH9C38MDG3EB0BXPAG87",
+      "run_id": "run_01M8FSTSMFH77SASNF609H0BBX",
       "detail": {},
       "result": "ok"
     },
     {
-      "id": "aud_01M8FKWH5WTAY4M86ASNJ33J9H",
-      "ts": "2026-11-27T23:01:44.252078Z",
+      "id": "aud_01M8FSTSH5DTRD918T5K2VTHX7",
+      "ts": "2026-11-28T00:45:38.725148Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_create",
-      "repo_id": "repo_01M8FKWF0JDHGE6MGQFZAFSQK2",
+      "repo_id": "repo_01M8FSTQJQ50VAG5AHVSRVD722",
       "work_item_id": "CB-9",
       "run_id": null,
       "detail": {
@@ -483,24 +515,24 @@
       "result": "ok"
     },
     {
-      "id": "aud_01M8FKWH5C2S5S8YAPWHZEA5P5",
-      "ts": "2026-11-27T23:01:44.236017Z",
+      "id": "aud_01M8FSTSGQ3JCKXDW7AVK9ARH3",
+      "ts": "2026-11-28T00:45:38.711399Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_start",
-      "repo_id": "repo_01M8FKWF0JDHGE6MGQFZAFSQK2",
+      "repo_id": "repo_01M8FSTQJQ50VAG5AHVSRVD722",
       "work_item_id": "CB-8",
-      "run_id": "run_01M8FKWH1HYARBKKSP8TD9MKC0",
+      "run_id": "run_01M8FSTSD7CWGE349YM77F01K0",
       "detail": {},
       "result": "ok"
     },
     {
-      "id": "aud_01M8FKWGXS9WRJJDSE0XPV67KH",
-      "ts": "2026-11-27T23:01:43.993685Z",
+      "id": "aud_01M8FSTS9Q436JW3N3105ZP8WH",
+      "ts": "2026-11-28T00:45:38.487536Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_create",
-      "repo_id": "repo_01M8FKWF0JDHGE6MGQFZAFSQK2",
+      "repo_id": "repo_01M8FSTQJQ50VAG5AHVSRVD722",
       "work_item_id": "CB-8",
       "run_id": null,
       "detail": {
@@ -510,24 +542,24 @@
       "result": "ok"
     },
     {
-      "id": "aud_01M8FKWGXBP8XX9ND40QC437G8",
-      "ts": "2026-11-27T23:01:43.979213Z",
+      "id": "aud_01M8FSTS95WH8W5DMMFWX6DJ6V",
+      "ts": "2026-11-28T00:45:38.469044Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_start",
-      "repo_id": "repo_01M8FKWF0JDHGE6MGQFZAFSQK2",
+      "repo_id": "repo_01M8FSTQJQ50VAG5AHVSRVD722",
       "work_item_id": "CB-7",
-      "run_id": "run_01M8FKWGSTG1TCCHDNFJ3SJNM0",
+      "run_id": "run_01M8FSTS5JNDF8WJZSJV8YKKW4",
       "detail": {},
       "result": "ok"
     },
     {
-      "id": "aud_01M8FKWGPEGJAQZ5RR19GAFYD7",
-      "ts": "2026-11-27T23:01:43.758470Z",
+      "id": "aud_01M8FSTS1T505DZZTMZBSJY7AG",
+      "ts": "2026-11-28T00:45:38.234993Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_create",
-      "repo_id": "repo_01M8FKWF0JDHGE6MGQFZAFSQK2",
+      "repo_id": "repo_01M8FSTQJQ50VAG5AHVSRVD722",
       "work_item_id": "CB-7",
       "run_id": null,
       "detail": {
@@ -537,24 +569,24 @@
       "result": "ok"
     },
     {
-      "id": "aud_01M8FKWGNYWHJNKNEMNFDTE8FM",
-      "ts": "2026-11-27T23:01:43.742594Z",
+      "id": "aud_01M8FSTS1EZAF0BBV4F0PYK6NS",
+      "ts": "2026-11-28T00:45:38.222419Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_start",
-      "repo_id": "repo_01M8FKWF0JDHGE6MGQFZAFSQK2",
+      "repo_id": "repo_01M8FSTQJQ50VAG5AHVSRVD722",
       "work_item_id": "CB-6",
-      "run_id": "run_01M8FKWGJDNAFDBCAVNY0AXGAM",
+      "run_id": "run_01M8FSTRY2G7WWAVR18FPSSH0W",
       "detail": {},
       "result": "ok"
     },
     {
-      "id": "aud_01M8FKWGF3Q1KKDZ03WVEMZR1C",
-      "ts": "2026-11-27T23:01:43.523532Z",
+      "id": "aud_01M8FSTRTRNAGQD5828BYFD0NY",
+      "ts": "2026-11-28T00:45:38.008526Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_create",
-      "repo_id": "repo_01M8FKWF0JDHGE6MGQFZAFSQK2",
+      "repo_id": "repo_01M8FSTQJQ50VAG5AHVSRVD722",
       "work_item_id": "CB-6",
       "run_id": null,
       "detail": {
@@ -564,24 +596,24 @@
       "result": "ok"
     },
     {
-      "id": "aud_01M8FKWGEEBPRCN9SJYTZJAFF1",
-      "ts": "2026-11-27T23:01:43.502224Z",
+      "id": "aud_01M8FSTRTD05HXT0H1S4XNBGEQ",
+      "ts": "2026-11-28T00:45:37.997824Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_start",
-      "repo_id": "repo_01M8FKWF0JDHGE6MGQFZAFSQK2",
+      "repo_id": "repo_01M8FSTQJQ50VAG5AHVSRVD722",
       "work_item_id": "CB-5",
-      "run_id": "run_01M8FKWGAZD1ZB9Z5PXTNCT60C",
+      "run_id": "run_01M8FSTRQ6HAJDARTYNSA9G8N1",
       "detail": {},
       "result": "ok"
     },
     {
-      "id": "aud_01M8FKWG7CB6KE12TRCCCF19YH",
-      "ts": "2026-11-27T23:01:43.276038Z",
+      "id": "aud_01M8FSTRKZ9ZYSHAAM7ENAJHRP",
+      "ts": "2026-11-28T00:45:37.791568Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_create",
-      "repo_id": "repo_01M8FKWF0JDHGE6MGQFZAFSQK2",
+      "repo_id": "repo_01M8FSTQJQ50VAG5AHVSRVD722",
       "work_item_id": "CB-5",
       "run_id": null,
       "detail": {
@@ -591,24 +623,24 @@
       "result": "ok"
     },
     {
-      "id": "aud_01M8FKWG6M8EG23C7BPD4J3C5Q",
-      "ts": "2026-11-27T23:01:43.252944Z",
+      "id": "aud_01M8FSTRKJ6K2SVX8NGN4AZSQC",
+      "ts": "2026-11-28T00:45:37.778603Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_start",
-      "repo_id": "repo_01M8FKWF0JDHGE6MGQFZAFSQK2",
+      "repo_id": "repo_01M8FSTQJQ50VAG5AHVSRVD722",
       "work_item_id": "CB-4",
-      "run_id": "run_01M8FKWG2KD54QCSWN02RAA9FW",
+      "run_id": "run_01M8FSTRG9Q503V2RST15R6CW8",
       "detail": {},
       "result": "ok"
     },
     {
-      "id": "aud_01M8FKWFYZ5EH6WR5FJ5KQ7KHY",
-      "ts": "2026-11-27T23:01:43.008003Z",
+      "id": "aud_01M8FSTRCZ2M8JV6J085C6GARP",
+      "ts": "2026-11-28T00:45:37.567195Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_create",
-      "repo_id": "repo_01M8FKWF0JDHGE6MGQFZAFSQK2",
+      "repo_id": "repo_01M8FSTQJQ50VAG5AHVSRVD722",
       "work_item_id": "CB-4",
       "run_id": null,
       "detail": {
@@ -618,24 +650,24 @@
       "result": "ok"
     },
     {
-      "id": "aud_01M8FKWFXRRGHDAZ0XNQDD4NFW",
-      "ts": "2026-11-27T23:01:42.968321Z",
+      "id": "aud_01M8FSTRCHYZPW8V71ZG2AXN3V",
+      "ts": "2026-11-28T00:45:37.553809Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_start",
-      "repo_id": "repo_01M8FKWF0JDHGE6MGQFZAFSQK2",
+      "repo_id": "repo_01M8FSTQJQ50VAG5AHVSRVD722",
       "work_item_id": "CB-3",
-      "run_id": "run_01M8FKWFT6B007PZ214YQCWEK1",
+      "run_id": "run_01M8FSTR93CA7FJ45TG0BC1HB7",
       "detail": {},
       "result": "ok"
     },
     {
-      "id": "aud_01M8FKWFPGM757HCFN4WBDBCXV",
-      "ts": "2026-11-27T23:01:42.736744Z",
+      "id": "aud_01M8FSTR5YY3XPKVQCYTDGVYSN",
+      "ts": "2026-11-28T00:45:37.342601Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_create",
-      "repo_id": "repo_01M8FKWF0JDHGE6MGQFZAFSQK2",
+      "repo_id": "repo_01M8FSTQJQ50VAG5AHVSRVD722",
       "work_item_id": "CB-3",
       "run_id": null,
       "detail": {
@@ -645,24 +677,24 @@
       "result": "ok"
     },
     {
-      "id": "aud_01M8FKWFP7VR1337RRS8X3CC27",
-      "ts": "2026-11-27T23:01:42.727121Z",
+      "id": "aud_01M8FSTR5MV6RHCX5BY7C439E5",
+      "ts": "2026-11-28T00:45:37.332126Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_start",
-      "repo_id": "repo_01M8FKWF0JDHGE6MGQFZAFSQK2",
+      "repo_id": "repo_01M8FSTQJQ50VAG5AHVSRVD722",
       "work_item_id": "CB-2",
-      "run_id": "run_01M8FKWFJBFV73BJ84HBZ8P251",
+      "run_id": "run_01M8FSTR2EC0WXKT1VDHQ103F3",
       "detail": {},
       "result": "ok"
     },
     {
-      "id": "aud_01M8FKWFEY22D5R25KSW57FH9Z",
-      "ts": "2026-11-27T23:01:42.494748Z",
+      "id": "aud_01M8FSTQZA9Q33MKVATJ15WYAS",
+      "ts": "2026-11-28T00:45:37.130258Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_create",
-      "repo_id": "repo_01M8FKWF0JDHGE6MGQFZAFSQK2",
+      "repo_id": "repo_01M8FSTQJQ50VAG5AHVSRVD722",
       "work_item_id": "CB-2",
       "run_id": null,
       "detail": {
@@ -672,48 +704,17 @@
       "result": "ok"
     },
     {
-      "id": "aud_01M8FKWFEMYD8WRV53D1ZB5YAB",
-      "ts": "2026-11-27T23:01:42.484964Z",
+      "id": "aud_01M8FSTQYZ5TSHXPC48F3T5DM2",
+      "ts": "2026-11-28T00:45:37.119847Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_start",
-      "repo_id": "repo_01M8FKWF0JDHGE6MGQFZAFSQK2",
+      "repo_id": "repo_01M8FSTQJQ50VAG5AHVSRVD722",
       "work_item_id": "CB-1",
-      "run_id": "run_01M8FKWFA6R1XS7Q2K79ZV7VB9",
+      "run_id": "run_01M8FSTQV5H2QQQYFDJDNDD6W9",
       "detail": {},
-      "result": "ok"
-    },
-    {
-      "id": "aud_01M8FKWF5X1NR0G58SKR7W2Z5Z",
-      "ts": "2026-11-27T23:01:42.205284Z",
-      "actor_id": "local",
-      "actor_name": "local",
-      "action": "work_item_create",
-      "repo_id": "repo_01M8FKWF0JDHGE6MGQFZAFSQK2",
-      "work_item_id": "CB-1",
-      "run_id": null,
-      "detail": {
-        "type": "feature",
-        "title": "Prorate plan upgrades mid-cycle"
-      },
-      "result": "ok"
-    },
-    {
-      "id": "aud_01M8FKWF5VX30T8GSXC6BX7SYW",
-      "ts": "2026-11-27T23:01:42.203874Z",
-      "actor_id": "local",
-      "actor_name": "local",
-      "action": "member_set",
-      "repo_id": "repo_01M8FKWF3VYN5QT4ZMWQVN8NK9",
-      "work_item_id": null,
-      "run_id": null,
-      "detail": {
-        "user_id": null,
-        "email": "ana.silva@example.com",
-        "role": "superuser"
-      },
       "result": "ok"
     }
   ],
-  "next": "aud_01M8FKWF5VX30T8GSXC6BX7SYW"
+  "next": "aud_01M8FSTQYZ5TSHXPC48F3T5DM2"
 }

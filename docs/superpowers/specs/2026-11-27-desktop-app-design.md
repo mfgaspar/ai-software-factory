@@ -59,7 +59,8 @@ Last 30 days, custom), total spend for the window, Workflows / Audit / Settings 
 - **Sign-in.** Authorization code + PKCE against Dex, scopes `openid profile email groups
   offline_access`; the id token is the bearer; the refresh token renews it before expiry and on a
   401. Desktop: the main process opens the system browser, receives the code on a loopback
-  redirect `http://127.0.0.1:<random port>/callback` (Dex allows loopback on any port) and
+  redirect on the fixed port `http://127.0.0.1:53682/callback` (Dex matches redirect URIs
+  exactly, so the Dex configs register that URI; a busy port is a clear error) and
   exchanges it (no CORS in Node). Web: redirect to `/callback`, client id `compose-web`
   (`VITE_OIDC_CLIENT_ID`), Dex gets `web.allowedOrigins` for the token call. A server with auth off
   is used without sign-in.

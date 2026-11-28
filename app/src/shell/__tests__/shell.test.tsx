@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { http, HttpResponse } from 'msw'
 import { demoServer, renderApp } from '@/test/render'
+import { formatUsd } from '@/shell/format'
 import { DEMO_URL, fixtures } from '@/test/msw/handlers'
 import { server } from '@/test/msw/server'
 import { parseRange } from '../dateRange'
@@ -34,7 +35,7 @@ describe('AppShell (desktop)', () => {
     renderApp(null, { route: '/p/billing-engine-v2' })
     expect(await screen.findByRole('button', { name: 'Server: compose demo' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Project: billing-engine-v2' })).toBeInTheDocument()
-    expect(await screen.findByTestId('total-spend')).toHaveTextContent('$7.21')
+    expect(await screen.findByTestId('total-spend')).toHaveTextContent(formatUsd(fixtures.dashboard.spend_usd))
     expect(screen.getByRole('link', { name: 'Compose Build' })).toHaveAttribute('href', '/p/billing-engine-v2')
     expect(screen.getByRole('link', { name: 'Workflows' })).toHaveAttribute('href', '/p/billing-engine-v2/workflows')
     expect(screen.getByRole('link', { name: /New Feature \/ Bug/ })).toHaveAttribute('href', '/p/billing-engine-v2/new')

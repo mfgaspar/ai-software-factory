@@ -39,10 +39,12 @@ function spyMembers(opts: { deleteStatus?: number } = {}) {
   server.use(
     http.get(`${DEMO_URL}/repos/:repo/members`, () => HttpResponse.json([lead, ...fixtures.members])),
     http.get(`${DEMO_URL}/users`, () => HttpResponse.json(users)),
-    http.put(`${DEMO_URL}/repos/:repo/members`, async ({ request }) => {
+    http.put(`${DEMO_URL}/repos/:repo/members/:who`, async ({ request, params }) => {
+      const who = String(params.who)
       const body = (await request.json()) as Record<string, string>
-      puts.push(body)
-      return HttpResponse.json({ ...ana, ...body, name: body.user_id ? 'Carl Dias' : null })
+      puts.push({ who, ...body })
+      const byId = !who.includes('@')
+      return HttpResponse.json({ ...ana, ...body, ...(byId ? { user_id: who, email: null, name: 'Carl Dias' } : { email: who, name: null }) })
     }),
     http.delete(`${DEMO_URL}/repos/:repo/members/:who`, ({ params }) => {
       deletes.push(String(params.who))
@@ -75,7 +77,7 @@ describe('RepoSettingsScreen · members', () => {
     const user = userEvent.setup()
     render()
     await pick(user, await screen.findByRole('combobox', { name: `Role of ${ana.email}` }), 'Member')
-    await waitFor(() => expect(puts).toEqual([{ email: ana.email, role: 'member' }]))
+    await waitFor(() => expect(puts).toEqual([{ who: ana.email, role: 'member' }]))
   })
 
   it('confirms before removing, then DELETEs', async () => {
@@ -109,7 +111,7 @@ describe('RepoSettingsScreen · members', () => {
     await user.type(email, 'dina@example.com')
     await pick(user, screen.getByRole('combobox', { name: 'Role for the new member' }), 'Tech lead')
     await user.click(screen.getByRole('button', { name: 'Add' }))
-    await waitFor(() => expect(puts).toEqual([{ email: 'dina@example.com', role: 'tech_lead' }]))
+    await waitFor(() => expect(puts).toEqual([{ who: 'dina@example.com', role: 'tech_lead' }]))
   })
 
   it('adds someone who has signed in with PUT {user_id, role}', async () => {
@@ -120,7 +122,7 @@ describe('RepoSettingsScreen · members', () => {
     await pick(user, await screen.findByRole('combobox', { name: 'Someone who has signed in' }), /Carl Dias/)
     expect(screen.getByLabelText('Email')).toBeDisabled()
     await user.click(screen.getByRole('button', { name: 'Add' }))
-    await waitFor(() => expect(puts).toEqual([{ user_id: 'dex|carl', role: 'member' }]))
+    await waitFor(() => expect(puts).toEqual([{ who: 'dex|carl', role: 'member' }]))
   })
 
   it('lets a Superuser manage others but not name or change Superusers', async () => {

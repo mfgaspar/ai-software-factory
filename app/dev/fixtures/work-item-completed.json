@@ -1,7 +1,7 @@
 {
   "id": "CB-1",
   "number": 1,
-  "repo_id": "repo_01M8FKWF0JDHGE6MGQFZAFSQK2",
+  "repo_id": "repo_01M8FSTQJQ50VAG5AHVSRVD722",
   "type": "feature",
   "title": "Prorate plan upgrades mid-cycle",
   "spec": "When a customer upgrades their plan mid-cycle, charge the prorated difference on the next invoice and credit the unused part of the old plan.",
@@ -12,11 +12,11 @@
   "source": "manual",
   "source_key": null,
   "created_by": "local",
-  "created_at": "2026-11-27T23:01:42.205154Z",
-  "updated_at": "2026-11-27T23:01:42.345025Z",
-  "feature_id": "feat_01M8FKWFA6R1XS7Q2K79ZV7VB8",
+  "created_at": "2026-11-28T00:45:36.886309Z",
+  "updated_at": "2026-11-28T00:45:37.000015Z",
+  "feature_id": "feat_01M8FSTQV5H2QQQYFDJDNDD6W8",
   "run_ids": [
-    "run_01M8FKWFA6R1XS7Q2K79ZV7VB9"
+    "run_01M8FSTQV5H2QQQYFDJDNDD6W9"
   ],
   "start_error": null,
   "abort_reason": null,
@@ -27,14 +27,14 @@
   "status": "completed",
   "reason": null,
   "waiting_for": null,
-  "run_id": "run_01M8FKWFA6R1XS7Q2K79ZV7VB9",
+  "run_id": "run_01M8FSTQV5H2QQQYFDJDNDD6W9",
   "branch": "001-when-customer-upgrades-plan",
   "current_step": null,
   "progress": {
     "step": 11,
     "of": 11
   },
-  "cost_usd": 0.8198,
+  "cost_usd": 1.0069,
   "diff": {
     "files": 9,
     "added": 114,
@@ -44,13 +44,16 @@
     "placeholder": true,
     "merge_danger": {
       "score": 56,
-      "tier": "medium"
+      "tier": "medium",
+      "placeholder": true
     },
     "blast_radius": {
       "services": 6,
-      "tier": "high"
+      "tier": "high",
+      "placeholder": true
     },
     "tests": {
+      "placeholder": true,
       "unit": {
         "passed": 325,
         "total": 325
@@ -64,20 +67,21 @@
         "total": 24
       },
       "security_lint": {
-        "passed": true
+        "passed": 17,
+        "total": 17
       }
     }
   },
   "audit": [
     {
-      "id": "aud_01M8FKWQKMNZNETVV0DF1A0Z1Z",
-      "ts": "2026-11-27T23:01:50.836237Z",
+      "id": "aud_01M8FSTZM0J66SAMQF2J67Y4SG",
+      "ts": "2026-11-28T00:45:44.960627Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_gate",
-      "repo_id": "repo_01M8FKWF0JDHGE6MGQFZAFSQK2",
+      "repo_id": "repo_01M8FSTQJQ50VAG5AHVSRVD722",
       "work_item_id": "CB-1",
-      "run_id": "run_01M8FKWFA6R1XS7Q2K79ZV7VB9",
+      "run_id": "run_01M8FSTQV5H2QQQYFDJDNDD6W9",
       "detail": {
         "step_id": "clarify-gate",
         "choice": "approve",
@@ -86,24 +90,24 @@
       "result": "ok"
     },
     {
-      "id": "aud_01M8FKWFEMYD8WRV53D1ZB5YAB",
-      "ts": "2026-11-27T23:01:42.484964Z",
+      "id": "aud_01M8FSTQYZ5TSHXPC48F3T5DM2",
+      "ts": "2026-11-28T00:45:37.119847Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_start",
-      "repo_id": "repo_01M8FKWF0JDHGE6MGQFZAFSQK2",
+      "repo_id": "repo_01M8FSTQJQ50VAG5AHVSRVD722",
       "work_item_id": "CB-1",
-      "run_id": "run_01M8FKWFA6R1XS7Q2K79ZV7VB9",
+      "run_id": "run_01M8FSTQV5H2QQQYFDJDNDD6W9",
       "detail": {},
       "result": "ok"
     },
     {
-      "id": "aud_01M8FKWF5X1NR0G58SKR7W2Z5Z",
-      "ts": "2026-11-27T23:01:42.205284Z",
+      "id": "aud_01M8FSTQQPJDB1S20TE33C00KJ",
+      "ts": "2026-11-28T00:45:36.886425Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_create",
-      "repo_id": "repo_01M8FKWF0JDHGE6MGQFZAFSQK2",
+      "repo_id": "repo_01M8FSTQJQ50VAG5AHVSRVD722",
       "work_item_id": "CB-1",
       "run_id": null,
       "detail": {

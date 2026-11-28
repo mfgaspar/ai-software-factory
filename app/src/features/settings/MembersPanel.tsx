@@ -3,7 +3,7 @@ import { useState, type FormEvent } from 'react'
 import { ROLE_LABEL, useCan } from '@/api/access'
 import { errorMessage } from '@/api/client'
 import { useMembers, useRemoveMember, useSetMember, useUsers } from '@/api/queries'
-import type { Member, Role, SetMemberBody } from '@/api/types'
+import type { Member, Role, SetMemberArgs } from '@/api/types'
 import { absoluteTime, relativeTime } from '@/features/audit/meta'
 import {
   Avatar,
@@ -38,8 +38,7 @@ const NONE = '__none'
 
 const who = (m: Member) => m.user_id ?? m.email ?? ''
 const displayName = (m: Member) => m.name ?? m.email ?? m.user_id ?? 'Unknown'
-const bodyFor = (m: Member, role: Role): SetMemberBody =>
-  m.user_id ? { user_id: m.user_id, role } : { email: m.email ?? '', role }
+const argsFor = (m: Member, role: Role): SetMemberArgs => ({ who: who(m), role })
 
 export function Notice({ children }: { children: string }) {
   return (
@@ -92,7 +91,7 @@ export function MembersPanel({ repo }: { repo: string }) {
 
   const change = (m: Member, role: Role) => {
     if (role === m.role) return
-    setMember.mutate(bodyFor(m, role), {
+    setMember.mutate(argsFor(m, role), {
       onSuccess: () => toast({ variant: 'success', title: `${displayName(m)} is now ${ROLE_LABEL[role]}` }),
     })
   }
@@ -277,8 +276,7 @@ function AddMember({
       setError('Enter an email address or pick someone who has signed in')
       return
     }
-    const body: SetMemberBody = picked ? { user_id: userId, role } : { email: mail, role }
-    setMember.mutate(body, {
+    setMember.mutate({ who: picked ? userId : mail, role }, {
       onSuccess: (m) => {
         toast({ variant: 'success', title: `Added ${displayName(m)} as ${ROLE_LABEL[m.role]}` })
         setEmail('')

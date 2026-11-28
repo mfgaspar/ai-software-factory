@@ -31,12 +31,12 @@
       "bugs": 1
     }
   },
-  "spend_usd": 7.2101,
+  "spend_usd": 7.9232,
   "attention": [
     {
       "id": "CB-6",
       "number": 6,
-      "repo_id": "repo_01M8FKWF0JDHGE6MGQFZAFSQK2",
+      "repo_id": "repo_01M8FSTQJQ50VAG5AHVSRVD722",
       "type": "feature",
       "title": "Multi-currency invoices",
       "spec": "Invoice customers in their own currency (EUR, USD, GBP) using the daily ECB rate at invoice finalisation, and show the rate on the invoice. [demo:gate]",
@@ -47,11 +47,11 @@
       "source": "manual",
       "source_key": null,
       "created_by": "local",
-      "created_at": "2026-11-27T23:01:43.523389Z",
-      "updated_at": "2026-11-27T23:01:43.631306Z",
-      "feature_id": "feat_01M8FKWGJCRXSAQ3SR1QTVF5K0",
+      "created_at": "2026-11-28T00:45:38.008407Z",
+      "updated_at": "2026-11-28T00:45:38.116737Z",
+      "feature_id": "feat_01M8FSTRY2G7WWAVR18FPSSH0V",
       "run_ids": [
-        "run_01M8FKWGJDNAFDBCAVNY0AXGAM"
+        "run_01M8FSTRY2G7WWAVR18FPSSH0W"
       ],
       "start_error": null,
       "abort_reason": null,
@@ -66,14 +66,14 @@
         "step_id": "clarify-gate",
         "role": "tech_lead"
       },
-      "run_id": "run_01M8FKWGJDNAFDBCAVNY0AXGAM",
+      "run_id": "run_01M8FSTRY2G7WWAVR18FPSSH0W",
       "branch": "006-invoice-customers-own-currency",
       "current_step": "clarify-gate",
       "progress": {
         "step": 3,
         "of": 11
       },
-      "cost_usd": 0.2771,
+      "cost_usd": 0.2945,
       "diff": {
         "files": 2,
         "added": 38,
@@ -83,7 +83,7 @@
     {
       "id": "CB-7",
       "number": 7,
-      "repo_id": "repo_01M8FKWF0JDHGE6MGQFZAFSQK2",
+      "repo_id": "repo_01M8FSTQJQ50VAG5AHVSRVD722",
       "type": "feature",
       "title": "Tax exemption certificates for B2B customers",
       "spec": "Business customers can upload a VAT exemption certificate; once approved, invoices apply the reverse-charge rule. [demo:gate]",
@@ -94,11 +94,11 @@
       "source": "manual",
       "source_key": null,
       "created_by": "local",
-      "created_at": "2026-11-27T23:01:43.758292Z",
-      "updated_at": "2026-11-27T23:01:43.868416Z",
-      "feature_id": "feat_01M8FKWGSTG1TCCHDNFJ3SJNKZ",
+      "created_at": "2026-11-28T00:45:38.234872Z",
+      "updated_at": "2026-11-28T00:45:38.356054Z",
+      "feature_id": "feat_01M8FSTS5JNDF8WJZSJV8YKKW3",
       "run_ids": [
-        "run_01M8FKWGSTG1TCCHDNFJ3SJNM0"
+        "run_01M8FSTS5JNDF8WJZSJV8YKKW4"
       ],
       "start_error": null,
       "abort_reason": null,
@@ -113,14 +113,14 @@
         "step_id": "clarify-gate",
         "role": "tech_lead"
       },
-      "run_id": "run_01M8FKWGSTG1TCCHDNFJ3SJNM0",
+      "run_id": "run_01M8FSTS5JNDF8WJZSJV8YKKW4",
       "branch": "007-business-customers-can-upload",
       "current_step": "clarify-gate",
       "progress": {
         "step": 3,
         "of": 11
       },
-      "cost_usd": 0.218,
+      "cost_usd": 0.1379,
       "diff": {
         "files": 2,
         "added": 38,
@@ -130,7 +130,7 @@
     {
       "id": "CB-8",
       "number": 8,
-      "repo_id": "repo_01M8FKWF0JDHGE6MGQFZAFSQK2",
+      "repo_id": "repo_01M8FSTQJQ50VAG5AHVSRVD722",
       "type": "feature",
       "title": "Dunning emails for failed payments",
       "spec": "After a failed renewal payment, email the customer on day 1, 3 and 7, then suspend the subscription on day 10. [demo:fail]",
@@ -141,11 +141,11 @@
       "source": "manual",
       "source_key": null,
       "created_by": "local",
-      "created_at": "2026-11-27T23:01:43.993397Z",
-      "updated_at": "2026-11-27T23:01:44.115669Z",
-      "feature_id": "feat_01M8FKWH1HYARBKKSP8TD9MKBZ",
+      "created_at": "2026-11-28T00:45:38.487338Z",
+      "updated_at": "2026-11-28T00:45:38.601787Z",
+      "feature_id": "feat_01M8FSTSD7CWGE349YM77F01JZ",
       "run_ids": [
-        "run_01M8FKWH1HYARBKKSP8TD9MKC0"
+        "run_01M8FSTSD7CWGE349YM77F01K0"
       ],
       "start_error": null,
       "abort_reason": null,
@@ -156,14 +156,14 @@
       "status": "needs_attention",
       "reason": "step 'implement' failed: Engine error: API overloaded (529) after 3 retries; the session ended early",
       "waiting_for": null,
-      "run_id": "run_01M8FKWH1HYARBKKSP8TD9MKC0",
+      "run_id": "run_01M8FSTSD7CWGE349YM77F01K0",
       "branch": "008-after-failed-renewal-payment",
       "current_step": "implement",
       "progress": {
         "step": 9,
         "of": 11
       },
-      "cost_usd": 0.8193,
+      "cost_usd": 0.7531,
       "diff": {
         "files": 7,
         "added": 107,
@@ -173,7 +173,7 @@
     {
       "id": "CB-9",
       "number": 9,
-      "repo_id": "repo_01M8FKWF0JDHGE6MGQFZAFSQK2",
+      "repo_id": "repo_01M8FSTQJQ50VAG5AHVSRVD722",
       "type": "bug",
       "title": "Credit notes not applied to the next invoice",
       "spec": "An open credit note is ignored when the next invoice is finalised; its balance should reduce the invoice total. [demo:fail]",
@@ -184,11 +184,11 @@
       "source": "manual",
       "source_key": null,
       "created_by": "local",
-      "created_at": "2026-11-27T23:01:44.251908Z",
-      "updated_at": "2026-11-27T23:01:44.366318Z",
-      "feature_id": "feat_01M8FKWH9C38MDG3EB0BXPAG86",
+      "created_at": "2026-11-28T00:45:38.724963Z",
+      "updated_at": "2026-11-28T00:45:38.833200Z",
+      "feature_id": "feat_01M8FSTSMFH77SASNF609H0BBW",
       "run_ids": [
-        "run_01M8FKWH9C38MDG3EB0BXPAG87"
+        "run_01M8FSTSMFH77SASNF609H0BBX"
       ],
       "start_error": null,
       "abort_reason": null,
@@ -199,14 +199,14 @@
       "status": "needs_attention",
       "reason": "step 'fix' failed: Engine error: the session exceeded its max turns (40)",
       "waiting_for": null,
-      "run_id": "run_01M8FKWH9C38MDG3EB0BXPAG87",
+      "run_id": "run_01M8FSTSMFH77SASNF609H0BBX",
       "branch": "009-open-credit-note-ignored",
       "current_step": "fix",
       "progress": {
         "step": 3,
         "of": 5
       },
-      "cost_usd": 0.0448,
+      "cost_usd": 0.1749,
       "diff": {
         "files": 2,
         "added": 29,
@@ -216,7 +216,7 @@
     {
       "id": "CB-17",
       "number": 17,
-      "repo_id": "repo_01M8FKWF3VYN5QT4ZMWQVN8NK9",
+      "repo_id": "repo_01M8FSTQNZ3ENER1EFVAAKMYAC",
       "type": "bug",
       "title": "3-D Secure challenge times out on Safari",
       "spec": "The 3DS iframe never posts back on Safari 18, so the charge stays pending. [demo:gate]",
@@ -227,11 +227,11 @@
       "source": "manual",
       "source_key": null,
       "created_by": "local",
-      "created_at": "2026-11-27T23:01:45.925121Z",
-      "updated_at": "2026-11-27T23:01:46.032933Z",
-      "feature_id": "feat_01M8FKWJXEEZ7HWM1VV8A6VCGR",
+      "created_at": "2026-11-28T00:45:40.287304Z",
+      "updated_at": "2026-11-28T00:45:40.393863Z",
+      "feature_id": "feat_01M8FSTV58GFNT8A38K7Z1CANB",
       "run_ids": [
-        "run_01M8FKWJXEEZ7HWM1VV8A6VCGS"
+        "run_01M8FSTV58GFNT8A38K7Z1CANC"
       ],
       "start_error": null,
       "abort_reason": null,
@@ -246,14 +246,14 @@
         "step_id": "review-assessment",
         "role": "tech_lead"
       },
-      "run_id": "run_01M8FKWJXEEZ7HWM1VV8A6VCGS",
+      "run_id": "run_01M8FSTV58GFNT8A38K7Z1CANC",
       "branch": "002-3ds-iframe-never-posts",
       "current_step": "review-assessment",
       "progress": {
         "step": 2,
         "of": 5
       },
-      "cost_usd": 0.1289,
+      "cost_usd": 0.1305,
       "diff": {
         "files": 1,
         "added": 20,

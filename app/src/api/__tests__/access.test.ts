@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { canDo, refusal, type AccessAction } from '../access'
+import { canDo, refusal, seesWholeRepoAudit, type AccessAction } from '../access'
 import type { Me, Role } from '../types'
 
 const person = (repos: Record<string, Role>, admin = false): Me => ({
@@ -11,15 +11,25 @@ const person = (repos: Record<string, Role>, admin = false): Me => ({
   repos,
 })
 
-const ACTIONS: AccessAction[] = ['view', 'work', 'approve', 'manage_members', 'repo_settings', 'read_repo_audit', 'admin']
+const ACTIONS: AccessAction[] = ['view', 'work', 'approve', 'manage_members', 'repo_settings', 'admin']
 
 // What each role may do on its own repo (the server's NEEDS table).
 const EXPECTED: Record<Role | 'none', AccessAction[]> = {
   none: ['view'],
   member: ['view', 'work'],
   tech_lead: ['view', 'work', 'approve'],
-  superuser: ['view', 'work', 'approve', 'manage_members', 'repo_settings', 'read_repo_audit'],
+  superuser: ['view', 'work', 'approve', 'manage_members', 'repo_settings'],
 }
+
+describe('seesWholeRepoAudit', () => {
+  it('only an Admin or the repo\'s Superuser sees all of its entries', () => {
+    expect(seesWholeRepoAudit(person({}, true), 'billing-engine-v2')).toBe(true)
+    expect(seesWholeRepoAudit(person({ 'billing-engine-v2': 'superuser' }), 'billing-engine-v2')).toBe(true)
+    expect(seesWholeRepoAudit(person({ 'billing-engine-v2': 'tech_lead' }), 'billing-engine-v2')).toBe(false)
+    expect(seesWholeRepoAudit(person({ 'payments-api': 'superuser' }), 'billing-engine-v2')).toBe(false)
+    expect(seesWholeRepoAudit(null, 'billing-engine-v2')).toBe(false)
+  })
+})
 
 describe('canDo', () => {
   for (const [role, allowed] of Object.entries(EXPECTED)) {

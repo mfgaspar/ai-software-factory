@@ -137,6 +137,7 @@ export function ImportPanel({ repo }: { repo: string }) {
         }
         actions={
           <>
+            {backlog.data && <Badge variant="neutral">Not connected</Badge>}
             {backlog.data?.sample !== false && (
               <Tip
                 content={`Sample data: these issues are made up by the server. Nothing is read from ${providerMeta.label}.`}

@@ -10,12 +10,12 @@
   "groups": [
     {
       "key": "analyze",
-      "cost_usd": 0.34,
+      "cost_usd": 0.3106,
       "tokens": {
-        "input": 67101,
-        "output": 10009,
-        "cache_read": 124047,
-        "cache_write": 18242
+        "input": 62470,
+        "output": 7769,
+        "cache_read": 171187,
+        "cache_write": 14661
       },
       "changes": {
         "files": 0,
@@ -27,12 +27,12 @@
     },
     {
       "key": "assess",
-      "cost_usd": 0.3677,
+      "cost_usd": 0.5296,
       "tokens": {
-        "input": 69559,
-        "output": 10399,
-        "cache_read": 189540,
-        "cache_write": 15750
+        "input": 99874,
+        "output": 13830,
+        "cache_read": 203582,
+        "cache_write": 20984
       },
       "changes": {
         "files": 4,
@@ -61,12 +61,12 @@
     },
     {
       "key": "clarify-run",
-      "cost_usd": 0.5203,
+      "cost_usd": 0.4783,
       "tokens": {
-        "input": 100077,
-        "output": 13573,
-        "cache_read": 262959,
-        "cache_write": 26095
+        "input": 95805,
+        "output": 13082,
+        "cache_read": 216546,
+        "cache_write": 24794
       },
       "changes": {
         "files": 7,
@@ -78,12 +78,12 @@
     },
     {
       "key": "converge",
-      "cost_usd": 0.2922,
+      "cost_usd": 0.5949,
       "tokens": {
-        "input": 60202,
-        "output": 7582,
-        "cache_read": 197788,
-        "cache_write": 14169
+        "input": 115608,
+        "output": 20436,
+        "cache_read": 297469,
+        "cache_write": 39902
       },
       "changes": {
         "files": 3,
@@ -112,12 +112,12 @@
     },
     {
       "key": "find-skills",
-      "cost_usd": 0.2373,
+      "cost_usd": 0.222,
       "tokens": {
-        "input": 48789,
-        "output": 7712,
-        "cache_read": 143315,
-        "cache_write": 12311
+        "input": 44739,
+        "output": 5743,
+        "cache_read": 132628,
+        "cache_write": 8877
       },
       "changes": {
         "files": 5,
@@ -129,12 +129,12 @@
     },
     {
       "key": "fix",
-      "cost_usd": 0.5701,
+      "cost_usd": 0.5811999999999999,
       "tokens": {
-        "input": 106969,
-        "output": 18696,
-        "cache_read": 311075,
-        "cache_write": 29693
+        "input": 112006,
+        "output": 20391,
+        "cache_read": 269896,
+        "cache_write": 27980
       },
       "changes": {
         "files": 9,
@@ -146,12 +146,12 @@
     },
     {
       "key": "implement",
-      "cost_usd": 0.9236,
+      "cost_usd": 1.2166000000000001,
       "tokens": {
-        "input": 172272,
-        "output": 17875,
-        "cache_read": 470988,
-        "cache_write": 38084
+        "input": 222958,
+        "output": 23680,
+        "cache_read": 802011,
+        "cache_write": 46417
       },
       "changes": {
         "files": 14,
@@ -163,12 +163,12 @@
     },
     {
       "key": "implement-remaining",
-      "cost_usd": 0.4413,
+      "cost_usd": 0.38039999999999996,
       "tokens": {
-        "input": 80922,
-        "output": 14466,
-        "cache_read": 296976,
-        "cache_write": 14685
+        "input": 72324,
+        "output": 6780,
+        "cache_read": 282021,
+        "cache_write": 24834
       },
       "changes": {
         "files": 3,
@@ -197,12 +197,12 @@
     },
     {
       "key": "plan",
-      "cost_usd": 0.6698,
+      "cost_usd": 1.0415,
       "tokens": {
-        "input": 125821,
-        "output": 19972,
-        "cache_read": 316779,
-        "cache_write": 22391
+        "input": 192965,
+        "output": 29088,
+        "cache_read": 587227,
+        "cache_write": 54206
       },
       "changes": {
         "files": 5,
@@ -248,12 +248,12 @@
     },
     {
       "key": "specify",
-      "cost_usd": 1.2227999999999999,
+      "cost_usd": 1.0909,
       "tokens": {
-        "input": 228755,
-        "output": 25758,
-        "cache_read": 501671,
-        "cache_write": 62833
+        "input": 204128,
+        "output": 29168,
+        "cache_read": 523912,
+        "cache_write": 42870
       },
       "changes": {
         "files": 8,
@@ -265,12 +265,12 @@
     },
     {
       "key": "tasks",
-      "cost_usd": 0.4014,
+      "cost_usd": 0.3682,
       "tokens": {
-        "input": 76495,
-        "output": 10337,
-        "cache_read": 225097,
-        "cache_write": 19370
+        "input": 72158,
+        "output": 10655,
+        "cache_read": 163759,
+        "cache_write": 15617
       },
       "changes": {
         "files": 5,
@@ -299,12 +299,12 @@
     },
     {
       "key": "verify",
-      "cost_usd": 0.0436,
+      "cost_usd": 0.0795,
       "tokens": {
-        "input": 9261,
-        "output": 1817,
-        "cache_read": 25429,
-        "cache_write": 3297
+        "input": 15617,
+        "output": 2658,
+        "cache_read": 23806,
+        "cache_write": 3119
       },
       "changes": {
         "files": 0,
@@ -317,12 +317,12 @@
   ],
   "total": {
     "key": null,
-    "cost_usd": 6.0301,
+    "cost_usd": 6.8937,
     "tokens": {
-      "input": 1146223,
-      "output": 158196,
-      "cache_read": 3065664,
-      "cache_write": 276920
+      "input": 1310652,
+      "output": 183280,
+      "cache_read": 3674044,
+      "cache_write": 324261
     },
     "changes": {
       "files": 63,

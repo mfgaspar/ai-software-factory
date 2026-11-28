@@ -30,7 +30,8 @@ export const ACTION_LABEL: Record<string, string> = {
   work_item_import: 'Imported work items',
 }
 
-export const DENIED_ACTIONS = ['view', 'work', 'approve', 'manage_members', 'repo_settings', 'read_repo_audit', 'admin']
+/** The refusals the server records today (docs/api.md, Audit). */
+export const DENIED_ACTIONS = ['view', 'work', 'approve', 'manage_members', 'repo_settings', 'admin']
 
 const DENIED_LABEL: Record<string, string> = {
   view: 'viewing',
@@ -38,7 +39,7 @@ const DENIED_LABEL: Record<string, string> = {
   approve: 'approving',
   manage_members: 'managing members',
   repo_settings: 'changing repo settings',
-  read_repo_audit: 'reading the audit',
+  read_repo_audit: 'reading the audit', // older servers refused repo= to non-Superusers
   admin: 'an Admin action',
 }
 

@@ -2,6 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { formatUsd } from '@/shell/format'
 import { DEMO_URL, fixtures } from '@/test/msw/handlers'
 import { server } from '@/test/msw/server'
 import { renderApp } from '@/test/render'
@@ -65,11 +66,15 @@ describe('ExecutionScreen: completed', () => {
     open('CB-1')
     expect(await screen.findByRole('heading', { level: 1, name: 'Prorate plan upgrades mid-cycle' })).toBeInTheDocument()
     expect(screen.getByText('HITL Gate Passed')).toBeInTheDocument()
-    expect(screen.getByText('$0.82')).toBeInTheDocument()
+    expect(screen.getByText(formatUsd(fixtures.items.completed.cost_usd))).toBeInTheDocument()
     const evidence = screen.getByRole('complementary', { name: 'Verification evidence' })
     expect(within(evidence).getByText('Test execution matrix')).toBeInTheDocument()
     expect(within(evidence).getByText('56')).toBeInTheDocument()
     expect(within(evidence).getAllByText('Placeholder')).toHaveLength(3)
+    // security_lint is a pass count like the other rows
+    const lint = fixtures.items.completed.scores!.tests.security_lint
+    const row = within(evidence).getByRole('rowheader', { name: 'Security / Lint' }).closest('tr')!
+    expect(row).toHaveTextContent(`${lint.passed} / ${lint.total}`)
   })
 
   it('orders the stepper from the workflow definition, with statuses', async () => {

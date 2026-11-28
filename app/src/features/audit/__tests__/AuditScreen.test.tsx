@@ -46,8 +46,11 @@ describe('AuditScreen', () => {
     expect(first.getByText('Imported work items')).toBeInTheDocument()
     expect(first.getByText('work_item_import')).toBeInTheDocument()
     expect(first.getByText('billing-engine-v2')).toBeInTheDocument()
+    // the import also wrote one work_item_create per item, just before it
     const created = within(bodies[1] as HTMLElement)
-    expect(created.getByRole('link', { name: 'CB-20' })).toHaveAttribute('href', '/p/billing-engine-v2/items/CB-20')
+    const key = fixtures.audit.entries[1].work_item_id!
+    expect(created.getByText('Created a work item')).toBeInTheDocument()
+    expect(created.getByRole('link', { name: key })).toHaveAttribute('href', `/p/billing-engine-v2/items/${key}`)
     expect(screen.getByText(`${fixtures.audit.entries.length} entries · older entries available`)).toBeInTheDocument()
   })
 
@@ -100,6 +103,34 @@ describe('AuditScreen', () => {
     await user.click(screen.getByRole('button', { name: 'Clear filters' }))
     await waitFor(() => expect([...seen.at(-1)!.keys()]).toEqual(['limit']))
     expect(seen.at(-1)!.get('limit')).toBe('50')
+  })
+
+  it('offers every project to a non-Superuser, who sees only their own entries there', async () => {
+    server.use(
+      http.get(`${DEMO_URL}/me`, () =>
+        HttpResponse.json({
+          ...fixtures.me,
+          id: 'dex|rui',
+          name: 'Rui Costa',
+          admin: false,
+          kind: 'person',
+          repos: { 'billing-engine-v2': 'superuser' },
+        }),
+      ),
+    )
+    const seen = spyAudit()
+    const user = userEvent.setup()
+    render()
+    expect(
+      await screen.findByText('You see your own entries and every entry of billing-engine-v2 (Superuser).'),
+    ).toBeInTheDocument()
+    await user.click(screen.getByRole('combobox', { name: 'Project' }))
+    expect(await screen.findByRole('option', { name: 'billing-engine-v2' })).toBeInTheDocument()
+    await user.click(screen.getByRole('option', { name: 'payments-api' }))
+    await waitFor(() => expect(seen.at(-1)!.get('repo')).toBe('payments-api'))
+    expect(
+      screen.getByText('You see only your own entries in payments-api; its Superusers see all of them.'),
+    ).toBeInTheDocument()
   })
 
   it('loads older entries with before=<next>', async () => {

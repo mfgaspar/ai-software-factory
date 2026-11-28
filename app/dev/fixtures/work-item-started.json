@@ -1,7 +1,7 @@
 {
   "id": "CB-4",
   "number": 4,
-  "repo_id": "repo_01M8FKWF0JDHGE6MGQFZAFSQK2",
+  "repo_id": "repo_01M8FSTQJQ50VAG5AHVSRVD722",
   "type": "feature",
   "title": "Usage-based billing for API calls",
   "spec": "Meter API calls per customer per day and bill them in tiers (first 10k free, then 0.2 cents per call) on the monthly invoice. [demo:slow]",
@@ -12,11 +12,11 @@
   "source": "manual",
   "source_key": null,
   "created_by": "local",
-  "created_at": "2026-11-27T23:01:42.998105Z",
-  "updated_at": "2026-11-27T23:01:43.125215Z",
-  "feature_id": "feat_01M8FKWG2KD54QCSWN02RAA9FV",
+  "created_at": "2026-11-28T00:45:37.567048Z",
+  "updated_at": "2026-11-28T00:45:37.675127Z",
+  "feature_id": "feat_01M8FSTRG9Q503V2RST15R6CW7",
   "run_ids": [
-    "run_01M8FKWG2KD54QCSWN02RAA9FW"
+    "run_01M8FSTRG9Q503V2RST15R6CW8"
   ],
   "start_error": null,
   "abort_reason": null,
@@ -27,14 +27,14 @@
   "status": "started",
   "reason": null,
   "waiting_for": null,
-  "run_id": "run_01M8FKWG2KD54QCSWN02RAA9FW",
+  "run_id": "run_01M8FSTRG9Q503V2RST15R6CW8",
   "branch": "004-meter-api-calls-per",
   "current_step": "implement",
   "progress": {
     "step": 9,
     "of": 11
   },
-  "cost_usd": 0.5566,
+  "cost_usd": 0.7088,
   "diff": {
     "files": 5,
     "added": 85,
@@ -42,14 +42,14 @@
   },
   "audit": [
     {
-      "id": "aud_01M8FKWSNQCV8N9FM1P89AYY31",
-      "ts": "2026-11-27T23:01:52.951215Z",
+      "id": "aud_01M8FSV1SMC14283JNDZYA0AWC",
+      "ts": "2026-11-28T00:45:47.188382Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_gate",
-      "repo_id": "repo_01M8FKWF0JDHGE6MGQFZAFSQK2",
+      "repo_id": "repo_01M8FSTQJQ50VAG5AHVSRVD722",
       "work_item_id": "CB-4",
-      "run_id": "run_01M8FKWG2KD54QCSWN02RAA9FW",
+      "run_id": "run_01M8FSTRG9Q503V2RST15R6CW8",
       "detail": {
         "step_id": "clarify-gate",
         "choice": "approve",
@@ -58,24 +58,24 @@
       "result": "ok"
     },
     {
-      "id": "aud_01M8FKWG6M8EG23C7BPD4J3C5Q",
-      "ts": "2026-11-27T23:01:43.252944Z",
+      "id": "aud_01M8FSTRKJ6K2SVX8NGN4AZSQC",
+      "ts": "2026-11-28T00:45:37.778603Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_start",
-      "repo_id": "repo_01M8FKWF0JDHGE6MGQFZAFSQK2",
+      "repo_id": "repo_01M8FSTQJQ50VAG5AHVSRVD722",
       "work_item_id": "CB-4",
-      "run_id": "run_01M8FKWG2KD54QCSWN02RAA9FW",
+      "run_id": "run_01M8FSTRG9Q503V2RST15R6CW8",
       "detail": {},
       "result": "ok"
     },
     {
-      "id": "aud_01M8FKWFYZ5EH6WR5FJ5KQ7KHY",
-      "ts": "2026-11-27T23:01:43.008003Z",
+      "id": "aud_01M8FSTRCZ2M8JV6J085C6GARP",
+      "ts": "2026-11-28T00:45:37.567195Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_create",
-      "repo_id": "repo_01M8FKWF0JDHGE6MGQFZAFSQK2",
+      "repo_id": "repo_01M8FSTQJQ50VAG5AHVSRVD722",
       "work_item_id": "CB-4",
       "run_id": null,
       "detail": {

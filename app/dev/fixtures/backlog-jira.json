@@ -1,6 +1,6 @@
 {
   "provider": "jira",
-  "connected": true,
+  "connected": false,
   "board": "BILLING-ENGINE-V2-ENG",
   "sample": true,
   "items": [

@@ -213,11 +213,8 @@ function ProjectSetup() {
                 actions={
                   backlog.data && (
                     <span className="flex items-center gap-2">
-                      {backlog.data.connected ? (
-                        <Badge variant="positive">Connected</Badge>
-                      ) : (
-                        <Badge variant="neutral">Not connected</Badge>
-                      )}
+                      {/* nothing is ever connected yet: `connected` is always false */}
+                      <Badge variant="neutral">Not connected</Badge>
                       {backlog.data.sample && (
                         <Tip content={`Sample items — nothing is read from ${providerName}`}>
                           <Badge variant="attention" tabIndex={0}>

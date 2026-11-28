@@ -119,7 +119,11 @@ export interface Member {
   last_seen: IsoDate | null
 }
 
-export type SetMemberBody = { role: Role } & ({ user_id: string; email?: never } | { email: string; user_id?: never })
+/** `PUT /repos/{repo}/members/{who}` with `{role}`: `who` is a signed-in user's id or an email. */
+export interface SetMemberArgs {
+  who: string
+  role: Role
+}
 
 export interface User {
   id: string
@@ -141,15 +145,24 @@ export interface Progress {
   of: number
 }
 
+export interface PassCount {
+  passed: number
+  total: number
+}
+
+export type RiskTier = 'low' | 'medium' | 'high'
+
+/** Made-up numbers: the whole and each of its three parts carry `placeholder: true`. */
 export interface Scores {
   placeholder: true
-  merge_danger: { score: number; tier: 'low' | 'medium' | 'high' }
-  blast_radius: { services: number; tier: 'low' | 'medium' | 'high' }
+  merge_danger: { score: number; tier: RiskTier; placeholder: true }
+  blast_radius: { services: number; tier: RiskTier; placeholder: true }
   tests: {
-    unit: { passed: number; total: number }
-    integration: { passed: number; total: number }
-    e2e: { passed: number; total: number }
-    security_lint: { passed: boolean }
+    placeholder: true
+    unit: PassCount
+    integration: PassCount
+    e2e: PassCount
+    security_lint: PassCount
   }
 }
 
@@ -274,7 +287,8 @@ export interface BacklogItem {
 
 export interface Backlog {
   provider: BacklogProvider
-  connected: boolean
+  /** Always false: nothing is read from the provider yet. */
+  connected: false
   board: string
   /** Always true: the backlog is made up. */
   sample: boolean

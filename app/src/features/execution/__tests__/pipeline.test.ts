@@ -17,10 +17,13 @@ describe('stagesFor', () => {
   })
 
   it('uses one stage per top-level step for any other workflow (bugfix)', () => {
-    expect(stagesFor(['assess', 'review-assessment', 'fix'])).toEqual([
+    // bugfix 2.3: it ends with a converged-check too, which mustn't pull in the five stages
+    expect(stagesFor(['assess', 'review-assessment', 'fix-loop', 'verify-if-passing', 'converged-check'])).toEqual([
       { label: '1. assess', ids: ['assess'] },
       { label: '2. review-assessment', ids: ['review-assessment'] },
-      { label: '3. fix', ids: ['fix'] },
+      { label: '3. fix-loop', ids: ['fix-loop'] },
+      { label: '4. verify-if-passing', ids: ['verify-if-passing'] },
+      { label: '5. converged-check', ids: ['converged-check'] },
     ])
   })
 })
@@ -32,7 +35,9 @@ describe('buildPipeline', () => {
     expect(groups[0].cards.map((c) => c.id)).toEqual(['constitution-run', 'specify', 'clarify-run', 'clarify-gate'])
     const byId = Object.fromEntries(allCards(groups).map((c) => [c.id, c]))
     expect(byId['constitution-run'].status).toBe('skipped')
-    expect(byId.specify).toMatchObject({ status: 'completed', command: 'compose-specify', engine: 'claude', costUsd: 0.0552 })
+    expect(byId.specify).toMatchObject({ status: 'completed', command: 'compose-specify', engine: 'claude',
+      costUsd: fixtures.runCompleted.steps.filter((s) => s.step_id === 'specify').reduce((n, s) => n + (s.cost_usd ?? 0), 0),
+    })
     expect(byId['clarify-gate'].gate).toEqual(expect.objectContaining({ onReject: 'abort', options: ['approve', 'reject'] }))
     expect(byId.converge).toMatchObject({ loop: 'converge-loop', iterations: 1, maxIterations: 3 })
     // never reached in a completed run: skipped, not pending

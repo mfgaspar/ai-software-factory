@@ -1,6 +1,6 @@
 import { DownloadIcon } from '@radix-ui/react-icons'
 import { useMemo } from 'react'
-import { useCan } from '@/api/access'
+import { seesWholeRepoAudit, useCan } from '@/api/access'
 import { errorMessage } from '@/api/client'
 import { useAudit, useExportAuditCsv, useRepos } from '@/api/queries'
 import { Page } from '@/shell/Page'
@@ -43,11 +43,16 @@ export function AuditScreen() {
   const deniedCount = entries.filter((e) => e.result === 'denied').length
 
   const superRepos = me ? Object.entries(me.repos).filter(([, r]) => r === 'superuser').map(([n]) => n) : []
+  const repo = f.values.repo
   const scope = me?.admin
     ? 'You’re an Admin: you see every entry.'
-    : superRepos.length
-      ? `You see your own entries and every entry of ${superRepos.join(', ')} (Superuser).`
-      : 'You see your own entries.'
+    : repo
+      ? seesWholeRepoAudit(me, repo)
+        ? `You see every entry of ${repo} (Superuser).`
+        : `You see only your own entries in ${repo}; its Superusers see all of them.`
+      : superRepos.length
+        ? `You see your own entries and every entry of ${superRepos.join(', ')} (Superuser).`
+        : 'You see your own entries.'
 
   const onExport = async () => {
     try {

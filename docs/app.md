@@ -18,7 +18,7 @@ One React codebase in `app/` builds as a **web app** (static files) and runs ins
 | New work item | `/p/:repo/new` | create a feature or bug, or import from the backlog |
 | Work item | `/p/:repo/items/:key` | stepper, streaming step log, gate review, traceability JSON, the item's audit; scores once completed |
 | Workflows | `/p/:repo/workflows` | read-only viewer: Visual, Split and YAML |
-| Audit | `/audit` | who did what: filters, paging, CSV export |
+| Audit | `/audit` | who did what: filters, paging, CSV export; every project is in the filter, and where you aren't Superuser it shows only your own entries |
 | Settings | `/settings`, `/p/:repo/settings` | server capacity; project members, roles and settings |
 
 The top bar on every screen has the server and project switchers, the date range, total spend
@@ -81,7 +81,7 @@ staticClients:
   - id: compose-desktop        # the desktop app
     name: Compose desktop
     public: true
-    redirectURIs: [http://127.0.0.1, http://localhost]   # loopback, any port (RFC 8252)
+    redirectURIs: [http://127.0.0.1:53682/callback, http://localhost:53682/callback]   # exact match
   - id: compose-web            # the web app
     name: Compose web
     public: true
@@ -97,8 +97,12 @@ server:
 ```
 
 - **Desktop:** the main process opens the system browser, receives the code on
-  `http://127.0.0.1:<random port>/callback` and exchanges it itself. It signs in with the
-  client id `GET /server` names (`public_client_id`, default `compose-desktop`).
+  `http://127.0.0.1:53682/callback` and exchanges it itself. The port is fixed because Dex
+  matches redirect URIs exactly (it has no any-port loopback rule). If the port is taken, by
+  another sign-in still waiting in a second app window or by another program, sign-in stops with
+  "Another sign-in is in progress or port 53682 is in use"; starting a new sign-in cancels the
+  app's own pending one first. It signs in with the client id `GET /server` names
+  (`public_client_id`, default `compose-desktop`).
 - **Web:** the browser goes to Dex and comes back to `<web origin>/callback`, with the client id
   `compose-web` (change it at build time with `VITE_OIDC_CLIENT_ID`). Dex must list the web
   origin in `web.allowedOrigins`, and each compose server the web app talks to must list it in
@@ -119,7 +123,9 @@ role"). If the server still refuses (403), its reason shows in a toast.
 ## Sample, placeholder and not built
 
 - **Sample backlog.** The Jira / Azure DevOps / GitHub backlog in the project setup and the
-  import panel is the server's sample data, marked "Sample data". Nothing reaches those tools.
+  import panel is the server's sample data, marked "Not connected" and "Sample data" (the server
+  always says `connected: false`). Nothing reaches those tools. Each imported item's Activity
+  starts with "Imported from Jira ENG-102" (its own `work_item_create` audit row).
 - **Placeholder scores.** Merge danger, blast radius and the test matrix show only on Completed
   items, always with a "Placeholder" badge: the numbers are made up until real scoring exists.
 - **Not built** (the server has no API for them yet): AI "Enhance" and the inline spec brainstorm
