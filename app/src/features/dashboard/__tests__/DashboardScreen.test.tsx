@@ -128,7 +128,8 @@ describe('DashboardScreen (desktop)', () => {
         'Review the clarifications in specs/007-business-customers-can-upload/spec.md before planning.',
       ),
     ).toBeInTheDocument()
-    expect(within(dialog).getByText('on_reject: abort')).toBeInTheDocument()
+    // The step's real on_reject, from the workflow definition.
+    expect(await within(dialog).findByText('on_reject: abort')).toBeInTheDocument()
     expect(within(dialog).getByRole('link', { name: 'Open full review →' })).toHaveAttribute(
       'href',
       '/p/billing-engine-v2/items/CB-7',
@@ -139,6 +140,62 @@ describe('DashboardScreen (desktop)', () => {
       expect(calls).toContainEqual({ path: 'CB-7/gate', body: { choice: 'approve', note: 'Use the ECB rate' } }),
     )
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  })
+
+  it("maps another gate's own options and on_reject (install / reject, skip)", async () => {
+    const cb7 = fixtures.workItems.find((i) => i.key === 'CB-7')!
+    const waiting = { kind: 'gate', step_id: 'skills-gate', role: 'tech_lead' as const }
+    server.use(
+      http.get(`${DEMO_URL}/repos/:repo/work-items`, () =>
+        HttpResponse.json(fixtures.workItems.map((i) => (i.key === 'CB-7' ? { ...i, waiting_for: waiting } : i))),
+      ),
+      http.get(`${DEMO_URL}/runs/${cb7.run_id}`, () =>
+        HttpResponse.json({
+          ...fixtures.runGate,
+          waiting: { ...fixtures.runGate.waiting, step_id: 'skills-gate', options: ['reject', 'install'] },
+        }),
+      ),
+    )
+    const calls = capturePosts()
+    const user = userEvent.setup()
+    render()
+    await user.click(await within(await table()).findByRole('button', { name: 'Review Plan CB-7' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Review plan · CB-7' })
+    expect(await within(dialog).findByText('on_reject: skip')).toBeInTheDocument()
+    expect(within(dialog).queryByText('on_reject: abort')).not.toBeInTheDocument()
+    await waitFor(() => expect(within(dialog).getByRole('button', { name: 'install' })).toBeEnabled())
+    expect(within(dialog).getByRole('button', { name: 'Reject (Abort)' })).toBeInTheDocument()
+    await user.click(within(dialog).getByRole('button', { name: 'install' }))
+    await waitFor(() => expect(calls).toContainEqual({ path: 'CB-7/gate', body: { choice: 'install' } }))
+  })
+
+  it('offers Start, not Retry, for a refused start; no Abort or Resume once aborted', async () => {
+    server.use(
+      http.get(`${DEMO_URL}/repos/:repo/work-items`, () =>
+        HttpResponse.json(
+          fixtures.workItems.map((i) =>
+            i.key === 'CB-21'
+              ? { ...i, status: 'needs_attention', start_error: 'No test command', reason: 'No test command' }
+              : i,
+          ),
+        ),
+      ),
+    )
+    const user = userEvent.setup()
+    render()
+    const t = await table()
+    expect(await within(t).findByRole('button', { name: 'Start CB-21' })).toBeInTheDocument()
+    expect(within(t).queryByRole('button', { name: 'Retry CB-21' })).not.toBeInTheDocument()
+
+    await user.click(within(t).getByRole('button', { name: 'More actions for CB-11' }))
+    expect(await screen.findByRole('menuitem', { name: 'Inspect' })).toBeInTheDocument()
+    expect(screen.queryByRole('menuitem', { name: 'Abort…' })).not.toBeInTheDocument()
+    await user.keyboard('{Escape}')
+    expect(within(t).queryByRole('button', { name: 'Resume CB-11' })).not.toBeInTheDocument()
+
+    // A buggy item can still be aborted (its run failed).
+    await user.click(within(t).getByRole('button', { name: 'More actions for CB-13' }))
+    expect(await screen.findByRole('menuitem', { name: 'Abort…' })).toBeInTheDocument()
   })
 
   it('Abort needs a reason', async () => {

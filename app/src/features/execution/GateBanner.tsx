@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useCan } from '@/api/access'
 import { useGateWorkItem } from '@/api/queries'
 import type { RunEvent, RunWaiting, StepChanges, WorkItem } from '@/api/types'
+import { DEFAULT_GATE_OPTIONS, gateChoiceLabel, gateChoices } from '@/api/workItemActions'
 import { cn } from '@/lib/cn'
 import { Badge, Button, Eyebrow, Field, Textarea, Tip, toast } from '@/ui'
 import { messagesFor } from './logLines'
@@ -27,13 +28,13 @@ export function gateContext(
     item.reason
   const known =
     waiting?.options ?? (lastGateEvent?.type === 'gate_waiting' ? lastGateEvent.options : null) ?? card?.gate?.options
-  // Until the run loads, a work item gate offers approve / reject.
-  const options = known?.length ? known : ['approve', 'reject']
+  const options = known?.length ? known : DEFAULT_GATE_OPTIONS
   return {
     stepId,
     message,
     options,
-    onReject: card?.gate?.onReject ?? 'abort',
+    /** From the workflow definition; null (no badge) until it is known. */
+    onReject: card?.gate?.onReject ?? null,
     subject,
     messages: messagesFor(events, execIds),
     changes: execIds.map((id) => changesByExec.get(id)).filter((c): c is StepChanges => !!c),
@@ -117,8 +118,7 @@ export type GateDecision = ReturnType<typeof useGateDecision>
 export function GateButtons({ decision, options, fullWidth = false }: { decision: GateDecision; options: string[]; fullWidth?: boolean }) {
   const { approve, decide, pending, busy } = decision
   const reason = approve.reason ?? undefined
-  const yes = options.includes('approve') ? 'approve' : (options[0] ?? 'approve')
-  const no = options.includes('reject') ? 'reject' : options.find((o) => o !== yes)
+  const { approve: yes, reject: no } = gateChoices(options)
   return (
     <div className={cn('flex gap-3', fullWidth && 'grid grid-cols-2')}>
       {no && (
@@ -130,7 +130,7 @@ export function GateButtons({ decision, options, fullWidth = false }: { decision
             loading={pending === no}
             onClick={() => decide(no)}
           >
-            {no === 'reject' ? 'Reject (Abort)' : no}
+            {gateChoiceLabel(no)}
           </Button>
         </Tip>
       )}
@@ -142,7 +142,7 @@ export function GateButtons({ decision, options, fullWidth = false }: { decision
           loading={pending === yes}
           onClick={() => decide(yes)}
         >
-          {yes === 'approve' ? 'Approve & Plan' : yes}
+          {gateChoiceLabel(yes)}
         </Button>
       </Tip>
     </div>
@@ -164,7 +164,7 @@ export function GateBanner({ ctx, decision }: { ctx: GateContext; decision: Gate
         <Badge variant="outline" className="bg-card">
           type: gate
         </Badge>
-        <Badge variant="attention">on_reject: {ctx.onReject}</Badge>
+        {ctx.onReject && <Badge variant="attention">on_reject: {ctx.onReject}</Badge>}
         {ctx.options.length > 0 && (
           <span className="font-mono text-xs text-attention-ink">options: {ctx.options.join(' · ')}</span>
         )}

@@ -1,7 +1,7 @@
 import Editor, { type OnMount } from '@monaco-editor/react'
 import { useEffect, useRef } from 'react'
 import { Spinner } from '@/ui'
-import { defineTheme, THEME } from './monaco'
+import { defineThemes, YAML_THEME } from '@/lib/monaco'
 import { lineOfStep } from './graph'
 
 type EditorInstance = Parameters<OnMount>[0]
@@ -35,8 +35,8 @@ export default function YamlEditor({ value, highlightId }: YamlEditorProps) {
     <Editor
       language="yaml"
       value={value}
-      theme={THEME}
-      beforeMount={(m) => defineTheme(m as Parameters<typeof defineTheme>[0])}
+      theme={YAML_THEME}
+      beforeMount={(m) => defineThemes(m as Parameters<typeof defineThemes>[0])}
       onMount={(editor) => {
         editorRef.current = editor
         reveal(editor, highlightId)

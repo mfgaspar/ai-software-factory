@@ -11,6 +11,7 @@ import {
   type WorkItemVerb,
 } from '@/api/queries'
 import type { WorkItem } from '@/api/types'
+import { DONE, itemActions } from '@/api/workItemActions'
 import { useDateRange } from '@/shell/dateRange'
 import { projectPath } from '@/shell/format'
 import {
@@ -24,7 +25,6 @@ import {
   Tip,
   toast,
 } from '@/ui'
-import { canAbort, DONE, primaryAction } from './actions'
 import { AbortDialog, DeleteDialog } from './ConfirmDialogs'
 import { GateDialog } from './GateDialog'
 
@@ -136,7 +136,7 @@ export function PrimaryActionButton({
   fullWidth?: boolean
 }) {
   const { work, itemHref, run, pending, open } = useActions()
-  const action = primaryAction(item, { mobile })
+  const action = itemActions(item, { mobile }).primary
   const label = `${action.label} ${item.key}`
   const size = mobile ? 'md' : 'sm'
 
@@ -185,13 +185,14 @@ export function PrimaryActionButton({
   )
 }
 
-/** "More actions for CB-n": Inspect; Edit and Delete while pending; Abort… while it can stop. */
+/** "More actions for CB-n": Inspect; Edit and Delete before it has a run; Abort… while it can stop. */
 export function RowMenu({ item }: { item: WorkItem }) {
   const { work, itemHref, open } = useActions()
   const navigate = useNavigate()
   const trigger = useRef<HTMLButtonElement>(null)
-  const pendingItem = item.status === 'pending'
-  const abortable = canAbort(item)
+  const actions = itemActions(item)
+  const editable = actions.edit
+  const abortable = actions.abort
   const gated = !work.allowed
   return (
     <DropdownMenu>
@@ -202,13 +203,13 @@ export function RowMenu({ item }: { item: WorkItem }) {
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         <DropdownMenuItem onSelect={() => navigate(itemHref(item.key))}>Inspect</DropdownMenuItem>
-        {pendingItem && (
+        {editable && (
           <DropdownMenuItem disabled={gated} onSelect={() => navigate(itemHref(item.key, '/edit'))}>
             Edit
           </DropdownMenuItem>
         )}
-        {(pendingItem || abortable) && <DropdownMenuSeparator />}
-        {pendingItem && (
+        {(editable || abortable) && <DropdownMenuSeparator />}
+        {actions.delete && (
           <DropdownMenuItem variant="danger" disabled={gated} onSelect={() => open('delete', item, trigger.current)}>
             Delete…
           </DropdownMenuItem>
@@ -218,7 +219,7 @@ export function RowMenu({ item }: { item: WorkItem }) {
             Abort…
           </DropdownMenuItem>
         )}
-        {gated && (pendingItem || abortable) && work.reason && (
+        {gated && (editable || abortable) && work.reason && (
           <p className="px-3 pt-1 pb-2 font-mono text-caption text-muted">{work.reason}</p>
         )}
       </DropdownMenuContent>

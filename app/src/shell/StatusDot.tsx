@@ -3,12 +3,14 @@ import type { SessionState } from '@/api/servers'
 
 const tone: Record<SessionState, string> = {
   signed_in: 'bg-positive-ink',
+  reconnecting: 'bg-attention-ink',
   not_needed: 'bg-positive-ink',
   signed_out: 'bg-attention-ink',
 }
 
 export const sessionLabel: Record<SessionState, string> = {
   signed_in: 'Signed in',
+  reconnecting: 'Signed in · reconnecting',
   not_needed: 'No sign-in needed',
   signed_out: 'Signed out',
 }

@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { createContext, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { platform as defaultPlatform } from '@/platform'
 import type { ServerConn } from '@/platform/bridge'
@@ -30,6 +31,13 @@ export function ServersProvider({ store: given, children }: ServersProviderProps
   useEffect(() => {
     void store.init()
   }, [store])
+  // A sign-out, or a sign-in as (perhaps) someone else: nothing cached for the old person
+  // (their /me and roles, their data) may show for the new one.
+  const queryClient = useQueryClient()
+  useEffect(
+    () => store.onIdentityChange((id) => queryClient.removeQueries({ queryKey: ['srv', id] })),
+    [store, queryClient],
+  )
   return <ServersContext.Provider value={store}>{children}</ServersContext.Provider>
 }
 

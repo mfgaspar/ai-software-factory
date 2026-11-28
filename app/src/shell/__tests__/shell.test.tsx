@@ -1,8 +1,10 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { renderApp } from '@/test/render'
-import { fixtures } from '@/test/msw/handlers'
+import { http, HttpResponse } from 'msw'
+import { demoServer, renderApp } from '@/test/render'
+import { DEMO_URL, fixtures } from '@/test/msw/handlers'
+import { server } from '@/test/msw/server'
 import { parseRange } from '../dateRange'
 
 /** `width` in px: answers the app's max-width queries the way a browser that wide would. */
@@ -75,6 +77,34 @@ describe('AppShell (desktop)', () => {
     const menu = await screen.findByRole('menu')
     expect(within(menu).getByText('Admin')).toBeInTheDocument()
     expect(within(menu).getByRole('menuitem', { name: /Sign-in is off/ })).toHaveAttribute('aria-disabled', 'true')
+  })
+
+  it('forgets the old person on sign-out and on a sign-in as someone else', async () => {
+    const auth = { enabled: true, issuer: 'https://dex.test', client_id: 'compose-desktop' }
+    const jwt = (sub: string) =>
+      `h.${btoa(JSON.stringify({ sub, exp: Math.floor(Date.now() / 1000) + 3600 })).replace(/=+$/, '')}.s`
+    let me = fixtures.me
+    server.use(
+      http.get(`${DEMO_URL}/server`, () => HttpResponse.json({ ...fixtures.server, auth })),
+      http.get(`${DEMO_URL}/me`, () => HttpResponse.json(me)),
+    )
+    const user = userEvent.setup()
+    const { store } = renderApp(null, {
+      route: '/p/billing-engine-v2',
+      servers: [{ ...demoServer, auth }],
+      tokens: { [demoServer.id]: { idToken: jwt('local'), refreshToken: null, expiresAt: Date.now() + 3_600_000 } },
+    })
+    await user.click(await screen.findByRole('button', { name: 'Account: local' }))
+    await user.click(within(await screen.findByRole('menu')).getByRole('menuitem', { name: /Sign out/ }))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Account: …' })).toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: 'Account: …' }))
+    expect(within(await screen.findByRole('menu')).queryByText('local')).not.toBeInTheDocument()
+    await user.keyboard('{Escape}')
+
+    // Someone else signs in: their /me, never the old one's.
+    me = { ...fixtures.me, name: 'Bea Costa', email: 'bea@example.com', admin: false }
+    await act(() => store.setTokens(demoServer.id, { idToken: jwt('bea'), refreshToken: null, expiresAt: Date.now() + 3_600_000 }))
+    expect(await screen.findByRole('button', { name: 'Account: Bea Costa' })).toBeInTheDocument()
   })
 
   it('redirects / to the first project', async () => {

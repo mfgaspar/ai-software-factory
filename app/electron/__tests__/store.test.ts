@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { mkdtempSync, readFileSync } from 'node:fs'
+import { mkdtempSync, readdirSync, readFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
@@ -24,6 +24,22 @@ describe('DesktopStore', () => {
     ]
     await store.setServers(list)
     expect(await store.getServers()).toEqual(list)
+  })
+
+  it('serialises concurrent server list writes: the last call wins, no temp file left', async () => {
+    const dir = tmp()
+    const store = new DesktopStore(dir, fakeCipher())
+    const list = (n: number) =>
+      Array.from({ length: n }, (_, i) => ({
+        id: `s${i}`,
+        url: `http://x${i}`,
+        name: `X${i}`,
+        version: '1',
+        auth: { enabled: false, issuer: null, client_id: null },
+      }))
+    await Promise.all([1, 2, 3, 4, 5, 6, 7, 8].map((n) => store.setServers(list(n))))
+    expect(await store.getServers()).toEqual(list(8))
+    expect(readdirSync(dir).filter((f) => f.endsWith('.tmp'))).toEqual([])
   })
 
   it('keeps tokens encrypted on disk, per server', async () => {

@@ -7,9 +7,14 @@ import { buildPipeline } from './pipeline'
 /**
  * Everything the execution screen shows: the item (polled), its latest run (polled until it
  * ends), the workflow definition, the run's events (streamed while it runs, the stored log
- * otherwise) and its changes per step.
+ * otherwise) and its changes per step. `stream: false` (mobile: no log is shown) never opens
+ * the event stream.
  */
-export function useExecution(repo: string | undefined, key: string | undefined) {
+export function useExecution(
+  repo: string | undefined,
+  key: string | undefined,
+  { stream: streamOn = true }: { stream?: boolean } = {},
+) {
   const item = useWorkItem(repo, key)
   const runId = item.data?.run_id ?? undefined
   const run = useRun(runId)
@@ -17,7 +22,7 @@ export function useExecution(repo: string | undefined, key: string | undefined) 
   const runStatus = run.data?.status
   const live = runStatus === 'created' || runStatus === 'running'
 
-  const stream = useRunEvents(runId, { enabled: live })
+  const stream = useRunEvents(runId, { enabled: live && streamOn })
   const log = useRunEventLog(runId, { enabled: !!run.data && !live })
   const changes = useChanges(runId)
 

@@ -69,6 +69,12 @@ describe('AuditScreen', () => {
     expect(within(row).getByText('Ana Silva')).toBeInTheDocument()
     expect(screen.getAllByText('Denied')).toHaveLength(1)
     expect(screen.getByText(/3 entries · 1 denied/)).toBeInTheDocument()
+    // A left border marks it (no shadows); every row keeps a 2 px border so nothing shifts.
+    const first = row.querySelector('td')!
+    expect(first.className).toMatch(/\bborder-l-critical\b/)
+    expect(first.className).not.toMatch(/shadow/)
+    const okRow = [...document.querySelectorAll('tbody[data-result="ok"]')][0]
+    expect(okRow.querySelector('td')!.className).toMatch(/\bborder-l-2\b.*\bborder-l-transparent\b/)
   })
 
   it('sends the filters in the request query and keeps them in the URL', async () => {

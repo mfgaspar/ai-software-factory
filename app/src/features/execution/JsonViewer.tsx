@@ -1,5 +1,5 @@
 import Editor from '@monaco-editor/react'
-import { CANVAS_THEME, defineCanvasTheme } from './monaco'
+import { defineThemes, JSON_THEME } from '@/lib/monaco'
 
 export interface JsonViewerProps {
   value: string
@@ -15,8 +15,8 @@ export default function JsonViewer({ value, label, height = '100%' }: JsonViewer
       height={height}
       language="json"
       value={value}
-      theme={CANVAS_THEME}
-      beforeMount={(m) => defineCanvasTheme(m)}
+      theme={JSON_THEME}
+      beforeMount={(m) => defineThemes(m)}
       loading={<p className="p-4 font-mono text-xs text-term-system">Loading the viewer…</p>}
       options={{
         readOnly: true,

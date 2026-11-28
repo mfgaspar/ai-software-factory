@@ -26,10 +26,15 @@ async function readJson<T>(file: string): Promise<T | null> {
   }
 }
 
-/** Write via a temp file + rename so a crash never leaves half a file. */
+let tmpCounter = 0
+
+/**
+ * Write via a temp file + rename so a crash never leaves half a file. Each write has its own
+ * temp name (pid + counter + random), so two writes never share one.
+ */
 async function writeJson(file: string, value: unknown): Promise<void> {
   await fs.mkdir(path.dirname(file), { recursive: true })
-  const tmp = `${file}.${process.pid}.tmp`
+  const tmp = `${file}.${process.pid}.${++tmpCounter}.${Math.random().toString(36).slice(2, 8)}.tmp`
   await fs.writeFile(tmp, JSON.stringify(value, null, 2), { encoding: 'utf8', mode: 0o600 })
   await fs.rename(tmp, file)
 }
@@ -39,8 +44,8 @@ export class DesktopStore {
   private readonly tokensFile: string
   private readonly memoryTokens = new Map<string, TokenSet>()
   private warned = false
-  /** Serialise writes to tokens.json (read-modify-write). */
-  private tokenQueue: Promise<unknown> = Promise.resolve()
+  /** Serialise every write (servers.json, and tokens.json's read-modify-write): last call wins. */
+  private queue: Promise<unknown> = Promise.resolve()
 
   constructor(
     dir: string,
@@ -56,8 +61,14 @@ export class DesktopStore {
     return Array.isArray(list) ? list : []
   }
 
-  async setServers(list: ServerConn[]): Promise<void> {
-    await writeJson(this.serversFile, list)
+  setServers(list: ServerConn[]): Promise<void> {
+    return this.enqueue(() => writeJson(this.serversFile, list))
+  }
+
+  private enqueue(job: () => Promise<void>): Promise<void> {
+    const next = this.queue.then(job)
+    this.queue = next.catch(() => {})
+    return next
   }
 
   private encrypted(): boolean {
@@ -100,13 +111,11 @@ export class DesktopStore {
   }
 
   private updateTokens(change: (all: Record<string, string>) => void): Promise<void> {
-    const next = this.tokenQueue.then(async () => {
+    return this.enqueue(async () => {
       const all = (await readJson<Record<string, string>>(this.tokensFile)) ?? {}
       change(all)
       await writeJson(this.tokensFile, all)
     })
-    this.tokenQueue = next.catch(() => {})
-    return next
   }
 }
 

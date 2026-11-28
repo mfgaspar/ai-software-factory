@@ -119,7 +119,7 @@ function ServerRow({ server, active }: { server: ServerConn; active: boolean }) 
             <Button variant="primary" size="sm" onClick={open}>
               Open
             </Button>
-            {state === 'signed_in' && (
+            {(state === 'signed_in' || state === 'reconnecting') && (
               <Button variant="secondary" size="sm" onClick={() => void signOut(server.id)}>
                 Sign out
               </Button>

@@ -8,22 +8,8 @@ import {
   useStartWorkItem,
 } from '@/api/queries'
 import type { RunDetail, WorkItem } from '@/api/types'
+import { itemActions } from '@/api/workItemActions'
 import { Button, Dialog, DialogClose, DialogContent, DialogFooter, Field, Textarea, Tip, toast } from '@/ui'
-
-/** Which lifecycle actions apply to the item now (pure: tested through the screen). */
-export function availableActions(item: WorkItem, run: RunDetail | undefined) {
-  const pausedByPerson =
-    item.status === 'stopped' && (!!run?.paused_by || (item.reason ?? '').startsWith('paused by'))
-  const failedAttention = item.status === 'needs_attention' && !item.waiting_for
-  return {
-    start: item.status === 'pending',
-    pause: item.status === 'started',
-    resume: pausedByPerson,
-    retry: item.status === 'buggy' || failedAttention,
-    retryLabel: item.status === 'buggy' ? 'Relaunch' : 'Retry',
-    abort: item.status === 'started' || item.status === 'stopped' || item.status === 'needs_attention',
-  }
-}
 
 /** Start / Pause / Resume / Retry and Abort… (reason required), role-gated. One primary. */
 export function ItemActions({
@@ -42,7 +28,8 @@ export function ItemActions({
 }) {
   const { can } = useCan()
   const work = can('work', repo)
-  const a = availableActions(item, run)
+  // The shared rules (api/workItemActions), with the loaded run for the exact run status.
+  const a = itemActions(item, { run })
   const start = useStartWorkItem(repo)
   const pause = usePauseWorkItem(repo)
   const resume = useResumeWorkItem(repo)

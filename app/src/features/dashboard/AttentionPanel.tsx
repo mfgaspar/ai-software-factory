@@ -3,7 +3,7 @@ import type { WorkItem } from '@/api/types'
 import { useDateRange } from '@/shell/dateRange'
 import { projectPath } from '@/shell/format'
 import { Badge, Panel } from '@/ui'
-import { waitingText } from './actions'
+import { waitingText } from '@/api/workItemActions'
 import { PrimaryActionButton } from './ItemActions'
 
 /** "Needs your attention": the dashboard's attention list. Hidden when empty. */

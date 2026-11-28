@@ -2,11 +2,25 @@ import type { Platform } from '@/platform'
 import type { ServerConn, TokenSet } from '@/platform/bridge'
 import { beginWebSignIn, desktopSignIn, refreshSignIn, REFRESH_LEEWAY_MS } from './auth'
 import { ApiClient, ApiError, NETWORK_ERROR } from './client'
+import { isRefusedGrant, parseJwt } from './oidc'
 import { randomString } from './pkce'
 import type { ServerInfo } from './types'
 
-/** Whether a server needs (and has) a sign-in. */
-export type SessionState = 'not_needed' | 'signed_in' | 'signed_out'
+/**
+ * Whether a server needs (and has) a sign-in. `reconnecting`: signed in, but the last renewal
+ * couldn't reach the sign-in service (it is retried); queries keep running.
+ */
+export type SessionState = 'not_needed' | 'signed_in' | 'reconnecting' | 'signed_out'
+
+/** Waits between renewal attempts while the sign-in service is unreachable or failing. */
+export const REFRESH_RETRY_MS = [2_000, 5_000, 15_000, 30_000, 60_000]
+
+/** Who a sign-in is (the id token's subject), to tell a new person from a renewal. */
+function identity(t: TokenSet | null | undefined): string | null {
+  if (!t) return null
+  const claims = parseJwt(t.idToken)
+  return claims?.sub ?? claims?.email ?? ''
+}
 
 export interface ServersState {
   /** False until the list and sign-ins were loaded from the platform. */
@@ -14,6 +28,8 @@ export interface ServersState {
   servers: ServerConn[]
   activeId: string | null
   tokens: Record<string, TokenSet | null>
+  /** Servers whose last renewal failed for a reason other than a refusal (retrying). */
+  reconnecting: Record<string, boolean>
 }
 
 /**
@@ -67,8 +83,10 @@ export interface ServerStoreOptions {
  * can reach tokens and refresh outside React.
  */
 export class ServerStore {
-  private state: ServersState = { ready: false, servers: [], activeId: null, tokens: {} }
+  private state: ServersState = { ready: false, servers: [], activeId: null, tokens: {}, reconnecting: {} }
   private readonly listeners = new Set<() => void>()
+  private readonly identityListeners = new Set<(serverId: string) => void>()
+  private readonly retries = new Map<string, number>()
   private readonly clients = new Map<string, ApiClient>()
   private readonly refreshing = new Map<string, Promise<boolean>>()
   private readonly timers = new Map<string, ReturnType<typeof setTimeout>>()
@@ -86,6 +104,27 @@ export class ServerStore {
   subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener)
     return () => this.listeners.delete(listener)
+  }
+
+  /**
+   * Called when the person on a server changes (sign-out, or a sign-in as someone new), before
+   * the new state is published: drop what was cached for the old person.
+   */
+  onIdentityChange = (listener: (serverId: string) => void): (() => void) => {
+    this.identityListeners.add(listener)
+    return () => this.identityListeners.delete(listener)
+  }
+
+  private identityChanged(id: string) {
+    this.identityListeners.forEach((l) => l(id))
+  }
+
+  private setReconnecting(id: string, on: boolean) {
+    if (!!this.state.reconnecting[id] === on) return
+    const reconnecting = { ...this.state.reconnecting }
+    if (on) reconnecting[id] = true
+    else delete reconnecting[id]
+    this.set({ reconnecting })
   }
 
   private set(patch: Partial<ServersState>) {
@@ -194,6 +233,8 @@ export class ServerStore {
 
   async remove(id: string) {
     this.clearTimer(id)
+    this.retries.delete(id)
+    this.identityChanged(id)
     this.clients.delete(id)
     try {
       await this.platform.clearTokens(id)
@@ -216,7 +257,8 @@ export class ServerStore {
   session(id: string | null | undefined): SessionState {
     const s = this.get(id)
     if (!s || !s.auth.enabled) return 'not_needed'
-    return this.state.tokens[s.id] ? 'signed_in' : 'signed_out'
+    if (!this.state.tokens[s.id]) return 'signed_out'
+    return this.state.reconnecting[s.id] ? 'reconnecting' : 'signed_in'
   }
 
   /** Desktop: sign in now. Web: go to Dex (the page unloads; /callback finishes). */
@@ -232,6 +274,8 @@ export class ServerStore {
   }
 
   async setTokens(id: string, tokens: TokenSet) {
+    // A renewal keeps the cache; a sign-in (perhaps as someone else) starts afresh.
+    if (identity(this.state.tokens[id]) !== identity(tokens)) this.identityChanged(id)
     this.set({ tokens: { ...this.state.tokens, [id]: tokens } })
     try {
       await this.platform.saveTokens(id, tokens)
@@ -243,7 +287,11 @@ export class ServerStore {
 
   async signOut(id: string) {
     this.clearTimer(id)
-    this.set({ tokens: { ...this.state.tokens, [id]: null } })
+    this.retries.delete(id)
+    this.identityChanged(id)
+    const reconnecting = { ...this.state.reconnecting }
+    delete reconnecting[id]
+    this.set({ tokens: { ...this.state.tokens, [id]: null }, reconnecting })
     try {
       await this.platform.clearTokens(id)
     } catch {
@@ -257,14 +305,20 @@ export class ServerStore {
     if (!s?.auth.enabled) return null
     const t = this.state.tokens[id]
     if (!t) return null
-    if (t.expiresAt - Date.now() < REFRESH_LEEWAY_MS && t.refreshToken) {
+    // While reconnecting the retry timer renews it (and a 401 tries again at once).
+    if (t.expiresAt - Date.now() < REFRESH_LEEWAY_MS && t.refreshToken && !this.state.reconnecting[id]) {
       await this.refresh(id)
       return this.state.tokens[id]?.idToken ?? null
     }
     return t.idToken
   }
 
-  /** Renew a sign-in (deduplicated). False, and signed out, when it can't be renewed. */
+  /**
+   * Renew a sign-in (deduplicated). False when it couldn't be renewed: signed out only when the
+   * token endpoint refused the refresh token (invalid_grant, 400 / 401) or there is none. When
+   * the sign-in service is unreachable or failing (network, 5xx), the tokens stay, the session
+   * shows `reconnecting`, and it tries again with backoff (and on the next 401).
+   */
   refresh(id: string): Promise<boolean> {
     const running = this.refreshing.get(id)
     if (running) return running
@@ -277,16 +331,34 @@ export class ServerStore {
         return false
       }
       try {
-        await this.setTokens(id, await refreshSignIn(s, t, this.platform))
+        const next = await refreshSignIn(s, t, this.platform)
+        this.retries.delete(id)
+        this.setReconnecting(id, false)
+        await this.setTokens(id, next)
         return true
-      } catch {
-        await this.signOut(id)
+      } catch (err) {
+        if (isRefusedGrant(err)) {
+          await this.signOut(id)
+          return false
+        }
+        if (this.state.tokens[id]) this.retryLater(id)
         return false
       }
     })()
     this.refreshing.set(id, job)
     void job.finally(() => this.refreshing.delete(id))
     return job
+  }
+
+  private retryLater(id: string) {
+    const attempt = this.retries.get(id) ?? 0
+    this.retries.set(id, attempt + 1)
+    this.setReconnecting(id, true)
+    this.clearTimer(id)
+    this.timers.set(
+      id,
+      setTimeout(() => void this.refresh(id), REFRESH_RETRY_MS[Math.min(attempt, REFRESH_RETRY_MS.length - 1)]),
+    )
   }
 
   private clearTimer(id: string) {

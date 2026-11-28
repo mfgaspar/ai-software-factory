@@ -1,7 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import type { ReactNode } from 'react'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { Providers } from '@/app/Providers'
 import { createQueryClient } from '@/api/queries'
 import { ServerStore } from '@/api/servers'
@@ -9,7 +9,7 @@ import { DEMO_URL, fixtures } from '@/test/msw/handlers'
 import { server } from '@/test/msw/server'
 import { memoryPlatform } from '@/test/memoryPlatform'
 import { demoServer } from '@/test/render'
-import { mergeEvents, parseSse, SseParser, toRunEvent, useRunEvents } from '../sse'
+import { abortableSleep, mergeEvents, parseSse, SseParser, toRunEvent, useRunEvents } from '../sse'
 import type { RunEvent } from '../types'
 
 describe('SSE parser', () => {
@@ -48,6 +48,31 @@ describe('SSE parser', () => {
     const ev = (seq: number) => ({ seq, type: 'run_paused', ts: '', run_id: 'r', step_id: null, reason: null }) as RunEvent
     expect(mergeEvents([ev(1), ev(2)], [ev(2), ev(3)]).map((e) => e.seq)).toEqual([1, 2, 3])
     expect(mergeEvents([ev(1)], [ev(2)]).map((e) => e.seq)).toEqual([1, 2])
+  })
+})
+
+describe('abortableSleep', () => {
+  it('removes its abort listener when the timeout fires', async () => {
+    vi.useFakeTimers()
+    try {
+      const c = new AbortController()
+      const add = vi.spyOn(c.signal, 'addEventListener')
+      const remove = vi.spyOn(c.signal, 'removeEventListener')
+      const done = abortableSleep(1000, c.signal)
+      vi.advanceTimersByTime(1000)
+      await done
+      expect(add).toHaveBeenCalledWith('abort', expect.any(Function), { once: true })
+      expect(remove).toHaveBeenCalledWith('abort', add.mock.calls[0][1])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('ends early on abort', async () => {
+    const c = new AbortController()
+    const done = abortableSleep(60_000, c.signal)
+    c.abort()
+    await expect(done).resolves.toBeUndefined()
   })
 })
 

@@ -66,7 +66,7 @@ export function MobileExecution({ repo, x }: { repo: string; x: Execution }) {
         <section aria-label="Gate review" className="flex flex-col gap-3 rounded-sm border border-attention-ink bg-attention-tint p-4">
           <div className="flex flex-wrap items-center gap-2">
             <Eyebrow as="h2">{ctx.stepId}</Eyebrow>
-            <Badge variant="attention">on_reject: {ctx.onReject}</Badge>
+            {ctx.onReject && <Badge variant="attention">on_reject: {ctx.onReject}</Badge>}
           </div>
           {ctx.message && <p className="text-sm">{ctx.message}</p>}
           <Resolutions ctx={ctx} />

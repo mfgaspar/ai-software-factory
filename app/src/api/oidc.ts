@@ -62,6 +62,38 @@ interface TokenResponse {
   error_description?: string
 }
 
+/** Marks a refusal in the message, so it survives Electron's IPC (which keeps only messages). */
+export const REFUSED_TAG = '[token_refused]'
+
+/**
+ * The token endpoint answered with an error. `refused`: it turned the grant down for good
+ * (OIDC `invalid_grant` or `invalid_client`, or HTTP 400 / 401): sign in again. Anything else
+ * (5xx, a non-JSON answer) may pass.
+ */
+export class OidcTokenError extends Error {
+  readonly refused: boolean
+  constructor(
+    readonly status: number,
+    readonly code: string | null,
+    description: string,
+  ) {
+    const refused = code === 'invalid_grant' || code === 'invalid_client' || status === 400 || status === 401
+    super(description)
+    this.name = 'OidcTokenError'
+    this.refused = refused
+  }
+}
+
+/**
+ * Whether a refresh failed because the token endpoint refused the refresh token (sign out),
+ * not because Dex was unreachable or failing (keep the sign-in, try again). Works for
+ * errors that crossed IPC too (by the tag in the message).
+ */
+export function isRefusedGrant(err: unknown): boolean {
+  if (err instanceof OidcTokenError) return err.refused
+  return err instanceof Error && err.message.includes(REFUSED_TAG)
+}
+
 async function tokenRequest(
   config: OidcConfig,
   form: Record<string, string>,
@@ -80,7 +112,11 @@ async function tokenRequest(
     /* not JSON */
   }
   if (!res.ok || !body.id_token) {
-    throw new Error(body.error_description || body.error || `Sign-in failed (${res.status})`)
+    throw new OidcTokenError(
+      res.status,
+      body.error ?? null,
+      body.error_description || body.error || `Sign-in failed (${res.status})`,
+    )
   }
   return toTokenSet(body.id_token, body.refresh_token ?? previousRefresh ?? null, body.expires_in)
 }
@@ -103,17 +139,23 @@ export function exchangeCode(
   )
 }
 
-export function refreshTokens(
+/** Renew with a refresh token. A refusal's message carries REFUSED_TAG (see isRefusedGrant). */
+export async function refreshTokens(
   config: OidcConfig,
   p: { refreshToken: string; clientId: string },
   doFetch: typeof fetch = fetch,
 ): Promise<TokenSet> {
-  return tokenRequest(
-    config,
-    { grant_type: 'refresh_token', refresh_token: p.refreshToken, client_id: p.clientId },
-    doFetch,
-    p.refreshToken,
-  )
+  try {
+    return await tokenRequest(
+      config,
+      { grant_type: 'refresh_token', refresh_token: p.refreshToken, client_id: p.clientId },
+      doFetch,
+      p.refreshToken,
+    )
+  } catch (err) {
+    if (err instanceof OidcTokenError && err.refused) err.message = `${err.message} ${REFUSED_TAG}`
+    throw err
+  }
 }
 
 export interface IdClaims {

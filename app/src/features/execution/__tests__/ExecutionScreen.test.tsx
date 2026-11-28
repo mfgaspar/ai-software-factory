@@ -11,7 +11,7 @@ vi.mock('@monaco-editor/react', () => ({
   default: ({ value }: { value: string }) => <pre data-testid="monaco">{value}</pre>,
   loader: { config: () => {} },
 }))
-vi.mock('@/features/execution/monaco', () => ({ CANVAS_THEME: 'test', defineCanvasTheme: () => {} }))
+vi.mock('@/lib/monaco', () => ({ JSON_THEME: 'test', YAML_THEME: 'test', defineThemes: () => {} }))
 
 const REPO = 'billing-engine-v2'
 const gateItem = fixtures.items.needs_attention
@@ -159,6 +159,45 @@ describe('ExecutionScreen: not completed', () => {
   })
 })
 
+describe('ExecutionScreen: actions (the shared rules)', () => {
+  const header = async () => {
+    await screen.findByRole('heading', { level: 1 })
+    // Roles loaded: the verbs are enabled.
+    await waitFor(() => expect(screen.getAllByRole('button').some((b) => !b.hasAttribute('disabled'))).toBe(true))
+  }
+
+  it('an aborted item is view only: no Abort, no Resume', async () => {
+    open('CB-11')
+    await header()
+    expect(screen.queryByRole('button', { name: 'Abort…' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Resume' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Retry|Relaunch|Start|Pause/ })).not.toBeInTheDocument()
+  })
+
+  it('an item a person paused offers Resume and Abort', async () => {
+    open('CB-10')
+    await header()
+    expect(await screen.findByRole('button', { name: 'Resume' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Abort…' })).toBeInTheDocument()
+  })
+
+  it('a failed run offers Retry', async () => {
+    open('CB-8')
+    await header()
+    expect(await screen.findByRole('button', { name: 'Retry' })).toBeInTheDocument()
+  })
+
+  it('a refused start offers Start, never Retry', async () => {
+    const refused = { ...fixtures.items.pending, key: 'CB-30', id: 'CB-30', status: 'needs_attention', start_error: 'No test command', reason: 'No test command' }
+    server.use(http.get(`${DEMO_URL}/repos/:repo/work-items/CB-30`, () => HttpResponse.json(refused)))
+    open('CB-30')
+    await header()
+    expect(await screen.findByRole('button', { name: 'Start' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Abort…' })).not.toBeInTheDocument()
+  })
+})
+
 describe('ExecutionScreen: gate (4b)', () => {
   it('approve posts the choice and the note', async () => {
     serveGateRun()
@@ -166,7 +205,7 @@ describe('ExecutionScreen: gate (4b)', () => {
     const user = userEvent.setup()
     open('CB-6')
     const banner = await screen.findByRole('region', { name: 'Gate review' })
-    expect(within(banner).getByText('on_reject: abort')).toBeInTheDocument()
+    expect(await within(banner).findByText('on_reject: abort')).toBeInTheDocument()
     await waitFor(() => expect(within(banner).getByRole('textbox', { name: /Clarification override/ })).toBeEnabled())
     await user.type(within(banner).getByRole('textbox', { name: /Clarification override/ }), 'Use the ECB rate')
     await user.click(within(banner).getByRole('button', { name: 'Approve & Plan' }))
@@ -214,6 +253,26 @@ describe('ExecutionScreen: mobile', () => {
     expect(screen.queryByRole('log')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'View Traceability JSON' })).not.toBeInTheDocument()
     expect(screen.queryByText('Placeholder')).not.toBeInTheDocument()
+  })
+
+  it("doesn't open the event stream (no log on mobile)", async () => {
+    const started = fixtures.items.started
+    const streams: string[] = []
+    server.use(
+      http.get(`${DEMO_URL}/runs/${started.run_id}`, () =>
+        HttpResponse.json({ ...fixtures.runCompleted, id: started.run_id, status: 'running', ended_at: null }),
+      ),
+      http.get(`${DEMO_URL}/runs/:run/events`, ({ request }) => {
+        if (request.headers.get('Accept')?.includes('text/event-stream')) streams.push(request.url)
+        return new HttpResponse(null, { status: 204 })
+      }),
+    )
+    mockViewport(true)
+    open(started.key)
+    expect(await screen.findByRole('link', { name: `Back to ${REPO}` })).toBeInTheDocument()
+    await screen.findByRole('button', { name: 'Pause' })
+    await new Promise((r) => setTimeout(r, 50))
+    expect(streams).toEqual([])
   })
 
   it('shows the scores of a completed item', async () => {

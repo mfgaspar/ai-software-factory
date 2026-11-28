@@ -55,7 +55,7 @@ export function SignOutItem() {
   if (!active) return null
   const state = session(active.id)
   return (
-    <DropdownMenuItem disabled={state !== 'signed_in'} onSelect={() => void signOut(active.id)}>
+    <DropdownMenuItem disabled={state !== 'signed_in' && state !== 'reconnecting'} onSelect={() => void signOut(active.id)}>
       <ExitIcon /> {state === 'not_needed' ? 'Sign-in is off on this server' : 'Sign out'}
     </DropdownMenuItem>
   )

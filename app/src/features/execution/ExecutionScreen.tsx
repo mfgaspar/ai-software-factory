@@ -233,7 +233,7 @@ function Desktop({ repo, x }: { repo: string; x: Execution }) {
 export function ExecutionScreen() {
   const { repo = '', key = '' } = useParams()
   const mobile = useIsMobile()
-  const x = useExecution(repo, key)
+  const x = useExecution(repo, key, { stream: !mobile })
 
   if (x.item.isPending) return <ScreenSkeleton />
   if (x.item.isError || !x.item.data) {

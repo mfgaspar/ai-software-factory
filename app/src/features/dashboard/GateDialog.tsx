@@ -1,19 +1,11 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import type { Access } from '@/api/access'
-import { useGateWorkItem, useRun } from '@/api/queries'
+import { useGateWorkItem, useRun, useWorkflow } from '@/api/queries'
 import type { WorkItem } from '@/api/types'
+import { gateChoiceLabel, gateChoices, gateOnReject } from '@/api/workItemActions'
 import { Badge, Button, Dialog, DialogContent, DialogFooter, Field, Textarea, Tip, toast } from '@/ui'
 import { useLatest } from './useLatest'
-
-/** Pick the server's option strings for approve / reject (defaults `approve` / `reject`). */
-export function gateChoices(options: string[] | null | undefined): { approve: string; reject: string } {
-  const list = options ?? []
-  return {
-    approve: list.find((o) => /approve|accept/i.test(o)) ?? 'approve',
-    reject: list.find((o) => /reject|abort|deny/i.test(o)) ?? 'reject',
-  }
-}
 
 /** Quick clarify-gate review (screen 3's "Review Plan"): gate message, optional note, decide. */
 export function GateDialog({
@@ -54,6 +46,7 @@ function GateBody({
   onDone(): void
 }) {
   const run = useRun(item.run_id)
+  const workflow = useWorkflow(repo, item.workflow)
   const gate = useGateWorkItem(repo)
   const [note, setNote] = useState('')
   const [choice, setChoice] = useState<'approve' | 'reject' | null>(null)
@@ -61,12 +54,16 @@ function GateBody({
   const message = waiting?.message ?? (run.isPending ? null : item.reason)
   const stepId = waiting?.step_id ?? item.waiting_for?.step_id ?? 'clarify-gate'
   const choices = gateChoices(waiting?.options)
+  // The step's real on_reject, from the workflow definition (no badge until it is known).
+  const onReject = gateOnReject(workflow.data?.definition, stepId)
   const blocked = !approve.allowed
 
   const decide = (which: 'approve' | 'reject') => {
+    const choice = choices[which]
+    if (!choice) return
     setChoice(which)
     gate.mutate(
-      { key: item.key, choice: choices[which], note: note.trim() || undefined },
+      { key: item.key, choice, note: note.trim() || undefined },
       {
         onSuccess: () => {
           toast({
@@ -89,7 +86,7 @@ function GateBody({
         <p className="text-sm font-medium text-ink">{item.title}</p>
         <div className="flex flex-wrap items-center gap-2">
           <Badge variant="outline">{stepId}</Badge>
-          <Badge variant="neutral">on_reject: abort</Badge>
+          {onReject && <Badge variant="neutral">on_reject: {onReject}</Badge>}
           <Link
             to={itemHref(item.key)}
             onClick={onDone}
@@ -109,17 +106,19 @@ function GateBody({
         </Field>
       </div>
       <DialogFooter>
-        <Tip content={blocked ? (approve.reason ?? undefined) : undefined}>
-          <Button
-            variant="danger"
-            size="sm"
-            disabled={blocked || (gate.isPending && choice !== 'reject')}
-            loading={gate.isPending && choice === 'reject'}
-            onClick={() => decide('reject')}
-          >
-            Reject (Abort)
-          </Button>
-        </Tip>
+        {choices.reject && (
+          <Tip content={blocked ? (approve.reason ?? undefined) : undefined}>
+            <Button
+              variant="danger"
+              size="sm"
+              disabled={blocked || (gate.isPending && choice !== 'reject')}
+              loading={gate.isPending && choice === 'reject'}
+              onClick={() => decide('reject')}
+            >
+              {gateChoiceLabel(choices.reject)}
+            </Button>
+          </Tip>
+        )}
         <Tip content={blocked ? (approve.reason ?? undefined) : undefined}>
           <Button
             variant="primary"
@@ -128,7 +127,7 @@ function GateBody({
             loading={gate.isPending && choice === 'approve'}
             onClick={() => decide('approve')}
           >
-            Approve &amp; Plan
+            {gateChoiceLabel(choices.approve)}
           </Button>
         </Tip>
       </DialogFooter>

@@ -7,7 +7,7 @@ import { lineOfStep, readableDefinition, stepIds } from '../graph'
 import { fixtures } from '@/test/msw/handlers'
 import { stringify } from 'yaml'
 
-vi.mock('../monaco', () => ({ THEME: 'test', defineTheme: () => {} }))
+vi.mock('@/lib/monaco', () => ({ JSON_THEME: 'test', YAML_THEME: 'test', defineThemes: () => {} }))
 vi.mock('@monaco-editor/react', () => ({
   default: ({ value }: { value: string }) => <pre data-testid="yaml-editor">{value}</pre>,
   loader: { config: () => {} },

@@ -149,7 +149,7 @@ function AuditRow({ entry, repo }: { entry: AuditEntry; repo: string | null }) {
     <Collapsible.Root asChild open={open} onOpenChange={setOpen}>
       <tbody className="border-b border-line" data-result={entry.result}>
         <tr className={cn('transition-tone hover:bg-paper', open && 'bg-paper')}>
-          <td className={cn('px-3 py-2.5 align-middle', denied && 'shadow-[inset_2px_0_0_var(--critical)]')}>
+          <td className={cn('border-l-2 border-l-transparent px-3 py-2.5 align-middle', denied && 'border-l-critical')}>
             <Time ts={entry.ts} />
           </td>
           <td className="px-3 py-2.5">

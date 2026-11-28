@@ -125,6 +125,22 @@ export function mergeEvents(current: RunEvent[], incoming: RunEvent[]): RunEvent
   return [...bySeq.values()].sort((a, b) => a.seq - b.seq)
 }
 
+/** Wait `ms`, or less when `signal` aborts; the abort listener goes once either happens. */
+export function abortableSleep(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise<void>((resolve) => {
+    if (signal.aborted) return resolve()
+    const onAbort = () => {
+      clearTimeout(t)
+      resolve()
+    }
+    const t = setTimeout(() => {
+      signal.removeEventListener('abort', onAbort)
+      resolve()
+    }, ms)
+    signal.addEventListener('abort', onAbort, { once: true })
+  })
+}
+
 /**
  * Follow a run's event log live: `GET /runs/{run}/events?stream=true` read with fetch (so the
  * bearer header goes along; EventSource can't send it). Replays from the start, then streams;
@@ -161,14 +177,7 @@ export function useRunEvents(runId: string | null | undefined, opts: { enabled?:
     setEnded(false)
     setError(null)
 
-    const sleep = (ms: number) =>
-      new Promise<void>((resolve) => {
-        const t = setTimeout(resolve, ms)
-        signal.addEventListener('abort', () => {
-          clearTimeout(t)
-          resolve()
-        })
-      })
+    const sleep = (ms: number) => abortableSleep(ms, signal)
 
     const run = async () => {
       while (!signal.aborted) {

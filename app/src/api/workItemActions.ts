@@ -1,0 +1,220 @@
+/*
+ * What a person may do to a work item now, in ONE place: the dashboard rows and the execution
+ * screen both read it. It mirrors the server's preconditions
+ * (src/compose/workitems/service.py, statuses from status.py), so the app only offers what
+ * the server accepts:
+ *
+ *   start   no run yet (pending, or a refused auto start: needs_attention without a run)
+ *   pause   the run is created or running (started)
+ *   resume  the run is paused and a person paused it (stopped "paused by …", not aborted)
+ *   retry   buggy (Relaunch: a new retry run), or needs_attention whose run failed (Retry)
+ *   abort   a run exists and is neither completed nor aborted
+ *   edit / delete  no run yet
+ *
+ * A paused run waiting for nothing and paused by nobody (needs_attention, no waiting_for)
+ * can't be retried or resumed: only viewed (or aborted).
+ */
+import type { AccessAction } from './access'
+import type { RunBrief, WorkItem, WorkflowDefinition, WorkflowStepDef } from './types'
+
+export type ItemVerb = 'start' | 'pause' | 'resume' | 'retry'
+
+/**
+ * What the primary button does:
+ * - `start` / `pause` / `resume` / `retry`: POST the verb;
+ * - `review`: open the gate review (the dashboard's quick modal);
+ * - `answer` / `view`: go to the item page.
+ */
+export type PrimaryKind = ItemVerb | 'review' | 'answer' | 'view'
+
+export interface PrimaryAction {
+  kind: PrimaryKind
+  label: string
+  /** The role check the button itself needs (null: anyone may click it). */
+  needs: AccessAction | null
+}
+
+export type ActionItem = Pick<WorkItem, 'status' | 'reason' | 'waiting_for' | 'abort_reason' | 'run_id'>
+/** The item's latest run, when loaded (more exact than the item alone). */
+export type ActionRun = Pick<RunBrief, 'id' | 'status' | 'paused_by'>
+
+export interface ItemActionSet {
+  primary: PrimaryAction
+  start: boolean
+  pause: boolean
+  resume: boolean
+  retry: boolean
+  /** `Relaunch` for a buggy item (a new run), `Retry` for a failed one (resumes it). */
+  retryLabel: 'Retry' | 'Relaunch'
+  abort: boolean
+  edit: boolean
+  delete: boolean
+}
+
+/** The run, when it is the item's latest one (a stale or other run says nothing). */
+function latest(item: ActionItem, run: ActionRun | null | undefined): ActionRun | null {
+  return run && item.run_id && run.id === item.run_id ? run : null
+}
+
+/** No run yet: pending, or an auto start the server refused (`start_error`). */
+export function notStarted(item: ActionItem): boolean {
+  return !item.run_id && (item.status === 'pending' || item.status === 'needs_attention')
+}
+
+/**
+ * Stopped because a person paused it ("paused by local"), not aborted. The run's status and
+ * `paused_by` decide when the run is loaded; else the item: no `abort_reason` and a reason
+ * starting "paused by".
+ */
+export function isPausedByPerson(item: ActionItem, run?: ActionRun | null): boolean {
+  if (item.status !== 'stopped' || item.abort_reason) return false
+  const r = latest(item, run)
+  if (r?.status === 'aborted') return false
+  if (r?.status === 'paused') return !!r.paused_by
+  return /^paused by\b/i.test(item.reason ?? '')
+}
+
+/**
+ * needs_attention with a run that failed (any reason but unconverged, a restart included):
+ * retry resumes it. Not a paused run (a gate, a question, a message, or one paused waiting
+ * for nothing): the server refuses retry there.
+ */
+export function isFailedRun(item: ActionItem, run?: ActionRun | null): boolean {
+  if (item.status !== 'needs_attention' || !item.run_id || item.waiting_for) return false
+  const r = latest(item, run)
+  return r ? r.status === 'failed' : true
+}
+
+/** service.abort accepts: a run exists and is neither completed nor aborted. */
+export function canAbort(item: ActionItem, run?: ActionRun | null): boolean {
+  if (!item.run_id) return false
+  const r = latest(item, run)
+  if (r && (r.status === 'completed' || r.status === 'aborted')) return false
+  switch (item.status) {
+    case 'started':
+    case 'needs_attention':
+    case 'buggy':
+      return true
+    case 'stopped':
+      return isPausedByPerson(item, run)
+    default:
+      return false
+  }
+}
+
+/** The one state-specific primary action (design/test.md FR-03.3; mobile labels FR-09.1). */
+export function primaryAction(
+  item: ActionItem,
+  { mobile = false, run }: { mobile?: boolean; run?: ActionRun | null } = {},
+): PrimaryAction {
+  switch (item.status) {
+    case 'pending':
+      return { kind: 'start', label: 'Start', needs: 'work' }
+    case 'started':
+      return { kind: 'pause', label: mobile ? 'Pause Run' : 'Pause', needs: 'work' }
+    case 'needs_attention': {
+      const kind = item.waiting_for?.kind
+      if (kind === 'gate')
+        return mobile
+          ? { kind: 'answer', label: 'Review Clarifications', needs: null }
+          : { kind: 'review', label: 'Review Plan', needs: null }
+      if (kind) return { kind: 'answer', label: mobile ? 'Review Clarifications' : 'Answer', needs: null }
+      // A refused start: the fix is to start it again (retry would be 409).
+      if (!item.run_id) return { kind: 'start', label: 'Start', needs: 'work' }
+      if (isFailedRun(item, run)) return { kind: 'retry', label: 'Retry', needs: 'work' }
+      return { kind: 'view', label: 'View', needs: null }
+    }
+    case 'stopped':
+      return isPausedByPerson(item, run)
+        ? { kind: 'resume', label: 'Resume', needs: 'work' }
+        : { kind: 'view', label: 'View', needs: null }
+    case 'buggy':
+      return { kind: 'retry', label: 'Relaunch', needs: 'work' }
+    default:
+      return { kind: 'view', label: 'View', needs: null }
+  }
+}
+
+/** Every action the item offers now, and the primary one. */
+export function itemActions(
+  item: ActionItem,
+  { mobile = false, run }: { mobile?: boolean; run?: ActionRun | null } = {},
+): ItemActionSet {
+  const fresh = notStarted(item)
+  return {
+    primary: primaryAction(item, { mobile, run }),
+    start: fresh,
+    pause: item.status === 'started',
+    resume: isPausedByPerson(item, run),
+    retry: item.status === 'buggy' || isFailedRun(item, run),
+    retryLabel: item.status === 'buggy' ? 'Relaunch' : 'Retry',
+    abort: canAbort(item, run),
+    edit: fresh,
+    delete: fresh,
+  }
+}
+
+/** What an item waits for, in a few words ("Gate clarify-gate", "Questions", or the failure). */
+export function waitingText(item: WorkItem): string {
+  const w = item.waiting_for
+  if (w?.kind === 'gate') return `Gate ${w.step_id ?? ''}`.trim()
+  if (w?.kind === 'questions' || w?.kind === 'question') return 'Clarifying questions'
+  if (w?.kind === 'message') return 'Waiting for a message'
+  return item.start_error ?? item.reason ?? 'Needs attention'
+}
+
+/** Toast title once a verb succeeded: "CB-4 paused". */
+export const DONE: Record<ItemVerb, string> = {
+  start: 'started',
+  pause: 'paused',
+  resume: 'resumed',
+  retry: 'relaunched',
+}
+
+// ------------------------------------------------------------------ gates
+
+/** Until the run loads, a work item gate offers approve / reject. */
+export const DEFAULT_GATE_OPTIONS = ['approve', 'reject']
+
+/**
+ * Which of the gate's option strings approve and reject: approve is the one starting
+ * approve / accept / yes, else the first; reject the one starting reject / abort / no, else
+ * the last one that isn't approve (null when there is only one option).
+ */
+export function gateChoices(options: readonly string[] | null | undefined): { approve: string; reject: string | null } {
+  const list = options?.length ? options : DEFAULT_GATE_OPTIONS
+  const approve = list.find((o) => /^(approve|accept|yes)/i.test(o)) ?? list[0]
+  const reject =
+    list.find((o) => o !== approve && /^(reject|abort|no\b)/i.test(o)) ??
+    [...list].reverse().find((o) => o !== approve) ??
+    null
+  return { approve, reject }
+}
+
+/** The button text for a gate choice ("Approve & Plan", "Reject (Abort)", else the option). */
+export function gateChoiceLabel(choice: string): string {
+  if (/^approve$/i.test(choice)) return 'Approve & Plan'
+  if (/^reject$/i.test(choice)) return 'Reject (Abort)'
+  return choice
+}
+
+/** A step's definition by id, anywhere in the workflow (inside if / do-while too). */
+export function findStepDef(definition: WorkflowDefinition | null | undefined, id: string | null | undefined) {
+  if (!definition || !id) return null
+  const walk = (steps: WorkflowStepDef[] | null | undefined): WorkflowStepDef | null => {
+    for (const s of steps ?? []) {
+      if (s.id === id) return s
+      const inner =
+        s.type === 'if' ? walk([...(s.then ?? []), ...(s.else ?? [])]) : s.type === 'do-while' ? walk(s.steps) : null
+      if (inner) return inner
+    }
+    return null
+  }
+  return walk(definition.steps)
+}
+
+/** A gate step's `on_reject` from the workflow definition (null when unknown). */
+export function gateOnReject(definition: WorkflowDefinition | null | undefined, stepId: string | null | undefined) {
+  const def = findStepDef(definition, stepId)
+  return def?.type === 'gate' ? (def.on_reject ?? null) : null
+}
