@@ -273,6 +273,29 @@ design:
 - **A repo without a recorded summary sees no change**: the same checks, verdict, messages
   and API shapes as before, apart from the `brainstorm` status key.
 
+### Brainstorm, then clarity, with your standards
+
+Run the brainstorm first, then clarity. Clarity reads the approved summary without being
+asked, so you only pass the standards you want applied:
+
+```bash
+compose brainstorm                                    # approve .clarity/design-summary.md
+compose clarity docs/standards/ https://example.com/our-api-guidelines
+```
+
+- **The summary comes first.** An approved, recorded summary is read before any other source.
+  A summary from an unfinished brainstorm is left out.
+- **Your standards are sources.** Documents, folders and URLs passed to `compose clarity` are
+  read like any other source. Put team conventions, security rules and test policy there.
+- **Best practice fills gaps.** Where the sources are silent, clarity draws on established
+  practice. Those items are marked as inferred and listed for review; they are not treated as
+  your rules until you confirm them.
+- **Conflicts are asked, not chosen.** When a standard contradicts an approved summary item,
+  clarity asks you. Items the summary settles are not asked about again.
+- **Required documents.** `.clarity/config.yml` decides which documents are required (see
+  [Project config](#project-config)), for example to require the security standards or the
+  test strategy.
+
 ## compose clarity
 
 ```bash

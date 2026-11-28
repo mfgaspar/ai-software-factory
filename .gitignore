@@ -16,3 +16,6 @@ deploy/helm/compose/Chart.lock
 
 # real secrets for the sample Docker Compose stack (copy of .env.example)
 deploy/docker-compose/.env
+/.agents
+/.claude
+skills-lock.json
