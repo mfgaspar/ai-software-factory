@@ -5,11 +5,15 @@ import { renderApp } from '@/test/render'
 import { fixtures } from '@/test/msw/handlers'
 import { parseRange } from '../dateRange'
 
-function mockViewport(mobile: boolean) {
+/** `width` in px: answers the app's max-width queries the way a browser that wide would. */
+function mockViewport(mobile: boolean, width = mobile ? 390 : 1440) {
   vi.spyOn(window, 'matchMedia').mockImplementation(
     (query: string) =>
       ({
-        matches: mobile && query.includes('max-width: 767px'),
+        matches: (() => {
+          const max = /max-width:\s*(\d+)px/.exec(query)
+          return max ? width <= Number(max[1]) : false
+        })(),
         media: query,
         onchange: null,
         addListener: () => {},
@@ -81,6 +85,35 @@ describe('AppShell (desktop)', () => {
   it('sends people without a server to /connect', async () => {
     const { router } = renderApp(null, { route: '/p/billing-engine-v2', servers: [] })
     await waitFor(() => expect(router.state.location.pathname).toBe('/connect'))
+  })
+})
+
+describe('AppShell (narrow desktop, under 1200 px)', () => {
+  it('folds Workflows / Audit / Settings into More and shortens the New button', async () => {
+    mockViewport(false, 1024)
+    const user = userEvent.setup()
+    const { router } = renderApp(null, { route: '/p/billing-engine-v2?since=30d' })
+    const newItem = await screen.findByRole('link', { name: 'New Feature / Bug' })
+    expect(newItem).toHaveTextContent(/^\s*New\s*$/)
+    expect(newItem).toHaveAttribute('href', '/p/billing-engine-v2/new?since=30d')
+    expect(screen.queryByRole('navigation', { name: 'Main' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Workflows' })).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Compose Build' })).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'More' }))
+    const menu = await screen.findByRole('menu')
+    expect(within(menu).getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['Workflows', 'Audit', 'Settings'])
+    await user.click(within(menu).getByRole('menuitem', { name: 'Audit' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/audit'))
+    expect(router.state.location.search).toBe('?since=30d')
+  })
+
+  it('keeps the full links from 1200 px', async () => {
+    mockViewport(false, 1200)
+    renderApp(null, { route: '/p/billing-engine-v2' })
+    expect(await screen.findByRole('navigation', { name: 'Main' })).toBeInTheDocument()
+    expect(await screen.findByRole('link', { name: /New Feature \/ Bug/ })).toHaveTextContent('New Feature / Bug')
+    expect(screen.queryByRole('button', { name: 'More' })).not.toBeInTheDocument()
   })
 })
 

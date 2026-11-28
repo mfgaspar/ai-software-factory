@@ -14,6 +14,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
   Spinner,
+  Tip,
 } from '@/ui'
 import { useCurrentRepo } from './currentRepo'
 import { useDateRange } from './dateRange'
@@ -38,17 +39,19 @@ export function ProjectSwitcher({ allowNew = true, className }: { allowNew?: boo
 
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button
-          variant="tertiary"
-          size="sm"
-          aria-label={`Project: ${current ?? 'none'}`}
-          className={cn('min-w-0 max-w-64 justify-between', className)}
-        >
-          <span className="min-w-0 truncate">{current ?? 'No project'}</span>
-          <ChevronDownIcon />
-        </Button>
-      </DropdownMenuTrigger>
+      <Tip content={current ?? undefined} side="bottom">
+        <DropdownMenuTrigger asChild>
+          <Button
+            variant="tertiary"
+            size="sm"
+            aria-label={`Project: ${current ?? 'none'}`}
+            className={cn('min-w-16 max-w-44 shrink justify-between xl:max-w-64', className)}
+          >
+            <span className="min-w-0 truncate">{current ?? 'No project'}</span>
+            <ChevronDownIcon className="shrink-0" />
+          </Button>
+        </DropdownMenuTrigger>
+      </Tip>
       <DropdownMenuContent align="start" className="w-72">
         <DropdownMenuLabel>Projects</DropdownMenuLabel>
         {repos.isPending && (

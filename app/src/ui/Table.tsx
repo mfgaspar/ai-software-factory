@@ -1,11 +1,11 @@
 import { forwardRef, type HTMLAttributes, type TdHTMLAttributes, type ThHTMLAttributes } from 'react'
 import { cn } from '@/lib/cn'
 
-/** Semantic table with hairline rows and a mono header. Scrolls sideways when narrow. */
+/** Semantic table with hairline rows and a mono header. Scrolls sideways when narrow (`relative`, so sr-only cells stay inside the scroller). */
 export const Table = forwardRef<HTMLTableElement, HTMLAttributes<HTMLTableElement> & { wrapperClassName?: string }>(
   function Table({ className, wrapperClassName, ...props }, ref) {
     return (
-      <div className={cn('w-full overflow-x-auto', wrapperClassName)}>
+      <div className={cn('relative w-full overflow-x-auto', wrapperClassName)}>
         <table ref={ref} className={cn('w-full border-collapse text-left text-sm', className)} {...props} />
       </div>
     )

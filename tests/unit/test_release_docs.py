@@ -11,7 +11,15 @@ from compose import __version__
 from compose.api.app import create_app
 
 ROOT = Path(__file__).parents[2]
-DOCS = ["README.md", "docs/cli.md", "docs/api.md", "docs/custom-workflows.md", "docs/clarity.md"]
+DOCS = [
+    "README.md",
+    "docs/cli.md",
+    "docs/api.md",
+    "docs/custom-workflows.md",
+    "docs/clarity.md",
+    "docs/app.md",
+    "app/README.md",
+]
 
 
 def test_openapi_copy_is_current() -> None:

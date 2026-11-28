@@ -110,7 +110,7 @@ function Detail({ entry }: { entry: AuditEntry }) {
 /** Desktop: one table, each entry a <tbody> that expands to its detail JSON. */
 export function AuditTable({ entries, repoNames }: AuditEntriesProps) {
   return (
-    <Table aria-label="Audit entries" className="table-fixed">
+    <Table aria-label="Audit entries" className="min-w-[1040px] table-fixed">
       <colgroup>
         <col className="w-[120px]" />
         <col className="w-[200px]" />

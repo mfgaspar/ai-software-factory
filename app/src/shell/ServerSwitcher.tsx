@@ -11,6 +11,7 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
+  Tip,
 } from '@/ui'
 import { StatusDot } from './StatusDot'
 
@@ -52,13 +53,20 @@ export function ServerSwitcher() {
   const { active, session } = useServers()
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="sm" aria-label={`Server: ${active?.name ?? 'none'}`} className="max-w-56 min-w-0">
-          {active && <StatusDot session={session(active.id)} />}
-          <span className="min-w-0 truncate">{active?.name ?? 'No server'}</span>
-          <ChevronDownIcon />
-        </Button>
-      </DropdownMenuTrigger>
+      <Tip content={active ? `${active.name} (${new URL(active.url).host})` : undefined} side="bottom">
+        <DropdownMenuTrigger asChild>
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-label={`Server: ${active?.name ?? 'none'}`}
+            className="max-w-40 min-w-12 shrink xl:max-w-56"
+          >
+            {active && <StatusDot session={session(active.id)} />}
+            <span className="min-w-0 truncate">{active?.name ?? 'No server'}</span>
+            <ChevronDownIcon className="shrink-0" />
+          </Button>
+        </DropdownMenuTrigger>
+      </Tip>
       <DropdownMenuContent align="start" className="w-72">
         <ServerMenuItems />
       </DropdownMenuContent>

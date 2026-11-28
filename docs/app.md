@@ -1,0 +1,162 @@
+# Desktop and web app
+
+Compose Build is the app for teams who drive compose without the CLI. It talks to one or more
+compose servers (`compose serve`, see [HTTP API](api.md)) and shows what needs attention and
+everything that was done: the work item queue, live runs, gates to approve, and the audit trail.
+
+One React codebase in `app/` builds as a **web app** (static files) and runs inside an
+**Electron desktop app**. The design is in the
+[desktop app design](superpowers/specs/2026-11-27-desktop-app-design.md).
+
+## Screens
+
+| Screen | Route | What it does |
+|---|---|---|
+| Connect | `/connect` | the server list: add a server by URL, sign in, pick the active one |
+| New project | `/new-project`, then `/p/:repo/setup` | register a repo; Clarity (brainstorm chat, clarity documents, questions, verdict, merge); then the backlog sync and repo configuration |
+| Dashboard | `/p/:repo` | six status cards, the Needs Your Attention list, the queue with per-status actions (Start, Pause, Review Plan, Answer, Retry, Resume, Relaunch, View), search, date range, spend |
+| New work item | `/p/:repo/new` | create a feature or bug, or import from the backlog |
+| Work item | `/p/:repo/items/:key` | stepper, streaming step log, gate review, traceability JSON, the item's audit; scores once completed |
+| Workflows | `/p/:repo/workflows` | read-only viewer: Visual, Split and YAML |
+| Audit | `/audit` | who did what: filters, paging, CSV export |
+| Settings | `/settings`, `/p/:repo/settings` | server capacity; project members, roles and settings |
+
+The top bar on every screen has the server and project switchers, the date range, total spend
+(from 1280 px wide), Workflows / Audit / Settings (in a **More** menu under 1200 px), **New
+Feature / Bug** and the person menu. Under 768 px (web only) the app is a mobile companion: a
+2 × 3 status grid, work item cards, a vertical timeline and a sticky Reject / Approve bar at a
+gate. Authoring (the project wizard, new work items, workflows) is left out on mobile.
+
+## Run it
+
+Everything runs from `app/` (`npm install` first).
+
+```sh
+# 1. a compose server to talk to: the demo server, seeded, no sign-in (see app/dev/README.md)
+uv run python app/dev/demo_server.py            # from the repo root, http://127.0.0.1:8765
+
+# 2. the web app in dev mode against it
+cd app
+VITE_COMPOSE_SERVER=http://127.0.0.1:8765 npm run dev   # http://localhost:5173
+```
+
+`VITE_COMPOSE_SERVER` only seeds the server list on first start; without it, the app opens on
+Connect and you add the server's URL there. The demo server allows the origins
+`http://localhost:5173`, `http://127.0.0.1:5173` and `http://localhost:4173`.
+
+| Command | What it does |
+|---|---|
+| `npm run dev` | web app with hot reload on `http://localhost:5173` |
+| `npm run desktop:dev` | Vite plus Electron loading it (hot reload in the window) |
+| `npm run desktop` | Electron against an already running `npm run dev` |
+| `npm run build` | type-check and build the web app into `app/dist/` (static files, serve them from any web server; routes are client-side, so send unknown paths to `index.html`) |
+| `npm run preview` | serve `app/dist/` on `http://localhost:4173` |
+| `npm run desktop:build` | build and package the desktop app, unpacked, into `app/release/` |
+| `npm run desktop:dist` | the installers: dmg and zip (macOS), NSIS (Windows), AppImage (Linux), unsigned |
+
+The packaged app loads its bundle over its own `app://compose` protocol. `COMPOSE_DEV_URL`
+points Electron at another dev server, `COMPOSE_USE_DIST=1` makes an unpackaged run use
+`app/dist/`, and `COMPOSE_USER_DATA` moves its data folder. The window's minimum size is
+1024 px wide.
+
+## Servers and sign-in
+
+The app keeps a list of servers and a separate sign-in for each; switching server switches
+everything on screen. The desktop app stores the list in its data folder with the tokens
+encrypted (Electron `safeStorage`); the web app keeps the list in
+`localStorage` and the tokens in `sessionStorage` (gone when the tab closes).
+
+Adding a server reads `GET /server`. When the server has no `auth.issuer`, the app uses it
+without sign-in (every request acts as `local`, an Admin). Otherwise people sign in to the
+server's Dex with authorization code and PKCE (scopes `openid profile email groups
+offline_access`); the app sends the id token as the bearer and renews it with the refresh token.
+
+Dex needs two public clients, and the server must accept both as token audiences:
+
+```yaml
+# dex.yml
+web:
+  allowedOrigins: ["https://compose.example.com"]   # the web app's origin (token call from the browser)
+staticClients:
+  - id: compose-desktop        # the desktop app
+    name: Compose desktop
+    public: true
+    redirectURIs: [http://127.0.0.1, http://localhost]   # loopback, any port (RFC 8252)
+  - id: compose-web            # the web app
+    name: Compose web
+    public: true
+    redirectURIs: [https://compose.example.com/callback]
+
+# the compose server's config.yml
+auth:
+  issuer: https://dex.example.com
+  client_ids: [compose-desktop, compose-web]
+  public_client_id: compose-desktop
+server:
+  cors_origins: [https://compose.example.com]   # the web app's origin
+```
+
+- **Desktop:** the main process opens the system browser, receives the code on
+  `http://127.0.0.1:<random port>/callback` and exchanges it itself. It signs in with the
+  client id `GET /server` names (`public_client_id`, default `compose-desktop`).
+- **Web:** the browser goes to Dex and comes back to `<web origin>/callback`, with the client id
+  `compose-web` (change it at build time with `VITE_OIDC_CLIENT_ID`). Dex must list the web
+  origin in `web.allowedOrigins`, and each compose server the web app talks to must list it in
+  `server.cors_origins`.
+- Servers don't need to list the desktop app in `cors_origins`: the desktop app adds the CORS
+  headers for its own `app://` window itself.
+
+The ready-made Dex and server configs in [Deploying the server](deploy.md) already have both
+clients (with `http://localhost:5173` as the web origin).
+
+### Roles
+
+`GET /me` gives the person's Admin flag and their role in each project (Member, Tech lead,
+Superuser). The app shows everything the server lets them see; actions their role can't
+do are shown **disabled, with a tooltip naming the role needed** ("Approving needs the Tech lead
+role"). If the server still refuses (403), its reason shows in a toast.
+
+## Sample, placeholder and not built
+
+- **Sample backlog.** The Jira / Azure DevOps / GitHub backlog in the project setup and the
+  import panel is the server's sample data, marked "Sample data". Nothing reaches those tools.
+- **Placeholder scores.** Merge danger, blast radius and the test matrix show only on Completed
+  items, always with a "Placeholder" badge: the numbers are made up until real scoring exists.
+- **Not built** (the server has no API for them yet): AI "Enhance" and the inline spec brainstorm
+  on the work item form; editing and publishing workflows (the builder is a viewer, Save &
+  Publish is disabled); previewing or editing clarity documents (the app shows their status);
+  per-stage model bindings and Gemini / OpenCode in the agent picker (only `auto`, `claude`,
+  `copilot`).
+- Project stack tags and description are kept in the browser / desktop app only.
+
+## Testing
+
+From `app/`:
+
+| Command | What it runs |
+|---|---|
+| `npm test` | unit and component tests (Vitest, Testing Library, MSW handlers built from real demo-server responses) |
+| `npm run typecheck`, `npm run lint` | TypeScript and ESLint |
+| `npm run test:e2e` | Playwright smoke tests in `app/e2e/` |
+
+`npm run test:e2e` starts its own servers: the demo server with `--idle` on port 8767 (a fresh
+home in the OS temp folder; seeding takes about a minute) and a build of the web app pointed at
+it, served by `vite preview` on port 4173. Those ports must be free (`E2E_API_PORT` and
+`E2E_WEB_PORT` change them; the demo server only allows `http://localhost:4173` as a preview
+origin). It needs `uv` and the Playwright browser (`npx playwright install chromium`). The tests
+check the dashboard counts and queue, approve a clarify gate from the quick review and see the
+item move on, the placeholder scores of a completed item, the gate decision in the audit trail,
+and the phone layout at 390 × 844.
+
+## Design system
+
+The look follows `design/DESIGN.md`: paper and ink colours, 1 px hairlines and no shadows, a
+4 px radius on controls, Archivo for headings and prose, JetBrains Mono for controls, labels and
+numbers, one primary button per row, red only for destructive actions and errors.
+
+- **Tokens:** `app/src/styles/tokens.css` (from `design/css-variables.css`), exposed to
+  Tailwind v4 by `@theme` in `globals.css` as utilities (`bg-paper`, `text-ink`, `border-line`, …).
+- **Components:** `app/src/ui/` wraps Radix primitives (dialog, dropdown menu, select, tabs,
+  tooltip, popover, toast, …) with our styling and CVA variants; import them from `@/ui`.
+  `Tip` explains disabled controls.
+- **Gallery:** `/dev/ui` shows every component and state (`http://localhost:5173/dev/ui`).

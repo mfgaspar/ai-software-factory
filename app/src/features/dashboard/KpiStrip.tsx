@@ -20,13 +20,13 @@ export interface KpiStripProps {
 
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
 
-/** Six clickable status cards; clicking the active one clears the filter. */
+/** Six clickable status cards (3 × 2 below 1280 px so labels never truncate); clicking the active one clears the filter. */
 export function KpiStrip({ counts, active, onSelect, compact = false }: KpiStripProps) {
   return (
     <div
       role="group"
       aria-label="Work items by status"
-      className={cn('grid gap-2', compact ? 'grid-cols-3' : 'grid-cols-3 gap-3 lg:grid-cols-6')}
+      className={cn('grid gap-2', compact ? 'grid-cols-3' : 'grid-cols-3 gap-3 xl:grid-cols-6')}
     >
       {WORK_ITEM_STATUSES.map((status) => {
         const c = counts?.[status]
