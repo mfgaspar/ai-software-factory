@@ -76,6 +76,80 @@ calls (`Read`, `Grep`, `Bash`, `Write`, `Edit`) with outputs, writes files
 (`specs/NNN-name/spec.md`, `plan.md`, `tasks.md`, code and tests) and reports usage
 ($0.02 to $0.40 per step), with 0.3 to 1.2 s pauses.
 
+## Demo the new project wizard
+
+The fake engine also scripts the foundation phase, so the New Project wizard runs end to end:
+
+- **brainstorm** (`talk`): turn 1 (`/clarity-brainstorm`) reads the repo and asks a question;
+  person turns play the answer back, ask who uses it, then offer three approaches. After the
+  person has answered those (three messages counting the opening), it writes a valid
+  `.clarity/design-summary.md` (`G-1..3`, `N-1..2`, `A-1`, `C-1..2`, `D-1` from the approach
+  picked, `O-1..2`) and asks for approval. A message with "approve" in it (the app sends
+  `I approve the design summary.`) sets `status: approved`; compose's `check` records it
+  (`approved_by`, `approved_at`, `recorded: true`) and commits on the `clarity` branch. Any
+  other message after that adds a `C-n` item. A second brainstorm on an approved summary
+  revises it in `design-summary.next.md` (the opening message becomes a new item) and the
+  approval makes it revision 2.
+- **clarity** (`/clarity <sources> draft`): writes every mandatory document from the shipped
+  manifest (with its required sections) as `draft`, `decisions/ADR-001-application-shape.md`,
+  a clean `coverage.yml` (every area rated, body hashes, a `design:` section for every item
+  of the recorded summary) and three questions: `Q-001` a gap with options and a
+  recommendation (the deployment target), `Q-002` free text (the success criteria) and
+  `Q-003` an approval of `goal/problem.md` by `local`. The run pauses at `questions`;
+  answering `Q-001` and `Q-002` resumes it (approvals never hold a run). `/clarity apply`
+  fills the two sections from the answers and marks every document `complete`. A later
+  clarity run with complete documents asks nothing and only refreshes the coverage record.
+- **clarity-validate**: reads only. `CLARITY: PASS` when every mandatory document is complete
+  and `Q-003` was answered `approve`; otherwise `CLARITY: FAIL (<n> incomplete)`, listing
+  each document's state. On PASS the clarity workflow publishes `.compose/memory/`, commits and
+  fast-forwards `main`, so `build.ok` is true straight away.
+
+Each brainstorm turn takes 2 to 4 s, the draft about 15 s, apply about 8 s and validate 3 s.
+With curl, on a fresh git repo (every request acts as `local`, so `by` is `local`):
+
+```sh
+B=http://127.0.0.1:8765
+mkdir -p /tmp/portal && git -C /tmp/portal init -q -b main \
+  && echo '# Customer portal' > /tmp/portal/README.md \
+  && git -C /tmp/portal add -A && git -C /tmp/portal commit -qm init
+curl -s -XPOST $B/repos -H 'content-type: application/json' \
+  -d '{"path": "/tmp/portal", "name": "customer-portal"}'
+R=$B/repos/customer-portal
+say() { curl -s -XPOST $R/brainstorm/messages -H 'content-type: application/json' \
+  -d "{\"message\": \"$1\", \"by\": \"local\"}"; }
+
+# 1. brainstorm: an opening message, two answers, the approval (wait for each reply:
+#    GET $R/brainstorm shows active_run.status paused)
+curl -s -XPOST $R/brainstorm -H 'content-type: application/json' \
+  -d '{"message": "A self-service portal where customers download their invoices."}'
+say "Finance teams at our customers; today they email support for copies."
+say "Option 1, hosted on what we already run."
+say "I approve the design summary."
+curl -s $R/brainstorm/messages     # the conversation
+curl -s $R/brainstorm              # summary: status approved, recorded true
+
+# 2. clarity: drafts, then pauses on 3 questions
+curl -s -XPOST $R/clarity -H 'content-type: application/json' -d '{"mode": "mixed"}'
+curl -s $R/clarity/questions       # Q-001 gap (options), Q-002 free text, Q-003 approval
+curl -s -XPOST $R/clarity/answers -H 'content-type: application/json' -d '{"by": "local",
+  "answers": {"Q-001": "AWS (ECS Fargate), run by the platform team",
+              "Q-002": "80% of invoice copies served without a support ticket in 3 months",
+              "Q-003": "approve"}}'    # resumed_run: the clarity run applies and validates
+
+# 3. validate and merge (already done by the clarity run on PASS; both are idempotent)
+curl -s -XPOST $R/clarity/validate
+curl -s $R/clarity                 # verdict PASS, current true; build.ok true
+curl -s -XPOST $R/clarity/merge    # {"merged": true}
+```
+
+Leave `Q-003` out of the answers to see the other path: the run completes with
+`FAIL (1 incomplete)` (unapproved); answer `Q-003` later, then `POST $R/clarity/validate`
+passes and merges. In the app: **New project**, give a name and the repo path, **Create
+project**; in the Brainstorm panel type the opening message, **Start Brainstorming**, **Send**
+the two answers, then **Approve design summary**; in the Clarity panel **Start Clarity**,
+answer the three questions, **Submit answers**, and once the run ends the verdict is PASS and
+**Merged** shows (**Validate** and **Merge** run the same steps again).
+
 ## Fixtures
 
 `fixtures/` holds real responses from a seeded demo server (paths under the temp home are
