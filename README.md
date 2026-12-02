@@ -57,8 +57,9 @@ command line, from an HTTP API, or by hand inside Claude Code with the same skil
 
 ## Install
 
-You need Python 3.11+, [uv](https://docs.astral.sh/uv/), git, and Claude Code signed in
-(`claude auth login`) or `ANTHROPIC_API_KEY` set. compose runs the `claude` on your PATH
+You need Python 3.11+, [uv](https://docs.astral.sh/uv/), git, and one coding engine.
+For Claude Code (the default), sign in with `claude auth login` or set `ANTHROPIC_API_KEY`.
+compose runs the `claude` on your PATH
 (`claude -p --output-format stream-json`), or the copy bundled with the Claude Agent SDK
 when there is none. To drive Claude Code through the SDK instead, set
 `engines.claude.transport: sdk` in `~/.compose/config.yml`.
@@ -111,13 +112,16 @@ compose check
 
 ## Quick start
 
+Want to try the workflow without using your own repo? Follow the [Todo Lite demo](demo/README.md).
+
 In the repository you want to work on:
 
 ```bash
 compose init
 ```
 
-This installs the skills into `.claude/skills/`, the templates into
+This installs skills for the configured engine: `.claude/skills/` for Claude Code or
+`.github/skills/` for Copilot. It also installs the templates into
 `.compose/templates/compose/` and `.compose/templates/clarity/`, a starter constitution into
 `.compose/memory/constitution.md`, adds compose's local folders to `.gitignore` and registers
 the repo. Commit those files so your team gets the skills.
@@ -133,8 +137,10 @@ plays back what it understood, lays out two or three approaches and writes the d
 summary. When you approve it in the conversation, compose checks its format, records who
 approved it and commits it on the `clarity` branch. Empty input leaves the brainstorm paused;
 `compose brainstorm` continues it later, or answer from another terminal with
-`compose brainstorm say "…"`. Running it again on an approved summary revises it, and the
-next clarity run accounts for what changed. See [Brainstorm](docs/clarity.md#brainstorm).
+`compose brainstorm say "…"`. If you start a brainstorm, finish it or abort it with
+`compose abort <run-id>` before running Clarity. Running brainstorm again on an approved
+summary revises it, and the next clarity run accounts for what changed.
+See [Brainstorm](docs/clarity.md#brainstorm).
 
 ### 2. The foundation: compose clarity
 
@@ -282,6 +288,7 @@ other's. Live progress streams as Server-Sent Events from `/runs/{id}/events?str
 - [CLI reference](docs/cli.md)
 - [HTTP API](docs/api.md)
 - [Desktop and web app](docs/app.md): screens, running and packaging it, servers and sign-in
+- [Todo Lite demo](demo/README.md): try Compose with the CLI, desktop app or web app
 - [Deploying the server](docs/deploy.md): Docker Compose, Kubernetes and Helm
 - [Writing workflows and hooks](docs/custom-workflows.md)
 - [Workflow reference](docs/workflow-reference.md): every field and behavior

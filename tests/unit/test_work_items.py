@@ -282,6 +282,20 @@ async def test_status_buggy_after_unconverged(env: Env, server: Server) -> None:
     assert got.reason is not None and "converged-check" in got.reason
 
 
+async def test_status_buggy_with_open_verification(env: Env, server: Server) -> None:
+    _install(env, """
+workflow: {id: automated, name: Automated, verification_check: converged-check}
+inputs: {spec: {type: string, required: true}}
+steps:
+  - id: converged-check
+    run: printf '%s\\n' open_tasks '1:- [ ] T027 Verify Safari'
+""")
+    item = await _started(server, env)
+    got = _status(env, item)
+    assert got.run is not None and got.run.status is RunStatus.COMPLETED
+    assert (got.status, got.reason) == ("buggy", "1 unfinished task(s) in tasks.md.")
+
+
 async def test_status_needs_attention_after_restart(env: Env, server: Server) -> None:
     _install(env, SLOW.replace("sleep 0.4", "sleep 30"))
     item = await service.start(server, _item(env), by="Ana")

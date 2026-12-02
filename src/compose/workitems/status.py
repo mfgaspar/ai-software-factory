@@ -9,7 +9,7 @@
 |                   | refused (``start_error``)                                         |
 | ``stopped``         | paused by a person, or aborted                                    |
 | ``completed``       | run completed                                                     |
-| ``buggy``           | run failed at ``converged-check`` (unconverged)                   |
+| ``buggy``           | unfinished verification, or a run failed at ``converged-check`` |
 """
 
 from __future__ import annotations
@@ -24,6 +24,7 @@ from compose.core.models import ExecStatus, Run, RunStatus, StepExec
 from compose.runner.recovery import DIED
 from compose.runner.state import RunFiles
 from compose.tracking import views
+from compose.workflows.verification import verification_report
 from compose.workitems.models import WorkItem
 
 StatusName = Literal["pending", "started", "stopped", "needs_attention", "completed", "buggy"]
@@ -61,6 +62,9 @@ def derive(db: Database, home: Home, item: WorkItem) -> Status:
     if run.status in (RunStatus.CREATED, RunStatus.RUNNING):
         return Status("started", run=run)
     if run.status is RunStatus.COMPLETED:
+        report = verification_report(run.outputs)
+        if report is not None and report["outcome"] == "buggy":
+            return Status("buggy", report["reason"], run=run)
         return Status("completed", run=run)
     if run.status is RunStatus.ABORTED:
         return Status("stopped", item.abort_reason or run.error, run=run)

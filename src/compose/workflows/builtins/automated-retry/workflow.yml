@@ -5,9 +5,13 @@ workflow:
   version: 1.0.0
   description: >
     Runs the convergence loop again on a feature whose automated run ended with tasks
-    still open (three fresh rounds), then checks it converged. Fails at converged-check
-    if it still has not.
+    still open (up to three fresh rounds), then reports whether verification is complete.
+  verification_check: converged-check
 inputs:
+  verify_only:
+    type: boolean
+    default: false
+    description: Recheck tasks.md without running the convergence loop or an agent.
   reasoning:
     type: string
     default: ""
@@ -23,47 +27,64 @@ inputs:
       Extra tools implement may use without asking, comma-separated
       (e.g. "Bash(npm test),Bash(npm run lint)").
 steps:
-  # Post-implement convergence loop: converge appends whatever is still missing to
-  # tasks.md as open tasks; implement finishes them. It repeats while tasks.md still
-  # has open tasks, up to 3 rounds, and stops early when implement changed no files
-  # (e.g. every command it needed was refused): another round would find the same gaps.
-  - id: converge-loop
-    type: do-while
-    max_iterations: 3
-    condition: >-
-      {{ steps.open-tasks.output.exit_code == 0
-         and steps.implement-remaining.changes.files > 0 }}
-    steps:
-      - id: converge
-        command: compose-converge
-        model: "{{ inputs.reasoning }}"
-        continue_on_error: true
-      - id: open-tasks
-        type: shell
-        run: grep -nE '^[[:space:]]*- \[ \]' "{{ context.feature.dir }}/tasks.md"
-        capture: true
-        continue_on_error: true
-      - id: gaps-check
-        type: if
-        condition: "{{ steps.open-tasks.output.exit_code == 0 }}"
-        then:
-          - id: implement-remaining
-            command: compose-implement
-            model: "{{ inputs.code }}"
-            input:
-              args: "the open tasks, starting with the latest Convergence phase"
-            engine_options:
-              allowed_tools: ["{{ inputs.allowed_tools | split(',') }}"]
+  - id: retry-if-needed
+    type: if
+    condition: "{{ not inputs.verify_only }}"
+    then:
+      - id: converge-loop
+        type: do-while
+        max_iterations: 3
+        condition: >-
+          {{ steps.open-tasks.output.exit_code == 0 and
+             (steps.implement-remaining.output.text | default('') |
+              verification_retry(steps.open-tasks.output.stdout, steps.remaining-tasks.output.stdout)) }}
+        steps:
+          - id: converge
+            command: compose-converge
+            model: "{{ inputs.reasoning }}"
+            continue_on_error: true
+          - id: open-tasks
+            type: shell
+            run: grep -nE '^[[:space:]]*- \[ \]' "{{ context.feature.dir }}/tasks.md"
+            capture: true
+            continue_on_error: true
+          - id: gaps-check
+            type: if
+            condition: "{{ steps.open-tasks.output.exit_code == 0 }}"
+            then:
+              - id: implement-remaining
+                command: compose-implement
+                model: "{{ inputs.code }}"
+                input:
+                  args: >-
+                    the open tasks, starting with the latest Convergence phase.
+                    End with one COMPOSE_VERIFICATION: line followed by a JSON array
+                    of objects with task_id, disposition, reason, and next_action for
+                    tasks still open. Use disposition retryable only if a concrete next
+                    attempt is possible with available tools; otherwise use blocked.
+                engine_options:
+                  allowed_tools: ["{{ inputs.allowed_tools | split(',') }}"]
+              - id: remaining-tasks
+                type: shell
+                run: grep -nE '^[[:space:]]*- \[ \]' "{{ context.feature.dir }}/tasks.md"
+                capture: true
+                continue_on_error: true
 
-  # The loop above returns ok even when it gave up; this step makes the run fail then, so
-  # unfinished work is never reported as done.
   - id: converged-check
     type: shell
+    capture: true
     env:
       TASKS_FILE: "{{ context.feature.dir }}/tasks.md"
     run: |
-      [ -f "$TASKS_FILE" ] || { echo "unconverged: no tasks.md" >&2; exit 1; }
-      if grep -qE '^[[:space:]]*- \[ \]' "$TASKS_FILE"; then
-        echo "unconverged: open tasks remain in tasks.md" >&2
-        exit 1
+      if [ ! -e "$TASKS_FILE" ]; then
+        echo missing_tasks
+      elif [ ! -f "$TASKS_FILE" ]; then
+        echo 'verification checklist is not a regular file' >&2
+        exit 2
+      elif open=$(grep -nE '^[[:space:]]*- \[ \]' "$TASKS_FILE"); then
+        printf 'open_tasks\n%s\n' "$open"
+      else
+        code=$?
+        [ "$code" -eq 1 ] || exit "$code"
+        echo verified
       fi

@@ -42,6 +42,20 @@ test('dashboard: six status cards with counts and a queue of items', async ({ pa
   await noHorizontalScroll(page)
 })
 
+test('foundation: a web-started brainstorm is saved in project history', async ({ page }) => {
+  await page.goto(`/new-project?repo=${REPO}`)
+  await page.getByRole('button', { name: 'Start Brainstorming' }).click()
+  await expect(page.getByText(/What are you building/)).toBeVisible()
+  await page.getByRole('button', { name: 'Save & Exit' }).click()
+
+  await page.getByRole('link', { name: 'Foundation' }).click()
+  await expect(page.getByRole('heading', { name: 'Foundation' })).toBeVisible()
+  await page.getByRole('tab', { name: 'Run history' }).click()
+  await page.getByRole('button', { name: /Brainstorm/ }).click()
+  await expect(page.getByText(/What are you building/)).toBeVisible()
+  await noHorizontalScroll(page)
+})
+
 test('approve a clarify gate from the quick review; the item moves on', async ({ page }) => {
   await page.goto(`/p/${REPO}`)
   await page.locator('[data-status="needs_attention"]').first().click()

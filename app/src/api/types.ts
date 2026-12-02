@@ -404,6 +404,31 @@ export interface RunListItem extends RunBrief {
   [extra: string]: unknown
 }
 
+export interface FoundationDocument {
+  path: string
+  text: string
+}
+
+export interface FoundationDocuments {
+  working: FoundationDocument[]
+  published: FoundationDocument[]
+  published_commit: string | null
+}
+
+export interface FoundationHistory {
+  runs: FoundationRunBrief[]
+  has_more: boolean
+}
+
+export interface FoundationRunBrief extends RunBrief {
+  verdict: 'PASS' | 'FAIL' | null
+}
+
+export interface FoundationRun extends FoundationRunBrief {
+  messages: BrainstormMessage[]
+  steps: RunStep[]
+}
+
 export interface ResumeBody {
   inputs?: Record<string, unknown>
   choice?: string

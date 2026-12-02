@@ -69,7 +69,7 @@ from compose.runner.steps import (
 from compose.runner.steps.base import Outcome
 from compose.tracking import journal, records
 from compose.tracking.aggregate import LEAF
-from compose.workflows import expressions, loader
+from compose.workflows import expressions, loader, verification
 from compose.workflows.schema import (
     BaseStep,
     EngineSettings,
@@ -1097,14 +1097,28 @@ class Runner:
             outputs = {
                 name: rc.render(spec.value, Scope()) for name, spec in rc.definition.outputs.items()
             }
+            check_id = rc.definition.workflow.verification_check
+            buggy = False
+            if check_id is not None:
+                check = rc.results[check_id]["output"]
+                notes = rc.results.get("implement-remaining", {}).get("output") or {}
+                try:
+                    report = verification.build_verification_report(
+                        check.get("stdout", ""), notes.get("text") or ""
+                    )
+                except ValueError as exc:
+                    rc._forget(check_id)
+                    raise StepFailed(check_id, str(exc)) from exc
+                outputs["verification"] = report
+                buggy = report["outcome"] == "buggy"
             run.outputs = outputs
             run.current_step_id = None
             state.current_step_id = None
-            if self._commit_feature(rc, RunStatus.COMPLETED):
+            if self._commit_feature(rc, RunStatus.COMPLETED) and not buggy:
                 self._merge_feature(rc)
             self._set_status(run, state, files, RunStatus.COMPLETED)
             rc.emit("run_finished", status="completed", outputs=outputs)
-            self._notify(rc, "completed")
+            self._notify(rc, "finished with unfinished verification" if buggy else "completed")
         except RunPaused as paused:
             run.error = paused.reason
             state.error = paused.reason

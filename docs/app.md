@@ -15,11 +15,17 @@ One React codebase in `app/` builds as a **web app** (static files) and runs ins
 | Connect | `/connect` | the server list: add a server by URL, sign in, pick the active one |
 | New project | `/new-project`, then `/p/:repo/setup` | register a repo; Clarity (brainstorm chat, clarity documents, questions, verdict, merge); then the backlog sync and repo configuration |
 | Dashboard | `/p/:repo` | six status cards, the Needs Your Attention list, the queue with per-status actions (Start, Pause, Review Plan, Answer, Retry, Resume, Relaunch, View), search, date range, spend |
+| Foundation | `/p/:repo/foundation` | open from the project dashboard to read working and published documents, past Brainstorm conversations, and Clarity run details |
 | New work item | `/p/:repo/new` | create a feature or bug, or import from the backlog |
 | Work item | `/p/:repo/items/:key` | stepper, streaming step log, gate review, traceability JSON, the item's audit; scores once completed |
 | Workflows | `/p/:repo/workflows` | read-only viewer: Visual, Split and YAML |
 | Audit | `/audit` | who did what: filters, paging, CSV export; every project is in the filter, and where you aren't Superuser it shows only your own entries |
 | Settings | `/settings`, `/p/:repo/settings` | server capacity; project members, roles and settings |
+
+Foundation is read-only. It shows Brainstorm and Clarity runs from the CLI, Desktop, and
+Web when they share the same Compose store. Working documents can be newer than the
+published foundation on the default branch. Start or change the foundation through the
+existing setup flow or CLI.
 
 The top bar on every screen has the server and project switchers, the date range, total spend
 (from 1280 px wide), Workflows / Audit / Settings (in a **More** menu under 1200 px), **New
@@ -43,6 +49,9 @@ VITE_COMPOSE_SERVER=http://127.0.0.1:8765 npm run dev   # http://localhost:5173
 `VITE_COMPOSE_SERVER` only seeds the server list on first start; without it, the app opens on
 Connect and you add the server's URL there. The demo server allows the origins
 `http://localhost:5173`, `http://127.0.0.1:5173` and `http://localhost:4173`.
+
+To try the app with a real project and coding engine instead of seeded data, follow the
+[Todo Lite demo](../demo/README.md).
 
 | Command | What it does |
 |---|---|

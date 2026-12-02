@@ -9,12 +9,15 @@ from typing import Any
 
 import pytest
 import yaml
+from fastapi.testclient import TestClient
 from typer.testing import Result
 
+from compose.api.app import create_app
 from compose.cli import clarity as clarity_cli
 from compose.cli import runs
 from compose.cli.common import open_store
 from compose.core import store
+from compose.core.home import Home
 from compose.core.models import Run, RunStatus
 from compose.engines.claude import install as installer
 from compose.engines.fake import FakeEngine
@@ -65,7 +68,7 @@ def commit_summary(repo: Path, *, recorded: bool) -> None:
 
 
 def test_approved_summary_is_the_first_source(
-    cli: Callable[..., Result], fake: FakeEngine, repo: Path
+    cli: Callable[..., Result], fake: FakeEngine, repo: Path, home: Home
 ) -> None:
     commit_summary(repo, recorded=True)
     result = cli("clarity", "docs/", "--mode", "auto", "--json")
@@ -74,6 +77,11 @@ def test_approved_summary_is_the_first_source(
     assert data["inputs"]["sources"] == ".clarity/design-summary.md docs/"
     assert data["warnings"] == []
     assert called(fake)[0].startswith("clarity .clarity/design-summary.md docs/")
+    with TestClient(create_app(home)) as client:
+        url = f"/repos/{repo.name}/foundation/runs"
+        saved = client.get(url).json()["runs"][0]
+        assert saved["workflow_id"] == "clarity"
+        assert client.get(f"{url}/{saved['id']}").json()["verdict"] == "FAIL"
 
 
 def test_merged_summary_is_the_first_source_without_a_clarity_branch(

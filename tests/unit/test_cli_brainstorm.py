@@ -8,14 +8,17 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from fastapi.testclient import TestClient
 from typer.testing import CliRunner, Result
 
+from compose.api.app import create_app
 from compose.clarity import design
 from compose.cli import brainstorm as brainstorm_cli
 from compose.cli import runs
 from compose.cli.app import app
 from compose.cli.common import open_store
 from compose.core import store
+from compose.core.home import Home
 from compose.core.models import Run
 from compose.engines.base import EngineOptions, EngineTask
 from compose.engines.claude import install as installer
@@ -96,10 +99,18 @@ def test_detached_start_prints_the_first_reply(
     assert len(brainstorms()) == 1
 
 
-def test_detached_start_json(cli: Callable[..., Result], fake: FakeEngine, repo: Path) -> None:
+def test_detached_start_json(
+    cli: Callable[..., Result], fake: FakeEngine, repo: Path, home: Home
+) -> None:
     data = as_json(cli("brainstorm", "-d", "--json"))
     assert data["turn"] == 1 and data["reply"] == FIRST_REPLY and data["status"] == "paused"
     assert data["run_id"] == brainstorms()[0].id
+    with TestClient(create_app(home)) as client:
+        url = f"/repos/{repo.name}/foundation"
+        assert client.get(url).json()["working"][0]["path"] == "design-summary.md"
+        assert client.get(f"{url}/runs").json()["runs"][0]["id"] == data["run_id"]
+        details = client.get(f"{url}/runs/{data['run_id']}").json()
+        assert details["messages"][0]["text"] == FIRST_REPLY
 
 
 def test_say_runs_a_turn_and_prints_the_reply(

@@ -10,6 +10,7 @@ from compose.runner.context import Scope
 from compose.runner.steps.base import Outcome
 from compose.workflows import loader
 from compose.workflows.schema import WorkflowCallStep
+from compose.workflows.verification import verification_report
 
 if TYPE_CHECKING:
     from compose.runner.runner import RunContext
@@ -41,5 +42,8 @@ async def execute(rc: RunContext, step: WorkflowCallStep, row: StepExec, scope: 
         child_id = child.id
     child_run = await rc.runner.execute_child(rc, child_id)
     if child_run.status is RunStatus.COMPLETED:
+        report = verification_report(child_run.outputs)
+        if report is not None and report["outcome"] == "buggy":
+            return Outcome.failed("child workflow has unfinished verification", run_id=child_run.id)
         return Outcome.ok(**(child_run.outputs or {}), run_id=child_run.id)
     return Outcome.failed(child_run.error or child_run.status.value, run_id=child_run.id)

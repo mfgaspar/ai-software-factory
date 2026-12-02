@@ -47,3 +47,15 @@ working tree.
 Tasks completed (and any left, with reasons), tests run and their result, files changed,
 and anything the user should check by hand. Suggest `/compose-converge` next, to check the
 code against the spec and list anything still missing.
+
+If asked for the `COMPOSE_VERIFICATION:` report, add one plain-text line with that prefix
+followed by a JSON array, for example:
+
+```text
+COMPOSE_VERIFICATION: [{"task_id":"T027","disposition":"blocked","reason":"Safari.app is not accessible here","next_action":"Run the quickstart in Safari.app and record the results"}]
+```
+
+List only tasks still unchecked. Use `retryable` only after identifying a concrete
+next attempt with tools that are available now, such as retrying a timed-out check or
+using an available runner. Otherwise use `blocked` and explain what the user must do
+or provide. Do not mark an unperformed or failed check as passed.

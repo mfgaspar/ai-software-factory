@@ -81,6 +81,9 @@ export function DashboardScreen() {
           <div className="flex min-w-0 flex-col gap-1">
             <Eyebrow>Project</Eyebrow>
             <h1 className={mobile ? 'truncate text-heading font-semibold' : 'truncate text-display font-semibold'}>{repo}</h1>
+            <Button asChild size="sm" variant="secondary" className="self-start">
+              <Link to={projectPath(repo, 'foundation') + range.search}>Foundation</Link>
+            </Button>
           </div>
           <div className="flex items-end gap-6">
             <div className="flex flex-col items-end leading-tight">

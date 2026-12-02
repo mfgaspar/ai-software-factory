@@ -97,6 +97,50 @@ def as_json(result: Result) -> Any:
     return json.loads(result.output)
 
 
+def test_legacy_convergence_failure_has_conditional_recovery(
+    cli: Callable[..., Result], fake: FakeEngine, repo: Path, tmp_path: Path
+) -> None:
+    workflow = tmp_path / "legacy.yml"
+    workflow.write_text("""
+workflow: {id: automated, name: Legacy automated}
+steps:
+  - id: converged-check
+    run: |
+      echo 'unconverged: open tasks remain in tasks.md' >&2
+      exit 1
+""")
+    result = cli("run", str(workflow))
+    assert result.exit_code == 1
+    assert "Reason: unconverged: open tasks remain in tasks.md" in result.output
+    assert "Recommended action:" in result.output
+    assert "Retry with:" not in result.output
+
+
+def test_buggy_verification_reports_reason_and_does_not_merge(
+    cli: Callable[..., Result], fake: FakeEngine, repo: Path, tmp_path: Path
+) -> None:
+    workflow = tmp_path / "verification.yml"
+    workflow.write_text("""
+workflow: {id: automated, name: Automated, verification_check: converged-check}
+steps:
+  - id: converged-check
+    run: |
+      touch feature.txt
+      printf '%s\\n' 'open_tasks' '3:- [ ] T027 Verify Safari'
+""")
+    result = cli("run", str(workflow), "--json")
+    assert result.exit_code == 1, result.output
+    data = as_json(result)
+    assert data["status"] == "completed"
+    assert data["verification"]["tasks"][0]["id"] == "T027"
+    assert not (repo / "feature.txt").exists()
+    text = cli("status", data["id"]).output
+    assert "Run finished: buggy" in text
+    assert "T027 Verify Safari" in text
+    assert "Recommended action:" in text
+    assert "verify_only=true" in text
+
+
 def test_run_reports_steps_cost_and_changes(
     cli: Callable[..., Result], fake: FakeEngine, repo: Path, workflows: dict[str, Path]
 ) -> None:

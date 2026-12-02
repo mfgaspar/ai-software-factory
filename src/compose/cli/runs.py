@@ -1,7 +1,7 @@
 """Running workflows and reporting on runs: ``compose run``, ``status``, ``resume``,
 ``abort``, ``trace``, ``changes`` and ``cost``.
 
-Exit codes of ``run`` and ``resume``: 0 completed (or detached), 1 failed or aborted,
+Exit codes of ``run`` and ``resume``: 0 completed (or detached), 1 buggy, failed or aborted,
 3 paused at a gate.
 """
 
@@ -11,6 +11,7 @@ import asyncio
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 import textwrap
@@ -55,6 +56,7 @@ EXIT_CODES = {
 }
 STATUS_STYLE = {
     "completed": "green",
+    "buggy": "yellow",
     "running": "cyan",
     "paused": "yellow",
     "failed": "red",
@@ -666,6 +668,7 @@ def _finish(
     printed and may return another exit code."""
     detail = views.run_detail(db, home, run_id)
     status = RunStatus(detail["status"])
+    report = detail.get("verification") or {}
     if warnings is not None:
         detail["warnings"] = warnings
     if as_json:
@@ -674,7 +677,8 @@ def _finish(
         _print_outcome(detail)
         _print_where(db, home, run_id)
     override = after(detail) if after else None
-    raise typer.Exit(override if override is not None else EXIT_CODES.get(status, 0))
+    default_code = 1 if report.get("outcome") == "buggy" else EXIT_CODES.get(status, 0)
+    raise typer.Exit(override if override is not None else default_code)
 
 
 def follow(
@@ -781,15 +785,20 @@ def _print_outcome(detail: dict[str, Any]) -> None:
     if changes["files"]:
         files = f"{changes['files']} file{'' if changes['files'] == 1 else 's'} changed"
         parts.append(f"{files} (+{changes['added']} -{changes['removed']})")
-    style = STATUS_STYLE.get(status, "")
+    report = detail.get("verification") or {}
+    buggy = report.get("outcome") == "buggy"
+    style = "yellow" if buggy else STATUS_STYLE.get(status, "")
+    title = "! Run finished: buggy" if buggy else f"{SYMBOL.get(status, '·')} Run {status}"
     console.print()
     console.print(
         Text.assemble(
-            (f"{SYMBOL.get(status, '·')} Run {status}", f"bold {style}"),
+            (title, f"bold {style}"),
             f"  {' · '.join(parts)}",
         )
     )
-    if detail.get("waiting") and detail["waiting"].get("kind") == "message":
+    if buggy:
+        _print_verification_actions(detail, report)
+    elif detail.get("waiting") and detail["waiting"].get("kind") == "message":
         console.print(
             f"Waiting for your message (turn {detail['waiting'].get('turn')}):"
             ' compose brainstorm say "…"',
@@ -812,6 +821,38 @@ def _print_outcome(detail: dict[str, Any]) -> None:
             f"[red]{detail.get('error')}[/red]\nRetry with: compose resume {detail['id']}",
             highlight=False,
             soft_wrap=True,
+        )
+
+
+def _print_verification_actions(detail: dict[str, Any], report: dict[str, Any]) -> None:
+    console.print(Text(f"Reason: {report['reason']}"), soft_wrap=True)
+    if report.get("legacy") and report["tasks"]:
+        console.print("Last recorded open-task scan:")
+    for task in report["tasks"]:
+        description = task["text"] or f"Unchecked task at line {task['line']}"
+        if task["reason"]:
+            description += f" — {task['reason']}"
+        if task["next_action"]:
+            description += f". Next: {task['next_action']}"
+        console.print(Text(f"  - {description}"), soft_wrap=True)
+    console.print(Text(f"Recommended action: {report['next_action']}"), soft_wrap=True)
+    retry = None
+    if detail.get("repo") and detail.get("feature"):
+        retry = shlex.join([
+            "compose", "run", "automated-retry", "--repo", detail["repo"],
+            "--feature", detail["feature"],
+        ])
+    if report.get("legacy"):
+        resume = shlex.join(["compose", "resume", detail["id"]])
+        console.print(Text(f"After verification passes: {resume}"), soft_wrap=True)
+    elif retry:
+        console.print(
+            Text(f"After recording successful verification: {retry} -i verify_only=true"),
+            soft_wrap=True,
+        )
+    if retry and report.get("code") == "open_tasks":
+        console.print(
+            Text(f"If the remaining checks can run automatically: {retry}"), soft_wrap=True,
         )
 
 
@@ -1009,12 +1050,14 @@ def _step_name(step: dict[str, Any]) -> str:
 
 
 def _print_detail(detail: dict[str, Any]) -> None:
+    report = detail.get("verification") or {}
+    status = "buggy" if report.get("outcome") == "buggy" else detail["status"]
     console.print(
         Text.assemble(
             ("Run ", ""),
             (detail["id"], "bold"),
             f"  {detail['workflow_id']} {detail['workflow_version']}  ",
-            styled(detail["status"]),
+            styled(status),
         )
     )
     where = f"feature {detail['feature']}" if detail["feature"] else "scope repo"

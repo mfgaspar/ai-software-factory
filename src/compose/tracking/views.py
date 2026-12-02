@@ -26,6 +26,7 @@ from compose.runner.errors import InputError
 from compose.runner.state import RunFiles
 from compose.tracking import aggregate, journal
 from compose.tracking.journal import Action, FileChange
+from compose.workflows.verification import AUTOMATED_WORKFLOWS, open_tasks, verification_report
 
 
 class ViewError(Exception):
@@ -274,6 +275,10 @@ def run_detail(db: Database, home: Home, run_id: str) -> dict[str, Any]:
     run = get_run(db, run_id)
     children = [i for i in run_tree(db, run.id) if i != run.id]
     feature = store.get(db, Feature, run.feature_id) if run.feature_id else None
+    steps = step_execs(db, run.id)
+    report = verification_report(run.outputs)
+    if report is None and run.status is RunStatus.FAILED and run.workflow_id in AUTOMATED_WORKFLOWS:
+        report = _legacy_verification(run, steps)
     return {
         **run_brief(db, run, home),
         "worktree": feature.worktree_path if feature else _workdir(home, run),
@@ -281,9 +286,40 @@ def run_detail(db: Database, home: Home, run_id: str) -> dict[str, Any]:
         "outputs": run.outputs,
         "waiting": _waiting(home, run),
         "children": children,
-        "steps": [step_summary(r) for r in step_execs(db, run.id)],
+        "steps": [step_summary(r) for r in steps],
+        "verification": report,
         "totals": aggregate.grand_total(db, run_id=run.id).to_json(),
         "run_dir": str(home.run_dir(run.id)),
+    }
+
+
+def _legacy_verification(run: Run, steps: list[StepExec]) -> dict[str, Any] | None:
+    check = next(
+        (s for s in reversed(steps) if s.run_id == run.id and s.parent_exec_id is None
+         and s.step_id == "converged-check"),
+        None,
+    )
+    if check is None or check.status.value != "failed":
+        return None
+    reason = str((check.output or {}).get("stderr", "")).strip()
+    if reason == "unconverged: no tasks.md":
+        code = "missing_tasks"
+        action = "Restore tasks.md in the feature folder and verify its tasks before resuming."
+    elif reason == "unconverged: open tasks remain in tasks.md":
+        code = "open_tasks"
+        action = "Complete the open tasks in tasks.md and record the results before resuming."
+    else:
+        return None
+    scan = next(
+        (s for s in reversed(steps) if s.run_id == run.id and s.step_id == "open-tasks"), None
+    )
+    tasks = (
+        open_tasks(str((scan.output or {}).get("stdout", "")))
+        if scan and code == "open_tasks" else []
+    )
+    return {
+        "outcome": "buggy", "code": code, "reason": reason, "next_action": action,
+        "tasks": tasks, "legacy": True,
     }
 
 

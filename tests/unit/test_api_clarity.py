@@ -109,6 +109,12 @@ def test_a_full_mixed_run(client: TestClient, repo: str, git_repo: Path) -> None
     assert git.rev_parse(git_repo, "main") != main
     assert git.rev_parse(git_repo, "main") == git.rev_parse(git_repo, "clarity")
     assert ok(client.post(f"/repos/{repo}/clarity/merge")) == {"merged": True}
+    foundation = ok(client.get(f"/repos/{repo}/foundation"))
+    assert foundation["published_commit"] == git.rev_parse(git_repo, "main")
+    assert any(doc["path"] == "constitution.md" for doc in foundation["published"])
+    history = ok(client.get(f"/repos/{repo}/foundation/runs/{run_id}"))
+    assert history["verdict"] == "PASS"
+    assert history["steps"]
 
 
 def test_the_answers_endpoint_validates(client: TestClient, repo: str) -> None:

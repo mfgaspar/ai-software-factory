@@ -33,6 +33,9 @@ import type {
   DateWindow,
   EditWorkItemBody,
   EventsPage,
+  FoundationDocuments,
+  FoundationHistory,
+  FoundationRun,
   GateBody,
   Health,
   ImportBody,
@@ -225,6 +228,32 @@ function useApiMutation<TVars, TData>(
 }
 
 const repoPath = (repo: string) => `/repos/${enc(repo)}`
+
+export function useFoundationDocuments(repo: string) {
+  return useApiQuery<FoundationDocuments>(
+    (s) => [s, 'foundation', repo],
+    `${repoPath(repo)}/foundation`,
+    { enabled: !!repo },
+  )
+}
+
+export const FOUNDATION_PAGE_SIZE = 25
+
+export function useFoundationHistory(repo: string, offset: number) {
+  return useApiQuery<FoundationHistory>(
+    (s) => [s, 'foundation', repo, 'runs', offset],
+    `${repoPath(repo)}/foundation/runs`,
+    { enabled: !!repo, query: { offset, limit: FOUNDATION_PAGE_SIZE } },
+  )
+}
+
+export function useFoundationRun(repo: string, runId: string | null) {
+  return useApiQuery<FoundationRun>(
+    (s) => [s, 'foundation', repo, 'run', runId],
+    `${repoPath(repo)}/foundation/runs/${enc(runId ?? '')}`,
+    { enabled: !!repo && !!runId },
+  )
+}
 const itemPath = (repo: string, key: string) => `${repoPath(repo)}/work-items/${enc(key)}`
 
 // ------------------------------------------------------------------ server, me, repos

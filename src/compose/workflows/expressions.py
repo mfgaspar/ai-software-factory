@@ -19,6 +19,8 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 from typing import Any
 
+from compose.workflows.verification import verification_retry
+
 
 class ExpressionError(Exception):
     """An expression cannot be parsed or evaluated."""
@@ -139,6 +141,7 @@ FILTERS: dict[str, Filter] = {
     "lower": lambda v: _str(v, "lower").lower(),
     "split": _f_split,
     "length": _f_length,
+    "verification_retry": verification_retry,
 }
 
 

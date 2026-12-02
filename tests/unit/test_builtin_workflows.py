@@ -167,9 +167,8 @@ async def test_converge_stops_when_implement_changes_nothing(
         builtin.repo, workflow(name), {"spec": "Add login", **inputs}
     )
     if name == "automated":
-        # the loop gives up, so the run fails at the convergence check instead of completing
-        assert run.status is RunStatus.FAILED
-        assert builtin.exec_of(run, "converged-check")[-1].status.value == "failed"
+        assert run.status is RunStatus.COMPLETED
+        assert run.outputs and run.outputs["verification"]["outcome"] == "buggy"
     else:
         assert run.status is RunStatus.COMPLETED, run.error
     assert called(builtin).count("compose-converge") == 1
@@ -311,12 +310,11 @@ async def test_automated_options_models_and_convergence(builtin: Env) -> None:
         ("compose-implement", "claude-sonnet-5-5"),
         ("compose-converge", "claude-haiku-5-5"),
         ("compose-implement", "claude-sonnet-5-5"),
-        ("compose-converge", "claude-haiku-5-5"),
     ]
     assert calls[3][1] == "security"
     remaining = builtin.exec_of(run, "implement-remaining")
     assert len(remaining) == 1 and remaining[0].model == "claude-sonnet-5-5"
-    claude = build_options(builtin.worktree(run), builtin.fake.calls[-2][2])
+    claude = build_options(builtin.worktree(run), builtin.fake.calls[-1][2])
     assert claude.allowed_tools == [*ALWAYS_ALLOWED, "Bash(npm test)"]
 
 
@@ -588,13 +586,13 @@ def failed_step(env: Env, run: object) -> str | None:
     return rows[-1].step_id if rows and rows[-1].status.value == "failed" else None
 
 
-async def test_automated_fails_unconverged_when_tasks_open(builtin: Env) -> None:
+async def test_automated_reports_buggy_when_tasks_open(builtin: Env) -> None:
     builtin.fake.scripts = stuck  # converge adds a gap, implement ticks nothing
     run = await builtin.runner().start(builtin.repo, workflow("automated"), AUTOMATED)
-    assert run.status is RunStatus.FAILED
-    assert failed_step(builtin, run) == "converged-check"
+    assert run.status is RunStatus.COMPLETED
+    assert run.outputs and run.outputs["verification"]["outcome"] == "buggy"
     (check,) = builtin.exec_of(run, "converged-check")
-    assert check.output and "unconverged: open tasks remain in tasks.md" in check.output["stderr"]
+    assert check.output and check.output["stdout"].startswith("open_tasks\n")
 
 
 async def test_automated_completes_when_tasks_done(builtin: Env) -> None:
@@ -639,7 +637,7 @@ async def test_automated_retry_runs_only_converge(builtin: Env) -> None:
     builtin.fake.scripts = stuck
     runner = builtin.runner()
     first = await runner.start(builtin.repo, workflow("automated"), AUTOMATED)
-    assert first.status is RunStatus.FAILED
+    assert first.outputs and first.outputs["verification"]["outcome"] == "buggy"
     feature = builtin.db.execute(
         "SELECT name FROM features WHERE id = ?", (first.feature_id,)
     ).fetchone()[0]
@@ -649,7 +647,7 @@ async def test_automated_retry_runs_only_converge(builtin: Env) -> None:
     assert run.feature_id == first.feature_id
     assert run.status is RunStatus.COMPLETED, run.error
     assert "compose-specify" not in called(builtin)
-    assert called(builtin) == ["compose-converge", "compose-implement", "compose-converge"]
+    assert called(builtin) == ["compose-converge", "compose-implement"]
     assert builtin.exec_of(run, "converged-check")[-1].status.value == "completed"
 
 

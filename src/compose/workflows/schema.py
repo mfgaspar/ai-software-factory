@@ -550,6 +550,7 @@ class WorkflowMeta(EngineSettings):
     description: str | None = None
     limits: Limits = Field(default_factory=Limits)
     tracking: bool = True
+    verification_check: str | None = None
     # feature: each run works on a feature branch; repo: on the repo's clarity branch
     scope: Literal["feature", "repo"] = "feature"
 
@@ -590,6 +591,12 @@ class Workflow(_Model):
     @model_validator(mode="after")
     def _validate(self) -> Workflow:
         errors: list[str] = []
+        if self.workflow.verification_check is not None:
+            check = next((s for s in self.steps if s.id == self.workflow.verification_check), None)
+            if not isinstance(check, ShellStep) or not check.capture or check.continue_on_error:
+                errors.append(
+                    "workflow.verification_check must name a captured top-level shell step"
+                )
         seen: dict[str, str] = {}
         for where, step, _ in self.iter_steps():
             if step.id in seen:
