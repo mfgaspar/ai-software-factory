@@ -60,6 +60,17 @@ export function canDo(me: Me | null | undefined, action: AccessAction, repo?: st
 }
 
 /**
+ * Whether `me` holds at least `role` on `repo` (a repo name); an Admin always does. Unlike
+ * `canDo`, it takes the role itself, for work waiting on a specific role (a gate's).
+ */
+export function holdsRole(me: Me | null | undefined, repo: string, role: Role): boolean {
+  if (!me) return false
+  if (me.admin) return true
+  const held = me.repos[repo]
+  return !!held && ROLE_RANK[held] >= ROLE_RANK[role]
+}
+
+/**
  * Whether `me` sees every audit entry of `repo` (a repo name): an Admin or a Superuser there
  * does; anyone else filtering by that repo gets only their own entries in it.
  */
