@@ -1,5 +1,7 @@
 {
   "test_command": "python3 -m unittest discover -q",
   "allowed_tools": "",
-  "default_engine": "claude"
+  "default_engine": "claude",
+  "feature_workflow": "automated",
+  "bug_workflow": "bugfix"
 }

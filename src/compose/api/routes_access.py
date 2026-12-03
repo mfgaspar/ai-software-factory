@@ -15,6 +15,7 @@ from compose.api.deps import P, S
 from compose.core import store
 from compose.core.db import Database
 from compose.repos import registry
+from compose.workitems import service as work_items
 from compose.workitems.models import EngineName
 from compose.workitems.scheduler import slots_in_use
 
@@ -61,6 +62,12 @@ class RepoSettingsBody(BaseModel):
     default_engine: EngineName | None = Field(
         None, description="The engine for items whose engine is `auto`."
     )
+    feature_workflow: str | None = Field(
+        None, description="The workflow a new feature runs unless it picks another."
+    )
+    bug_workflow: str | None = Field(
+        None, description="The workflow a new bug runs unless it picks another."
+    )
 
 
 def _server_settings(server: S) -> dict[str, Any]:
@@ -97,7 +104,8 @@ def _repo_settings_json(found: RepoSettings) -> dict[str, Any]:
 
 @router.get("/repos/{repo}/settings", tags=["repos"])
 def repo_settings_get(repo: str, server: S, p: P) -> dict[str, Any]:
-    """The repo's test command, allowed tools and default engine."""
+    """The repo's test command, allowed tools, default engine and the workflow each type of
+    work item runs by default."""
     found = registry.get_repo(server.db, repo)
     return _repo_settings_json(settings.repo_settings(server.db, found.id))
 
@@ -112,8 +120,15 @@ def repo_settings_put(repo: str, body: RepoSettingsBody, server: S, p: P) -> dic
     given = body.model_dump(exclude_unset=True)
     if given.get("allowed_tools") is None:
         given.pop("allowed_tools", None)
-    if given.get("default_engine") is None:
-        given.pop("default_engine", None)
+    for name in ("default_engine", "feature_workflow", "bug_workflow"):
+        if given.get(name) is None:
+            given.pop(name, None)
+    for name in ("feature_workflow", "bug_workflow"):
+        if name in given:
+            try:
+                work_items.check_workflow(found, given[name])
+            except ValueError as exc:
+                raise HTTPException(422, f"{name}: {exc}") from None
     changed = current.model_copy(update=given)
     settings.save_repo_settings(server.db, changed)
     shown = _repo_settings_json(changed)

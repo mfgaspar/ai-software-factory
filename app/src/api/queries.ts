@@ -139,6 +139,8 @@ export const qk = {
   backlog: (s: string, repo: string, provider: BacklogProvider) => ['srv', s, 'repo', repo, 'backlog', provider] as const,
   workflows: (s: string, repo: string) => ['srv', s, 'repo', repo, 'workflows'] as const,
   workflow: (s: string, repo: string, id: string) => ['srv', s, 'repo', repo, 'workflows', id] as const,
+  serverWorkflows: (s: string) => ['srv', s, 'workflows'] as const,
+  serverWorkflow: (s: string, id: string) => ['srv', s, 'workflows', id] as const,
   repoSettings: (s: string, repo: string) => ['srv', s, 'repo', repo, 'settings'] as const,
   members: (s: string, repo: string) => ['srv', s, 'repo', repo, 'members'] as const,
   brainstorm: (s: string, repo: string) => ['srv', s, 'repo', repo, 'brainstorm'] as const,
@@ -503,6 +505,12 @@ export const useWorkflows = (repo: string | undefined) =>
   useApiQuery<WorkflowSummary[]>((s) => qk.workflows(s, repo ?? ''), `${repoPath(repo ?? '')}/workflows`, {
     enabled: !!repo,
   })
+
+/** The server's workflows, shared by every project (built-in and installed on the server). */
+export const useServerWorkflows = () => useApiQuery<WorkflowSummary[]>(qk.serverWorkflows, '/workflows')
+
+export const useServerWorkflow = (id: string | undefined) =>
+  useApiQuery<Workflow>((s) => qk.serverWorkflow(s, id ?? ''), `/workflows/${enc(id ?? '')}`, { enabled: !!id })
 
 export const useWorkflow = (repo: string | undefined, id: string | undefined) =>
   useApiQuery<Workflow>((s) => qk.workflow(s, repo ?? '', id ?? ''), `${repoPath(repo ?? '')}/workflows/${enc(id ?? '')}`, {

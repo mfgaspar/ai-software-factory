@@ -1,7 +1,7 @@
 """Serve the real compose API with a scripted fake engine and seeded data.
 
     uv run python app/dev/demo_server.py [--port 8765] [--home DIR] [--no-seed] [--idle]
-                                         [--sample-data]
+                                         [--sample-data] [--real-engines] [--seed-only]
 
 Builds a fresh COMPOSE_HOME (a temp dir unless --home names one), two demo git repos
 (``billing-engine-v2`` and ``payments-api``), and serves ``create_app`` with a FakeEngine
@@ -15,6 +15,12 @@ A marker in a work item's spec steers the fake engine (default: converge and com
     [demo:fail]         the engine fails during implement (or fix, for a bug)
     [demo:unconverged]  open tasks (or failing tests) remain: the run fails at converged-check
     [demo:slow]         implement/fix takes 2-5 minutes (forever with --idle)
+
+With ``--real-engines`` only the two demo repos get the fake engine: any other repo registered
+in the home (say the demo kit's todo-lite) runs the real Claude / Copilot engines.
+``--seed-only`` makes the two demo repos and their items in ``--home`` (replacing earlier ones;
+other repos are kept), leaves no run going and no ``auto`` item, sends no desktop
+notifications, and exits: serving that home later starts nothing on its own.
 
 The foundation phase is scripted too (brainstorm, clarity draft/apply, clarity-validate), so
 the New Project wizard runs end to end on a repo added with POST /repos; see the README.
@@ -54,6 +60,16 @@ def main() -> None:
         action="store_true",
         help="serve the sample backlogs and scores (compose serve --sample-data)",
     )
+    parser.add_argument(
+        "--real-engines",
+        action="store_true",
+        help="only the demo repos are scripted; other repos run the real Claude / Copilot",
+    )
+    parser.add_argument(
+        "--seed-only",
+        action="store_true",
+        help="make the demo repos and items in --home (replacing earlier ones), then exit",
+    )
     parser.add_argument("--log-level", default="warning")
     args = parser.parse_args()
     demo.base.IDLE = args.idle
@@ -69,25 +85,45 @@ def main() -> None:
         make_repo(repos[BILLING], BILLING_FILES)
         make_repo(repos[PAYMENTS], PAYMENTS_FILES)
 
-    app = create_app(home, engines=registry(), sample_data=args.sample_data or None)
-    base = f"http://{args.host}:{args.port}"
-    print(f"compose demo server on {base}  (COMPOSE_HOME={root})")
-    print(f"Add {base} as a server in the app (npm run dev); no sign-in needed.")
-    if fresh:
-        what = "the repos" if args.no_seed else "the repos and work items"
-        print(f"Seeding {what} in the background… (Ctrl-C stops)", flush=True)
-        seed = threading.Thread(
-            target=seed_safely, args=(base, repos, not args.no_seed), daemon=True
-        )
-        seed.start()
-    else:
-        print(f"Serving {root} as it is (already set up). Ctrl-C stops.")
+    if args.seed_only and temp:
+        parser.error("--seed-only needs --home")
+    if args.seed_only:
+        os.environ["COMPOSE_NOTIFY"] = "0"  # no desktop notification for every seeded run
+    refresh = args.seed_only and not fresh
+    engines = registry(real_engines=args.real_engines, home=root)
+    app = create_app(home, engines=engines, sample_data=args.sample_data or None)
     server = uvicorn.Server(
         uvicorn.Config(
             app, host=args.host, port=args.port, log_level=args.log_level,
             timeout_graceful_shutdown=3,
         )
     )  # fmt: skip
+    failed = False
+
+    def stop(ok: bool) -> None:  # --seed-only: done seeding
+        nonlocal failed
+        failed = not ok
+        server.should_exit = True
+
+    base = f"http://{args.host}:{args.port}"
+    print(f"compose demo server on {base}  (COMPOSE_HOME={root})")
+    print(f"Add {base} as a server in the app (npm run dev); no sign-in needed.")
+    if fresh or refresh:
+        what = "the repos" if args.no_seed else "the repos and work items"
+        print(f"Seeding {what} in the background… (Ctrl-C stops)", flush=True)
+        seed = threading.Thread(
+            target=seed_safely,
+            args=(base, repos, not args.no_seed),
+            kwargs={
+                "remake": (BILLING_FILES, PAYMENTS_FILES, root) if refresh else None,
+                "settle": args.seed_only,
+                "then": stop if args.seed_only else None,
+            },
+            daemon=True,
+        )
+        seed.start()
+    else:
+        print(f"Serving {root} as it is (already set up). Ctrl-C stops.")
     try:
         server.run()
     except KeyboardInterrupt:
@@ -96,6 +132,8 @@ def main() -> None:
         if temp:
             shutil.rmtree(root, ignore_errors=True)
         print("stopped")
+    if failed:
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":

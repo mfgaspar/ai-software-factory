@@ -81,6 +81,27 @@ describe('Create tab', () => {
     expect(screen.queryByRole('switch', { name: 'with_checklist' })).not.toBeInTheDocument()
   })
 
+  it('starts from the project’s workflow for the type and sends none when it is kept', async () => {
+    server.use(
+      http.get(`${DEMO_URL}/repos/:repo/settings`, () =>
+        HttpResponse.json({ ...fixtures.settingsRepo, feature_workflow: 'quick' }),
+      ),
+      http.get(`${DEMO_URL}/repos/:repo/workflows`, () =>
+        HttpResponse.json(
+          fixtures.workflows.map((w) => ({ ...w, work_item: ['automated', 'bugfix', 'quick'].includes(w.id) })),
+        ),
+      ),
+    )
+    const user = userEvent.setup()
+    const bodies = capture('post', '/repos/:repo/work-items', (b) => created(b, { id: 'CB-44', key: 'CB-44', number: 44 }))
+    renderApp(null, { route: NEW })
+    await fillForm(user)
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Workflow' })).toHaveTextContent('(quick)'))
+    await user.click(screen.getByRole('button', { name: 'Create & Queue' }))
+    await waitFor(() => expect(bodies).toHaveLength(1))
+    expect(bodies[0]).not.toHaveProperty('workflow') // the server applies the project's default
+  })
+
   it('lists the work-item workflows and sends the one picked', async () => {
     server.use(
       http.get(`${DEMO_URL}/repos/:repo/workflows`, () =>
@@ -96,7 +117,7 @@ describe('Create tab', () => {
     await user.click(screen.getByRole('combobox', { name: 'Workflow' }))
     const options = await screen.findAllByRole('option')
     expect(options.map((o) => o.textContent)).toEqual([
-      expect.stringContaining('(automated) · default'),
+      expect.stringContaining('(automated) · project default'),
       expect.stringContaining('(bugfix)'),
       expect.stringContaining('(quick)'),
     ])

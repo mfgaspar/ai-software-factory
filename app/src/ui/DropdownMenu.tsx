@@ -1,5 +1,5 @@
 import * as MenuPrimitive from '@radix-ui/react-dropdown-menu'
-import { CheckIcon } from '@radix-ui/react-icons'
+import { CheckIcon, ChevronRightIcon } from '@radix-ui/react-icons'
 import { cva, type VariantProps } from 'class-variance-authority'
 import { forwardRef, type ComponentPropsWithoutRef } from 'react'
 import { cn } from '@/lib/cn'
@@ -18,6 +18,7 @@ export const DropdownMenu = MenuPrimitive.Root
 export const DropdownMenuTrigger = MenuPrimitive.Trigger
 export const DropdownMenuGroup = MenuPrimitive.Group
 export const DropdownMenuRadioGroup = MenuPrimitive.RadioGroup
+export const DropdownMenuSub = MenuPrimitive.Sub
 
 export const DropdownMenuContent = forwardRef<
   HTMLDivElement,
@@ -111,4 +112,40 @@ export const DropdownMenuSeparator = forwardRef<
   ComponentPropsWithoutRef<typeof MenuPrimitive.Separator>
 >(function DropdownMenuSeparator({ className, ...props }, ref) {
   return <MenuPrimitive.Separator ref={ref} className={cn('my-1 h-px bg-line', className)} {...props} />
+})
+
+/** Opens a nested menu: `<DropdownMenuSub><DropdownMenuSubTrigger>…</DropdownMenuSubTrigger><DropdownMenuSubContent>…` */
+export const DropdownMenuSubTrigger = forwardRef<
+  HTMLDivElement,
+  ComponentPropsWithoutRef<typeof MenuPrimitive.SubTrigger>
+>(function DropdownMenuSubTrigger({ className, children, ...props }, ref) {
+  return (
+    <MenuPrimitive.SubTrigger
+      ref={ref}
+      className={cn(itemVariants(), 'data-[state=open]:bg-paper-2', className)}
+      {...props}
+    >
+      {children}
+      <ChevronRightIcon aria-hidden className="ml-auto" />
+    </MenuPrimitive.SubTrigger>
+  )
+})
+
+export const DropdownMenuSubContent = forwardRef<
+  HTMLDivElement,
+  ComponentPropsWithoutRef<typeof MenuPrimitive.SubContent>
+>(function DropdownMenuSubContent({ className, sideOffset = 4, ...props }, ref) {
+  return (
+    <MenuPrimitive.Portal>
+      <MenuPrimitive.SubContent
+        ref={ref}
+        sideOffset={sideOffset}
+        className={cn(
+          'z-50 max-h-80 min-w-48 overflow-y-auto rounded-control border border-line-strong bg-card p-1 text-ink',
+          className,
+        )}
+        {...props}
+      />
+    </MenuPrimitive.Portal>
+  )
 })

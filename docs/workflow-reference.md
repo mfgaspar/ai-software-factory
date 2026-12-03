@@ -787,7 +787,8 @@ resumable through it, and the other way round.
 | --- | --- |
 | `GET /health` | liveness, version, runs executing in this server |
 | `GET/POST /repos`, `GET/DELETE /repos/{repo}` | list, add (`path` or `url`), show, remove |
-| `GET /repos/{repo}/workflows[/{id}]` | workflows, or one with its effective hooks |
+| `GET /workflows[/{id}]` | the server's workflows (built-in and `$COMPOSE_HOME/workflows`), or one with its effective hooks |
+| `GET /repos/{repo}/workflows[/{id}]` | the same plus the repo's own, or one with its effective hooks |
 | `GET /repos/{repo}/features[/{feature}]` | features, or one with its files, runs and totals |
 | `POST /repos/{repo}/runs` | `{workflow, feature?, inputs}`: start a run (202 with `warnings`; 409 if the feature is busy or the pre-run check refuses, with `problems`) |
 | `POST /repos/{repo}/builds` | `{spec, workflow?, feature?, inputs?}`: as `compose build` |

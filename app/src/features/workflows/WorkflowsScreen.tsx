@@ -1,9 +1,9 @@
 import { DesktopIcon } from '@radix-ui/react-icons'
 import { lazy, Suspense, useMemo } from 'react'
-import { useParams, useSearchParams } from 'react-router-dom'
+import { useSearchParams } from 'react-router-dom'
 import { stringify } from 'yaml'
 import { errorMessage } from '@/api/client'
-import { useWorkflow, useWorkflows } from '@/api/queries'
+import { useServerWorkflow, useServerWorkflows } from '@/api/queries'
 import type { WorkflowSummary } from '@/api/types'
 import { cn } from '@/lib/cn'
 import { Breadcrumb } from '@/shell/Breadcrumb'
@@ -43,11 +43,13 @@ const MODES: { value: Mode; label: string }[] = [
 ]
 const PALETTE = ['+ Input', '+ if Block', '+ Build Automated Step', '+ gate', '+ do-while']
 
-const sourceLabel = (s: string) => (s === 'builtin' ? 'builtin' : 'installed')
+const sourceLabel = (s: string) => (s === 'builtin' ? 'built-in' : 'installed on the server')
 
-/** Screen 5: the workflow builder, a read-only viewer (/p/:repo/workflows). */
+/**
+ * Screen 5: the workflow builder, a read-only viewer (/workflows). Workflows are the server's,
+ * shared by every project; a project picks which one its features and bugs run (Project settings).
+ */
 export function WorkflowsScreen() {
-  const { repo } = useParams()
   const isMobile = useIsMobile()
   if (isMobile) {
     return (
@@ -55,24 +57,24 @@ export function WorkflowsScreen() {
         <EmptyState
           icon={<DesktopIcon />}
           title="The workflow builder is on the desktop"
-          description="Open this project on a wider screen to see its workflows as a graph and as YAML."
+          description="Open it on a wider screen to see the workflows as a graph and as YAML."
         />
       </Page>
     )
   }
-  return <WorkflowsDesktop repo={repo ?? ''} />
+  return <WorkflowsDesktop />
 }
 
-function WorkflowsDesktop({ repo }: { repo: string }) {
+function WorkflowsDesktop() {
   const [params, setParams] = useSearchParams()
-  const list = useWorkflows(repo)
+  const list = useServerWorkflows()
   const workflows = list.data ?? []
   const mode: Mode = (['visual', 'split', 'yaml'] as const).find((m) => m === params.get('mode')) ?? 'split'
   const wanted = params.get('workflow')
   const workflowId =
     wanted ?? workflows.find((w) => w.id === 'automated')?.id ?? workflows.find((w) => !w.error)?.id ?? workflows[0]?.id
   const stepId = params.get('step')
-  const detail = useWorkflow(repo, workflowId)
+  const detail = useServerWorkflow(workflowId)
 
   const update = (patch: Record<string, string | null>) =>
     setParams(
@@ -97,7 +99,7 @@ function WorkflowsDesktop({ repo }: { repo: string }) {
 
   return (
     <Page fill className="flex flex-col gap-4">
-      <Breadcrumb repo={repo ?? ''} trail={[{ label: 'Workflows' }]} />
+      <Breadcrumb trail={[{ label: 'Workflows' }]} />
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div className="flex min-w-0 flex-col gap-1.5">
           <Eyebrow>Admin · Workflow builder</Eyebrow>
@@ -145,7 +147,7 @@ function WorkflowsDesktop({ repo }: { repo: string }) {
           <p className="font-mono text-sm text-critical-ink">{errorMessage(list.error)}</p>
         </Panel>
       ) : !workflowId && !list.isPending ? (
-        <EmptyState title="No workflows" description="This project has no built-in or installed workflows." />
+        <EmptyState title="No workflows" description="This server has no built-in or installed workflows." />
       ) : detail.isError ? (
         <Panel title="Can't load this workflow">
           <p className="font-mono text-sm text-critical-ink">{errorMessage(detail.error)}</p>

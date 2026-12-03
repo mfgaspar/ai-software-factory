@@ -13,8 +13,8 @@ vi.mock('@monaco-editor/react', () => ({
   loader: { config: () => {} },
 }))
 
-const route = '/p/billing-engine-v2/workflows'
-const render = (search = '') => renderApp(<WorkflowsScreen />, { route: route + search, path: '/p/:repo/workflows' })
+const route = '/workflows'
+const render = (search = '') => renderApp(<WorkflowsScreen />, { route: route + search, path: '/workflows' })
 
 const nodeIds = (container: HTMLElement) =>
   within(container)

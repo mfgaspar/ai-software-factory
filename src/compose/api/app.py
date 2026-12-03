@@ -560,12 +560,7 @@ def create_app(
 
     # --------------------------------------------------------- workflows
 
-    @app.get("/repos/{repo}/workflows", tags=["workflows"], dependencies=auth)
-    def list_workflows(repo: str, server: S) -> list[dict[str, Any]]:
-        """Every workflow the repo can run; ``work_item``: whether a work item can run it (it
-        takes a spec and isn't a foundation or ``-retry`` workflow). A shadowed one never
-        runs, so it isn't."""
-        root = Path(registry.get_repo(server.db, repo).path)
+    def workflow_list(root: Path | None) -> list[dict[str, Any]]:
         out = []
         for item in loader.list_workflows(root):
             meta = item.workflow.definition.workflow if item.workflow else None
@@ -588,10 +583,7 @@ def create_app(
             )
         return out
 
-    @app.get("/repos/{repo}/workflows/{workflow_id}", tags=["workflows"], dependencies=auth)
-    def get_workflow(repo: str, workflow_id: str, server: S) -> dict[str, Any]:
-        """A workflow's definition, with the hooks that will run (built-ins included)."""
-        root = Path(registry.get_repo(server.db, repo).path)
+    def workflow_detail(workflow_id: str, root: Path | None) -> dict[str, Any]:
         if "/" in workflow_id or workflow_id.startswith("."):
             raise HTTPException(422, "use a workflow id")
         loaded = loader.resolve(workflow_id, root)
@@ -601,6 +593,30 @@ def create_app(
             "definition": loaded.definition.model_dump(mode="json", by_alias=True),
             "effective_hooks": loader.effective_hooks(loaded.definition),
         }
+
+    @app.get("/workflows", tags=["workflows"], dependencies=auth)
+    def list_server_workflows(server: S) -> list[dict[str, Any]]:
+        """The server's workflows, shared by every project: built-in and installed in
+        ``$COMPOSE_HOME/workflows``. ``work_item``: whether a work item can run it."""
+        return workflow_list(None)
+
+    @app.get("/workflows/{workflow_id}", tags=["workflows"], dependencies=auth)
+    def get_server_workflow(workflow_id: str, server: S) -> dict[str, Any]:
+        """A server workflow's definition, with the hooks that will run (built-ins included)."""
+        return workflow_detail(workflow_id, None)
+
+    @app.get("/repos/{repo}/workflows", tags=["workflows"], dependencies=auth)
+    def list_workflows(repo: str, server: S) -> list[dict[str, Any]]:
+        """Every workflow the repo can run: the server's plus the repo's own
+        (``.compose/workflows``, which shadow a server one with the same id); ``work_item``:
+        whether a work item can run it (it takes a spec and isn't a foundation or ``-retry``
+        workflow). A shadowed one never runs, so it isn't."""
+        return workflow_list(Path(registry.get_repo(server.db, repo).path))
+
+    @app.get("/repos/{repo}/workflows/{workflow_id}", tags=["workflows"], dependencies=auth)
+    def get_workflow(repo: str, workflow_id: str, server: S) -> dict[str, Any]:
+        """A workflow's definition, with the hooks that will run (built-ins included)."""
+        return workflow_detail(workflow_id, Path(registry.get_repo(server.db, repo).path))
 
     # ---------------------------------------------------------- features
 

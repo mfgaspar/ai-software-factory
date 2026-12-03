@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import shutil
 import sys
 import threading
 import time
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -289,14 +291,42 @@ class Seeder:
             time.sleep(0.25)
         return f"timeout ({self.item(repo, key)['status']})"
 
-    def run(self, repos: dict[str, Path], *, items: bool = True) -> None:
+    def remake(self, repos: dict[str, Path], files: tuple[Any, Any], home: Path) -> None:
+        """Replace the demo repos of an earlier start: unregister them (with their items and
+        runs), delete their clones and worktrees, and make them again."""
+        from demo.repos import make_repo
+
+        registered = {r["name"] for r in self.call("GET", "/repos")}
+        for (name, path), commits in zip(repos.items(), files, strict=True):
+            if name in registered:
+                self.call("DELETE", f"/repos/{name}", params={"force": "true"})
+            shutil.rmtree(path, ignore_errors=True)
+            shutil.rmtree(home / "worktrees" / name, ignore_errors=True)
+            make_repo(path, commits)
+
+    def run(
+        self,
+        repos: dict[str, Path],
+        *,
+        items: bool = True,
+        remake: tuple[Any, Any, Path] | None = None,
+        settle: bool = False,
+    ) -> None:
+        """``settle``: leave nothing running or waiting to start on its own, for a store that
+        is served later: the slow (`started`) items stay pending and the `auto` ones are
+        manual, so the next start of the server starts no run."""
         started = time.monotonic()
         self.wait_up()
+        if remake is not None:
+            self.remake(repos, remake[:2], remake[2])
         self.setup(repos)
         if not items:
             print(f"Repos registered, no work items (--no-seed). Ready: {self.base}", flush=True)
             return
         jobs = [(BILLING, s) for s in SEED_BILLING] + [(PAYMENTS, s) for s in SEED_PAYMENTS]
+        if settle:
+            pend = {"target": "pending"}
+            jobs = [(r, {**s, **pend} if s["target"] == "slow" else s) for r, s in jobs]
         threads = []
         for repo, spec in jobs:  # created in order, so keys follow the lists
             key = self.create(repo, spec)
@@ -304,10 +334,15 @@ class Seeder:
             threads[-1].start()
         for t in threads:
             t.join()
-        # auto items last, once the slow runs fill every slot, so they stay pending
-        self.call("PUT", "/server/settings", json={"capacity": 2})
-        for spec in SEED_AUTO:
-            self.drive(BILLING, self.create(BILLING, spec), spec)
+        if settle:
+            for spec in SEED_AUTO:
+                manual = {**spec, "start_mode": "manual"}
+                self.drive(BILLING, self.create(BILLING, manual), manual)
+        else:
+            # auto items last, once the slow runs fill every slot, so they stay pending
+            self.call("PUT", "/server/settings", json={"capacity": 2})
+            for spec in SEED_AUTO:
+                self.drive(BILLING, self.create(BILLING, spec), spec)
         if self.call("GET", "/server")["sample_data"]:  # import needs the sample backlog
             imported = self.call(
                 "POST", f"/repos/{BILLING}/work-items/import",
@@ -329,8 +364,20 @@ class Seeder:
         print(f"\n  Ready: {self.base}\n", flush=True)
 
 
-def seed_safely(base: str, repos: dict[str, Path], items: bool) -> None:
+def seed_safely(
+    base: str,
+    repos: dict[str, Path],
+    items: bool,
+    remake: tuple[Any, Any, Path] | None = None,
+    settle: bool = False,
+    then: Callable[[bool], None] | None = None,
+) -> None:
+    """Seed; then ``then(ok)`` (say, stop the server)."""
+    ok = False
     try:
-        Seeder(base).run(repos, items=items)
+        Seeder(base).run(repos, items=items, remake=remake, settle=settle)
+        ok = True
     except Exception as exc:  # the server keeps running
         print(f"seeding failed: {exc}", file=sys.stderr, flush=True)
+    if then is not None:
+        then(ok)

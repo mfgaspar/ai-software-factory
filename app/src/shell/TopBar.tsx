@@ -2,6 +2,7 @@ import { ChevronDownIcon, PlusIcon } from '@radix-ui/react-icons'
 import type { ReactNode } from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { useCan } from '@/api/access'
+import { useRepos } from '@/api/queries'
 import { cn } from '@/lib/cn'
 import {
   Button,
@@ -10,6 +11,9 @@ import {
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
   Separator,
   Tip,
@@ -69,19 +73,6 @@ export function NewWorkItemButton({ repo, short = false }: { repo: string | null
   return short ? <Tip content={NEW_LABEL}>{button}</Tip> : button
 }
 
-/** Config: the project's workflows and settings, and the server's settings. */
-function configItems(repo: string | null, search: string) {
-  return [
-    ...(repo
-      ? [
-          { label: 'Workflows', to: projectPath(repo, 'workflows') + search },
-          { label: 'Project settings', to: projectPath(repo, 'settings') + search },
-        ]
-      : []),
-    { label: 'Server settings', to: `/settings${search}` },
-  ]
-}
-
 const CONFIG_SECTIONS = ['/workflows', '/settings']
 
 /** "Config" menu; under 1200 px it also carries Audit ("More"). */
@@ -89,7 +80,8 @@ function ConfigMenu({ repo, search, withAudit }: { repo: string | null; search: 
   const navigate = useNavigate()
   const { pathname } = useLocation()
   const inConfig = CONFIG_SECTIONS.some((s) => pathname.endsWith(s))
-  const items = configItems(repo, search)
+  const repos = useRepos()
+  const names = (repos.data ?? []).map((r) => r.name)
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -112,11 +104,27 @@ function ConfigMenu({ repo, search, withAudit }: { repo: string | null; search: 
             <DropdownMenuLabel>Config</DropdownMenuLabel>
           </>
         )}
-        {items.map((i) => (
-          <DropdownMenuItem key={i.label} onSelect={() => navigate(i.to)}>
-            {i.label}
+        {/* The server's workflows, shared by every project. */}
+        <DropdownMenuItem onSelect={() => navigate(`/workflows${search}`)}>Workflows</DropdownMenuItem>
+        {repo ? (
+          <DropdownMenuItem onSelect={() => navigate(projectPath(repo, 'settings') + search)}>
+            Project settings
           </DropdownMenuItem>
-        ))}
+        ) : (
+          // No project open (the Projects list): pick which project's settings.
+          <DropdownMenuSub>
+            <DropdownMenuSubTrigger disabled={names.length === 0}>Project settings</DropdownMenuSubTrigger>
+            <DropdownMenuSubContent>
+              <DropdownMenuLabel>Project</DropdownMenuLabel>
+              {names.map((name) => (
+                <DropdownMenuItem key={name} onSelect={() => navigate(projectPath(name, 'settings') + search)}>
+                  {name}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuSubContent>
+          </DropdownMenuSub>
+        )}
+        <DropdownMenuItem onSelect={() => navigate(`/settings${search}`)}>Server settings</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   )

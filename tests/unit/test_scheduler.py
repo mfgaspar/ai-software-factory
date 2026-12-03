@@ -338,7 +338,10 @@ def test_repo_settings_need_superuser(
 ) -> None:
     lead = grant(client, issuer, admin, "tom", "tech_lead")
     boss = grant(client, issuer, admin, "sue", "superuser")
-    empty = {"test_command": None, "allowed_tools": "", "default_engine": "auto"}
+    empty = {
+        "test_command": None, "allowed_tools": "", "default_engine": "auto",
+        "feature_workflow": "automated", "bug_workflow": "bugfix",
+    }  # fmt: skip
     assert ok(client.get("/repos/app/settings", headers=lead)) == empty
 
     body = {"test_command": "make test", "default_engine": "claude"}

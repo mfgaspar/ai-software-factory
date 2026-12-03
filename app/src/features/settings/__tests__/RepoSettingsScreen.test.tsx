@@ -183,6 +183,33 @@ describe('RepoSettingsScreen · repo settings', () => {
     await waitFor(() => expect(puts).toEqual([{ allowed_tools: 'Read,Edit,Bash' }]))
   })
 
+  it('picks the workflow new features and bugs run, from the work-item workflows', async () => {
+    server.use(
+      http.get(`${DEMO_URL}/repos/:repo/workflows`, () =>
+        HttpResponse.json(
+          fixtures.workflows.map((w) => ({ ...w, work_item: ['automated', 'bugfix', 'quick'].includes(w.id) })),
+        ),
+      ),
+    )
+    const puts = spySettings()
+    const user = userEvent.setup()
+    render('?tab=settings')
+    const feature = await screen.findByRole('combobox', { name: 'Feature workflow' })
+    await waitFor(() => expect(feature).toBeEnabled())
+    expect(feature).toHaveTextContent('(automated)')
+    expect(screen.getByRole('combobox', { name: 'Bug workflow' })).toHaveTextContent('(bugfix)')
+    await user.click(feature)
+    const options = await screen.findAllByRole('option')
+    expect(options.map((o) => o.textContent)).toEqual([
+      expect.stringContaining('(automated)'),
+      expect.stringContaining('(bugfix)'),
+      expect.stringContaining('(quick)'),
+    ])
+    await user.click(options[2])
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(puts).toEqual([{ feature_workflow: 'quick' }]))
+  })
+
   it('shows a Member the form disabled with the reason', async () => {
     asMe({ [REPO]: 'member' })
     render('?tab=settings')

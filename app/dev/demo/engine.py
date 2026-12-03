@@ -1,15 +1,16 @@
 """The fake engine: `Steps` picks the script for each task; `registry()` registers it as
-`fake`, `claude` and `copilot`."""
+`fake`, `claude` and `copilot`. With ``real_engines`` only the demo repos get the script and
+every other repo runs the real Claude / Copilot engines (`Routed`)."""
 
 from __future__ import annotations
 
 import threading
 from pathlib import Path
 
-from compose.engines.base import EngineOptions, EngineTask
+from compose.engines.base import Engine, EngineOptions, EngineRun, EngineTask
 from compose.engines.fake import FakeEngine, Script
-from compose.engines.registry import EngineRegistry
-from demo.base import Ctx
+from compose.engines.registry import EngineRegistry, default_registry
+from demo.base import BILLING, PAYMENTS, Ctx
 from demo.features import (
     analyze,
     assess,
@@ -82,6 +83,45 @@ HANDLERS = {
 }
 
 
-def registry() -> EngineRegistry:
+SCRIPTED = (BILLING, PAYMENTS)
+
+
+class Routed:
+    """One engine name, two engines: the demo repos' runs get the scripted ``fake``, every
+    other repo's the ``real`` one. Runs say their repo (COMPOSE_REPO); installs are told by
+    path (the repo or one of its worktrees, `<home>/worktrees/<repo>/...`)."""
+
+    def __init__(self, fake: FakeEngine, real: Engine, scripted_paths: list[Path]) -> None:
+        self.name = real.name
+        self.resumes_sessions = real.resumes_sessions
+        self.fake, self.real, self.scripted_paths = fake, real, scripted_paths
+
+    def start(self, task: EngineTask, cwd: Path, options: EngineOptions) -> EngineRun:
+        scripted = options.env.get("COMPOSE_REPO") in SCRIPTED
+        return (self.fake if scripted else self.real).start(task, cwd, options)
+
+    def install(self, path: Path, *, worktree: bool = False) -> list[Path]:
+        if any(path.resolve().is_relative_to(p) for p in self.scripted_paths):
+            return []
+        return self.real.install(path, worktree=worktree)
+
+    def check(self) -> list[str]:
+        return []  # the demo repos need nothing; a real run reports its own problems
+
+
+def registry(*, real_engines: bool = False, home: Path | None = None) -> EngineRegistry:
     steps = Steps()
-    return EngineRegistry({n: FakeEngine(steps, name=n) for n in ("fake", "claude", "copilot")})
+    fakes = {n: FakeEngine(steps, name=n) for n in ("fake", "claude", "copilot")}
+    if not real_engines:
+        return EngineRegistry(dict(fakes))
+    assert home is not None
+    scripted = [
+        (home / where / name).resolve()
+        for name in SCRIPTED
+        for where in ("demo-repos", "worktrees")
+    ]
+    real = default_registry()
+    routed: dict[str, Engine] = {"fake": fakes["fake"]}
+    for name in ("claude", "copilot"):
+        routed[name] = Routed(fakes[name], real.get(name), scripted)
+    return EngineRegistry(routed)

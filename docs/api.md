@@ -84,8 +84,8 @@ so does every refusal (`result: denied`), and a person's first sign-in each day.
 |---|---|
 | `GET /server/settings` | `{capacity, slots_in_use}` (any role); `capacity` is the Admin's value, else `server.capacity` from `config.yml`, else 3 |
 | `PUT /server/settings` | `{capacity}`, a whole number from 1 to 50 (422 otherwise). Admin; audited as `server_settings` |
-| `GET /repos/{repo}/settings` | `{test_command, allowed_tools, default_engine}` (any role) |
-| `PUT /repos/{repo}/settings` | any of `{test_command, allowed_tools, default_engine}`; fields left out are kept, `test_command: null` clears it; `default_engine` is `auto`, `claude` or `copilot`. Superuser; audited as `repo_settings` with the new values |
+| `GET /repos/{repo}/settings` | `{test_command, allowed_tools, default_engine, feature_workflow, bug_workflow}` (any role) |
+| `PUT /repos/{repo}/settings` | any of `{test_command, allowed_tools, default_engine, feature_workflow, bug_workflow}`; fields left out are kept, `test_command: null` clears it; `default_engine` is `auto`, `claude` or `copilot`; `feature_workflow` and `bug_workflow` (default `automated` and `bugfix`) are the workflows the repo's new features and bugs run unless they pick another, each one a work item can run (422 otherwise). Superuser; audited as `repo_settings` with the new values |
 
 A repo's settings feed its work items' runs: `test_command` (a bug can't start without one),
 `allowed_tools`, and `default_engine` for items whose engine is `auto`.
@@ -127,7 +127,8 @@ empty when there are none. For clarity runs the only one is the draft design sum
 | `GET /repos` | registered repos |
 | `POST /repos` | `{path}` or `{url}`, optional `name`: register or clone (201) |
 | `GET /repos/{repo}` · `DELETE /repos/{repo}?force=&delete_clone=` | show · unregister |
-| `GET /repos/{repo}/workflows` | built-in and installed workflows; `work_item: true` on those a work item can run (a feature workflow with a required string input for the spec, not `brainstorm`, `brainstorm-check`, `clarity`, `clarity-validate` or a `-retry` one, and not shadowed) |
+| `GET /workflows` · `GET /workflows/{id}` | the server's workflows, shared by every repo: built-in and installed in `$COMPOSE_HOME/workflows` (no repo's own), with the same fields as below · one's definition |
+| `GET /repos/{repo}/workflows` | built-in and installed workflows, the server's and the repo's own (`.compose/workflows`, which shadow a server one with the same id); `work_item: true` on those a work item can run (a feature workflow with a required string input for the spec, not `brainstorm`, `brainstorm-check`, `clarity`, `clarity-validate` or a `-retry` one, and not shadowed) |
 | `GET /repos/{repo}/workflows/{id}` | definition (with `stages`, null when the workflow declares none, see [Stages](workflow-reference.md#stages)) and effective hooks |
 | `GET /repos/{repo}/features` | features with run counts |
 | `GET /repos/{repo}/features/{feature}` | paths, which spec files exist, worktree, runs, totals |
@@ -175,8 +176,9 @@ item's key, and the run's id when there is one.
 Fields: `priority` is `P0`, `P1` or `P2` (default `P2`); `start_mode` is `manual` (default) or
 `auto`; `engine` is `auto` (default), `claude` or `copilot`; `workflow` is the workflow the
 item runs, one with `work_item: true` in `GET /repos/{repo}/workflows` (422 for any other),
-by default `automated` for a feature and `bugfix` for a bug (changing a pending item's `type`
-moves it to the new type's default unless it had chosen another workflow); the item's spec
+by default the repo's `feature_workflow` or `bug_workflow` setting (out of the box `automated`
+and `bugfix`; changing a pending item's `type` moves it to the new type's default unless it had
+chosen another workflow); the item's spec
 goes in the workflow's first required string input (`spec`, or `report` for `bugfix`).
 `inputs` holds the boolean `with_checklist`, passed when the workflow declares it (the
 `automated` workflow's `with_constitution` and `skip_clarify` are for `compose run`; switches

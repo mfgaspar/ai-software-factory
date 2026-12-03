@@ -427,6 +427,18 @@
             "description": "Tools the engine may use in runs.",
             "title": "Allowed Tools"
           },
+          "bug_workflow": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The workflow a new bug runs unless it picks another.",
+            "title": "Bug Workflow"
+          },
           "default_engine": {
             "anyOf": [
               {
@@ -443,6 +455,18 @@
             ],
             "description": "The engine for items whose engine is `auto`.",
             "title": "Default Engine"
+          },
+          "feature_workflow": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The workflow a new feature runs unless it picks another.",
+            "title": "Feature Workflow"
           },
           "test_command": {
             "anyOf": [
@@ -3018,7 +3042,7 @@
     },
     "/repos/{repo}/settings": {
       "get": {
-        "description": "The repo's test command, allowed tools and default engine.",
+        "description": "The repo's test command, allowed tools, default engine and the workflow each type of\nwork item runs by default.",
         "operationId": "repo_settings_get_repos__repo__settings_get",
         "parameters": [
           {
@@ -4074,7 +4098,7 @@
     },
     "/repos/{repo}/workflows": {
       "get": {
-        "description": "Every workflow the repo can run; ``work_item``: whether a work item can run it (it\ntakes a spec and isn't a foundation or ``-retry`` workflow). A shadowed one never\nruns, so it isn't.",
+        "description": "Every workflow the repo can run: the server's plus the repo's own\n(``.compose/workflows``, which shadow a server one with the same id); ``work_item``:\nwhether a work item can run it (it takes a spec and isn't a foundation or ``-retry``\nworkflow). A shadowed one never runs, so it isn't.",
         "operationId": "list_workflows_repos__repo__workflows_get",
         "parameters": [
           {
@@ -5154,6 +5178,122 @@
         "summary": "List Users",
         "tags": [
           "access"
+        ]
+      }
+    },
+    "/workflows": {
+      "get": {
+        "description": "The server's workflows, shared by every project: built-in and installed in\n``$COMPOSE_HOME/workflows``. ``work_item``: whether a work item can run it.",
+        "operationId": "list_server_workflows_workflows_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "title": "Response List Server Workflows Workflows Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Server Workflows",
+        "tags": [
+          "workflows"
+        ]
+      }
+    },
+    "/workflows/{workflow_id}": {
+      "get": {
+        "description": "A server workflow's definition, with the hooks that will run (built-ins included).",
+        "operationId": "get_server_workflow_workflows__workflow_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workflow_id",
+            "required": true,
+            "schema": {
+              "title": "Workflow Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Get Server Workflow Workflows  Workflow Id  Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Server Workflow",
+        "tags": [
+          "workflows"
         ]
       }
     }

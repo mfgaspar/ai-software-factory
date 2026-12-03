@@ -75,16 +75,19 @@ export function WorkItemForm({ repo, item }: WorkItemFormProps) {
   const [priority, setPriority] = useState<Priority>(item?.priority ?? 'P2')
   const [startMode, setStartMode] = useState<StartMode>(item?.start_mode ?? 'manual')
   const [inputs, setInputs] = useState<WorkItemInputs>(item?.inputs ?? {})
-  /** Null: follow the type's default workflow. */
-  const [picked, setPicked] = useState<string | null>(
-    item && item.workflow !== TYPE_META[item.type].workflow ? item.workflow : null,
-  )
+  /** The project's workflow for a type (Project settings), else the built-in default. */
+  const defaultFor = (t: WorkItemType) =>
+    (t === 'bug' ? settings.data?.bug_workflow : settings.data?.feature_workflow) ?? TYPE_META[t].workflow
+  /** Null: follow the type's default workflow. Undefined: not chosen here yet (an edited item keeps its own). */
+  const [chosen, setPicked] = useState<string | null | undefined>(item ? undefined : null)
+  const picked = chosen !== undefined ? chosen : item && item.workflow !== defaultFor(item.type) ? item.workflow : null
   const [errors, setErrors] = useState<Errors>({})
   const [pending, setPending] = useState<'queue' | 'start' | 'save' | null>(null)
 
   const meta = TYPE_META[type]
-  const workflow = picked ?? meta.workflow
-  const choices = useMemo(() => workflowChoices(workflows.data, meta.workflow, picked), [workflows.data, meta.workflow, picked])
+  const typeDefault = defaultFor(type)
+  const workflow = picked ?? typeDefault
+  const choices = useMemo(() => workflowChoices(workflows.data, typeDefault, picked), [workflows.data, typeDefault, picked])
   const workflowName = choices.find((w) => w.id === workflow)?.name ?? (workflow === meta.workflow ? meta.workflowName : workflow)
   const definition = useWorkflow(repo, workflow)
   const declared: PipelineInput[] = useMemo(() => {
@@ -119,7 +122,7 @@ export function WorkItemForm({ repo, item }: WorkItemFormProps) {
       priority,
       start_mode: startMode,
       engine,
-      ...(workflow !== meta.workflow || item ? { workflow } : {}),
+      ...(workflow !== typeDefault || item ? { workflow } : {}),
       ...(declared.length ? { inputs: sent } : {}),
     }
   }
@@ -193,7 +196,7 @@ export function WorkItemForm({ repo, item }: WorkItemFormProps) {
           label="Workflow"
           hint={choices.find((w) => w.id === workflow)?.description?.trim() || undefined}
         >
-          <Select value={workflow} onValueChange={(v) => setPicked(v === meta.workflow ? null : v)}>
+          <Select value={workflow} onValueChange={(v) => setPicked(v === typeDefault ? null : v)}>
             <SelectTrigger>
               <span className="truncate">
                 {workflowName} <span className="font-mono text-xs text-muted">({workflow})</span>
@@ -202,7 +205,7 @@ export function WorkItemForm({ repo, item }: WorkItemFormProps) {
             <SelectContent>
               {choices.map((w) => (
                 <SelectItem key={w.id} value={w.id}>
-                  {w.name} <span className="font-mono text-xs text-muted">({w.id}){w.id === meta.workflow ? ' · default' : ''}</span>
+                  {w.name} <span className="font-mono text-xs text-muted">({w.id}){w.id === typeDefault ? ' · project default' : ''}</span>
                 </SelectItem>
               ))}
             </SelectContent>

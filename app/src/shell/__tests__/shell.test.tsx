@@ -50,12 +50,43 @@ describe('AppShell (desktop)', () => {
       'Server settings',
     ])
     await user.click(within(config).getByRole('menuitem', { name: 'Workflows' }))
-    await waitFor(() => expect(router.state.location.pathname).toBe('/p/billing-engine-v2/workflows'))
+    // The workflows are the server's, not the project's.
+    await waitFor(() => expect(router.state.location.pathname).toBe('/workflows'))
+  })
+
+  it('keeps Workflows (the server’s) and Project settings (per project) in Config on the Projects list', async () => {
+    const user = userEvent.setup()
+    const { router } = renderApp(null, { route: '/' })
+    await user.click(await screen.findByRole('button', { name: 'Config' }))
+    const config = await screen.findByRole('menu')
+    expect(within(config).getAllByRole('menuitem').map((i) => i.textContent)).toEqual([
+      'Workflows',
+      'Project settings',
+      'Server settings',
+    ])
+    // Project settings opens a submenu of the server's projects (keyboard: jsdom has no pointer hover).
+    within(config).getByRole('menuitem', { name: 'Project settings' }).focus()
+    await user.keyboard('{ArrowRight}')
+    await waitFor(() => expect(screen.getAllByRole('menu')).toHaveLength(2))
+    const projects = screen.getAllByRole('menu')[1]
+    expect(within(projects).getAllByRole('menuitem').map((i) => i.textContent)).toEqual([
+      'billing-engine-v2',
+      'payments-api',
+    ])
+    within(projects).getByRole('menuitem', { name: 'payments-api' }).focus()
+    await user.keyboard('{Enter}')
+    await waitFor(() => expect(router.state.location.pathname).toBe('/p/payments-api/settings'))
+  })
+
+  it('sends older /p/<repo>/workflows links to the server workflows', async () => {
+    const { router } = renderApp(null, { route: '/p/billing-engine-v2/workflows?since=30d' })
+    await waitFor(() => expect(router.state.location.pathname).toBe('/workflows'))
+    expect(router.state.location.search).toBe('?since=30d')
   })
 
   it('lists both projects with their needs-attention counts and switches project', async () => {
     const user = userEvent.setup()
-    const { router } = renderApp(null, { route: '/p/billing-engine-v2/workflows?since=30d' })
+    const { router } = renderApp(null, { route: '/p/billing-engine-v2/settings?since=30d' })
     await user.click(await screen.findByRole('button', { name: 'Project: billing-engine-v2' }))
     const menu = await screen.findByRole('menu')
     const items = within(menu).getAllByRole('menuitemradio')
@@ -68,7 +99,7 @@ describe('AppShell (desktop)', () => {
     expect(within(menu).getByRole('menuitem', { name: /New project/ })).toBeInTheDocument()
     await user.click(items[1])
     // Keeps the section and the date range.
-    await waitFor(() => expect(router.state.location.pathname).toBe('/p/payments-api/workflows'))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/p/payments-api/settings'))
     expect(router.state.location.search).toBe('?since=30d')
   })
 

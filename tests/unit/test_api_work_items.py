@@ -474,3 +474,36 @@ def test_work_item_inputs_only_take_with_checklist(
         client.post(BASE, json={**NEW, "inputs": {"with_checklist": True}}, headers=admin), 201
     )
     assert made["inputs"] == {"with_checklist": True}
+
+
+def test_server_workflows_need_no_project(
+    client: TestClient, repo: str, admin: dict[str, str], git_repo: Path
+) -> None:
+    listed = {w["id"]: w for w in ok(client.get("/workflows", headers=admin))}
+    assert listed["automated"]["source"] == "builtin"  # not the repo's own shadowing one
+    assert {w["source"] for w in listed.values()} <= {"builtin", "user"}
+    assert listed["bugfix"]["work_item"] and not listed["clarity"]["work_item"]
+    bugfix = ok(client.get("/workflows/bugfix", headers=admin))
+    assert bugfix["source"] == "builtin" and bugfix["definition"]["stages"]
+    assert client.get("/workflows/nope", headers=admin).status_code == 404
+
+
+def test_project_workflow_per_type_is_the_new_items_default(
+    client: TestClient, repo: str, admin: dict[str, str], git_repo: Path
+) -> None:
+    shown = ok(client.get("/repos/app/settings", headers=admin))
+    assert (shown["feature_workflow"], shown["bug_workflow"]) == ("automated", "bugfix")
+    bad = client.put("/repos/app/settings", json={"feature_workflow": "clarity"}, headers=admin)
+    assert bad.status_code == 422 and "feature_workflow" in bad.json()["detail"]
+    ok(client.put("/repos/app/settings", json={"feature_workflow": "quick"}, headers=admin))
+    made = ok(client.post(BASE, json=NEW, headers=admin), 201)
+    assert made["workflow"] == "quick"
+    # a type change moves an item on its type's project default to the new type's
+    edited = ok(client.patch(f"{BASE}/{made['key']}", json={"type": "bug"}, headers=admin))
+    assert edited["workflow"] == "bugfix"
+    back = ok(client.patch(f"{BASE}/{made['key']}", json={"type": "feature"}, headers=admin))
+    assert back["workflow"] == "quick"
+    # an item that chose its own keeps it
+    own = ok(client.post(BASE, json={**NEW, "workflow": "full-cycle"}, headers=admin), 201)
+    kept = ok(client.patch(f"{BASE}/{own['key']}", json={"title": "Renamed"}, headers=admin))
+    assert kept["workflow"] == "full-cycle"

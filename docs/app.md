@@ -18,9 +18,9 @@ One React codebase in `app/` builds as a **web app** (static files) and runs ins
 | Foundation | `/p/:repo/foundation` | open from the project dashboard to read working and published documents, past Brainstorm conversations, and Clarity run details |
 | New work item | `/p/:repo/new` | create a feature or bug, or import from the backlog |
 | Work item | `/p/:repo/items/:key` | stepper, streaming step log, gate review, traceability JSON, the item's audit; scores once completed |
-| Workflows | `/p/:repo/workflows` | read-only viewer: Visual, Split and YAML |
+| Workflows | `/workflows` | the server's workflows, shared by every project (Config → Workflows): a read-only viewer, Visual, Split and YAML. A project picks which one its features and bugs run in its settings |
 | Audit | `/audit` | who did what: filters, paging, CSV export; every project is in the filter, and where you aren't Superuser it shows only your own entries |
-| Settings | `/settings`, `/p/:repo/settings` | server capacity; project members, roles and settings |
+| Settings | `/settings`, `/p/:repo/settings` | server capacity; project members, roles and settings (test command, tools, engine, the feature and bug workflows) |
 
 Foundation is read-only. It shows Brainstorm and Clarity runs from the CLI, Desktop, and
 Web when they share the same Compose store. Working documents can be newer than the

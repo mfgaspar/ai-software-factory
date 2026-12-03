@@ -22,6 +22,8 @@ uv run python app/dev/demo_server.py --sample-data   # sample backlogs, import a
 | `--no-seed` | off | register the repos (with settings and members) but create no work items |
 | `--idle` | off | `[demo:slow]` items wait forever, so `started` items stay started |
 | `--sample-data` | off | serve sample data, as `compose serve --sample-data`: the sample Jira / Azure DevOps / GitHub backlogs, import from them, and placeholder scores on completed items. Without it the backlog is empty (`connected: false`), import is 409 and items have no `scores`. On a kept `--home` it applies on every start (`server.sample_data` in its `config.yml` works too) |
+| `--real-engines` | off | only `billing-engine-v2` and `payments-api` get the fake engine; any other repo registered in the home runs the real Claude / Copilot engines (the demo kit's `serve.sh` serves its `todo-lite` this way, from the home `setup.sh` seeded) |
+| `--seed-only` | off | with `--home`: make the two demo repos and their seeded items there (replacing earlier ones; other repos are kept), then exit. Nothing is left running or `auto`: the slow items stay `pending`, so serving that home later starts no run on its own. The demo kit's `setup.sh` uses it with `--real-engines` and `--sample-data` |
 | `--log-level` | `warning` | uvicorn log level |
 
 Ctrl-C stops it. Seeding runs in the background once the server is up and takes about a minute;

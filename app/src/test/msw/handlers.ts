@@ -185,6 +185,12 @@ export function createHandlers(base = DEMO_URL): HttpHandler[] {
       return item ? HttpResponse.json(item) : notFound(`Work item ${String(params.key)}`)
     }),
     http.get(u('/repos/:repo/backlog'), () => HttpResponse.json(fixtures.backlog)),
+    http.get(u('/workflows'), () => HttpResponse.json(fixtures.workflows.filter((w) => w.source !== 'repo'))),
+    http.get(u('/workflows/:id'), ({ params }) =>
+      params.id === 'automated'
+        ? HttpResponse.json(fixtures.workflowAutomated)
+        : notFound(`Workflow ${String(params.id)}`),
+    ),
     http.get(u('/repos/:repo/workflows'), () => HttpResponse.json(fixtures.workflows)),
     http.get(u('/repos/:repo/workflows/:id'), ({ params }) =>
       params.id === 'automated'

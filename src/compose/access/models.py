@@ -82,3 +82,5 @@ class RepoSettings(Record):
     test_command: str | None = None
     allowed_tools: str = ""
     default_engine: str = "auto"
+    feature_workflow: str = "automated"  # what a new feature runs unless it picks another
+    bug_workflow: str = "bugfix"  # what a new bug runs unless it picks another

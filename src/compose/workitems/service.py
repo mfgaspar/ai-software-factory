@@ -102,6 +102,12 @@ def is_work_item_workflow(definition: Workflow) -> bool:
     return True
 
 
+def default_workflow(db: Database, repo_id: str, type: str) -> str:
+    """The workflow a new item of ``type`` runs in the repo: its project setting."""
+    chosen = settings.repo_settings(db, repo_id)
+    return (chosen.bug_workflow if type == "bug" else chosen.feature_workflow) or WORKFLOWS[type]
+
+
 def check_workflow(repo: Repo, workflow_id: str) -> None:
     """ValueError unless ``workflow_id`` is a work-item workflow of ``repo``."""
     if not workflow_id or "/" in workflow_id or workflow_id.startswith("."):
@@ -155,8 +161,8 @@ def create(
     source: str = "manual",
     source_key: str | None = None,
 ) -> WorkItem:
-    """Add a work item (``CB-<n>``) to ``repo``. ``workflow`` defaults to the type's
-    (``automated`` for a feature, ``bugfix`` for a bug)."""
+    """Add a work item (``CB-<n>``) to ``repo``. ``workflow`` defaults to the project's
+    workflow for the type (out of the box ``automated`` for a feature, ``bugfix`` for a bug)."""
     data: dict[str, Any] = {
         "id": "CB-0",
         "number": 0,
@@ -167,7 +173,7 @@ def create(
         "priority": priority,
         "start_mode": start_mode,
         "engine": engine,
-        "workflow": workflow or "",
+        "workflow": workflow or default_workflow(db, repo.id, type),
         "inputs": dict(inputs or {}),
         "source": source,
         "source_key": source_key,
@@ -211,14 +217,20 @@ def _refused(db: Database, item: WorkItem, action: str) -> WorkItemError:
 
 def edit(db: Database, item: WorkItem, **fields: Any) -> WorkItem:
     """Change a work item that hasn't started. Clears a refused auto start's reason. A new
-    type whose item ran its old type's default workflow takes the new type's default."""
+    type whose item ran its old type's default workflow (the project's) takes the new
+    type's default."""
     unknown = sorted(set(fields) - EDITABLE)
     if unknown:
         raise ValueError(f"Can't edit {', '.join(unknown)} on a work item")
     _check_not_started(item, "edited")
     data = {**item.model_dump(), **fields, "start_error": None, "updated_at": utcnow()}
-    if "workflow" not in fields and item.workflow == WORKFLOWS[item.type]:
-        data["workflow"] = ""  # the (new) type's default
+    new_type = fields.get("type", item.type)
+    if (
+        "workflow" not in fields
+        and new_type != item.type
+        and item.workflow == default_workflow(db, item.repo_id, item.type)
+    ):
+        data["workflow"] = default_workflow(db, item.repo_id, new_type)
     edited = _validated(data)
     if "workflow" in fields:
         check_workflow(_repo(db, item), edited.workflow)

@@ -44,7 +44,7 @@ describe('AuditScreen', () => {
     expect(bodies).toHaveLength(fixtures.audit.entries.length)
     const first = within(bodies[0] as HTMLElement)
     expect(first.getByText('Imported work items')).toBeInTheDocument()
-    expect(first.getByText('work_item_import')).toBeInTheDocument()
+    expect(first.getByText('2 items · from Jira')).toBeInTheDocument()
     expect(first.getByText('billing-engine-v2')).toBeInTheDocument()
     // the import also wrote one work_item_create per item, just before it
     const created = within(bodies[1] as HTMLElement)
@@ -54,11 +54,19 @@ describe('AuditScreen', () => {
     expect(screen.getByText(`${fixtures.audit.entries.length} entries · older entries available`)).toBeInTheDocument()
   })
 
-  it('expands an entry to show its detail JSON', async () => {
+  it('expands an entry to show what was recorded in words, with the raw JSON on request', async () => {
     const user = userEvent.setup()
     render()
     const buttons = await screen.findAllByRole('button', { name: 'Details of Imported work items' })
     await user.click(buttons[0])
+    const recorded = await screen.findByRole('region', { name: 'What was recorded' })
+    expect(within(recorded).getByText('Imported from')).toBeInTheDocument()
+    expect(within(recorded).getByText('Jira')).toBeInTheDocument()
+    expect(within(recorded).getByText('ENG-102')).toBeInTheDocument()
+    const context = screen.getByRole('region', { name: 'Context' })
+    expect(within(context).getByText('work_item_import')).toBeInTheDocument()
+    expect(screen.queryByText(/"provider": "jira"/)).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Show raw JSON' }))
     expect(await screen.findByText(/"provider": "jira"/)).toBeInTheDocument()
   })
 

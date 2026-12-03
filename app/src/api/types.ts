@@ -99,12 +99,17 @@ export interface RepoSettings {
   test_command: string | null
   allowed_tools: string
   default_engine: Engine
+  /** What a new feature / bug runs unless it picks another (older servers: absent). */
+  feature_workflow?: string
+  bug_workflow?: string
 }
 
 export interface RepoSettingsBody {
   test_command?: string | null
   allowed_tools?: string
   default_engine?: Engine
+  feature_workflow?: string
+  bug_workflow?: string
 }
 
 export interface Member {

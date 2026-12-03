@@ -1,5 +1,5 @@
 import { lazy, Suspense, type ComponentType, type ReactNode } from 'react'
-import { Outlet, type RouteObject } from 'react-router-dom'
+import { Navigate, Outlet, useLocation, type RouteObject } from 'react-router-dom'
 import { useServers } from '@/api/ServersProvider'
 import { AppShell } from '@/shell/AppShell'
 import { ScreenSkeleton } from '@/shell/Page'
@@ -17,6 +17,12 @@ const Callback = lazy(() => import('@/features/connect/CallbackScreen'))
 const UiGallery = import.meta.env.DEV
   ? lazy(() => import('@/features/dev/UiGallery').then((m) => ({ default: m.UiGallery })))
   : null
+
+/** `/p/<repo>/workflows` (older links): the workflows are the server's, at `/workflows`. */
+function ToServerWorkflows() {
+  const { search } = useLocation()
+  return <Navigate to={`/workflows${search}`} replace />
+}
 
 function Bare({ children }: { children: ReactNode }) {
   return <Suspense fallback={<ScreenSkeleton />}>{children}</Suspense>
@@ -48,6 +54,7 @@ export const routes: RouteObject[] = [
           { path: '/new-project', element: screen(() => import('@/features/project-new/ProjectNewScreen')) },
           { path: '/audit', element: screen(() => import('@/features/audit/AuditScreen')) },
           { path: '/settings', element: screen(() => import('@/features/settings/ServerSettingsScreen')) },
+          { path: '/workflows', element: screen(() => import('@/features/workflows/WorkflowsScreen')) },
           {
             path: '/p/:repo',
             children: [
@@ -57,7 +64,8 @@ export const routes: RouteObject[] = [
               { path: 'new', element: screen(() => import('@/features/work-item-new/WorkItemNewScreen')) },
               { path: 'items/:key', element: screen(() => import('@/features/execution/ExecutionScreen')) },
               { path: 'items/:key/edit', element: screen(() => import('@/features/work-item-new/WorkItemNewScreen')) },
-              { path: 'workflows', element: screen(() => import('@/features/workflows/WorkflowsScreen')) },
+              // Workflows are the server's, not a project's: older links go to /workflows.
+              { path: 'workflows', element: <ToServerWorkflows /> },
               { path: 'settings', element: screen(() => import('@/features/settings/RepoSettingsScreen')) },
             ],
           },
