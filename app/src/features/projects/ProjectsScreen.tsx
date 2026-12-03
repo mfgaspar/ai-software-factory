@@ -9,9 +9,22 @@ import { useDateRange } from '@/shell/dateRange'
 import { formatUsd, projectPath } from '@/shell/format'
 import { Page, Pane, ScreenSkeleton } from '@/shell/Page'
 import { useIsMobile } from '@/shell/useIsMobile'
-import { Badge, Button, EmptyState, Eyebrow, Panel, Skeleton, STATUS_META, WORK_ITEM_STATUSES } from '@/ui'
+import { AdvisoryLists } from '@/features/advisory/AdvisoryLists'
+import { Badge, Button, EmptyState, Eyebrow, Panel, Skeleton, WORK_ITEM_STATUSES } from '@/ui'
 
 const total = (counts: Dashboard['counts']) => WORK_ITEM_STATUSES.reduce((n, s) => n + counts[s].total, 0)
+
+/** "4 need you · 2 running · 3 done": zero parts dropped. */
+function summaryLine({ attention, counts }: Dashboard) {
+  const parts = [
+    [attention.length, 'need you'],
+    [counts.started.total, 'running'],
+    [counts.completed.total, 'done'],
+  ]
+    .filter(([n]) => n !== 0)
+    .map(([n, label]) => `${n} ${label}`)
+  return parts.length > 0 ? parts.join(' · ') : 'Nothing yet'
+}
 
 function ProjectCard({ repo, dashboard, search }: { repo: Repo; dashboard: Dashboard | undefined; search: string }) {
   const href = projectPath(repo.name) + search
@@ -51,38 +64,9 @@ function ProjectCard({ repo, dashboard, search }: { repo: Repo; dashboard: Dashb
           )}
         </header>
 
-        <dl className="grid grid-cols-3 gap-x-3 gap-y-2 font-mono text-xs">
-          {WORK_ITEM_STATUSES.map((s) => (
-            <div key={s} className="flex min-w-0 flex-col">
-              <dt className="flex min-h-7 items-start gap-1.5 text-caption leading-tight tracking-wider text-muted uppercase">
-                {STATUS_META[s].chip && <span aria-hidden className={cn('mt-0.5 size-2 shrink-0 rounded-[2px]', STATUS_META[s].chip)} />}
-                {STATUS_META[s].label}
-              </dt>
-              <dd className="text-base font-semibold tabular-nums">
-                {dashboard ? dashboard.counts[s].total : <Skeleton className="mt-1 h-4 w-6" />}
-              </dd>
-            </div>
-          ))}
-        </dl>
-
-        {dashboard && dashboard.attention.length > 0 && (
-          <ul aria-label="Needs attention" className="flex flex-col gap-1 border-t border-line pt-3">
-            {dashboard.attention.slice(0, 3).map((item) => (
-              <li key={item.key} className="flex min-w-0 items-baseline gap-2 text-sm">
-                <Link
-                  to={projectPath(repo.name, `items/${encodeURIComponent(item.key)}`) + search}
-                  className="shrink-0 font-mono text-xs font-semibold hover:underline"
-                >
-                  {item.key}
-                </Link>
-                <span className="truncate text-muted">{item.title}</span>
-              </li>
-            ))}
-            {dashboard.attention.length > 3 && (
-              <li className="font-mono text-xs text-muted">+{dashboard.attention.length - 3} more</li>
-            )}
-          </ul>
-        )}
+        <p className="font-mono text-xs text-muted">
+          {dashboard ? summaryLine(dashboard) : <Skeleton className="h-4 w-40" />}
+        </p>
 
         <footer className="mt-auto flex items-center justify-between gap-3 border-t border-line pt-3">
           <span className="font-mono text-xs text-muted">
@@ -147,11 +131,14 @@ export function ProjectsScreen() {
             action={newButton || undefined}
           />
         ) : (
-          <ul aria-label="Projects" className="grid gap-4 [grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr))]">
-            {repos.data.map((repo, i) => (
-              <ProjectCard key={repo.id} repo={repo} dashboard={dashboards[i]?.data} search={range.search} />
-            ))}
-          </ul>
+          <div className="flex flex-col gap-8">
+            <AdvisoryLists repos={names} showRepo={names.length > 1} />
+            <ul aria-label="Projects" className="grid gap-4 [grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr))]">
+              {repos.data.map((repo, i) => (
+                <ProjectCard key={repo.id} repo={repo} dashboard={dashboards[i]?.data} search={range.search} />
+              ))}
+            </ul>
+          </div>
         )}
       </Pane>
     </Page>
