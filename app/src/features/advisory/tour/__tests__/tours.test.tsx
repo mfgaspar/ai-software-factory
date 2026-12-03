@@ -84,7 +84,7 @@ function serve(id: TourId) {
 /** Serve the situation and open the app at `route` (default: home, where the launcher is). */
 function setup(id: TourId, route = '/') {
   const item = serve(id)
-  tour = { repo: REPO, key: item.key, steps: TOURS[id] }
+  tour = { repo: REPO, key: item.key, tourId: id, steps: TOURS[id] }
   return { item, user: userEvent.setup(), ...renderApp(null, { route, routes }) }
 }
 
@@ -139,6 +139,23 @@ describe('tours on the item screen', () => {
     )
     await act(() => queryClient.refetchQueries())
     expect(await screen.findByText(/Done\./)).toBeInTheDocument()
+  })
+
+  it('ends with the note at once when someone else decides on an earlier step', async () => {
+    const { user, queryClient, item } = setup('gate')
+    await user.click(screen.getByRole('button', { name: 'Launch' }))
+    await screen.findByRole('dialog', { name: 'This feature is waiting at a review gate' })
+    await user.click(screen.getByRole('button', { name: 'Next' }))
+    await screen.findByRole('dialog', { name: 'Read what it intends to do' })
+    server.use(
+      http.get(`${DEMO_URL}/repos/:repo/work-items/${item.key}`, () =>
+        HttpResponse.json({ ...item, status: 'started', waiting_for: null, run_status: 'running' }),
+      ),
+    )
+    await act(() => queryClient.refetchQueries())
+    // Straight to the note: no step left pointing at a control that's gone, no 2 s waits.
+    expect(await screen.findByText('This item has changed since. Nothing to show.', {}, { timeout: 500 })).toBeInTheDocument()
+    expect(screen.queryByRole('dialog', { name: 'Read what it intends to do' })).not.toBeInTheDocument()
   })
 
   it('the questions notice says to answer from the CLI', async () => {

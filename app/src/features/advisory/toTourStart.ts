@@ -4,17 +4,22 @@ import { useAdvisory } from './useAdvisory'
 import { TOURS } from './tour/tours'
 import { type TourStart, useTour } from './tour/TourProvider'
 
-/** `row` as a tour to start; `rest` (read when the tour ends) are the ones that follow, `row` itself left out. */
+const single = (r: AdvisoryRow): TourStart => {
+  const tourId = r.suggestion.tour ?? undefined
+  return { repo: r.repo, key: r.item.key, tourId, steps: tourId ? TOURS[tourId] : [] }
+}
+
+/**
+ * `row` as a tour to start; `rest` (read when the tour ends) are the ones that follow: those
+ * with a tour, `row` itself left out.
+ */
 export function toTourStart(row: AdvisoryRow, rest: () => AdvisoryRow[]): TourStart {
-  const steps = (r: AdvisoryRow) => (r.suggestion.tour ? TOURS[r.suggestion.tour] : [])
   return {
-    repo: row.repo,
-    key: row.item.key,
-    steps: steps(row),
+    ...single(row),
     remaining: () =>
       rest()
-        .filter((r) => r !== row && !(r.repo === row.repo && r.item.key === row.item.key))
-        .map((r) => ({ repo: r.repo, key: r.item.key, steps: steps(r) })),
+        .filter((r) => r.suggestion.tour && r !== row && !(r.repo === row.repo && r.item.key === row.item.key))
+        .map(single),
   }
 }
 

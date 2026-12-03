@@ -156,6 +156,30 @@ describe('tour engine', () => {
     expect(await screen.findByRole('dialog', { name: 'Look here first' })).toHaveTextContent('2 of 2')
   })
 
+  it('Esc exits while a step waits for its target', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const { user } = setup({ repo: 'app', key: 'CB-1', steps: [start, header] }, { fakeTimers: true })
+    await user.click(screen.getByRole('button', { name: 'Launch' }))
+    await screen.findByRole('dialog', { name: 'Click Start' })
+    await user.click(screen.getByRole('button', { name: 'Someone else acts' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    await user.keyboard('{Escape}')
+    expect(screen.getByText('idle')).toBeInTheDocument()
+    act(() => vi.advanceTimersByTime(2000))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('keeps going when a refresh of the loaded item fails', async () => {
+    const { user, queryClient } = setup({ repo: 'app', key: 'CB-1', steps: [header, start] })
+    await user.click(screen.getByRole('button', { name: 'Launch' }))
+    await screen.findByRole('dialog', { name: 'Look here first' })
+    server.use(http.get(`${DEMO_URL}/repos/app/work-items/CB-1`, () => HttpResponse.json({ detail: 'down' }, { status: 500 })))
+    await act(() => queryClient.refetchQueries())
+    await waitFor(() => expect(queryClient.getQueryCache().findAll({ predicate: (q) => q.state.status === 'error' })).not.toHaveLength(0))
+    expect(screen.queryByText('This item has changed since. Nothing to show.')).not.toBeInTheDocument()
+    expect(screen.getByRole('dialog', { name: 'Look here first' })).toBeInTheDocument()
+  })
+
   it('ends with the note when the last target goes away', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     const { user } = setup({ repo: 'app', key: 'CB-1', steps: [start] }, { fakeTimers: true })

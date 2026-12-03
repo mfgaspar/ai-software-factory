@@ -1,10 +1,11 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { matchPath, useLocation, useNavigate } from 'react-router-dom'
-import { useWorkItem } from '@/api/queries'
+import { useMe, useWorkItem } from '@/api/queries'
 import { useServers } from '@/api/ServersProvider'
 import type { WorkItem } from '@/api/types'
 import { useDateRange } from '@/shell/dateRange'
 import { projectPath } from '@/shell/format'
+import { type TourId, suggestFor } from '../suggest'
 import { findTourTarget, type TourTarget } from './target'
 import { TourOverlay, type TourView } from './TourOverlay'
 
@@ -21,6 +22,11 @@ export interface TourStep {
 export interface TourStart {
   repo: string
   key: string
+  /**
+   * The situation this tour is for. Set, the tour ends as soon as the live item is no longer
+   * in it (someone else acted): on the end card if the current step's action is what happened.
+   */
+  tourId?: TourId
   /** `[]` just opens the item and ends quietly. */
   steps: TourStep[]
   /** The tours still waiting, read (live) when this one ends. */
@@ -44,6 +50,8 @@ interface Running {
   serverId: string | null
   /** Whether the item's screen has been reached: leaving it afterwards ends the tour. */
   arrived: boolean
+  /** When it started (ms): an item cached from before then may be out of date. */
+  startedAt: number
   phase: Phase
 }
 
@@ -136,6 +144,7 @@ export function TourProvider({ children }: { children: ReactNode }) {
               tour: t,
               serverId: activeId,
               arrived: false,
+              startedAt: Date.now(),
               phase: { kind: 'step', index: 0, dir: 1 },
             },
       )
@@ -165,18 +174,26 @@ export function TourProvider({ children }: { children: ReactNode }) {
     else if (!onItem && running.arrived) setRunning(null)
   }, [running, onItem])
 
+  const me = useMe().data
   const live = useWorkItem(running?.tour.repo, running?.tour.key)
   const item = running ? live.data : undefined
-  const failed = !!running && live.isError
+  // A failed background refresh of a loaded item is a blip, not a change.
+  const failed = !!running && live.isError && !live.data
+  // Only an item read since the tour started (or still fresh) can say the situation is over.
+  const current = !!running && (!live.isStale || live.dataUpdatedAt >= running.startedAt)
 
   // The live item moved on: next step (or the end card).
   useEffect(() => {
     if (!item) return
     setRunning((r) => {
-      if (!r || r.phase.kind !== 'step' || !r.tour.steps[r.phase.index].advanceWhen?.(item)) return r
-      return stepAt(r, r.phase.index + 1, 1, done)
+      if (!r || r.phase.kind !== 'step') return r
+      const acted = !!r.tour.steps[r.phase.index].advanceWhen?.(item)
+      // No longer the situation this tour is for: the rest of its steps point at nothing.
+      if (current && r.tour.tourId && suggestFor(item, { repo: r.tour.repo, me })?.tour !== r.tour.tourId)
+        return { ...r, phase: acted ? done(r) : changed() }
+      return acted ? stepAt(r, r.phase.index + 1, 1, done) : r
     })
-  }, [item])
+  }, [item, me, current])
   useEffect(() => {
     if (failed) setRunning((r) => (r ? { ...r, phase: changed() } : r))
   }, [failed])
@@ -223,6 +240,15 @@ export function TourProvider({ children }: { children: ReactNode }) {
         count: running.tour.steps.length,
       }
   }
+
+  // While a step waits for its target there is no card, but Esc still exits.
+  const awaiting = !!running && !view
+  useEffect(() => {
+    if (!awaiting) return
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setRunning(null)
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [awaiting])
 
   const api = useMemo<TourApi>(() => ({ active: !!running, start, exit }), [running, start, exit])
   return (
