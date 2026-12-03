@@ -24,6 +24,7 @@ import {
   type WorkItemStatus,
 } from '@/ui'
 import { AdvisoryLists } from '@/features/advisory/AdvisoryLists'
+import { useShowMe } from '@/features/advisory/toTourStart'
 import { ItemActionsProvider } from './ItemActions'
 import { KpiStrip } from './KpiStrip'
 import { MobileQueue } from './MobileQueue'
@@ -39,6 +40,7 @@ export function DashboardScreen() {
   const repo = useParams().repo ?? ''
   const range = useDateRange()
   const mobile = useIsMobile()
+  const showMe = useShowMe([repo])
   const filters = useQueueFilters()
   const dashboard = useRepoDashboard(repo, range.window)
   const items = useWorkItems(repo, { status: filters.status, type: filters.type, q: filters.q || undefined })
@@ -173,7 +175,7 @@ export function DashboardScreen() {
               </Tabs>
             </section>
             <div className="order-1 min-w-0 overflow-y-auto desk:max-h-[30vh] xl:order-2 xl:desk:max-h-none">
-              <AdvisoryLists repos={[repo]} showRepo={false} />
+              <AdvisoryLists repos={[repo]} showRepo={false} onShowMe={showMe} />
             </div>
           </div>
         )}

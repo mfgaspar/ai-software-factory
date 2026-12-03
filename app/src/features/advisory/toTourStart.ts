@@ -1,0 +1,34 @@
+import { useCallback, useEffect, useRef } from 'react'
+import type { AdvisoryGroups, AdvisoryRow } from './lists'
+import { useAdvisory } from './useAdvisory'
+import { TOURS } from './tour/tours'
+import { type TourStart, useTour } from './tour/TourProvider'
+
+/** `row` as a tour to start; `rest` (read when the tour ends) are the ones that follow, `row` itself left out. */
+export function toTourStart(row: AdvisoryRow, rest: () => AdvisoryRow[]): TourStart {
+  const steps = (r: AdvisoryRow) => (r.suggestion.tour ? TOURS[r.suggestion.tour] : [])
+  return {
+    repo: row.repo,
+    key: row.item.key,
+    steps: steps(row),
+    remaining: () =>
+      rest()
+        .filter((r) => r !== row && !(r.repo === row.repo && r.item.key === row.item.key))
+        .map((r) => ({ repo: r.repo, key: r.item.key, steps: steps(r) })),
+  }
+}
+
+/** Starts the tour of a row; whoever is still waiting in `lists.forYou` follows it. */
+export function useStartTour(lists: AdvisoryGroups): (row: AdvisoryRow) => void {
+  const { start } = useTour()
+  const latest = useRef(lists)
+  useEffect(() => {
+    latest.current = lists
+  })
+  return useCallback((row: AdvisoryRow) => start(toTourStart(row, () => latest.current.forYou)), [start])
+}
+
+/** "Show me" for the lists over `repos`. */
+export function useShowMe(repos: string[]): (row: AdvisoryRow) => void {
+  return useStartTour(useAdvisory(repos).lists)
+}

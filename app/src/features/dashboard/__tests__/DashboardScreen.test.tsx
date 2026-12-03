@@ -6,10 +6,11 @@ import { formatUsd } from '@/shell/format'
 import { DEMO_URL, fixtures } from '@/test/msw/handlers'
 import { server } from '@/test/msw/server'
 import { renderApp } from '@/test/render'
+import { TourProvider } from '@/features/advisory/tour/TourProvider'
 import DashboardScreen from '../DashboardScreen'
 
 const ROUTE = '/p/billing-engine-v2'
-const render = (route = ROUTE) => renderApp(<DashboardScreen />, { route, path: '/p/:repo' })
+const render = (route = ROUTE) => renderApp(<TourProvider><DashboardScreen /></TourProvider>, { route, path: '/p/:repo' })
 
 function mockViewport(mobile: boolean) {
   vi.spyOn(window, 'matchMedia').mockImplementation(

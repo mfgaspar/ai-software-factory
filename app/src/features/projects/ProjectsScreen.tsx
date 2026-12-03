@@ -10,6 +10,7 @@ import { formatUsd, projectPath } from '@/shell/format'
 import { Page, Pane, ScreenSkeleton } from '@/shell/Page'
 import { useIsMobile } from '@/shell/useIsMobile'
 import { AdvisoryLists } from '@/features/advisory/AdvisoryLists'
+import { useShowMe } from '@/features/advisory/toTourStart'
 import { Badge, Button, EmptyState, Eyebrow, Panel, Skeleton, WORK_ITEM_STATUSES } from '@/ui'
 
 const total = (counts: Dashboard['counts']) => WORK_ITEM_STATUSES.reduce((n, s) => n + counts[s].total, 0)
@@ -90,6 +91,7 @@ export function ProjectsScreen() {
   const range = useDateRange()
   const mobile = useIsMobile()
   const names = repos.data?.map((r) => r.name) ?? []
+  const showMe = useShowMe(names)
   const dashboards = useRepoDashboards(names, range.window)
 
   if (repos.isPending) return <ScreenSkeleton />
@@ -132,7 +134,7 @@ export function ProjectsScreen() {
           />
         ) : (
           <div className="flex flex-col gap-8">
-            <AdvisoryLists repos={names} showRepo={names.length > 1} />
+            <AdvisoryLists repos={names} showRepo={names.length > 1} onShowMe={showMe} />
             <ul aria-label="Projects" className="grid gap-4 [grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr))]">
               {repos.data.map((repo, i) => (
                 <ProjectCard key={repo.id} repo={repo} dashboard={dashboards[i]?.data} search={range.search} />

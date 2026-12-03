@@ -40,6 +40,7 @@ describe('AppShell (desktop)', () => {
     expect(screen.getByRole('link', { name: 'Audit' })).toHaveAttribute('href', '/audit')
     expect(screen.queryByRole('link', { name: 'Workflows' })).not.toBeInTheDocument()
     expect(await screen.findByRole('link', { name: /New Feature \/ Bug/ })).toHaveAttribute('href', '/p/billing-engine-v2/new')
+    expect(await screen.findByRole('button', { name: /^Advisory, \d+ need you$/ })).toBeInTheDocument()
     // The dashboard rendered inside the shell.
     expect(await screen.findByRole('heading', { level: 1, name: 'billing-engine-v2' })).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Config' }))
@@ -226,6 +227,7 @@ describe('AppShell (mobile)', () => {
     expect(screen.queryByRole('link', { name: 'Workflows' })).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: /New Feature \/ Bug/ })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /New Feature \/ Bug/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Advisory/ })).not.toBeInTheDocument()
 
     await user.click(project)
     const projects = await screen.findByRole('menu')

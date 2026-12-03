@@ -13,8 +13,9 @@ One React codebase in `app/` builds as a **web app** (static files) and runs ins
 | Screen | Route | What it does |
 |---|---|---|
 | Connect | `/connect` | the server list: add a server by URL, sign in, pick the active one |
+| Projects | `/` | what needs you across the server's projects (For you, then Waiting on others), then the projects |
 | New project | `/new-project`, then `/p/:repo/setup` | register a repo; Clarity (brainstorm chat, clarity documents, questions, verdict, merge); then the backlog sync and repo configuration |
-| Dashboard | `/p/:repo` | six status cards, the Needs Your Attention list, the queue with per-status actions (Start, Pause, Review Plan, Answer, Retry, Resume, Relaunch, View), search, date range, spend |
+| Dashboard | `/p/:repo` | For you / Waiting on others lists, status tabs in place of the status cards, the queue with per-status actions (Start, Pause, Review Plan, Answer, Retry, Resume, Relaunch, View), search, date range, spend |
 | Foundation | `/p/:repo/foundation` | open from the project dashboard to read working and published documents, past Brainstorm conversations, and Clarity run details |
 | New work item | `/p/:repo/new` | create a feature or bug, or import from the backlog |
 | Work item | `/p/:repo/items/:key` | stepper, streaming step log, gate review, traceability JSON, the item's audit; scores once completed |
@@ -28,8 +29,8 @@ published foundation on the default branch. Start or change the foundation throu
 existing setup flow or CLI.
 
 The top bar on every screen has the server and project switchers, the date range, total spend
-(from 1280 px wide), Workflows / Audit / Settings (in a **More** menu under 1200 px), **New
-Feature / Bug** and the person menu. Under 768 px (web only) the app is a mobile companion: a
+(from 1280 px wide), Workflows / Audit / Settings (in a **More** menu under 1200 px), **Advisory**, **New
+Feature / Bug** and the person menu. **Advisory** shows how many items need you (the For you list, not manual items still to start); clicking it starts a guided tour of the first one, which points at what to do and never clicks for you, with **Next item** at the end. **Show me** on a row does the same for that row. Neither is on mobile. Under 768 px (web only) the app is a mobile companion: a
 2 × 3 status grid, work item cards, a vertical timeline and a sticky Reject / Approve bar at a
 gate. Authoring (the project wizard, new work items, workflows) is left out on mobile.
 

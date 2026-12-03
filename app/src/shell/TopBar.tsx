@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { useCan } from '@/api/access'
 import { useRepos } from '@/api/queries'
+import { AdvisoryButton } from '@/features/advisory/AdvisoryButton'
 import { cn } from '@/lib/cn'
 import {
   Button,
@@ -155,6 +156,7 @@ export function TopBar() {
           <ConfigMenu repo={repo} search={range.search} withAudit={false} />
         </nav>
       )}
+      <AdvisoryButton />
       {repo && <NewWorkItemButton repo={repo} short={narrow} />}
       <PersonMenu />
     </header>
