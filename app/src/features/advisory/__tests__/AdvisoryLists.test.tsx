@@ -28,6 +28,12 @@ describe('AdvisoryLists', () => {
     expect(keys).not.toContain('CB-11')
   })
 
+  it('heads the For you list with a visible heading', async () => {
+    setup()
+    const forYou = await screen.findByRole('region', { name: 'For you' })
+    expect(within(forYou).getByRole('heading', { level: 2, name: 'For you' })).toBeInTheDocument()
+  })
+
   it('folds queued items under Waiting on others', async () => {
     const { user } = setup()
     const others = await screen.findByRole('region', { name: /Waiting on others \(2\)/ })

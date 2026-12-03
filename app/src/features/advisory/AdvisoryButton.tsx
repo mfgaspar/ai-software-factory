@@ -4,15 +4,17 @@ import { Badge, Button, Popover, PopoverAnchor, PopoverContent } from '@/ui'
 import { useStartTour } from './toTourStart'
 import { useAdvisory } from './useAdvisory'
 
-/** The top bar's Advisory: how many items need you; click starts the first one's tour. */
+/** The top bar's Advisory: how many items need you; click starts the tour of the top one that has one. */
 export function AdvisoryButton() {
   const repos = useRepos()
   const names = (repos.data ?? []).map((r) => r.name)
-  const { lists } = useAdvisory(names)
+  const { lists, loading, failed, nothing } = useAdvisory(names)
   const startTour = useStartTour(lists)
   const [open, setOpen] = useState(false)
-  const first = lists.forYou[0]
+  // Rows without a tour (questions, stalled) would only open the item: a toured one goes first.
+  const first = lists.forYou.find((r) => r.suggestion.tour) ?? lists.forYou[0]
   const label = lists.badge > 0 ? `Advisory, ${lists.badge} need you` : 'Advisory'
+  const couldnt = failed.length > 0 && `Couldn't load ${failed.length} project${failed.length === 1 ? '' : 's'}.`
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverAnchor asChild>
@@ -27,8 +29,17 @@ export function AdvisoryButton() {
           {lists.badge > 0 && <Badge variant="attention" aria-hidden>{lists.badge}</Badge>}
         </Button>
       </PopoverAnchor>
-      <PopoverContent align="end" className="text-sm">
-        Nothing needs you right now.
+      <PopoverContent align="end" className="flex flex-col gap-1 text-sm">
+        {repos.isPending || loading ? (
+          <p>Loading…</p>
+        ) : repos.isError ? (
+          <p>Couldn't load the projects.</p>
+        ) : (
+          <>
+            {nothing && <p>Nothing needs you right now.</p>}
+            {couldnt && <p className="text-muted">{couldnt}</p>}
+          </>
+        )}
       </PopoverContent>
     </Popover>
   )

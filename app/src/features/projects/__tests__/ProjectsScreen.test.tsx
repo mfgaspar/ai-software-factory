@@ -14,7 +14,11 @@ describe('ProjectsScreen', () => {
   it('project cards carry one summary line instead of the six-number grid', async () => {
     renderApp(null, { route: '/' })
     const card = await screen.findByRole('article', { name: 'billing-engine-v2' })
-    expect(await within(card).findByText('4 need you · 2 running · 3 done')).toBeInTheDocument()
+    // The same count as that project's rows in For you (gates, failed, buggy, paused).
+    expect(await within(card).findByText('7 need you · 2 running · 3 done')).toBeInTheDocument()
+    expect(within(card).getByText('7 need you')).toBeInTheDocument()
+    const rows = within(screen.getByRole('region', { name: 'For you' })).getAllByTestId('advisory-row')
+    expect(rows.filter((r) => r.textContent?.includes('billing-engine-v2'))).toHaveLength(7)
     expect(within(card).queryByText('Pending')).not.toBeInTheDocument()
   })
 })

@@ -2,9 +2,21 @@ import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { describe, expect, it } from 'vitest'
-import { DEMO_URL } from '@/test/msw/handlers'
+import type { Me, WorkItem } from '@/api/types'
+import { DEMO_URL, fixtures } from '@/test/msw/handlers'
 import { server } from '@/test/msw/server'
 import { renderApp } from '@/test/render'
+import { groupSuggestions } from '../lists'
+import { toTourStart } from '../toTourStart'
+
+const base = (key: string) => fixtures.workItems.find((i) => i.key === key)!
+/** Waiting on questions (no tour), the oldest, so it ranks first; then a gate (a tour). */
+const QUESTIONS: WorkItem = {
+  ...base('CB-6'),
+  waiting_for: { kind: 'questions', step_id: 'clarify', role: 'member' },
+  updated_at: '2026-01-01T00:00:00Z',
+}
+const GATE = base('CB-7')
 
 describe('Advisory button', () => {
   it('shows how many need you and starts the top one', async () => {
@@ -42,11 +54,52 @@ describe('Advisory button', () => {
     expect(await screen.findByRole('dialog', { name: 'Click Relaunch' }, { timeout: 4000 })).toBeInTheDocument()
   })
 
+  it('starts the top row that has a tour, past a questions row ranked above it', async () => {
+    server.use(
+      http.get(`${DEMO_URL}/repos/:repo/work-items`, () => HttpResponse.json([QUESTIONS, GATE])),
+      http.get(`${DEMO_URL}/repos/:repo/work-items/CB-6`, () => HttpResponse.json({ audit: [], ...QUESTIONS })),
+    )
+    const user = userEvent.setup()
+    const { router } = renderApp(null, { route: '/' })
+    await user.click(await screen.findByRole('button', { name: /^Advisory, \d+ need you$/ }))
+    expect(await screen.findByRole('dialog', { name: 'This feature is waiting at a review gate' })).toBeInTheDocument()
+    expect(router.state.location.pathname).toMatch(/\/items\/CB-7$/)
+  })
+
+  it('says it is loading rather than that nothing needs you', async () => {
+    server.use(http.get(`${DEMO_URL}/repos/:repo/work-items`, () => new Promise<never>(() => {})))
+    const user = userEvent.setup()
+    renderApp(null, { route: '/' })
+    await user.click(await screen.findByRole('button', { name: 'Advisory' }))
+    expect(await screen.findByText('Loading…')).toBeInTheDocument()
+    expect(screen.queryByText('Nothing needs you right now.')).not.toBeInTheDocument()
+  })
+
+  it('says the projects failed rather than that nothing needs you', async () => {
+    server.use(http.get(`${DEMO_URL}/repos/:repo/work-items`, () => HttpResponse.json({ error: 'boom' }, { status: 500 })))
+    const user = userEvent.setup()
+    renderApp(null, { route: '/' })
+    await user.click(await screen.findByRole('button', { name: 'Advisory' }))
+    expect(await screen.findByText(/^Couldn't load \d+ projects?\.$/)).toBeInTheDocument()
+    expect(screen.queryByText('Nothing needs you right now.')).not.toBeInTheDocument()
+  })
+
   it('says so when nothing needs you', async () => {
     server.use(http.get(`${DEMO_URL}/repos/:repo/work-items`, () => HttpResponse.json([])))
     const user = userEvent.setup()
     renderApp(null, { route: '/' })
     await user.click(await screen.findByRole('button', { name: 'Advisory' }))
     expect(await screen.findAllByText('Nothing needs you right now.')).not.toHaveLength(0)
+  })
+})
+
+describe('toTourStart', () => {
+  const admin: Me = { ...fixtures.me, admin: true, repos: {} }
+  it('leaves rows without a tour out of what follows, and carries the tour id', () => {
+    const { forYou } = groupSuggestions([{ repo: 'app', items: [QUESTIONS, GATE, base('CB-13')] }], admin)
+    expect(forYou.map((r) => r.suggestion.tour)).toEqual([null, 'gate', 'buggy'])
+    const t = toTourStart(forYou[1], () => forYou)
+    expect(t.tourId).toBe('gate')
+    expect(t.remaining?.().map((r) => [r.key, r.tourId])).toEqual([['CB-13', 'buggy']])
   })
 })

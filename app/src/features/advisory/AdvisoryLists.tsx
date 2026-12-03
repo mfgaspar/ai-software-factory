@@ -1,11 +1,12 @@
 import * as Collapsible from '@radix-ui/react-collapsible'
 import { ChevronDownIcon } from '@radix-ui/react-icons'
+import { useId } from 'react'
 import { Link } from 'react-router-dom'
 import { useDateRange } from '@/shell/dateRange'
 import { projectPath } from '@/shell/format'
 import { useIsMobile } from '@/shell/useIsMobile'
 import { ItemActionsProvider, PrimaryActionButton } from '@/features/dashboard/ItemActions'
-import { Button } from '@/ui'
+import { Button, Eyebrow } from '@/ui'
 import type { AdvisoryRow } from './lists'
 import { useAdvisory } from './useAdvisory'
 
@@ -70,7 +71,7 @@ interface Props {
 }
 
 export function AdvisoryLists({ repos, showRepo, onShowMe }: Props) {
-  const { lists, failed, running, loading } = useAdvisory(repos)
+  const { lists, failed, running, nothing } = useAdvisory(repos)
   const range = useDateRange()
   const mobile = useIsMobile()
   const now = Date.now()
@@ -78,11 +79,13 @@ export function AdvisoryLists({ repos, showRepo, onShowMe }: Props) {
   const pendingHref = (repo: string) =>
     projectPath(repo) + (range.search ? `${range.search}&status=pending` : '?status=pending')
 
-  const nothing =
-    !loading && failed.length < repos.length && lists.forYou.length === 0 && lists.pending.length === 0
+  const headingId = useId()
   return (
     <div className="flex flex-col gap-4">
-      <section aria-label="For you">
+      <section aria-labelledby={headingId}>
+        <Eyebrow as="h2" id={headingId}>
+          For you
+        </Eyebrow>
         {lists.forYou.length > 0 && (
           <ul className="divide-y divide-border">
             {lists.forYou.map((r) => (

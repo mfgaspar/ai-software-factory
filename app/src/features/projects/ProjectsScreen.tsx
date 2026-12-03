@@ -10,15 +10,16 @@ import { formatUsd, projectPath } from '@/shell/format'
 import { Page, Pane, ScreenSkeleton } from '@/shell/Page'
 import { useIsMobile } from '@/shell/useIsMobile'
 import { AdvisoryLists } from '@/features/advisory/AdvisoryLists'
-import { useShowMe } from '@/features/advisory/toTourStart'
+import { useStartTour } from '@/features/advisory/toTourStart'
+import { useAdvisory } from '@/features/advisory/useAdvisory'
 import { Badge, Button, EmptyState, Eyebrow, Panel, Skeleton, WORK_ITEM_STATUSES } from '@/ui'
 
 const total = (counts: Dashboard['counts']) => WORK_ITEM_STATUSES.reduce((n, s) => n + counts[s].total, 0)
 
-/** "4 need you · 2 running · 3 done": zero parts dropped. */
-function summaryLine({ attention, counts }: Dashboard) {
+/** "4 need you · 2 running · 3 done": zero parts dropped. `needYou`: the project's For you rows. */
+function summaryLine({ counts }: Dashboard, needYou: number) {
   const parts = [
-    [attention.length, 'need you'],
+    [needYou, 'need you'],
     [counts.started.total, 'running'],
     [counts.completed.total, 'done'],
   ]
@@ -27,9 +28,20 @@ function summaryLine({ attention, counts }: Dashboard) {
   return parts.length > 0 ? parts.join(' · ') : 'Nothing yet'
 }
 
-function ProjectCard({ repo, dashboard, search }: { repo: Repo; dashboard: Dashboard | undefined; search: string }) {
+function ProjectCard({
+  repo,
+  dashboard,
+  needYou,
+  search,
+}: {
+  repo: Repo
+  dashboard: Dashboard | undefined
+  /** Its rows in For you (undefined until they load): the same number as the list and the badge. */
+  needYou: number | undefined
+  search: string
+}) {
   const href = projectPath(repo.name) + search
-  const attention = dashboard?.counts.needs_attention.total ?? 0
+  const attention = needYou ?? 0
   return (
     <li className="flex min-w-0">
       <article
@@ -53,7 +65,7 @@ function ProjectCard({ repo, dashboard, search }: { repo: Repo; dashboard: Dashb
           {dashboard ? (
             attention > 0 ? (
               <Badge variant="attention" className="shrink-0 tabular-nums">
-                {attention} need{attention === 1 ? 's' : ''} attention
+                {attention} need you
               </Badge>
             ) : (
               <Badge variant="neutral" className="shrink-0">
@@ -66,7 +78,7 @@ function ProjectCard({ repo, dashboard, search }: { repo: Repo; dashboard: Dashb
         </header>
 
         <p className="font-mono text-xs text-muted">
-          {dashboard ? summaryLine(dashboard) : <Skeleton className="h-4 w-40" />}
+          {dashboard ? summaryLine(dashboard, attention) : <Skeleton className="h-4 w-40" />}
         </p>
 
         <footer className="mt-auto flex items-center justify-between gap-3 border-t border-line pt-3">
@@ -91,7 +103,8 @@ export function ProjectsScreen() {
   const range = useDateRange()
   const mobile = useIsMobile()
   const names = repos.data?.map((r) => r.name) ?? []
-  const showMe = useShowMe(names)
+  const advisory = useAdvisory(names)
+  const showMe = useStartTour(advisory.lists)
   const dashboards = useRepoDashboards(names, range.window)
 
   if (repos.isPending) return <ScreenSkeleton />
@@ -137,7 +150,13 @@ export function ProjectsScreen() {
             <AdvisoryLists repos={names} showRepo={names.length > 1} onShowMe={showMe} />
             <ul aria-label="Projects" className="grid gap-4 [grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr))]">
               {repos.data.map((repo, i) => (
-                <ProjectCard key={repo.id} repo={repo} dashboard={dashboards[i]?.data} search={range.search} />
+                <ProjectCard
+                  key={repo.id}
+                  repo={repo}
+                  dashboard={dashboards[i]?.data}
+                  needYou={advisory.forYouIn[repo.name]}
+                  search={range.search}
+                />
               ))}
             </ul>
           </div>
