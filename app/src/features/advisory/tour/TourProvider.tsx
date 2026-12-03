@@ -184,7 +184,8 @@ export function TourProvider({ children }: { children: ReactNode }) {
   const phase = running?.phase
   const step = phase?.kind === 'step' && running?.arrived ? running.tour.steps[phase.index] : undefined
   const target = useTargetElement(
-    step && phase?.kind === 'step' ? { name: step.target, step: phase.index } : null,
+    // Only once the item has loaded: until then the screen may still be a skeleton.
+    step && item && phase?.kind === 'step' ? { name: step.target, step: phase.index } : null,
     () =>
       setRunning((r) => {
         if (!r || r.phase.kind !== 'step') return r

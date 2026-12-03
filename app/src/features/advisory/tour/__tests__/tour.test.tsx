@@ -1,7 +1,9 @@
 import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
-import { Outlet } from 'react-router-dom'
+import { useState } from 'react'
+import { Outlet, useParams } from 'react-router-dom'
+import { useWorkItem } from '@/api/queries'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { WorkItem } from '@/api/types'
 import { DEMO_URL, fixtures } from '@/test/msw/handlers'
@@ -38,11 +40,18 @@ function Launcher() {
   )
 }
 
+/** Like the item screen: a skeleton until the item has loaded, then the marked controls. */
 function Item() {
+  const { repo, key } = useParams()
+  const { data } = useWorkItem(repo, key)
+  const [startGone, setStartGone] = useState(false)
+  if (!data) return <p>Loading the item</p>
   return (
     <div>
       <button {...tourTarget('item-header')}>Header</button>
-      <button {...tourTarget('primary-action')}>Start</button>
+      {!startGone && <button {...tourTarget('primary-action')}>Start</button>}
+      {/* Stands in for someone else acting: the control goes away mid-tour. */}
+      <button onClick={() => setStartGone(true)}>Someone else acts</button>
     </div>
   )
 }
@@ -111,6 +120,51 @@ describe('tour engine', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     act(() => vi.advanceTimersByTime(2000))
     expect(await screen.findByRole('dialog', { name: 'Click Start' })).toBeInTheDocument()
+  })
+
+  it('waits for the item to load before the 2 s target clock starts', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const base = fixtures.workItems.find((i) => i.key === 'CB-1')!
+    let release!: () => void
+    const loaded = new Promise<void>((r) => (release = r))
+    server.use(
+      http.get(`${DEMO_URL}/repos/app/work-items/CB-1`, async () => {
+        await loaded
+        return HttpResponse.json({ audit: [], ...base })
+      }),
+    )
+    const { user } = setup({ repo: 'app', key: 'CB-1', steps: [header, start] }, { fakeTimers: true })
+    await user.click(screen.getByRole('button', { name: 'Launch' }))
+    await screen.findByText('Loading the item')
+    for (let i = 0; i < 3; i++) act(() => vi.advanceTimersByTime(2000))
+    expect(screen.queryByText('This item has changed since. Nothing to show.')).not.toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    await act(async () => release())
+    expect(await screen.findByRole('dialog', { name: 'Look here first' })).toHaveTextContent('1 of 2')
+  })
+
+  it('withdraws the card when its target goes away, then skips the step', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const { user } = setup({ repo: 'app', key: 'CB-1', steps: [start, header] }, { fakeTimers: true })
+    await user.click(screen.getByRole('button', { name: 'Launch' }))
+    await screen.findByRole('dialog', { name: 'Click Start' })
+    expect(screen.getByTestId('tour-spotlight')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Someone else acts' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(screen.queryByTestId('tour-spotlight')).not.toBeInTheDocument()
+    act(() => vi.advanceTimersByTime(2000))
+    expect(await screen.findByRole('dialog', { name: 'Look here first' })).toHaveTextContent('2 of 2')
+  })
+
+  it('ends with the note when the last target goes away', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const { user } = setup({ repo: 'app', key: 'CB-1', steps: [start] }, { fakeTimers: true })
+    await user.click(screen.getByRole('button', { name: 'Launch' }))
+    await screen.findByRole('dialog', { name: 'Click Start' })
+    await user.click(screen.getByRole('button', { name: 'Someone else acts' }))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Click Start' })).not.toBeInTheDocument())
+    act(() => vi.advanceTimersByTime(2000))
+    expect(await screen.findByText('This item has changed since. Nothing to show.')).toBeInTheDocument()
   })
 
   it('ends with a note when no target is left', async () => {
