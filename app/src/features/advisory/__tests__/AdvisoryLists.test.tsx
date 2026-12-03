@@ -72,4 +72,12 @@ describe('AdvisoryLists', () => {
     await user.click(await screen.findByRole('button', { name: 'Relaunch PA-1' }))
     expect(posts).toEqual(['/repos/payments-api/work-items/PA-1/retry'])
   })
+
+  it('claims nothing while loading or when every project failed', async () => {
+    server.use(http.get(`${DEMO_URL}/repos/:repo/work-items`, () => HttpResponse.json({ error: 'boom' }, { status: 500 })))
+    setup()
+    expect(screen.queryByText('Nothing needs you right now.')).not.toBeInTheDocument()
+    expect(await screen.findByText(`Couldn't load ${REPO}.`)).toBeInTheDocument()
+    expect(screen.queryByText('Nothing needs you right now.')).not.toBeInTheDocument()
+  })
 })

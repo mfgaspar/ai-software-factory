@@ -18,26 +18,28 @@ export function waitedFor(since: string, now: number = Date.now()): string {
   return `waiting ${Math.floor(hours / 24)} d`
 }
 
-interface Props {
-  repos: string[]
+function Row({
+  row,
+  others,
+  showRepo,
+  onShowMe,
+  mobile,
+  now,
+  href,
+}: {
+  row: AdvisoryRow
+  others: boolean
   showRepo: boolean
   onShowMe?: (row: AdvisoryRow) => void
-}
-
-export function AdvisoryLists({ repos, showRepo, onShowMe }: Props) {
-  const { lists, failed, running } = useAdvisory(repos)
-  const range = useDateRange()
-  const mobile = useIsMobile()
-  const now = Date.now()
-  const itemHref = (r: AdvisoryRow) => projectPath(r.repo, `items/${encodeURIComponent(r.item.key)}`) + range.search
-  const pendingHref = (repo: string) =>
-    projectPath(repo) + (range.search ? `${range.search}&status=pending` : '?status=pending')
-
-  const Row = ({ row, others }: { row: AdvisoryRow; others: boolean }) => (
+  mobile: boolean
+  now: number
+  href: string
+}) {
+  return (
     <li data-testid="advisory-row" data-key={row.item.key} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
       {showRepo && <span className="text-xs text-muted">{row.repo}</span>}
       <span className="font-mono text-xs">{row.item.key}</span>
-      <Link to={itemHref(row)} className="font-medium hover:underline">
+      <Link to={href} className="font-medium hover:underline">
         {row.item.title}
       </Link>
       <span className="basis-full text-sm text-muted">
@@ -59,15 +61,32 @@ export function AdvisoryLists({ repos, showRepo, onShowMe }: Props) {
       )}
     </li>
   )
+}
 
-  const nothing = lists.forYou.length === 0 && lists.pending.length === 0
+interface Props {
+  repos: string[]
+  showRepo: boolean
+  onShowMe?: (row: AdvisoryRow) => void
+}
+
+export function AdvisoryLists({ repos, showRepo, onShowMe }: Props) {
+  const { lists, failed, running, loading } = useAdvisory(repos)
+  const range = useDateRange()
+  const mobile = useIsMobile()
+  const now = Date.now()
+  const itemHref = (r: AdvisoryRow) => projectPath(r.repo, `items/${encodeURIComponent(r.item.key)}`) + range.search
+  const pendingHref = (repo: string) =>
+    projectPath(repo) + (range.search ? `${range.search}&status=pending` : '?status=pending')
+
+  const nothing =
+    !loading && failed.length < repos.length && lists.forYou.length === 0 && lists.pending.length === 0
   return (
     <div className="flex flex-col gap-4">
       <section aria-label="For you">
         {lists.forYou.length > 0 && (
           <ul className="divide-y divide-border">
             {lists.forYou.map((r) => (
-              <Row key={`${r.repo}/${r.item.key}`} row={r} others={false} />
+              <Row key={`${r.repo}/${r.item.key}`} row={r} others={false} showRepo={showRepo} onShowMe={onShowMe} mobile={mobile} now={now} href={itemHref(r)} />
             ))}
           </ul>
         )}
@@ -97,7 +116,7 @@ export function AdvisoryLists({ repos, showRepo, onShowMe }: Props) {
             <Collapsible.Content>
               <ul className="divide-y divide-border">
                 {lists.others.map((r) => (
-                  <Row key={`${r.repo}/${r.item.key}`} row={r} others />
+                  <Row key={`${r.repo}/${r.item.key}`} row={r} others showRepo={showRepo} onShowMe={onShowMe} mobile={mobile} now={now} href={itemHref(r)} />
                 ))}
               </ul>
             </Collapsible.Content>

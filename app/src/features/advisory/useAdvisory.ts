@@ -27,11 +27,11 @@ export function useAdvisory(repos: string[]): { lists: AdvisoryGroups; loading: 
     })
     return {
       lists: groupSuggestions(entries, me.data),
-      loading: me.isLoading || results.some((r) => r.isLoading),
+      loading: me.isPending || results.some((r) => r.isPending),
       failed,
       running,
     }
     // `results` is a fresh array each render; stamp/key stand in for its contents.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [stamp, key, me.data, me.isLoading])
+  }, [stamp, key, me.data, me.isPending])
 }
