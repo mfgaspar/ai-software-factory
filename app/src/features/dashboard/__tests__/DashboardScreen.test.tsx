@@ -262,7 +262,9 @@ describe('DashboardScreen (mobile)', () => {
     const { router } = render()
     const strip = await kpis()
     expect(within(strip).getAllByRole('radio')).toHaveLength(6)
-    expect(within(strip).getByRole('radio', { name: /^Needs Attention/ })).toBeInTheDocument()
+    const needsAttention = within(strip).getByRole('radio', { name: /^Needs Attention/ })
+    expect(needsAttention).toHaveClass('border-attention-ink')
+    expect(await within(needsAttention).findByTestId('kpi-needs_attention')).toHaveClass('text-attention-ink')
     const cards = await screen.findByRole('list', { name: 'Work items' })
     expect(await within(cards).findByRole('button', { name: 'Pause Run CB-4' })).toBeInTheDocument()
     expect(within(cards).getByRole('link', { name: 'Review Clarifications CB-7' })).toHaveAttribute(

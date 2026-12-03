@@ -30,6 +30,7 @@ export function KpiStrip({ counts, active, onSelect, compact = false }: KpiStrip
         const c = counts?.[status]
         const pressed = active === status
         const label = STATUS_META[status].label
+        const emphasize = status === 'needs_attention'
         // Needs Attention and Buggy carry their tint, but only as a small chip (DESIGN.md: no floods).
         const chip = STATUS_META[status].chip
         return (
@@ -41,6 +42,7 @@ export function KpiStrip({ counts, active, onSelect, compact = false }: KpiStrip
               'relative flex min-w-0 flex-col items-start gap-1 rounded-sm border bg-card text-left transition-tone',
               compact ? 'min-h-[76px] p-3' : 'p-4',
               pressed ? 'border-ink' : 'border-line hover:border-line-strong',
+              emphasize && 'border-attention-ink',
             )}
           >
             <span className={cn('flex w-full min-w-0 gap-1.5', compact ? 'items-start' : 'items-center')}>
@@ -50,6 +52,7 @@ export function KpiStrip({ counts, active, onSelect, compact = false }: KpiStrip
                 className={cn(
                   'font-mono text-caption font-semibold tracking-wider text-muted uppercase sm:text-xs',
                   compact ? 'leading-tight break-words' : 'truncate',
+                  emphasize && 'font-bold text-attention-ink',
                 )}
               >
                 {label}
@@ -61,6 +64,7 @@ export function KpiStrip({ counts, active, onSelect, compact = false }: KpiStrip
                   className={cn(
                     'font-sans font-semibold tabular-nums leading-none',
                     compact ? 'text-heading' : 'text-display',
+                    emphasize && 'text-attention-ink',
                   )}
                   data-testid={`kpi-${status}`}
                 >
