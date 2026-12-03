@@ -1,16 +1,73 @@
+import { useMemo, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { Link } from 'react-router-dom'
 import type { WorkItem } from '@/api/types'
 import { fast } from '@/lib/motion'
 import { useDateRange } from '@/shell/dateRange'
 import { projectPath } from '@/shell/format'
-import { Skeleton, StatusBadge, Table, TBody, Td, Th, THead, Tr } from '@/ui'
+import { Skeleton, STATUS_META, StatusBadge, Table, TBody, Td, Th, THead, Tr } from '@/ui'
 import { PrimaryActionButton, RowMenu } from './ItemActions'
 import { CostText, DiffText, LabelChip, PriorityBadge, ReasonLine, StageCell, typeLabel } from './ItemBits'
 
+type SortKey = 'title' | 'type' | 'status' | 'stage' | 'cost' | 'diff'
+type SortState = { key: SortKey; direction: 'asc' | 'desc' }
+
+const stageLabel = (item: WorkItem) =>
+  item.current_step ?? (item.status === 'completed' ? 'done' : item.status === 'pending' ? 'queued' : '—')
+
+function compareItems(a: WorkItem, b: WorkItem, key: SortKey) {
+  switch (key) {
+    case 'title':
+      return a.title.localeCompare(b.title)
+    case 'type':
+      return typeLabel(a.type).localeCompare(typeLabel(b.type))
+    case 'status':
+      return STATUS_META[a.status].label.localeCompare(STATUS_META[b.status].label)
+    case 'stage':
+      return stageLabel(a).localeCompare(stageLabel(b))
+    case 'cost':
+      return a.cost_usd - b.cost_usd
+    case 'diff':
+      return a.diff.added + a.diff.removed - (b.diff.added + b.diff.removed)
+  }
+}
+
 /** Screen 3's queue: one row per work item with its state-specific action and a row menu. */
 export function QueueTable({ repo, items, loading }: { repo: string; items: WorkItem[] | undefined; loading: boolean }) {
+  const [sort, setSort] = useState<SortState | null>(null)
   const range = useDateRange()
+  const sortedItems = useMemo(() => {
+    if (!items || !sort) return items
+    return items
+      .map((item, index) => ({ item, index }))
+      .sort((a, b) => {
+        const comparison = compareItems(a.item, b.item, sort.key)
+        return comparison === 0
+          ? a.index - b.index
+          : comparison * (sort.direction === 'asc' ? 1 : -1)
+      })
+      .map(({ item }) => item)
+  }, [items, sort])
+  const changeSort = (key: SortKey) => {
+    setSort((current) =>
+      current?.key === key
+        ? { key, direction: current.direction === 'asc' ? 'desc' : 'asc' }
+        : { key, direction: 'asc' },
+    )
+  }
+  const sortableHeader = (key: SortKey, label: string, className?: string) => (
+    <Th aria-sort={sort?.key === key ? (sort.direction === 'asc' ? 'ascending' : 'descending') : undefined} className={className}>
+      <button
+        type="button"
+        onClick={() => changeSort(key)}
+        className="inline-flex items-center gap-1 text-left hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+      >
+        {label}
+        {sort?.key === key && <span aria-hidden="true">{sort.direction === 'asc' ? '↑' : '↓'}</span>}
+      </button>
+    </Th>
+  )
+
   return (
     <Table
       aria-label="Work item queue"
@@ -19,12 +76,12 @@ export function QueueTable({ repo, items, loading }: { repo: string; items: Work
     >
       <THead className="sticky top-0 z-10 bg-card">
         <tr>
-          <Th className="w-[38%] min-w-64">Work Item</Th>
-          <Th className="hidden 2xl:table-cell">Type</Th>
-          <Th>Status</Th>
-          <Th className="w-44">Workflow Stage</Th>
-          <Th className="text-right">Est. Cost</Th>
-          <Th className="hidden 2xl:table-cell">Diff</Th>
+          {sortableHeader('title', 'Work Item', 'w-[38%] min-w-64')}
+          {sortableHeader('type', 'Type', 'hidden 2xl:table-cell')}
+          {sortableHeader('status', 'Status')}
+          {sortableHeader('stage', 'Workflow Stage', 'w-44')}
+          {sortableHeader('cost', 'Est. Cost', 'text-right [&>button]:ml-auto')}
+          {sortableHeader('diff', 'Diff', 'hidden 2xl:table-cell')}
           <Th className="text-right">Action</Th>
         </tr>
       </THead>
@@ -40,7 +97,7 @@ export function QueueTable({ repo, items, loading }: { repo: string; items: Work
             </Tr>
           ))}
         <AnimatePresence initial={false}>
-          {items?.map((item) => (
+          {sortedItems?.map((item) => (
             <motion.tr
               key={item.key}
               layout="position"

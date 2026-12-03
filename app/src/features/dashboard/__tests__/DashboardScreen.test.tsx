@@ -95,6 +95,90 @@ describe('DashboardScreen (desktop)', () => {
     expect(within(t).getByText('paused by local')).toBeInTheDocument()
   })
 
+  it('sorts queue columns ascending and descending when headers are clicked', async () => {
+    const sortingItems = fixtures.workItems.slice(0, 4).map((item, index) => {
+      const values = [
+        {
+          title: 'Zulu',
+          type: 'bug',
+          status: 'pending',
+          current_step: null,
+          cost_usd: 10,
+          diff: { files: 1, added: 3, removed: 7 },
+        },
+        {
+          title: 'Alpha',
+          type: 'feature',
+          status: 'pending',
+          current_step: 'zeta',
+          cost_usd: 2,
+          diff: { files: 1, added: 1, removed: 1 },
+        },
+        {
+          title: 'Alpha',
+          type: 'bug',
+          status: 'started',
+          current_step: 'alpha',
+          cost_usd: 2,
+          diff: { files: 1, added: 8, removed: 2 },
+        },
+        {
+          title: 'Mike',
+          type: 'feature',
+          status: 'completed',
+          current_step: null,
+          cost_usd: 5,
+          diff: { files: 1, added: 4, removed: 3 },
+        },
+      ][index]
+      return { ...item, ...values }
+    })
+    server.use(
+      http.get(`${DEMO_URL}/repos/:repo/work-items`, () => HttpResponse.json(sortingItems)),
+    )
+    const user = userEvent.setup()
+    render()
+    const t = await table()
+    await within(t).findByText('Zulu')
+    const rowKeys = () => within(t).getAllByRole('row').slice(1).map((row) => row.getAttribute('data-key'))
+    const column = (name: string) => within(t).getByRole('columnheader', { name, hidden: true })
+    const sortBy = async (name: string) => user.click(within(column(name)).getByRole('button', { name, hidden: true }))
+
+    expect(rowKeys()).toEqual(['CB-22', 'CB-21', 'CB-20', 'CB-19'])
+    expect(column('Work Item')).not.toHaveAttribute('aria-sort')
+    expect(column('Action').querySelector('button')).toBeNull()
+
+    await sortBy('Type')
+    expect(rowKeys()).toEqual(['CB-22', 'CB-20', 'CB-21', 'CB-19'])
+    expect(column('Type')).toHaveAttribute('aria-sort', 'ascending')
+
+    await sortBy('Status')
+    expect(rowKeys()).toEqual(['CB-19', 'CB-22', 'CB-21', 'CB-20'])
+    expect(column('Status')).toHaveAttribute('aria-sort', 'ascending')
+    expect(column('Type')).not.toHaveAttribute('aria-sort')
+
+    await sortBy('Workflow Stage')
+    expect(rowKeys()).toEqual(['CB-20', 'CB-19', 'CB-22', 'CB-21'])
+    expect(column('Workflow Stage')).toHaveAttribute('aria-sort', 'ascending')
+    expect(within(t).getByText('queued')).toBeInTheDocument()
+    expect(within(t).getByText('done')).toBeInTheDocument()
+
+    await sortBy('Est. Cost')
+    expect(rowKeys()).toEqual(['CB-21', 'CB-20', 'CB-19', 'CB-22'])
+    expect(column('Est. Cost')).toHaveAttribute('aria-sort', 'ascending')
+
+    await sortBy('Diff')
+    expect(rowKeys()).toEqual(['CB-21', 'CB-19', 'CB-22', 'CB-20'])
+    expect(column('Diff')).toHaveAttribute('aria-sort', 'ascending')
+
+    await sortBy('Work Item')
+    expect(rowKeys()).toEqual(['CB-21', 'CB-20', 'CB-19', 'CB-22'])
+    expect(column('Work Item')).toHaveAttribute('aria-sort', 'ascending')
+    await sortBy('Work Item')
+    expect(rowKeys()).toEqual(['CB-22', 'CB-19', 'CB-21', 'CB-20'])
+    expect(column('Work Item')).toHaveAttribute('aria-sort', 'descending')
+  })
+
   it('searches by key or title on the server', async () => {
     const user = userEvent.setup()
     render()
