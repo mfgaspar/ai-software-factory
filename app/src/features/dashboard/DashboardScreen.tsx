@@ -1,5 +1,4 @@
 import { LightningBoltIcon, PlusIcon } from '@radix-ui/react-icons'
-import { cn } from '@/lib/cn'
 import { Link, useParams } from 'react-router-dom'
 import { useRepoDashboard, useWorkItems } from '@/api/queries'
 import type { Dashboard, WorkItemType } from '@/api/types'
@@ -24,7 +23,7 @@ import {
   WORK_ITEM_STATUSES,
   type WorkItemStatus,
 } from '@/ui'
-import { AttentionPanel } from './AttentionPanel'
+import { AdvisoryLists } from '@/features/advisory/AdvisoryLists'
 import { ItemActionsProvider } from './ItemActions'
 import { KpiStrip } from './KpiStrip'
 import { MobileQueue } from './MobileQueue'
@@ -48,7 +47,6 @@ export function DashboardScreen() {
   const counts = dashboard.data?.counts
   const filtered = !!(filters.status || filters.type || filters.q)
   const newHref = projectPath(repo, 'new') + range.search
-  const attention = !!dashboard.data?.attention.length
 
   const empty =
     rows && rows.length === 0 ? (
@@ -117,22 +115,17 @@ export function DashboardScreen() {
           </div>
         </header>
 
-        <KpiStrip counts={counts} active={filters.status} onSelect={filters.setStatus} compact={mobile} />
-
         {mobile ? (
-          <section aria-label="Queue" className="flex flex-col gap-3">
-            <Eyebrow as="h2">{filters.status ? STATUS_META[filters.status].label : 'All work items'}</Eyebrow>
-            {empty ?? <MobileQueue repo={repo} items={rows} />}
-          </section>
+          <>
+            <KpiStrip counts={counts} active={filters.status} onSelect={filters.setStatus} compact />
+            <AdvisoryLists repos={[repo]} showRepo={false} />
+            <section aria-label="Queue" className="flex flex-col gap-3">
+              <Eyebrow as="h2">{filters.status ? STATUS_META[filters.status].label : 'All work items'}</Eyebrow>
+              {empty ?? <MobileQueue repo={repo} items={rows} />}
+            </section>
+          </>
         ) : (
-          <div
-            className={cn(
-              'grid gap-5 desk:min-h-0 desk:flex-1',
-              attention
-                ? 'desk:grid-rows-[auto_minmax(0,1fr)] xl:grid-cols-[minmax(0,1fr)_minmax(300px,380px)] xl:desk:grid-rows-[minmax(0,1fr)]'
-                : 'desk:grid-rows-[minmax(0,1fr)]',
-            )}
-          >
+          <div className="grid gap-5 desk:min-h-0 desk:flex-1 desk:grid-rows-[auto_minmax(0,1fr)] xl:grid-cols-[minmax(0,1fr)_minmax(300px,380px)] xl:desk:grid-rows-[minmax(0,1fr)]">
             <section aria-label="Queue" className="order-2 flex min-w-0 flex-col rounded-sm border border-line bg-card desk:min-h-0 xl:order-1">
               <Tabs
                 value={filters.status ?? 'all'}
@@ -179,13 +172,9 @@ export function DashboardScreen() {
                 ))}
               </Tabs>
             </section>
-            {attention && (
-              <AttentionPanel
-                repo={repo}
-                items={dashboard.data?.attention}
-                className="order-1 min-w-0 desk:max-h-[30vh] xl:order-2 xl:desk:max-h-none"
-              />
-            )}
+            <div className="order-1 min-w-0 overflow-y-auto desk:max-h-[30vh] xl:order-2 xl:desk:max-h-none">
+              <AdvisoryLists repos={[repo]} showRepo={false} />
+            </div>
           </div>
         )}
       </Page>

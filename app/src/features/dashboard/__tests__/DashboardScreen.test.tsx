@@ -46,42 +46,37 @@ const kpis = () => screen.findByRole('radiogroup', { name: 'Work items by status
 afterEach(() => vi.restoreAllMocks())
 
 describe('DashboardScreen (desktop)', () => {
-  it('renders the KPI counts, spend and the attention list from the fixtures', async () => {
+  it('renders the tab counts, spend and what needs you from the fixtures', async () => {
     render()
     expect(await screen.findByRole('heading', { level: 1, name: 'billing-engine-v2' })).toBeInTheDocument()
-    const strip = await kpis()
-    await waitFor(() => expect(within(strip).getByRole('radio', { name: /^Pending/ })).toHaveTextContent('6'))
-    expect(within(strip).getByRole('radio', { name: /^Pending/ })).toHaveTextContent('3 features · 3 bugs')
-    expect(within(strip).getByRole('radio', { name: /^Needs Attention/ })).toHaveTextContent('4')
-    expect(within(strip).getByRole('radio', { name: /^Buggy/ })).toHaveTextContent('1 feature · 1 bug')
+    await waitFor(() => expect(screen.getByRole('tab', { name: /Pending\s*6/ })).toBeInTheDocument())
+    expect(screen.getByRole('tab', { name: /Needs Attention\s*4/ })).toBeInTheDocument()
+    expect(screen.queryByRole('radiogroup', { name: 'Work items by status' })).not.toBeInTheDocument()
     expect(screen.getByTestId('repo-spend')).toHaveTextContent(formatUsd(fixtures.repoDashboard.spend_usd))
     expect(screen.getByRole('tab', { name: /All\s*19/ })).toHaveAttribute('aria-selected', 'true')
 
-    const attention = screen.getByRole('region', { name: 'Needs your attention' })
-    expect(within(attention).getByText('Multi-currency invoices')).toBeInTheDocument()
-    expect(within(attention).getByRole('button', { name: 'Review Plan CB-6' })).toBeInTheDocument()
-    expect(within(attention).getByRole('button', { name: 'Retry CB-8' })).toBeInTheDocument()
+    const forYou = await screen.findByRole('region', { name: 'For you' })
+    expect(within(forYou).getByRole('button', { name: 'Review Plan CB-6' })).toBeInTheDocument()
+    expect(within(forYou).getByRole('button', { name: 'Retry CB-8' })).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Needs your attention' })).not.toBeInTheDocument()
 
     const rows = within(await table()).getAllByRole('row')
     await waitFor(() => expect(within(rows[0].closest('table')!).getAllByRole('row')).toHaveLength(fixtures.workItems.length + 1))
   })
 
-  it('filters by clicking a KPI card and keeps the date range in the URL', async () => {
+  it('filters by clicking a status tab and keeps the date range in the URL', async () => {
     const user = userEvent.setup()
     const { router } = render(`${ROUTE}?since=30d`)
-    const strip = await kpis()
-    await user.click(within(strip).getByRole('radio', { name: /^Started/ }))
+    await user.click(await screen.findByRole('tab', { name: /Started/ }))
     await waitFor(() => expect(router.state.location.search).toContain('status=started'))
     expect(router.state.location.search).toContain('since=30d')
-    expect(within(strip).getByRole('radio', { name: /^Started/ })).toHaveAttribute('aria-checked', 'true')
     expect(screen.getByRole('tab', { name: /Started/ })).toHaveAttribute('aria-selected', 'true')
     const t = await table()
     await waitFor(() => expect(within(t).queryByText('Export orders to CSV')).not.toBeInTheDocument())
     expect(within(t).getByText('Usage-based billing for API calls')).toBeInTheDocument()
     expect(within(t).getByText('Duplicate refund when the Stripe webhook is retried')).toBeInTheDocument()
 
-    // Clicking the active card clears the filter.
-    await user.click(within(strip).getByRole('radio', { name: /^Started/ }))
+    await user.click(screen.getByRole('tab', { name: /^All/ }))
     await waitFor(() => expect(router.state.location.search).not.toContain('status='))
   })
 
