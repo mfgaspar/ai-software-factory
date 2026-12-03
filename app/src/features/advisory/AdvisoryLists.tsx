@@ -64,6 +64,12 @@ function Row({
   )
 }
 
+/** The link to a project's Pending filter, keeping the date range. */
+export function usePendingHref(): (repo: string) => string {
+  const range = useDateRange()
+  return (repo) => projectPath(repo) + (range.search ? `${range.search}&status=pending` : '?status=pending')
+}
+
 interface Props {
   repos: string[]
   showRepo: boolean
@@ -76,8 +82,7 @@ export function AdvisoryLists({ repos, showRepo, onShowMe }: Props) {
   const mobile = useIsMobile()
   const now = Date.now()
   const itemHref = (r: AdvisoryRow) => projectPath(r.repo, `items/${encodeURIComponent(r.item.key)}`) + range.search
-  const pendingHref = (repo: string) =>
-    projectPath(repo) + (range.search ? `${range.search}&status=pending` : '?status=pending')
+  const pendingHref = usePendingHref()
 
   const headingId = useId()
   return (

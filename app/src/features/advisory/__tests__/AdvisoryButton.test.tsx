@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { describe, expect, it } from 'vitest'
@@ -90,6 +90,19 @@ describe('Advisory button', () => {
     renderApp(null, { route: '/' })
     await user.click(await screen.findByRole('button', { name: 'Advisory' }))
     expect(await screen.findAllByText('Nothing needs you right now.')).not.toHaveLength(0)
+  })
+
+  it('says nothing needs you and points at the not-started items when that is all there is', async () => {
+    const manual: WorkItem = { ...fixtures.items.pending, status: 'pending', start_mode: 'manual', waiting_for: null }
+    server.use(http.get(`${DEMO_URL}/repos/:repo/work-items`, () => HttpResponse.json([manual])))
+    const user = userEvent.setup()
+    renderApp(null, { route: '/' })
+    await user.click(await screen.findByRole('button', { name: 'Advisory' }))
+    // The home page lists the same lines behind it: look only inside the popover.
+    const popover = await screen.findByRole('dialog')
+    expect(within(popover).getByText('Nothing needs you right now.')).toBeInTheDocument()
+    const link = within(popover).getAllByRole('link', { name: /1 not started yet in / })[0]
+    expect(link).toHaveAttribute('href', expect.stringContaining('status=pending'))
   })
 })
 

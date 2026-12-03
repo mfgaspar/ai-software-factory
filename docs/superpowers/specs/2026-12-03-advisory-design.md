@@ -129,7 +129,7 @@ Each row shows how long it has waited.
   - after the last step: "Done. *N* more need you." with **Next item** (starts the next tour) or
     Close.
 - Example, a gate on the plan:
-  1. the title and status: "This feature is paused at the plan review. It won't continue until
+  1. the title and status: "This feature (or bug) is waiting at a review gate. It won't continue until
      someone decides."
   2. the plan or changes panel: "Read what it intends to do. This is your chance to catch a
      wrong approach before any code is written."
