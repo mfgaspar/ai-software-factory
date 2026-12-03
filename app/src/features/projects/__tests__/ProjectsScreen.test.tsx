@@ -1,24 +1,42 @@
 import { screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import { renderApp } from '@/test/render'
 
+const card = () => screen.findByRole('article', { name: 'billing-engine-v2' })
+
 describe('ProjectsScreen', () => {
-  it('opens on what needs you across projects, then the projects', async () => {
+  it('shows the project cards first, with no list above them', async () => {
     renderApp(null, { route: '/' })
-    const forYou = await screen.findByRole('region', { name: 'For you' })
-    expect((await within(forYou).findAllByText('billing-engine-v2')).length).toBeGreaterThan(0)
-    const projects = screen.getByRole('list', { name: 'Projects' })
-    expect(forYou.compareDocumentPosition(projects) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(await screen.findByRole('list', { name: 'Projects' })).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'For you' })).not.toBeInTheDocument()
   })
 
-  it('project cards carry one summary line instead of the six-number grid', async () => {
+  it('each card carries its For you, collapsed to a highlighted count', async () => {
     renderApp(null, { route: '/' })
-    const card = await screen.findByRole('article', { name: 'billing-engine-v2' })
-    // The same count as that project's rows in For you (gates, failed, buggy, paused).
-    expect(await within(card).findByText('7 need you · 2 running · 3 done')).toBeInTheDocument()
-    expect(within(card).getByText('7 need you')).toBeInTheDocument()
-    const rows = within(screen.getByRole('region', { name: 'For you' })).getAllByTestId('advisory-row')
-    expect(rows.filter((r) => r.textContent?.includes('billing-engine-v2'))).toHaveLength(7)
-    expect(within(card).queryByText('Pending')).not.toBeInTheDocument()
+    const c = await card()
+    expect(await within(c).findByText('2 running · 3 done')).toBeInTheDocument()
+    expect(within(c).queryByText('Pending')).not.toBeInTheDocument()
+    const forYou = within(c).getByRole('region', { name: 'For you in billing-engine-v2' })
+    const toggle = await within(forYou).findByRole('button', { name: /^For you\s*7$/ })
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    expect(within(forYou).queryAllByTestId('advisory-row')).toHaveLength(0)
+  })
+
+  it('opens to compact rows with their action, then the quiet counts', async () => {
+    const user = userEvent.setup()
+    renderApp(null, { route: '/' })
+    const forYou = within(await card()).getByRole('region', { name: 'For you in billing-engine-v2' })
+    await user.click(await within(forYou).findByRole('button', { name: /^For you/ }))
+    const rows = within(forYou).getAllByTestId('advisory-row')
+    expect(rows).toHaveLength(7)
+    expect(rows[0].dataset.key).toBe('CB-6')
+    expect(within(rows[0]).getByRole('button', { name: 'Review Plan CB-6' })).toBeInTheDocument()
+    expect(within(rows[0]).getByRole('button', { name: 'Show me CB-6' })).toBeInTheDocument()
+    expect(within(forYou).getByRole('link', { name: '4 not started yet' })).toHaveAttribute(
+      'href',
+      expect.stringContaining('/p/billing-engine-v2?'),
+    )
+    expect(within(forYou).getByRole('link', { name: '2 waiting on others' })).toBeInTheDocument()
   })
 })

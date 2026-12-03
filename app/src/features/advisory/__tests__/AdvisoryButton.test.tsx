@@ -47,8 +47,10 @@ describe('Advisory button', () => {
   it('Show me on a home row starts that row', async () => {
     const user = userEvent.setup()
     renderApp(null, { route: '/' })
-    // Every demo project has CB-13: take the first.
-    await user.click((await screen.findAllByRole('button', { name: 'Show me CB-13' }))[0])
+    // A card's For you starts collapsed: open the first project's, then Show me on CB-13.
+    const forYou = await screen.findByRole('region', { name: 'For you in billing-engine-v2' })
+    await user.click(await within(forYou).findByRole('button', { name: /^For you/ }))
+    await user.click(within(forYou).getByRole('button', { name: 'Show me CB-13' }))
     // The demo fixture has no failed step card to point at, so the first step is skipped (after
     // the 2 s wait) and the tour carries on at Relaunch.
     expect(await screen.findByRole('dialog', { name: 'Click Relaunch' }, { timeout: 4000 })).toBeInTheDocument()

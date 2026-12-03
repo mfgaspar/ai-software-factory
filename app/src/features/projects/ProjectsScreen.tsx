@@ -9,17 +9,17 @@ import { useDateRange } from '@/shell/dateRange'
 import { formatUsd, projectPath } from '@/shell/format'
 import { Page, Pane, ScreenSkeleton } from '@/shell/Page'
 import { useIsMobile } from '@/shell/useIsMobile'
-import { AdvisoryLists } from '@/features/advisory/AdvisoryLists'
+import type { AdvisoryRow } from '@/features/advisory/lists'
+import { ProjectAdvisory } from '@/features/advisory/ProjectAdvisory'
 import { useStartTour } from '@/features/advisory/toTourStart'
 import { useAdvisory } from '@/features/advisory/useAdvisory'
 import { Badge, Button, EmptyState, Eyebrow, Panel, Skeleton, WORK_ITEM_STATUSES } from '@/ui'
 
 const total = (counts: Dashboard['counts']) => WORK_ITEM_STATUSES.reduce((n, s) => n + counts[s].total, 0)
 
-/** "4 need you · 2 running · 3 done": zero parts dropped. `needYou`: the project's For you rows. */
-function summaryLine({ counts }: Dashboard, needYou: number) {
+/** "2 running · 3 done": zero parts dropped (what needs you is the card's For you count). */
+function summaryLine({ counts }: Dashboard) {
   const parts = [
-    [needYou, 'need you'],
     [counts.started.total, 'running'],
     [counts.completed.total, 'done'],
   ]
@@ -32,12 +32,20 @@ function ProjectCard({
   repo,
   dashboard,
   needYou,
+  rows,
+  pending,
+  others,
+  onShowMe,
   search,
 }: {
   repo: Repo
   dashboard: Dashboard | undefined
-  /** Its rows in For you (undefined until they load): the same number as the list and the badge. */
+  /** Its rows in For you (undefined until they load): the same number as the badge. */
   needYou: number | undefined
+  rows: AdvisoryRow[]
+  pending: number
+  others: number
+  onShowMe?: (row: AdvisoryRow) => void
   search: string
 }) {
   const href = projectPath(repo.name) + search
@@ -63,23 +71,19 @@ function ProjectCard({
             </p>
           </div>
           {dashboard ? (
-            attention > 0 ? (
-              <Badge variant="attention" className="shrink-0 tabular-nums">
-                {attention} need you
-              </Badge>
-            ) : (
-              <Badge variant="neutral" className="shrink-0">
-                {total(dashboard.counts)} item{total(dashboard.counts) === 1 ? '' : 's'}
-              </Badge>
-            )
+            <Badge variant="neutral" className="shrink-0">
+              {total(dashboard.counts)} item{total(dashboard.counts) === 1 ? '' : 's'}
+            </Badge>
           ) : (
             <Skeleton className="h-5 w-20" />
           )}
         </header>
 
         <p className="font-mono text-xs text-muted">
-          {dashboard ? summaryLine(dashboard, attention) : <Skeleton className="h-4 w-40" />}
+          {dashboard ? summaryLine(dashboard) : <Skeleton className="h-4 w-40" />}
         </p>
+
+        <ProjectAdvisory repo={repo.name} rows={rows} pending={pending} others={others} onShowMe={onShowMe} />
 
         <footer className="mt-auto flex items-center justify-between gap-3 border-t border-line pt-3">
           <span className="font-mono text-xs text-muted">
@@ -146,20 +150,21 @@ export function ProjectsScreen() {
             action={newButton || undefined}
           />
         ) : (
-          <div className="flex flex-col gap-8">
-            <AdvisoryLists repos={names} showRepo={names.length > 1} onShowMe={showMe} />
-            <ul aria-label="Projects" className="grid gap-4 [grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr))]">
+          <ul aria-label="Projects" className="grid items-start gap-4 [grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr))]">
               {repos.data.map((repo, i) => (
                 <ProjectCard
                   key={repo.id}
                   repo={repo}
                   dashboard={dashboards[i]?.data}
                   needYou={advisory.forYouIn[repo.name]}
+                  rows={advisory.lists.forYou.filter((r) => r.repo === repo.name)}
+                  pending={advisory.lists.pending.find((p) => p.repo === repo.name)?.count ?? 0}
+                  others={advisory.lists.others.filter((r) => r.repo === repo.name).length}
+                  onShowMe={showMe}
                   search={range.search}
                 />
               ))}
             </ul>
-          </div>
         )}
       </Pane>
     </Page>

@@ -13,7 +13,7 @@ One React codebase in `app/` builds as a **web app** (static files) and runs ins
 | Screen | Route | What it does |
 |---|---|---|
 | Connect | `/connect` | the server list: add a server by URL, sign in, pick the active one |
-| Projects | `/` | what needs you across the server's projects (For you, then Waiting on others), then the projects |
+| Projects | `/` | the server's projects; each card has its own **For you**, collapsed to a highlighted count, that opens to compact rows (the item, what to do, how long it has waited, Show me and the action), then how many are not started yet or waiting on others |
 | New project | `/new-project`, then `/p/:repo/setup` | register a repo; Clarity (brainstorm chat, clarity documents, questions, verdict, merge); then the backlog sync and repo configuration |
 | Dashboard | `/p/:repo` | For you / Waiting on others lists, status tabs in place of the status cards, the queue with per-status actions (Start, Pause, Review Plan, Answer, Retry, Resume, Relaunch, View), search, date range, spend |
 | Foundation | `/p/:repo/foundation` | open from the project dashboard to read working and published documents, past Brainstorm conversations, and Clarity run details |
