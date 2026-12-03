@@ -310,6 +310,20 @@ export function useRepoDashboards(repos: string[], w: DateWindow = {}) {
 
 // ------------------------------------------------------------------ work items
 
+/** Every project's full work item list (what Advisory reads), one query per repo. */
+export function useRepoWorkItems(repos: string[]) {
+  const { conn, enabled } = useConn()
+  return useQueries({
+    queries: repos.map((repo) => ({
+      queryKey: conn ? qk.itemList(conn.serverId, repo, {}) : [...NO_SERVER, 'items', repo],
+      queryFn: ({ signal }: { signal: AbortSignal }) =>
+        conn ? conn.api.get<WorkItem[]>(`${repoPath(repo)}/work-items`, {}, signal) : noConn(),
+      enabled,
+      ...live,
+    })),
+  })
+}
+
 export const useWorkItems = (repo: string | undefined, f: WorkItemFilters = {}) =>
   useApiQuery<WorkItem[]>((s) => qk.itemList(s, repo ?? '', f), `${repoPath(repo ?? '')}/work-items`, {
     query: { status: f.status, type: f.type, q: f.q },
