@@ -42,8 +42,12 @@ export function groupSuggestions(
     for (const item of items) {
       const suggestion = suggestFor(item, { repo, me })
       if (!suggestion) continue
-      if (suggestion.situation === 'pending' && suggestion.forYou) count++
-      else (suggestion.forYou ? forYou : others).push({ repo, item, suggestion })
+      if (suggestion.situation === 'pending') {
+        // Manual pending is never a row: counted when it is yours, otherwise nobody's business here.
+        if (suggestion.forYou) count++
+        continue
+      }
+      ;(suggestion.forYou ? forYou : others).push({ repo, item, suggestion })
     }
     if (count > 0) pending.push({ repo, count })
   }

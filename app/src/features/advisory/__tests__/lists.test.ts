@@ -107,6 +107,14 @@ describe('groupSuggestions', () => {
     ])
   })
 
+  it('drops manual pending you cannot act on, keeping queued in others', () => {
+    const stranger: Me = { ...admin, admin: false, repos: {} }
+    const l = groupSuggestions([{ repo: 'app', items: [pending('P'), queued('Q')] }], stranger)
+    expect(l.others.map((r) => r.item.key)).toEqual(['Q'])
+    expect(l.forYou).toEqual([])
+    expect(l.pending).toEqual([])
+  })
+
   it('is empty for no entries', () =>
     expect(groupSuggestions([], admin)).toEqual({ forYou: [], others: [], pending: [], badge: 0 }))
 })
