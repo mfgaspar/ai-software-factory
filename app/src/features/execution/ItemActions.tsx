@@ -10,6 +10,7 @@ import {
 import type { RunDetail, WorkItem } from '@/api/types'
 import { itemActions } from '@/api/workItemActions'
 import { AbortDialog, DeleteDialog } from '@/features/work-items/ConfirmDialogs'
+import { tourTarget } from '@/features/advisory/tour/target'
 import { projectPath } from '@/shell/format'
 import { Button, Tip, toast } from '@/ui'
 
@@ -56,14 +57,14 @@ export function ItemActions({
     <div className="flex flex-wrap items-center gap-2">
       {a.start && (
         <Tip content={tip}>
-          <Button size={size} variant="primary" disabled={disabled} loading={start.isPending} onClick={() => act(start, 'Started')}>
+          <Button size={size} variant="primary" disabled={disabled} loading={start.isPending} {...tourTarget('primary-action')} onClick={() => act(start, 'Started')}>
             Start
           </Button>
         </Tip>
       )}
       {a.resume && (
         <Tip content={tip}>
-          <Button size={size} variant="primary" disabled={disabled} loading={resume.isPending} onClick={() => act(resume, 'Resumed')}>
+          <Button size={size} variant="primary" disabled={disabled} loading={resume.isPending} {...tourTarget('primary-action')} onClick={() => act(resume, 'Resumed')}>
             Resume
           </Button>
         </Tip>
@@ -75,6 +76,7 @@ export function ItemActions({
             variant="primary"
             disabled={disabled}
             loading={retry.isPending}
+            {...tourTarget('primary-action')}
             onClick={() => act(retry, a.retryLabel === 'Relaunch' ? 'Relaunched' : 'Retrying')}
           >
             {a.retryLabel}

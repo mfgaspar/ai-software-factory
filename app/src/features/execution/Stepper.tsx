@@ -2,11 +2,13 @@ import * as Collapsible from '@radix-ui/react-collapsible'
 import { ChevronRightIcon } from '@radix-ui/react-icons'
 import { motion, useReducedMotion } from 'motion/react'
 import { useEffect, useState } from 'react'
+import { tourTarget } from '@/features/advisory/tour/target'
 import { cn } from '@/lib/cn'
 import { medium } from '@/lib/motion'
 import { formatUsd } from '@/shell/format'
 import { Badge, StatusBadge } from '@/ui'
 import {
+  allCards,
   formatDuration,
   stageStatus,
   stageTotals,
@@ -31,6 +33,7 @@ export function StepCardButton({
   waiting,
   onSelect,
   disabled,
+  tourFailed = false,
 }: {
   card: StepCard
   selected: boolean
@@ -38,6 +41,8 @@ export function StepCardButton({
   waiting: boolean
   onSelect?: (card: StepCard) => void
   disabled?: boolean
+  /** The failed step a tour points at. */
+  tourFailed?: boolean
 }) {
   const reduce = useReducedMotion()
   const running = card.status === 'running'
@@ -51,6 +56,7 @@ export function StepCardButton({
       aria-label={`${card.id}, ${card.status}`}
       data-step={card.id}
       data-status={card.status}
+      {...(tourFailed ? tourTarget('failed-step') : {})}
       className={cn(
         'relative flex w-full flex-col gap-2 overflow-hidden rounded-sm border bg-card p-3 text-left font-mono text-xs transition-tone',
         'hover:bg-paper disabled:cursor-default disabled:hover:bg-card',
@@ -160,6 +166,8 @@ export function Stepper({
     if (selectedStage) setOpen((prev) => (prev.has(selectedStage) ? prev : new Set(prev).add(selectedStage)))
   }, [selectedStage])
   const tolerated = toleratedFailures(groups)
+  // A tour points at the first failure the run stopped on (the failed stage is open by default).
+  const failedId = allCards(groups).find((c) => c.status === 'failed' && !tolerated.has(c.id))?.id
   const toggle = (label: string, isOpen: boolean) =>
     setOpen((prev) => {
       const next = new Set(prev)
@@ -199,6 +207,7 @@ export function Stepper({
                         card={c}
                         selected={selectedId === c.id}
                         waiting={waitingStep === c.id}
+                        tourFailed={c.id === failedId}
                         onSelect={onSelect}
                       />
                     </li>

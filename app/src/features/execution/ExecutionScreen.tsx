@@ -10,6 +10,7 @@ import { Breadcrumb } from '@/shell/Breadcrumb'
 import { Page, Pane, ScreenSkeleton } from '@/shell/Page'
 import { useIsMobile } from '@/shell/useIsMobile'
 import { Badge, Button, EmptyState, Panel, StatusBadge } from '@/ui'
+import { tourTarget } from '@/features/advisory/tour/target'
 import { Activity } from './Activity'
 import { BranchChip, DiffValue, Metric, ReasonCallout } from './parts'
 import { Evidence } from './Evidence'
@@ -25,19 +26,14 @@ import { useExecution, type Execution } from './useExecution'
 
 const PRIORITY: Record<string, string> = { P0: 'P0 — Critical', P1: 'P1 — High', P2: 'P2 — Normal' }
 
-/** A run waiting for clarity answers or a brainstorm message: answered in the project setup. */
-function WaitingElsewhere({ repo, item }: { repo: string; item: WorkItem }) {
-  const kind = item.waiting_for?.kind
+/** A run waiting for clarity answers or a brainstorm message: the app can't take those yet. */
+function WaitingElsewhere({ item }: { item: WorkItem }) {
   return (
     <div role="status" className="rounded-sm border border-attention-ink bg-attention-tint px-4 py-3">
-      <p className="font-mono text-xs font-bold text-attention-ink uppercase">Waiting · {kind}</p>
+      <p className="font-mono text-xs font-bold text-attention-ink uppercase">Waiting · {item.waiting_for?.kind}</p>
       <p className="mt-1 text-sm">
-        {item.reason ?? 'The run waits for input.'}{' '}
-        {kind === 'message' ? 'Brainstorm messages' : 'Clarity questions'} are answered in the project setup.
+        It's waiting for answers to its questions, which the app can't take yet: answer them from the CLI.
       </p>
-      <Button asChild size="sm" variant="secondary" className="mt-3">
-        <Link to={projectPath(repo, 'setup')}>Open the project setup</Link>
-      </Button>
     </div>
   )
 }
@@ -64,7 +60,7 @@ function Header({
     ...(item.source_key ? ([['source', `${item.source} · ${item.source_key}`]] as [string, string][]) : []),
   ]
   return (
-    <header className="flex flex-col gap-4">
+    <header className="flex flex-col gap-4" {...tourTarget('item-header')}>
       <Breadcrumb repo={repo} trail={[{ label: item.key }]} />
       <div className="flex flex-wrap items-start justify-between gap-6">
         <div className="flex min-w-0 flex-1 flex-col gap-2">
@@ -176,7 +172,7 @@ function Desktop({ repo, x }: { repo: string; x: Execution }) {
         <Pane className="flex flex-col gap-5 desk:pr-1">
           {!atGate && <ReasonCallout item={item} />}
           {atGate && <GateBanner ctx={ctx} decision={decision} />}
-          {item.waiting_for && !atGate && <WaitingElsewhere repo={repo} item={item} />}
+          {item.waiting_for && !atGate && <WaitingElsewhere item={item} />}
           <div ref={logRef} className="scroll-mt-4">
           <AnimatePresence initial={false} mode="popLayout">
             {shown ? (

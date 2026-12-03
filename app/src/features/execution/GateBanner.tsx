@@ -4,6 +4,7 @@ import { useGateWorkItem } from '@/api/queries'
 import type { RunEvent, RunWaiting, StepChanges, WorkItem } from '@/api/types'
 import { DEFAULT_GATE_OPTIONS, gateChoiceLabel, gateChoices } from '@/api/workItemActions'
 import { cn } from '@/lib/cn'
+import { tourTarget } from '@/features/advisory/tour/target'
 import { Badge, Button, Eyebrow, Field, Textarea, Tip, toast } from '@/ui'
 import { messagesFor } from './logLines'
 import { allCards, previousCommand, type StepGroup } from './pipeline'
@@ -120,7 +121,7 @@ export function GateButtons({ decision, options, fullWidth = false }: { decision
   const reason = approve.reason ?? undefined
   const { approve: yes, reject: no } = gateChoices(options)
   return (
-    <div className={cn('flex gap-3', fullWidth && 'grid grid-cols-2')}>
+    <div className={cn('flex gap-3', fullWidth && 'grid grid-cols-2')} {...tourTarget('gate-buttons')}>
       {no && (
         <Tip content={reason}>
           <Button
@@ -170,7 +171,7 @@ export function GateBanner({ ctx, decision }: { ctx: GateContext; decision: Gate
         )}
       </div>
       {ctx.message && <p className="mt-3 text-base">{ctx.message}</p>}
-      <div className="mt-4 grid gap-4 lg:grid-cols-2">
+      <div className="mt-4 grid gap-4 lg:grid-cols-2" {...tourTarget('gate-review')}>
         <div className="flex flex-col gap-2">
           <p className="font-mono text-xs font-semibold uppercase">Clarifications &amp; proposed resolutions</p>
           <Resolutions ctx={ctx} />
@@ -178,15 +179,17 @@ export function GateBanner({ ctx, decision }: { ctx: GateContext; decision: Gate
         <QaDiff ctx={ctx} className="self-start" />
       </div>
       <div className="mt-4 flex flex-col gap-4 lg:flex-row lg:items-end">
-        <Field label="Clarification override or abort reason" hint="Optional. Goes in the audit trail." className="flex-1">
-          <Textarea
-            rows={2}
-            value={decision.note}
-            onChange={(e) => decision.setNote(e.target.value)}
-            disabled={!decision.approve.allowed}
-            className="bg-card"
-          />
-        </Field>
+        <div className="flex flex-1 flex-col" {...tourTarget('gate-note')}>
+          <Field label="Clarification override or abort reason" hint="Optional. Goes in the audit trail.">
+            <Textarea
+              rows={2}
+              value={decision.note}
+              onChange={(e) => decision.setNote(e.target.value)}
+              disabled={!decision.approve.allowed}
+              className="bg-card"
+            />
+          </Field>
+        </div>
         <GateButtons decision={decision} options={ctx.options} />
       </div>
     </section>

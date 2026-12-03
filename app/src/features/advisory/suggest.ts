@@ -38,6 +38,12 @@ interface Shape {
   rank: number
 }
 
+/** "Paused by Ana. Check with them before you resume", or without a name when the reason has none. */
+export function pausedHeadline(item: WorkItem): string {
+  const who = /^paused by\s+(\S.*)$/i.exec(item.reason ?? '')?.[1]
+  return who ? `Paused by ${who}. Check with them before you resume` : 'Paused. Check who paused it before you resume'
+}
+
 /** Name the situation, or null when nobody needs to act. Order matters: first match wins. */
 function shapeOf(item: WorkItem): Shape | null {
   if (notStarted(item)) {
@@ -79,15 +85,7 @@ function shapeOf(item: WorkItem): Shape | null {
       rank: 1,
     }
   if (isPausedByPerson(item)) {
-    const who = /^paused by\s+(\S.*)$/i.exec(item.reason ?? '')?.[1]
-    return {
-      situation: 'paused',
-      headline: who
-        ? `Paused by ${who}. Check with them before you resume`
-        : 'Paused. Check who paused it before you resume',
-      tour: 'paused',
-      rank: 3,
-    }
+    return { situation: 'paused', headline: pausedHeadline(item), tour: 'paused', rank: 3 }
   }
   return null
 }

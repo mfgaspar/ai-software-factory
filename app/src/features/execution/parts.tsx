@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import type { WorkItem } from '@/api/types'
+import { tourTarget } from '@/features/advisory/tour/target'
 import { cn } from '@/lib/cn'
 
 export function Metric({ label, children }: { label: string; children: ReactNode }) {
@@ -53,7 +54,7 @@ export function ReasonCallout({ item, className }: { item: WorkItem; className?:
   const r = reasonOf(item)
   if (!r) return null
   return (
-    <div role="status" className={cn('rounded-sm border-l-4 px-4 py-3', TONE[r.tone], className)}>
+    <div role="status" className={cn('rounded-sm border-l-4 px-4 py-3', TONE[r.tone], className)} {...tourTarget('reason')}>
       <p className="font-mono text-xs font-bold uppercase">{r.title}</p>
       <p className="mt-0.5 text-sm break-words">{r.text}</p>
     </div>
