@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom'
 import { useDateRange } from '@/shell/dateRange'
 import { projectPath } from '@/shell/format'
 import { useIsMobile } from '@/shell/useIsMobile'
-import { PrimaryActionButton } from '@/features/dashboard/ItemActions'
+import { ItemActionsProvider, PrimaryActionButton } from '@/features/dashboard/ItemActions'
 import { Button } from '@/ui'
 import type { AdvisoryRow } from './lists'
 import { useAdvisory } from './useAdvisory'
@@ -52,7 +52,9 @@ export function AdvisoryLists({ repos, showRepo, onShowMe }: Props) {
               Show me
             </Button>
           )}
-          <PrimaryActionButton item={row.item} mobile={mobile} />
+          <ItemActionsProvider repo={row.repo}>
+            <PrimaryActionButton item={row.item} mobile={mobile} />
+          </ItemActionsProvider>
         </span>
       )}
     </li>

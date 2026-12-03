@@ -2,7 +2,7 @@ import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { describe, expect, it, vi } from 'vitest'
-import { ItemActionsProvider } from '@/features/dashboard/ItemActions'
+import { fixtures } from '@/test/msw/handlers'
 import { DEMO_URL } from '@/test/msw/handlers'
 import { server } from '@/test/msw/server'
 import { renderApp } from '@/test/render'
@@ -13,11 +13,7 @@ const REPO = 'billing-engine-v2'
 function setup(repos = [REPO]) {
   const spy = vi.fn()
   const user = userEvent.setup()
-  renderApp(
-    <ItemActionsProvider repo={REPO}>
-      <AdvisoryLists repos={repos} showRepo={false} onShowMe={spy} />
-    </ItemActionsProvider>,
-  )
+  renderApp(<AdvisoryLists repos={repos} showRepo={repos.length > 1} onShowMe={spy} />)
   return { spy, user }
 }
 
@@ -60,5 +56,20 @@ describe('AdvisoryLists', () => {
     setup([REPO, 'broken'])
     expect(await screen.findByText("Couldn't load broken.")).toBeInTheDocument()
     expect(within(screen.getByRole('region', { name: 'For you' })).getAllByTestId('advisory-row').length).toBeGreaterThan(0)
+  })
+
+  it("sends a row's action to that row's own repo", async () => {
+    const posts: string[] = []
+    const base = fixtures.workItems.find((i) => i.key === 'CB-12')!
+    server.use(
+      http.get(`${DEMO_URL}/repos/payments-api/work-items`, () => HttpResponse.json([{ ...base, key: 'PA-1' }])),
+      http.post(`${DEMO_URL}/repos/:repo/work-items/:key/:action`, ({ request }) => {
+        posts.push(new URL(request.url).pathname)
+        return HttpResponse.json(base)
+      }),
+    )
+    const { user } = setup([REPO, 'payments-api'])
+    await user.click(await screen.findByRole('button', { name: 'Relaunch PA-1' }))
+    expect(posts).toEqual(['/repos/payments-api/work-items/PA-1/retry'])
   })
 })
