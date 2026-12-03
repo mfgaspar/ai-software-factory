@@ -38,6 +38,12 @@ interface Shape {
   rank: number
 }
 
+/** Why the server refused to start it, or "unknown reason" when it didn't say. */
+export const startError = (item: WorkItem): string => item.start_error ?? item.reason ?? 'unknown reason'
+
+/** The step it is at, or "a step" when unknown. */
+export const stepName = (item: WorkItem): string => item.current_step ?? 'a step'
+
 /** "Paused by Ana. Check with them before you resume", or without a name when the reason has none. */
 export function pausedHeadline(item: WorkItem): string {
   const who = /^paused by\s+(\S.*)$/i.exec(item.reason ?? '')?.[1]
@@ -53,7 +59,7 @@ function shapeOf(item: WorkItem): Shape | null {
         : { situation: 'pending', headline: 'Not started yet. Start it', tour: 'pending', rank: 4 }
     return {
       situation: 'refused',
-      headline: `It couldn't start: ${item.start_error ?? item.reason}. Start it again`,
+      headline: `It couldn't start: ${startError(item)}. Start it again`,
       tour: 'refused',
       rank: 2,
     }
@@ -66,7 +72,7 @@ function shapeOf(item: WorkItem): Shape | null {
   if (isFailedRun(item))
     return {
       situation: 'failed',
-      headline: `It failed at ${item.current_step ?? 'a step'}. Check the log, then Retry`,
+      headline: `It failed at ${stepName(item)}. Check the log, then Retry`,
       tour: 'failed',
       rank: 1,
     }

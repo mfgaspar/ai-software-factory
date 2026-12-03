@@ -1,4 +1,4 @@
-import { pausedHeadline, type TourId } from '../suggest'
+import { pausedHeadline, startError, stepName, type TourId } from '../suggest'
 import type { TourStep } from './TourProvider'
 
 /** What each tour points at, in order. Words are for someone who has never seen the screen. */
@@ -6,7 +6,7 @@ export const TOURS: Record<TourId, TourStep[]> = {
   gate: [
     {
       target: 'item-header',
-      title: 'This feature is paused at the plan review',
+      title: (i) => `This ${i.type} is waiting at a review gate`,
       why: "It won't continue until someone decides.",
     },
     {
@@ -29,7 +29,7 @@ export const TOURS: Record<TourId, TourStep[]> = {
   failed: [
     {
       target: 'item-header',
-      title: (i) => `It failed at ${i.current_step ?? 'a step'}`,
+      title: (i) => `It failed at ${stepName(i)}`,
       why: 'The run stopped on an error.',
     },
     { target: 'failed-step', title: 'Open this step to read its log', why: 'The log says what went wrong.' },
@@ -56,7 +56,7 @@ export const TOURS: Record<TourId, TourStep[]> = {
   refused: [
     {
       target: 'reason',
-      title: (i) => `It couldn't start: ${i.start_error ?? i.reason ?? 'unknown reason'}`,
+      title: (i) => `It couldn't start: ${startError(i)}`,
       why: "Fix what's wrong, or just try again if it was capacity.",
     },
     {

@@ -12,21 +12,21 @@ describe('Advisory button', () => {
     renderApp(null, { route: '/' })
     const button = await screen.findByRole('button', { name: /^Advisory, \d+ need you$/ })
     await user.click(button)
-    expect(await screen.findByRole('dialog', { name: 'This feature is paused at the plan review' })).toBeInTheDocument()
+    expect(await screen.findByRole('dialog', { name: 'This feature is waiting at a review gate' })).toBeInTheDocument()
   })
 
   it('Next item goes on to the next one', async () => {
     const user = userEvent.setup()
     const { router } = renderApp(null, { route: '/' })
     await user.click(await screen.findByRole('button', { name: /^Advisory, \d+ need you$/ }))
-    await screen.findByRole('dialog', { name: 'This feature is paused at the plan review' })
+    await screen.findByRole('dialog', { name: 'This feature is waiting at a review gate' })
     const first = router.state.location.pathname
     // Walk the first tour's tour to its end card.
     for (let i = 0; i < 4 && !screen.queryByRole('button', { name: 'Next item' }); i++) {
       await user.click(await screen.findByRole('button', { name: /^(Next|Finish)$/ }))
     }
     await user.click(await screen.findByRole('button', { name: 'Next item' }))
-    expect(await screen.findByRole('dialog', { name: 'This feature is paused at the plan review' })).toBeInTheDocument()
+    expect(await screen.findByRole('dialog', { name: 'This feature is waiting at a review gate' })).toBeInTheDocument()
     // Every demo project has the same gate items: it moves on to the next row, in another place.
     await waitFor(() => expect(router.state.location.pathname).not.toBe(first))
     expect(router.state.location.pathname).toMatch(/^\/p\/[^/]+\/items\/CB-\d+$/)

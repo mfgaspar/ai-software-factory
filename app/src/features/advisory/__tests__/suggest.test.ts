@@ -154,6 +154,17 @@ const TABLE: Row[] = [
     2,
   ],
   [
+    'refused start, no reason at all',
+    { status: 'needs_attention', run_id: null, start_error: null, reason: null },
+    member,
+    'refused',
+    true,
+    "It couldn't start: unknown reason. Start it again",
+    null,
+    'refused',
+    2,
+  ],
+  [
     'paused',
     { status: 'stopped', run_id: 'r', run_status: 'paused', reason: 'paused by ana' },
     member,

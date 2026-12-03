@@ -24,7 +24,7 @@ export type ItemVerb = 'start' | 'pause' | 'resume' | 'retry'
  * What the primary button does:
  * - `start` / `pause` / `resume` / `retry`: POST the verb;
  * - `review`: open the gate review (the dashboard's quick modal);
- * - `answer` / `view`: go to the item page.
+ * - `answer` / `view`: go to the item page (`answer`: the gate review there, on mobile).
  */
 export type PrimaryKind = ItemVerb | 'review' | 'answer' | 'view'
 
@@ -125,7 +125,8 @@ export function primaryAction(
         return mobile
           ? { kind: 'answer', label: 'Review Clarifications', needs: null }
           : { kind: 'review', label: 'Review Plan', needs: null }
-      if (kind) return { kind: 'answer', label: mobile ? 'Review Clarifications' : 'Answer', needs: null }
+      // Questions and messages can't be answered in the app yet: open the item.
+      if (kind) return { kind: 'view', label: 'View', needs: null }
       // A refused start: the fix is to start it again (retry would be 409).
       if (!item.run_id) return { kind: 'start', label: 'Start', needs: 'work' }
       if (isFailedRun(item, run)) return { kind: 'retry', label: 'Retry', needs: 'work' }

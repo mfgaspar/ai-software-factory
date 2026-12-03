@@ -34,8 +34,8 @@ const TABLE: Row[] = [
   ['started', { status: 'started', run_id: RUN }, run('running'), ['pause', 'Pause'], ['pause', 'abort']],
   ['started, run not loaded', { status: 'started', run_id: RUN }, null, ['pause', 'Pause'], ['pause', 'abort']],
   ['gate', { status: 'needs_attention', run_id: RUN, waiting_for: gate }, run('paused'), ['review', 'Review Plan'], ['abort']],
-  ['question', { status: 'needs_attention', run_id: RUN, waiting_for: question }, run('paused'), ['answer', 'Answer'], ['abort']],
-  ['message', { status: 'needs_attention', run_id: RUN, waiting_for: message }, null, ['answer', 'Answer'], ['abort']],
+  ['question', { status: 'needs_attention', run_id: RUN, waiting_for: question }, run('paused'), ['view', 'View'], ['abort']],
+  ['message', { status: 'needs_attention', run_id: RUN, waiting_for: message }, null, ['view', 'View'], ['abort']],
   [
     'refused start (no run): start again, never retry',
     { status: 'needs_attention', reason: 'No test command', run_id: null },
@@ -142,6 +142,12 @@ describe('itemActions', () => {
     expect(primaryAction(item({ status: 'needs_attention', run_id: RUN, waiting_for: gate }), { mobile: true })).toMatchObject({
       kind: 'answer',
       label: 'Review Clarifications',
+    })
+    // Questions and messages can't be answered in the app: it only offers View.
+    expect(primaryAction(item({ status: 'needs_attention', run_id: RUN, waiting_for: question }), { mobile: true })).toEqual({
+      kind: 'view',
+      label: 'View',
+      needs: null,
     })
   })
 

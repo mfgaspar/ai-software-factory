@@ -93,7 +93,7 @@ describe('tours on the item screen', () => {
     const { user } = setup('gate')
     await user.click(screen.getByRole('button', { name: 'Launch' }))
     const names = [
-      'This feature is paused at the plan review',
+      'This feature is waiting at a review gate',
       'Read what it intends to do',
       "If you'll reject, say why here first",
       'Approve or reject',
@@ -103,6 +103,18 @@ describe('tours on the item screen', () => {
       await user.click(screen.getByRole('button', { name: /Next|Finish/ }))
     }
     expect(await screen.findByText(/Done\./)).toBeInTheDocument()
+  })
+
+  it('the gate tour names the item type, not just features', () => {
+    const title = TOURS.gate[0].title as (i: WorkItemDetail) => string
+    expect(title({ ...fixtures.items.needs_attention, type: 'bug' })).toBe('This bug is waiting at a review gate')
+  })
+
+  it('the refused and failed tours fall back when the server gives no reason or step', () => {
+    const refused = TOURS.refused[0].title as (i: WorkItemDetail) => string
+    const failed = TOURS.failed[0].title as (i: WorkItemDetail) => string
+    expect(refused({ ...fixtures.items.pending, start_error: null, reason: null })).toBe("It couldn't start: unknown reason")
+    expect(failed({ ...fixtures.items.needs_attention, current_step: null })).toBe('It failed at a step')
   })
 
   it.each(Object.keys(SITUATIONS) as TourId[])('every target in the %s tour is on screen', async (id) => {
