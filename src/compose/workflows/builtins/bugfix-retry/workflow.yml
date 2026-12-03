@@ -2,7 +2,7 @@ schema_version: "1.0"
 workflow:
   id: bugfix-retry
   name: Bug fix, retry
-  version: 1.1.0
+  version: 1.2.0
   description: >
     Runs the fix and test loop again on a bug whose bugfix run ended with failing tests
     (up to 3 fresh tries), then verifies the fix. Fails at converged-check if the tests
@@ -73,3 +73,9 @@ steps:
         echo "unconverged: verification failed" >&2
         exit 1
       fi
+# how the app groups the steps into stages (each a top-level step id)
+stages:
+  - name: fix & test
+    steps: [fix-loop]
+  - name: verify
+    steps: [verify-if-passing, converged-check]

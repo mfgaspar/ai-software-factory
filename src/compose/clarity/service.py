@@ -225,6 +225,8 @@ def brainstorm_status(db: Database, home: Home, repo: Repo, clarity_branch: str)
     }
     data["active_run"] = views.run_brief(db, running) if running else None
     data["turn"] = _brainstorm_turn(home, running) if running else None
+    # the server starts clarity when this brainstorm's summary is approved
+    data["then_clarity"] = bool(running and running.inputs.get("then_clarity") is True)
     return data
 
 

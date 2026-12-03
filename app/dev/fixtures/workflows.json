@@ -4,27 +4,30 @@
     "source": "builtin",
     "shadowed": false,
     "name": "Compose Build Automated Flow",
-    "version": "1.6.0",
-    "description": "Chains specify, clarify, plan, find-skills, tasks, analyze, implement and converge into one guided run with a clarify gate and a post-implement convergence loop. The run fails at converged-check when the loop ends with tasks still open. The default workflow for compose run.\n",
-    "error": null
+    "version": "1.7.0",
+    "description": "Chains specify, clarify, plan, find-skills, tasks, analyze, implement and converge into one guided run with a clarify gate and a post-implement convergence loop. Reports a buggy outcome when the loop ends with tasks still open. The default workflow for compose run.\n",
+    "error": null,
+    "work_item": true
   },
   {
     "id": "automated-retry",
     "source": "builtin",
     "shadowed": false,
     "name": "Compose Build Automated Flow, retry",
-    "version": "1.0.0",
-    "description": "Runs the convergence loop again on a feature whose automated run ended with tasks still open (three fresh rounds), then checks it converged. Fails at converged-check if it still has not.\n",
-    "error": null
+    "version": "1.1.0",
+    "description": "Runs the convergence loop again on a feature whose automated run ended with tasks still open (up to three fresh rounds), then reports whether verification is complete.\n",
+    "error": null,
+    "work_item": false
   },
   {
     "id": "brainstorm",
     "source": "builtin",
     "shadowed": false,
     "name": "Brainstorm the design",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "description": "A conversation with a person, one engine turn per message, that writes the design summary (.clarity/design-summary.md) and ends when the person approves it. compose checks the summary's format, records the approval and commits it on the clarity branch. With an approved summary, the conversation revises it in design-summary.next.md.\n",
-    "error": null
+    "error": null,
+    "work_item": false
   },
   {
     "id": "brainstorm-check",
@@ -33,25 +36,28 @@
     "name": "Check the design summary",
     "version": "1.0.0",
     "description": "After compose brainstorm --mode interactive: checks the design summary the session approved (.clarity/design-summary.md, or design-summary.next.md for a revision), records the approval when it is clean, and commits on the clarity branch. No model call.\n",
-    "error": null
+    "error": null,
+    "work_item": false
   },
   {
     "id": "bugfix",
     "source": "builtin",
     "shadowed": false,
     "name": "Bug fix",
-    "version": "2.3.0",
+    "version": "2.4.0",
     "description": "Assess a bug report, review the assessment, then fix and test until the tests pass (up to 3 tries), and verify the fix. The run fails at converged-check when the tests still fail after the last try or the verification failed.\n",
-    "error": null
+    "error": null,
+    "work_item": true
   },
   {
     "id": "bugfix-retry",
     "source": "builtin",
     "shadowed": false,
     "name": "Bug fix, retry",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "description": "Runs the fix and test loop again on a bug whose bugfix run ended with failing tests (up to 3 fresh tries), then verifies the fix. Fails at converged-check if the tests still fail or the verification failed.\n",
-    "error": null
+    "error": null,
+    "work_item": false
   },
   {
     "id": "clarity",
@@ -60,7 +66,8 @@
     "name": "Clarity foundation",
     "version": "1.2.0",
     "description": "Drafts the clarity foundation from the sources, asks and applies the questions it raises (mixed mode, up to 4 rounds), publishes it to .compose/memory/, validates, commits on the clarity branch and, on PASS, fast-forwards the default branch.\n",
-    "error": null
+    "error": null,
+    "work_item": false
   },
   {
     "id": "clarity-validate",
@@ -69,24 +76,27 @@
     "name": "Validate the clarity foundation",
     "version": "1.1.0",
     "description": "Validates the clarity foundation and records the verdict; on PASS, publishes it to .compose/memory/, commits on the clarity branch and fast-forwards the default branch.\n",
-    "error": null
+    "error": null,
+    "work_item": false
   },
   {
     "id": "full-cycle",
     "source": "builtin",
     "shadowed": false,
     "name": "Full spec cycle",
-    "version": "1.3.0",
+    "version": "1.4.0",
     "description": "Constitution (if missing), specify, optional clarify, human review of the spec, plan, human review of the plan, tasks, consistency analysis, implementation and convergence with the spec.\n",
-    "error": null
+    "error": null,
+    "work_item": true
   },
   {
     "id": "quick",
     "source": "builtin",
     "shadowed": false,
     "name": "Quick spec to code",
-    "version": "1.3.0",
+    "version": "1.4.0",
     "description": "Specify, plan, break into tasks and implement, then converge the code with the spec; no review gates.",
-    "error": null
+    "error": null,
+    "work_item": true
   }
 ]

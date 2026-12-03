@@ -2,7 +2,7 @@ schema_version: "1.0"
 workflow:
   id: automated-retry
   name: Compose Build Automated Flow, retry
-  version: 1.0.0
+  version: 1.1.0
   description: >
     Runs the convergence loop again on a feature whose automated run ended with tasks
     still open (up to three fresh rounds), then reports whether verification is complete.
@@ -88,3 +88,7 @@ steps:
         [ "$code" -eq 1 ] || exit "$code"
         echo verified
       fi
+# how the app groups the steps into stages (each a top-level step id)
+stages:
+  - name: converge loop
+    steps: [retry-if-needed, converged-check]

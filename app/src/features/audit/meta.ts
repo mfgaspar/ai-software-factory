@@ -14,6 +14,7 @@ export const ACTION_LABEL: Record<string, string> = {
   start_brainstorm: 'Started a brainstorm',
   brainstorm_message: 'Sent a brainstorm message',
   start_clarity: 'Started clarity',
+  start_clarity_refused: 'Clarity couldn’t start after the brainstorm',
   clarity_answers: 'Answered clarity questions',
   clarity_merge: 'Merged clarity',
   clarity_validate: 'Validated clarity',

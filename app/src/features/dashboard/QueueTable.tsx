@@ -12,15 +12,19 @@ import { CostText, DiffText, LabelChip, PriorityBadge, ReasonLine, StageCell, ty
 export function QueueTable({ repo, items, loading }: { repo: string; items: WorkItem[] | undefined; loading: boolean }) {
   const range = useDateRange()
   return (
-    <Table aria-label="Work item queue" aria-busy={loading || undefined}>
-      <THead>
+    <Table
+      aria-label="Work item queue"
+      aria-busy={loading || undefined}
+      wrapperClassName="desk:h-full desk:overflow-auto"
+    >
+      <THead className="sticky top-0 z-10 bg-card">
         <tr>
-          <Th>Work Item</Th>
-          <Th>Type</Th>
+          <Th className="w-[38%] min-w-64">Work Item</Th>
+          <Th className="hidden 2xl:table-cell">Type</Th>
           <Th>Status</Th>
           <Th className="w-44">Workflow Stage</Th>
           <Th className="text-right">Est. Cost</Th>
-          <Th>Diff</Th>
+          <Th className="hidden 2xl:table-cell">Diff</Th>
           <Th className="text-right">Action</Th>
         </tr>
       </THead>
@@ -29,7 +33,7 @@ export function QueueTable({ repo, items, loading }: { repo: string; items: Work
           Array.from({ length: 5 }, (_, i) => (
             <Tr key={`s${i}`}>
               {Array.from({ length: 7 }, (_, j) => (
-                <Td key={j}>
+                <Td key={j} className={j === 1 || j === 5 ? 'hidden 2xl:table-cell' : undefined}>
                   <Skeleton className={j === 0 ? 'h-4 w-56' : 'h-4 w-16'} />
                 </Td>
               ))}
@@ -62,7 +66,7 @@ export function QueueTable({ repo, items, loading }: { repo: string; items: Work
                   </Link>
                 </div>
               </Td>
-              <Td className="font-mono text-xs">{typeLabel(item.type)}</Td>
+              <Td className="hidden font-mono text-xs 2xl:table-cell">{typeLabel(item.type)}</Td>
               <Td>
                 <div className="flex flex-col items-start gap-1">
                   <StatusBadge status={item.status} />
@@ -75,7 +79,7 @@ export function QueueTable({ repo, items, loading }: { repo: string; items: Work
               <Td className="text-right">
                 <CostText value={item.cost_usd} />
               </Td>
-              <Td>
+              <Td className="hidden 2xl:table-cell">
                 <DiffText diff={item.diff} />
               </Td>
               <Td>

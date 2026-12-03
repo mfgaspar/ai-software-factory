@@ -1,9 +1,20 @@
+import * as Collapsible from '@radix-ui/react-collapsible'
+import { ChevronRightIcon } from '@radix-ui/react-icons'
 import { motion, useReducedMotion } from 'motion/react'
+import { useEffect, useState } from 'react'
 import { cn } from '@/lib/cn'
 import { medium } from '@/lib/motion'
 import { formatUsd } from '@/shell/format'
 import { Badge, StatusBadge } from '@/ui'
-import { formatDuration, type StepCard, type StepGroup } from './pipeline'
+import {
+  formatDuration,
+  stageStatus,
+  stageTotals,
+  toleratedFailures,
+  type StageStatus,
+  type StepCard,
+  type StepGroup,
+} from './pipeline'
 
 function Meta({ label, value }: { label: string; value: string }) {
   return (
@@ -87,7 +98,41 @@ export function StepCardButton({
   )
 }
 
-/** The pipeline: stage columns of step cards. Cards are buttons that open the step's log. */
+function StageHeader({ group, open, status }: { group: StepGroup; open: boolean; status: StageStatus }) {
+  const t = stageTotals(group)
+  const steps = group.cards.length
+  return (
+    <span className="flex min-w-0 flex-1 items-center gap-2">
+      <ChevronRightIcon
+        aria-hidden
+        className={cn('shrink-0 text-muted transition-transform motion-reduce:transition-none', open && 'rotate-90')}
+      />
+      <span className="min-w-0 flex-1">
+        <span className="block truncate font-mono text-xs font-semibold tracking-wider text-ink uppercase">
+          {group.label}
+        </span>
+        <span className="block truncate font-mono text-caption text-muted tabular-nums">
+          {t.ran}/{steps} step{steps === 1 ? '' : 's'}
+          {t.durationMs !== null && ` · ${formatDuration(t.durationMs)}`}
+          {t.costUsd > 0 && ` · ${formatUsd(t.costUsd)}`}
+        </span>
+      </span>
+      <StatusBadge status={status === 'paused' ? 'needs_attention' : status} />
+    </span>
+  )
+}
+
+/** Stages that should be open on their own: the one running, waiting or failed. */
+function liveStages(groups: StepGroup[]): string[] {
+  const tolerated = toleratedFailures(groups)
+  return groups.filter((g) => ['running', 'paused', 'failed'].includes(stageStatus(g, tolerated))).map((g) => g.label)
+}
+
+/**
+ * The pipeline: one collapsible row per stage, its status in the header; open, the stage's step
+ * cards (buttons that open the step's log). The stage that is running, waiting or failed opens
+ * by itself (and again when the run moves on); any other opens on click.
+ */
 export function Stepper({
   groups,
   selectedId,
@@ -100,34 +145,70 @@ export function Stepper({
   onSelect?: (card: StepCard) => void
 }) {
   const reduce = useReducedMotion()
+  const live = liveStages(groups).join('|')
+  const selectedStage = groups.find((g) => g.cards.some((c) => c.id === selectedId))?.label
+  const [open, setOpen] = useState<Set<string>>(() => new Set(liveStages(groups)))
+  useEffect(() => {
+    if (!live) return
+    setOpen((prev) => {
+      const next = new Set(prev)
+      live.split('|').forEach((l) => next.add(l))
+      return next.size === prev.size ? prev : next
+    })
+  }, [live])
+  useEffect(() => {
+    if (selectedStage) setOpen((prev) => (prev.has(selectedStage) ? prev : new Set(prev).add(selectedStage)))
+  }, [selectedStage])
+  const tolerated = toleratedFailures(groups)
+  const toggle = (label: string, isOpen: boolean) =>
+    setOpen((prev) => {
+      const next = new Set(prev)
+      if (isOpen) next.add(label)
+      else next.delete(label)
+      return next
+    })
+
   return (
-    <nav aria-label="Pipeline" className="grid gap-3 [grid-template-columns:repeat(auto-fit,minmax(190px,1fr))]">
-      {groups.map((g, i) => (
-        <motion.section
-          key={g.label}
-          aria-label={g.label}
-          className="flex min-w-0 flex-col gap-2"
-          initial={reduce ? false : { opacity: 0, y: 6 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ ...medium, delay: reduce ? 0 : i * 0.04 }}
-        >
-          <h3 className="border-b border-line pb-1.5 font-mono text-xs font-semibold tracking-wider text-ink uppercase">
-            {g.label}
-          </h3>
-          <ol className="flex flex-col gap-2">
-            {g.cards.map((c) => (
-              <li key={c.id}>
-                <StepCardButton
-                  card={c}
-                  selected={selectedId === c.id}
-                  waiting={waitingStep === c.id}
-                  onSelect={onSelect}
-                />
-              </li>
-            ))}
-          </ol>
-        </motion.section>
-      ))}
+    <nav aria-label="Pipeline" className="flex flex-col gap-2">
+      {groups.map((g, i) => {
+        const isOpen = open.has(g.label)
+        const status = stageStatus(g, tolerated)
+        return (
+          <Collapsible.Root key={g.label} open={isOpen} onOpenChange={(o) => toggle(g.label, o)} asChild>
+            <motion.section
+              aria-label={g.label}
+              data-stage-status={status}
+              className={cn(
+                'min-w-0 rounded-sm border bg-card',
+                status === 'paused' ? 'border-attention-ink' : status === 'failed' ? 'border-critical' : 'border-line',
+              )}
+              initial={reduce ? false : { opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ ...medium, delay: reduce ? 0 : i * 0.03 }}
+            >
+              <h3>
+                <Collapsible.Trigger className="flex w-full items-center gap-2 rounded-sm px-3 py-2.5 text-left transition-tone hover:bg-paper">
+                  <StageHeader group={g} open={isOpen} status={status} />
+                </Collapsible.Trigger>
+              </h3>
+              <Collapsible.Content>
+                <ol className="flex flex-col gap-2 border-t border-line p-2">
+                  {g.cards.map((c) => (
+                    <li key={c.id}>
+                      <StepCardButton
+                        card={c}
+                        selected={selectedId === c.id}
+                        waiting={waitingStep === c.id}
+                        onSelect={onSelect}
+                      />
+                    </li>
+                  ))}
+                </ol>
+              </Collapsible.Content>
+            </motion.section>
+          </Collapsible.Root>
+        )
+      })}
     </nav>
   )
 }

@@ -10,14 +10,15 @@
       "engine_options": {},
       "id": "automated",
       "name": "Compose Build Automated Flow",
-      "version": "1.6.0",
+      "version": "1.7.0",
       "author": "gaspar",
-      "description": "Chains specify, clarify, plan, find-skills, tasks, analyze, implement and converge into one guided run with a clarify gate and a post-implement convergence loop. The run fails at converged-check when the loop ends with tasks still open. The default workflow for compose run.\n",
+      "description": "Chains specify, clarify, plan, find-skills, tasks, analyze, implement and converge into one guided run with a clarify gate and a post-implement convergence loop. Reports a buggy outcome when the loop ends with tasks still open. The default workflow for compose run.\n",
       "limits": {
         "max_cost_usd": null,
         "max_turns": null
       },
       "tracking": true,
+      "verification_check": "converged-check",
       "scope": "feature"
     },
     "requires": {
@@ -481,7 +482,7 @@
         "continue_on_error": false,
         "timeout": null,
         "type": "do-while",
-        "condition": "{{ steps.open-tasks.output.exit_code == 0\n   and steps.implement-remaining.changes.files > 0 }}",
+        "condition": "{{ steps.open-tasks.output.exit_code == 0 and\n   (steps.implement-remaining.output.text | default('') |\n    verification_retry(steps.open-tasks.output.stdout, steps.remaining-tasks.output.stdout)) }}",
         "steps": [
           {
             "engine": null,
@@ -547,12 +548,27 @@
                 "type": "command",
                 "command": "compose-implement",
                 "input": {
-                  "args": "the open tasks, starting with the latest Convergence phase"
+                  "args": "the open tasks, starting with the latest Convergence phase. End with one COMPOSE_VERIFICATION: line followed by a JSON array of objects with task_id, disposition, reason, and next_action for tasks still open. Use disposition retryable only if a concrete next attempt is possible with available tools; otherwise use blocked."
                 },
                 "limits": {
                   "max_cost_usd": null,
                   "max_turns": null
                 }
+              },
+              {
+                "id": "remaining-tasks",
+                "name": null,
+                "description": null,
+                "quiet": false,
+                "continue_on_error": true,
+                "timeout": null,
+                "type": "shell",
+                "run": "grep -nE '^[[:space:]]*- \\[ \\]' \"{{ context.feature.dir }}/tasks.md\"",
+                "env": {},
+                "strict": false,
+                "output_format": "text",
+                "capture": true,
+                "capture_max_bytes": 1000000
               }
             ],
             "else": []
@@ -568,7 +584,7 @@
         "continue_on_error": false,
         "timeout": null,
         "type": "shell",
-        "run": "[ -f \"$TASKS_FILE\" ] || { echo \"unconverged: no tasks.md\" >&2; exit 1; }\nif grep -qE '^[[:space:]]*- \\[ \\]' \"$TASKS_FILE\"; then\n  echo \"unconverged: open tasks remain in tasks.md\" >&2\n  exit 1\nfi\n",
+        "run": "if [ ! -e \"$TASKS_FILE\" ]; then\n  echo missing_tasks\nelif [ ! -f \"$TASKS_FILE\" ]; then\n  echo 'verification checklist is not a regular file' >&2\n  exit 2\nelif open=$(grep -nE '^[[:space:]]*- \\[ \\]' \"$TASKS_FILE\"); then\n  printf 'open_tasks\\n%s\\n' \"$open\"\nelse\n  code=$?\n  [ \"$code\" -eq 1 ] || exit \"$code\"\n  echo verified\nfi\n",
         "env": {
           "TASKS_FILE": "{{ context.feature.dir }}/tasks.md"
         },
@@ -576,6 +592,44 @@
         "output_format": "text",
         "capture": true,
         "capture_max_bytes": 1000000
+      }
+    ],
+    "stages": [
+      {
+        "name": "specify & clarify",
+        "steps": [
+          "constitution",
+          "specify",
+          "clarify"
+        ]
+      },
+      {
+        "name": "plan & tasks",
+        "steps": [
+          "plan",
+          "skills",
+          "checklist",
+          "tasks"
+        ]
+      },
+      {
+        "name": "analyze",
+        "steps": [
+          "analyze"
+        ]
+      },
+      {
+        "name": "implement",
+        "steps": [
+          "implement"
+        ]
+      },
+      {
+        "name": "converge loop",
+        "steps": [
+          "converge-loop",
+          "converged-check"
+        ]
       }
     ]
   },

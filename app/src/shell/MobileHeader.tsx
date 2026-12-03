@@ -22,7 +22,7 @@ export function MobileHeader() {
   const navigate = useNavigate()
   const range = useDateRange()
   return (
-    <header className="sticky top-0 z-30 flex h-header items-center gap-2 border-b border-line bg-paper px-4">
+    <header className="sticky top-0 z-30 flex h-header shrink-0 items-center gap-2 border-b border-line bg-paper px-4">
       <ProjectSwitcher allowNew={false} className="max-w-none flex-1" />
       <DateRangeSelect compact />
       <DropdownMenu>
@@ -34,6 +34,7 @@ export function MobileHeader() {
         <DropdownMenuContent align="end" className="w-[min(18rem,calc(100vw-2rem))]">
           <PersonSummary />
           <DropdownMenuSeparator />
+          <DropdownMenuItem onSelect={() => navigate(`/${range.search}`)}>All projects</DropdownMenuItem>
           <DropdownMenuItem onSelect={() => navigate(`/audit${range.search}`)}>Audit</DropdownMenuItem>
           <DropdownMenuItem onSelect={() => navigate(`/settings${range.search}`)}>Settings</DropdownMenuItem>
           <DropdownMenuSeparator />

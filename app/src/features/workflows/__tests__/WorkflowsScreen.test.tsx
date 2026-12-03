@@ -46,6 +46,7 @@ describe('WorkflowsScreen', () => {
       'open-tasks',
       'gaps-check',
       'implement-remaining',
+      'remaining-tasks',
     ])
     expect(screen.getByRole('button', { name: 'command step analyze' })).toHaveTextContent('continue_on_error')
     expect(screen.getByRole('button', { name: 'command step specify' })).toHaveTextContent('model: {{ inputs.reasoning }}')

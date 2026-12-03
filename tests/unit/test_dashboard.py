@@ -6,10 +6,12 @@ from __future__ import annotations
 from collections.abc import Callable
 from datetime import timedelta
 
+import pytest
 from fastapi.testclient import TestClient
 
 from compose.access import audit
 from compose.core import store
+from compose.core.config import SAMPLE_DATA_ENV
 from compose.core.db import utcnow
 from compose.core.models import Run, StepExec
 from compose.workitems import samples
@@ -29,6 +31,12 @@ from tests.unit.test_api_work_items import (  # noqa: F401  (fixtures)
 )
 
 STATUS_NAMES = {"pending", "started", "stopped", "needs_attention", "completed", "buggy"}
+
+
+@pytest.fixture(autouse=True)
+def sample_data(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The backlog, import and scores here are sample data: the server serves it."""
+    monkeypatch.setenv(SAMPLE_DATA_ENV, "1")
 
 
 def test_counts_zero_filled_and_split(client: TestClient, repo: str, admin: dict[str, str]) -> None:

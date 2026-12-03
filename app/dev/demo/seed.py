@@ -308,12 +308,15 @@ class Seeder:
         self.call("PUT", "/server/settings", json={"capacity": 2})
         for spec in SEED_AUTO:
             self.drive(BILLING, self.create(BILLING, spec), spec)
-        imported = self.call(
-            "POST", f"/repos/{BILLING}/work-items/import",
-            json={"provider": "jira", "source_keys": ["ENG-102", "ENG-105"]},
-        )  # fmt: skip
-        for item in imported if isinstance(imported, list) else imported.get("items", []):
-            self.rows.append((BILLING, item["key"], item["type"], item["title"], "pending (jira)"))
+        if self.call("GET", "/server")["sample_data"]:  # import needs the sample backlog
+            imported = self.call(
+                "POST", f"/repos/{BILLING}/work-items/import",
+                json={"provider": "jira", "source_keys": ["ENG-102", "ENG-105"]},
+            )  # fmt: skip
+            for item in imported:
+                self.rows.append(
+                    (BILLING, item["key"], item["type"], item["title"], "pending (jira)")
+                )
         self.summary(time.monotonic() - started)
 
     def summary(self, seconds: float) -> None:

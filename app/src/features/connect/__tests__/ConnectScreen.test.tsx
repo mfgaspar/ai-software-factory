@@ -14,8 +14,9 @@ describe('ConnectScreen', () => {
     await user.click(screen.getByRole('button', { name: 'Connect' }))
     await waitFor(() => expect(platform.saved.servers).toHaveLength(1))
     expect(platform.saved.servers[0]).toMatchObject({ url: 'http://127.0.0.1:8765', name: 'compose demo' })
-    // The first server without sign-in opens the app.
-    await waitFor(() => expect(router.state.location.pathname).toBe('/p/billing-engine-v2'))
+    // The first server without sign-in opens the app, on its project list.
+    await waitFor(() => expect(router.state.location.pathname).toBe('/'))
+    expect(await screen.findByRole('heading', { level: 1, name: 'Projects' })).toBeInTheDocument()
   })
 
   it('shows why a server could not be added', async () => {

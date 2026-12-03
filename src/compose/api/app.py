@@ -21,6 +21,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from compose import __version__
 from compose.access import audit
+from compose.access.models import AuditEntry
 from compose.access.oidc import OidcError, TokenVerifier
 from compose.access.principal import Action, Forbidden, Principal, can, require
 from compose.api import events as run_events
@@ -101,23 +102,29 @@ class AbortRun(BaseModel):
     )
 
 
+ClarityMode = Literal["mixed", "auto"]
+DEFAULT_CLARITY_MODE: ClarityMode = "mixed"
+
+
+def _no_interactive(value: Any) -> Any:
+    if value == "interactive":
+        raise ValueError(
+            "interactive mode needs a person in a Claude Code session"
+            " (compose clarity --mode interactive); use mixed or auto"
+        )
+    return value
+
+
 class StartClarity(BaseModel):
     sources: list[str] = Field(
         default_factory=list, description="Paths or URLs to draft from, passed to /clarity."
     )
-    mode: Literal["mixed", "auto"] = Field(
-        "mixed", description="mixed pauses for answers; auto only drafts. No interactive here."
+    mode: ClarityMode = Field(
+        DEFAULT_CLARITY_MODE,
+        description="mixed pauses for answers; auto only drafts. No interactive here.",
     )
 
-    @field_validator("mode", mode="before")
-    @classmethod
-    def _no_interactive(cls, value: Any) -> Any:
-        if value == "interactive":
-            raise ValueError(
-                "interactive mode needs a person in a Claude Code session"
-                " (compose clarity --mode interactive); use mixed or auto"
-            )
-        return value
+    no_interactive = field_validator("mode", mode="before")(_no_interactive)
 
 
 def _not_blank(value: str | None) -> str | None:
@@ -145,8 +152,17 @@ class StartBrainstorm(BaseModel):
         description="Who says the message (default: the git user). For a new brainstorm, who"
         " starts it: the opening message and the run are credited to them.",
     )
+    then_clarity: bool = Field(
+        False,
+        description="A new brainstorm only: once its design summary is approved (the run"
+        " completes), the server starts a clarity run, as POST /repos/{repo}/clarity would.",
+    )
+    clarity_mode: ClarityMode = Field(
+        DEFAULT_CLARITY_MODE, description="The mode of that clarity run (mixed or auto)."
+    )
 
     not_blank = field_validator("message", "by")(_not_blank)
+    no_interactive = field_validator("clarity_mode", mode="before")(_no_interactive)
 
 
 class BrainstormMessage(BaseModel):
@@ -279,8 +295,44 @@ class Server:
                 run.error = f"could not start: {exc}"
                 run.ended_at = utcnow()
                 store.update(self.db, run)
+        else:
+            await self._then_clarity(run_id)
         finally:
             self.scheduler.wake()  # a slot may have freed up
+
+    async def _then_clarity(self, run_id: str) -> None:
+        """A brainstorm started with ``then_clarity`` that has completed (its summary was
+        approved) starts a clarity run. A refusal is logged and audited, never raised."""
+        run = store.get(self.db, Run, run_id)
+        if (
+            run is None
+            or run.workflow_id != clarity.BRAINSTORM
+            or run.parent_run_id is not None
+            or run.status is not RunStatus.COMPLETED
+            or run.inputs.get("then_clarity") is not True
+        ):
+            return
+        repo = store.get(self.db, Repo, run.repo_id)
+        if repo is None:
+            return
+        actor_id, actor_name, by = _brainstorm_approver(self.db, run)
+        mode = run.inputs.get("clarity_mode") or DEFAULT_CLARITY_MODE
+        detail: dict[str, Any] = {"mode": mode, "after_brainstorm": run.id}
+        try:
+            runner, started = start_clarity_run(self, repo, [], mode, by)
+            await self.launch(runner, started.id)
+        except Exception as exc:
+            log.warning("clarity after brainstorm %s did not start: %s", run.id, exc)
+            audit.record(
+                self.db, actor_id=actor_id, actor_name=actor_name,
+                action="start_clarity_refused", repo_id=repo.id, run_id=run.id,
+                detail={**detail, "error": str(exc)},
+            )  # fmt: skip
+            return
+        audit.record(
+            self.db, actor_id=actor_id, actor_name=actor_name, action="start_clarity",
+            repo_id=repo.id, run_id=started.id, detail=detail,
+        )  # fmt: skip
 
     async def shutdown(self) -> None:
         """Stop the scheduler, then the runs executing here; they are marked failed and can
@@ -293,6 +345,39 @@ class Server:
             with suppress(asyncio.CancelledError, Exception):
                 await task
         _recover(self.db, self.home)
+
+
+def _brainstorm_approver(db: Database, run: Run) -> tuple[str, str, str | None]:
+    """Who approved a completed brainstorm, as (actor id, actor name, speaker): whoever made
+    its last audited change (the approving message, else its start)."""
+    entries = store.select(
+        db,
+        AuditEntry,
+        "run_id = ? AND action IN (?, ?) AND result = ?",
+        (run.id, "brainstorm_message", "start_brainstorm", "ok"),
+        "id DESC",
+    )
+    if not entries:
+        name = run.started_by or "compose"
+        return name, name, run.started_by
+    last = entries[0]  # newest first
+    by = last.detail.get("by") if last.action == "brainstorm_message" else None
+    return last.actor_id, last.actor_name, by or run.started_by
+
+
+def start_clarity_run(
+    server: Server, repo: Repo, sources: list[str], mode: str, started_by: str | None
+) -> tuple[Runner, Run]:
+    """Create a clarity run for ``repo`` (not launched yet). Notes on its sources go first in
+    the runner's ``last_warnings``."""
+    runner = server.runner()
+    given, notes = clarity.clarity_sources(
+        server.home, repo, server.config.clarity.branch, list(sources)
+    )
+    inputs = {"sources": " ".join(given), "mode": mode}
+    run = runner.create_run(repo, "clarity", inputs, started_by=started_by)
+    runner.last_warnings = [*notes, *runner.last_warnings]
+    return runner, run
 
 
 def _recover(db: Database, home: Home) -> int:
@@ -323,9 +408,11 @@ def create_app(
     *,
     engines: Callable[[], EngineRegistry] | EngineRegistry | None = None,
     verifier: TokenVerifier | None = None,
+    sample_data: bool | None = None,
 ) -> FastAPI:
     """Build the API. ``engines`` replaces the default engine registry (tests); ``verifier``
-    replaces the token verifier built from ``auth.issuer`` (tests)."""
+    replaces the token verifier built from ``auth.issuer`` (tests); ``sample_data``, when
+    given, replaces ``server.sample_data`` (``compose serve --sample-data``)."""
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -333,6 +420,8 @@ def create_app(
         db = open_database(resolved_home)
         registry_ = engines() if callable(engines) else engines or default_registry()
         config = load_config(resolved_home)
+        if sample_data is not None:
+            config.server.sample_data = sample_data
         server = Server(resolved_home, db, registry_, config, verifier or _verifier(config))
         recovered = _recover(db, resolved_home)
         if recovered:
@@ -473,10 +562,18 @@ def create_app(
 
     @app.get("/repos/{repo}/workflows", tags=["workflows"], dependencies=auth)
     def list_workflows(repo: str, server: S) -> list[dict[str, Any]]:
+        """Every workflow the repo can run; ``work_item``: whether a work item can run it (it
+        takes a spec and isn't a foundation or ``-retry`` workflow). A shadowed one never
+        runs, so it isn't."""
         root = Path(registry.get_repo(server.db, repo).path)
         out = []
         for item in loader.list_workflows(root):
             meta = item.workflow.definition.workflow if item.workflow else None
+            work_item = (
+                item.workflow is not None
+                and not item.shadowed
+                and work_items.is_work_item_workflow(item.workflow.definition)
+            )
             out.append(
                 {
                     "id": item.id,
@@ -486,6 +583,7 @@ def create_app(
                     "version": meta.version if meta else None,
                     "description": meta.description if meta else None,
                     "error": item.error,
+                    "work_item": work_item,
                 }
             )
         return out
@@ -738,15 +836,9 @@ def create_app(
         """Start a clarity run (mixed or auto). 409 while another one is active."""
         found = registry.get_repo(server.db, repo)
         require(server.db, p, Action.WORK, found)
-        runner = server.runner()
-        given, notes = clarity.clarity_sources(
-            server.home, found, clarity_branch(server), list(body.sources)
-        )
-        inputs = {"sources": " ".join(given), "mode": body.mode}
-        run = runner.create_run(found, "clarity", inputs, started_by=speaker(p, None))
+        runner, run = start_clarity_run(server, found, body.sources, body.mode, speaker(p, None))
         done(server, p, "start_clarity", found, run.id, mode=body.mode)
-        brief = await started(server, runner, run.id)
-        return {**brief, "warnings": [*notes, *brief["warnings"]]}
+        return await started(server, runner, run.id)
 
     @app.get("/repos/{repo}/clarity", tags=["clarity"], dependencies=auth)
     def clarity_status(repo: str, server: S) -> dict[str, Any]:
@@ -885,11 +977,19 @@ def create_app(
         # no await from here until a launch has registered its task
         if current is None:
             runner = server.runner()
-            inputs = {"sources": " ".join(body.sources), "opening": body.message or ""}
-            run = runner.create_run(
-                found, clarity.BRAINSTORM, {**inputs, "reasoning": ""}, started_by=by
-            )
-            done(server, p, "start_brainstorm", found, run.id, message=body.message)
+            inputs = {
+                "sources": " ".join(body.sources),
+                "opening": body.message or "",
+                "reasoning": "",
+                "then_clarity": body.then_clarity,
+                "clarity_mode": body.clarity_mode,
+            }
+            run = runner.create_run(found, clarity.BRAINSTORM, inputs, started_by=by)
+            extra = {"then_clarity": True, "clarity_mode": body.clarity_mode}
+            done(
+                server, p, "start_brainstorm", found, run.id, message=body.message,
+                **(extra if body.then_clarity else {}),
+            )  # fmt: skip
             return await started(server, runner, run.id)
         if server.busy(current.id):
             raise HTTPException(409, NONE_WAITING)

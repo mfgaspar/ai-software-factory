@@ -10,6 +10,7 @@ import {
   useValidateClarity,
 } from '@/api/queries'
 import type { ClarityQuestion, ClarityStatus } from '@/api/types'
+import { cn } from '@/lib/cn'
 import {
   Badge,
   Button,
@@ -30,7 +31,7 @@ import { ChipInput } from './ChipInput'
 import { clarityGate, docMeta, isRunning } from './clarity'
 
 /** Right half of step 1: the clarity foundation's documents, verdict, questions and merge. */
-export function ClarityPanel({ repo }: { repo: string }) {
+export function ClarityPanel({ repo, className, bodyClassName }: { repo: string; className?: string; bodyClassName?: string }) {
   const { can } = useCan()
   const status = useClarity(repo)
   const s = status.data
@@ -47,8 +48,8 @@ export function ClarityPanel({ repo }: { repo: string }) {
   return (
     <Panel
       title="Clarity"
-      className="flex flex-col"
-      bodyClassName="flex flex-col gap-5"
+      className={cn('flex flex-col', className)}
+      bodyClassName={cn('flex flex-col gap-5', bodyClassName)}
       actions={run ? <StatusBadge status={run.status} /> : s?.started ? <Badge variant="neutral">Idle</Badge> : <Badge variant="neutral">Not started</Badge>}
     >
       {status.isPending ? (

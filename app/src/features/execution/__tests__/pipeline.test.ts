@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { RunStep } from '@/api/types'
 import { fixtures } from '@/test/msw/handlers'
-import { activeCard, allCards, buildPipeline, formatDuration, previousCommand, stagesFor } from '../pipeline'
+import { activeCard, allCards, buildPipeline, formatDuration, previousCommand, stagesFor, stageStatus, type StepGroup } from '../pipeline'
 
 const def = fixtures.workflowAutomated.definition
 
@@ -12,7 +12,19 @@ describe('stagesFor', () => {
       { label: '2. plan & tasks', ids: ['plan', 'skills', 'checklist', 'tasks'] },
       { label: '3. analyze', ids: ['analyze'] },
       { label: '4. implement', ids: ['implement'] },
-      { label: '5. converge-loop', ids: ['converge-loop', 'converged-check'] },
+      { label: '5. converge loop', ids: ['converge-loop', 'converged-check'] },
+    ])
+  })
+
+  it("uses the workflow's own stages: in workflow order, a step no stage names on its own", () => {
+    const declared = [
+      { name: 'triage', steps: ['assess', 'review-assessment'] },
+      { name: 'fix', steps: ['fix-loop', 'converged-check'] },
+    ]
+    expect(stagesFor(['assess', 'review-assessment', 'fix-loop', 'verify-if-passing', 'converged-check'], declared)).toEqual([
+      { label: '1. triage', ids: ['assess', 'review-assessment'] },
+      { label: '2. fix', ids: ['fix-loop', 'converged-check'] },
+      { label: '3. verify-if-passing', ids: ['verify-if-passing'] },
     ])
   })
 
@@ -42,7 +54,7 @@ describe('buildPipeline', () => {
     expect(byId.converge).toMatchObject({ loop: 'converge-loop', iterations: 1, maxIterations: 3 })
     // never reached in a completed run: skipped, not pending
     expect(byId['skills-install'].status).toBe('skipped')
-    expect(groups[4].cards.map((c) => c.id)).toEqual(['converge', 'open-tasks', 'implement-remaining', 'converged-check'])
+    expect(groups[4].cards.map((c) => c.id)).toEqual(['converge', 'open-tasks', 'implement-remaining', 'remaining-tasks', 'converged-check'])
   })
 
   it('shows the steps not run yet as pending and the waiting gate as paused', () => {
@@ -75,5 +87,22 @@ describe('formatDuration', () => {
     expect(formatDuration(140)).toBe('140ms')
     expect(formatDuration(5198)).toBe('5.2s')
     expect(formatDuration(64_000)).toBe('1m 04s')
+  })
+})
+
+describe('stageStatus', () => {
+  const group = (...statuses: string[]): StepGroup => ({
+    label: '1. x',
+    ids: [],
+    cards: statuses.map((status, i) => ({ id: `s${i}`, status }) as unknown as StepGroup['cards'][number]),
+  })
+  it('puts waiting and failing first, then running, then done', () => {
+    expect(stageStatus(group('completed', 'paused', 'pending'))).toBe('paused')
+    expect(stageStatus(group('completed', 'failed'))).toBe('failed')
+    expect(stageStatus(group('completed', 'running'))).toBe('running')
+    expect(stageStatus(group('completed', 'pending'))).toBe('running')
+    expect(stageStatus(group('pending', 'pending'))).toBe('pending')
+    expect(stageStatus(group('skipped', 'skipped'))).toBe('skipped')
+    expect(stageStatus(group('completed', 'skipped'))).toBe('completed')
   })
 })

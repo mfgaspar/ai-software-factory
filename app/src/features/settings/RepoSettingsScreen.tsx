@@ -1,6 +1,7 @@
 import { ArrowLeftIcon } from '@radix-ui/react-icons'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { ROLE_LABEL, useCan } from '@/api/access'
+import { Breadcrumb } from '@/shell/Breadcrumb'
 import { Page } from '@/shell/Page'
 import { projectPath } from '@/shell/format'
 import { Badge, Eyebrow, Tabs, TabsContent, TabsList, TabsTrigger } from '@/ui'
@@ -20,6 +21,7 @@ export function RepoSettingsScreen() {
 
   return (
     <Page className="flex flex-col gap-4">
+      <Breadcrumb repo={repo} trail={[{ label: 'Settings' }]} />
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div className="flex min-w-0 flex-col gap-1.5">
           <Eyebrow>Settings · {repo}</Eyebrow>

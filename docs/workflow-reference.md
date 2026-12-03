@@ -87,6 +87,11 @@ steps:
     limits:
       max_cost_usd: 10
       max_turns: 200
+stages:                        # optional: how the app groups the steps, see below
+  - name: specify & plan
+    steps: [specify, plan]
+  - name: implement
+    steps: [implement]
 ```
 
 Unknown keys anywhere are errors, so typos are caught by `compose workflow validate`.
@@ -105,6 +110,32 @@ Unknown keys anywhere are errors, so typos are caught by `compose workflow valid
   resumed or aborted (see [the foundation lock](clarity.md#the-foundation-lock)). The
   built-in `brainstorm`, `brainstorm-check`, `clarity` and `clarity-validate` workflows are
   repo-scoped.
+
+### Stages
+
+`stages` (optional) groups top-level steps into named stages, in the order a person reads the
+run. The desktop app shows each stage as one collapsible group of the pipeline, with the
+stage's status, step count, time and cost; compose itself runs the steps as before. Each stage
+has a `name` and a non-empty `steps` list of top-level step ids. Names are unique, and a step
+is in at most one stage. Steps nested in a loop or branch belong to their top-level step's
+stage, so they can't be listed. A step in no stage is shown on its own. Without `stages`, the
+app groups the steps itself. `GET /repos/{repo}/workflows/{id}` returns them as
+`definition.stages` (`null` when not declared). The built-in feature and bug workflows
+declare stages, for example `automated`:
+
+```yaml
+stages:
+  - name: specify & clarify
+    steps: [constitution, specify, clarify]
+  - name: plan & tasks
+    steps: [plan, skills, checklist, tasks]
+  - name: analyze
+    steps: [analyze]
+  - name: implement
+    steps: [implement]
+  - name: converge loop
+    steps: [converge-loop, converged-check]
+```
 
 ## Inputs
 
@@ -640,7 +671,7 @@ Run states: `created → running → completed | paused | failed | aborted`.
 | `full-cycle` | constitution (if missing) → specify → clarify (if `clarify`) → spec review gate → plan → plan review gate → tasks → analyze → implement → converge | `spec`, `feature_name`, `clarify`, `review_spec_verdict`, `review_plan_verdict`, `converge`, `allowed_tools` |
 | `clarity` (repo-scoped) | draft → (questions → apply), while non-approval questions are pending, at most 4 rounds, mixed only → publish memory → validate → record verdict, commit, merge on PASS | `sources`, `mode` (`mixed` or `auto`) |
 | `clarity-validate` (repo-scoped) | validate → record verdict → publish memory (on PASS) → commit, merge on PASS | none |
-| `brainstorm` (repo-scoped) | (talk → check design summary), one turn per message, until the person has approved a summary that passes the check → commit | `sources`, `opening`, `reasoning` |
+| `brainstorm` (repo-scoped) | (talk → check design summary), one turn per message, until the person has approved a summary that passes the check → commit | `sources`, `opening`, `reasoning`, `then_clarity`, `clarity_mode` (read by `compose serve`: once the run completes, start a clarity run in that mode) |
 | `brainstorm-check` (repo-scoped) | check design summary (records the approval when clean) → commit; run after `compose brainstorm --mode interactive` | none |
 | `automated-retry` | retry the remaining work on an existing feature for up to 3 rounds, or just recheck the checklist with `verify_only=true` | `reasoning`, `code`, `allowed_tools`, `verify_only` |
 | `bugfix-retry` | the fix loop again on an existing feature (3 fresh tries) → bug test (verify, when the tests pass) → convergence check. Started with `feature=<existing name>` after a `bugfix` run failed at `converged-check` | `test_command`, `allowed_tools` |

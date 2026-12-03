@@ -1,17 +1,20 @@
 import { useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { useParams } from 'react-router-dom'
 import { errorMessage } from '@/api/client'
 import {
   FOUNDATION_PAGE_SIZE,
+  useBrainstorm,
   useFoundationDocuments,
   useFoundationHistory,
   useFoundationRun,
 } from '@/api/queries'
 import type { FoundationDocument } from '@/api/types'
-import { useDateRange } from '@/shell/dateRange'
-import { projectPath } from '@/shell/format'
+import { BrainstormPanel } from '@/features/project-new/BrainstormPanel'
+import { ClarityPanel } from '@/features/project-new/ClarityPanel'
+import { cn } from '@/lib/cn'
+import { Breadcrumb } from '@/shell/Breadcrumb'
 import { Page } from '@/shell/Page'
-import { Button, Eyebrow, Tabs, TabsContent, TabsList, TabsTrigger } from '@/ui'
+import { Badge, Button, Eyebrow, Field, Switch, Tabs, TabsContent, TabsList, TabsTrigger } from '@/ui'
 
 const workflowLabel = (workflow: string) =>
   workflow === 'brainstorm' ? 'Brainstorm' : workflow === 'clarity-validate' ? 'Clarity validation' : 'Clarity'
@@ -111,26 +114,46 @@ function RunHistory({ repo }: { repo: string }) {
 
 function FoundationPage({ repo }: { repo: string }) {
   const documents = useFoundationDocuments(repo)
-  const range = useDateRange()
+  const brainstorm = useBrainstorm(repo)
+  const [thenClarity, setThenClarity] = useState(true)
   const pending = <p role="status">Loading foundation documents…</p>
+  const running = brainstorm.data?.active_run
+  const autoClarity = running ? brainstorm.data?.then_clarity : thenClarity
+  const fillTab = 'desk:min-h-0 desk:flex-1 data-[state=inactive]:hidden'
   return (
-    <Page className="flex min-w-0 flex-col gap-5">
-      <header className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <Eyebrow>{repo}</Eyebrow>
-          <h1 className="text-display font-semibold">Foundation</h1>
+    <Page fill className="flex min-w-0 flex-col gap-5">
+      <Breadcrumb repo={repo} trail={[{ label: 'Brainstorm again' }]} />
+      <header className="flex flex-wrap items-end justify-between gap-4">
+        <div className="flex min-w-0 flex-col gap-1">
+          <Eyebrow>Foundation</Eyebrow>
+          <h1 className="text-display font-semibold">Brainstorm again</h1>
+          <p className="max-w-3xl text-sm text-muted">
+            Talk the design through with the architect agent. Approve the design summary and Clarity refreshes the
+            project’s foundation from it.
+          </p>
         </div>
-        <Button asChild variant="secondary" size="sm">
-          <Link to={projectPath(repo) + range.search}>Project dashboard</Link>
-        </Button>
+        {running ? (
+          <Badge variant={autoClarity ? 'info' : 'neutral'}>
+            {autoClarity ? 'Clarity starts when the summary is approved' : 'Clarity is started by hand'}
+          </Badge>
+        ) : (
+          <Field label="Run Clarity when the summary is approved" inline>
+            <Switch checked={thenClarity} onCheckedChange={setThenClarity} />
+          </Field>
+        )}
       </header>
-      <Tabs defaultValue="published">
+      <Tabs defaultValue="workspace" className="flex min-w-0 flex-col desk:min-h-0 desk:flex-1">
         <TabsList aria-label="Project foundation" className="mb-4">
+          <TabsTrigger value="workspace">Brainstorm &amp; Clarity</TabsTrigger>
           <TabsTrigger value="published">Published</TabsTrigger>
           <TabsTrigger value="working">Working</TabsTrigger>
           <TabsTrigger value="history">Run history</TabsTrigger>
         </TabsList>
-        <TabsContent value="published" className="flex flex-col gap-3">
+        <TabsContent value="workspace" className={cn('grid gap-4 pt-0 xl:grid-cols-2 desk:xl:grid-rows-[minmax(0,1fr)]', fillTab)}>
+          <BrainstormPanel repo={repo} thenClarity={thenClarity} fill />
+          <ClarityPanel repo={repo} className="desk:min-h-0" bodyClassName="desk:min-h-0 desk:flex-1 desk:overflow-y-auto" />
+        </TabsContent>
+        <TabsContent value="published" className={cn('flex flex-col gap-3 pt-0 desk:overflow-y-auto', fillTab)}>
           <p className="text-sm text-muted">The foundation on the default branch that features build on.</p>
           {documents.isError ? <ReadError error={documents.error} /> : documents.data ? (
             <>
@@ -141,13 +164,13 @@ function FoundationPage({ repo }: { repo: string }) {
             </>
           ) : pending}
         </TabsContent>
-        <TabsContent value="working" className="flex flex-col gap-3">
+        <TabsContent value="working" className={cn('flex flex-col gap-3 pt-0 desk:overflow-y-auto', fillTab)}>
           <p className="text-sm text-muted">Current Brainstorm and Clarity documents. These can include changes not yet published.</p>
           {documents.isError ? <ReadError error={documents.error} /> : documents.data ? (
             <Documents documents={documents.data.working} empty="No working documents yet." />
           ) : pending}
         </TabsContent>
-        <TabsContent value="history">
+        <TabsContent value="history" className={cn('pt-0 desk:overflow-y-auto', fillTab)}>
           <RunHistory repo={repo} />
         </TabsContent>
       </Tabs>

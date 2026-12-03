@@ -6,6 +6,7 @@ import { errorMessage } from '@/api/client'
 import { useWorkflow, useWorkflows } from '@/api/queries'
 import type { WorkflowSummary } from '@/api/types'
 import { cn } from '@/lib/cn'
+import { Breadcrumb } from '@/shell/Breadcrumb'
 import { Page } from '@/shell/Page'
 import { useIsMobile } from '@/shell/useIsMobile'
 import {
@@ -95,7 +96,8 @@ function WorkflowsDesktop({ repo }: { repo: string }) {
   const summary = workflows.find((w) => w.id === workflowId)
 
   return (
-    <Page className="flex flex-col gap-4">
+    <Page fill className="flex flex-col gap-4">
+      <Breadcrumb repo={repo ?? ''} trail={[{ label: 'Workflows' }]} />
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div className="flex min-w-0 flex-col gap-1.5">
           <Eyebrow>Admin · Workflow builder</Eyebrow>
@@ -162,7 +164,7 @@ function WorkflowsDesktop({ repo }: { repo: string }) {
           )}
           <div
             className={cn(
-              'grid items-start gap-4',
+              'grid items-start gap-4 desk:min-h-0 desk:flex-1 desk:grid-rows-[minmax(0,1fr)] desk:items-stretch',
               mode === 'split' ? 'grid-cols-[minmax(0,1fr)_minmax(0,1fr)_340px]' : 'grid-cols-[minmax(0,1fr)_360px]',
             )}
           >
@@ -170,8 +172,9 @@ function WorkflowsDesktop({ repo }: { repo: string }) {
               <Panel
                 title="Execution graph"
                 flush
+                className="desk:flex desk:min-h-0 desk:flex-col"
                 actions={<span className="font-mono text-xs text-muted">{definition.steps.length} top-level steps</span>}
-                bodyClassName="h-[calc(100dvh-300px)] min-h-[480px] overflow-auto"
+                bodyClassName="h-[calc(100dvh-300px)] min-h-[480px] overflow-auto desk:h-auto desk:min-h-0 desk:flex-1"
               >
                 <WorkflowGraph
                   steps={definition.steps}
@@ -184,8 +187,9 @@ function WorkflowsDesktop({ repo }: { repo: string }) {
               <Panel
                 title="YAML"
                 flush
+                className="desk:flex desk:min-h-0 desk:flex-col"
                 actions={<span className="font-mono text-xs text-muted">schema {definition.schema_version}</span>}
-                bodyClassName="h-[calc(100dvh-300px)] min-h-[480px] overflow-hidden rounded-b-sm bg-canvas"
+                bodyClassName="h-[calc(100dvh-300px)] min-h-[480px] overflow-hidden rounded-b-sm bg-canvas desk:h-auto desk:min-h-0 desk:flex-1"
               >
                 <Suspense
                   fallback={
@@ -198,7 +202,7 @@ function WorkflowsDesktop({ repo }: { repo: string }) {
                 </Suspense>
               </Panel>
             )}
-            <div className="flex flex-col gap-4">
+            <div className="flex min-w-0 flex-col gap-4 desk:min-h-0 desk:overflow-y-auto">
               <StepInspector step={selected} workflow={detail.data} />
               <InputsPanel inputs={definition.inputs} />
               <HooksPanel hooks={detail.data.effective_hooks} />

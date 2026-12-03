@@ -20,20 +20,27 @@ from compose.core.config import Config
 from compose.core.db import Database, format_ts, utcnow
 from compose.core.home import Home
 from compose.core.models import ExecStatus, Feature, Repo, Run, RunStatus, StepExec
+from compose.runner.errors import InputError
 from compose.runner.runner import Runner
 from compose.runner.state import RunFiles
+from compose.runner.steps.clarity import CLARITY_WORKFLOWS
 from compose.tracking import aggregate
 from compose.workflows import loader
+from compose.workflows.loader import LoadedWorkflow, WorkflowError
 from compose.workflows.schema import Workflow
 from compose.workitems import samples, status
-from compose.workitems.models import INPUTS, WorkItem
+from compose.workitems.models import INPUTS, WORKFLOWS, WorkItem
 
 NO_TEST_COMMAND = "Set the repo's test command before starting a bug"
+RETRY_SUFFIX = "-retry"  # <workflow>-retry: what retrying a buggy item of <workflow> runs
 # run inputs a repo's settings own (a Superuser sets them): what runs, with which tools
 REPO_OWNED_INPUTS = frozenset({"test_command", "allowed_tools"})
 EDITABLE = frozenset(
-    {"type", "title", "spec", "priority", "start_mode", "engine", "inputs", "source_key"}
-)
+    {
+        "type", "title", "spec", "priority", "start_mode", "engine", "workflow", "inputs",
+        "source_key",
+    }
+)  # fmt: skip
 
 
 class WorkItemError(Exception):
@@ -78,6 +85,37 @@ def items(db: Database, repo_id: str) -> list[WorkItem]:
     return store.select(db, WorkItem, "repo_id = ?", (repo_id,), "number")
 
 
+def is_work_item_workflow(definition: Workflow) -> bool:
+    """Whether a work item can run ``definition``: a feature workflow that takes the item's
+    spec (a required string input, as ``compose build`` gives it), not a foundation
+    workflow (brainstorm, clarity) and not a ``-retry`` one."""
+    if (
+        definition.id in CLARITY_WORKFLOWS
+        or definition.id.endswith(RETRY_SUFFIX)
+        or definition.workflow.scope != "feature"
+    ):
+        return False
+    try:
+        clarity.spec_input(definition)
+    except InputError:
+        return False
+    return True
+
+
+def check_workflow(repo: Repo, workflow_id: str) -> None:
+    """ValueError unless ``workflow_id`` is a work-item workflow of ``repo``."""
+    if not workflow_id or "/" in workflow_id or workflow_id.startswith("."):
+        raise ValueError(f"{workflow_id!r} is not a workflow id")
+    try:
+        loaded = loader.find(workflow_id, Path(repo.path))
+    except WorkflowError as exc:
+        raise ValueError(str(exc)) from None
+    if loaded is None:
+        raise ValueError(f"No workflow {workflow_id!r} in {repo.name}")
+    if not is_work_item_workflow(loaded.definition):
+        raise ValueError(f"{workflow_id!r} isn't a workflow a work item can run")
+
+
 def _validated(data: dict[str, Any]) -> WorkItem:
     for name in ("title", "spec"):
         value = data.get(name)
@@ -112,11 +150,13 @@ def create(
     priority: str = "P2",
     start_mode: str = "manual",
     engine: str = "auto",
+    workflow: str | None = None,
     inputs: dict[str, Any] | None = None,
     source: str = "manual",
     source_key: str | None = None,
 ) -> WorkItem:
-    """Add a work item (``CB-<n>``) to ``repo``."""
+    """Add a work item (``CB-<n>``) to ``repo``. ``workflow`` defaults to the type's
+    (``automated`` for a feature, ``bugfix`` for a bug)."""
     data: dict[str, Any] = {
         "id": "CB-0",
         "number": 0,
@@ -127,12 +167,15 @@ def create(
         "priority": priority,
         "start_mode": start_mode,
         "engine": engine,
+        "workflow": workflow or "",
         "inputs": dict(inputs or {}),
         "source": source,
         "source_key": source_key,
         "created_by": by,
     }
     _validated(data)  # before the number is taken
+    if workflow is not None:
+        check_workflow(repo, workflow)
     n = settings.next_item_number(db)
     item = _validated({**data, "id": f"CB-{n}", "number": n})
     item.updated_at = item.created_at
@@ -167,13 +210,18 @@ def _refused(db: Database, item: WorkItem, action: str) -> WorkItemError:
 
 
 def edit(db: Database, item: WorkItem, **fields: Any) -> WorkItem:
-    """Change a work item that hasn't started. Clears a refused auto start's reason."""
+    """Change a work item that hasn't started. Clears a refused auto start's reason. A new
+    type whose item ran its old type's default workflow takes the new type's default."""
     unknown = sorted(set(fields) - EDITABLE)
     if unknown:
         raise ValueError(f"Can't edit {', '.join(unknown)} on a work item")
     _check_not_started(item, "edited")
     data = {**item.model_dump(), **fields, "start_error": None, "updated_at": utcnow()}
+    if "workflow" not in fields and item.workflow == WORKFLOWS[item.type]:
+        data["workflow"] = ""  # the (new) type's default
     edited = _validated(data)
+    if "workflow" in fields:
+        check_workflow(_repo(db, item), edited.workflow)
     row = edited.to_row()
     columns = [f"{name}_json" if name in WorkItem.JSON_FIELDS else name for name in EDITABLE]
     values = {col: row[col] for col in sorted(columns)}
@@ -264,21 +312,27 @@ def resume_inputs(db: Database, item: WorkItem, inputs: dict[str, Any]) -> dict[
     return kept
 
 
+def _spec_inputs(
+    item: WorkItem, definition: Workflow, repo_settings: RepoSettings
+) -> dict[str, Any]:
+    """A run's inputs for the item: its spec, its switches the workflow declares and the
+    inputs the repo's settings own."""
+    given: dict[str, Any] = {k: v for k, v in item.inputs.items() if k in definition.inputs}
+    given.update(_repo_inputs(definition, repo_settings))
+    return clarity.build_inputs(definition, item.spec, given)
+
+
 async def start(server: Host, item: WorkItem, *, by: str) -> WorkItem:
-    """Start the item's workflow (``automated`` for a feature, ``bugfix`` for a bug) on a new
-    feature. A refusal (``PreflightError``, ``RunError``, ``WorkItemError``) changes nothing."""
+    """Start the item's workflow (by default ``automated`` for a feature, ``bugfix`` for a
+    bug) on a new feature. A refusal (``PreflightError``, ``RunError``, ``WorkItemError``)
+    changes nothing."""
     if item.run_ids:
         raise WorkItemError(f"{item.id} has already started")
     db = server.db
     repo = _repo(db, item)
     repo_settings = settings.repo_settings(db, repo.id)
-    if item.type == "bug" and not repo_settings.test_command:
-        raise WorkItemError(NO_TEST_COMMAND)
     loaded = loader.resolve(item.workflow, Path(repo.path))
-    definition = loaded.definition
-    given = {k: v for k, v in item.inputs.items() if k in definition.inputs}
-    given.update(_repo_inputs(definition, repo_settings))
-    inputs = clarity.build_inputs(definition, item.spec, given)
+    inputs = _spec_inputs(item, loaded.definition, repo_settings)
     runner = server.runner()
     # no await from the read of ``item`` until its run is recorded on it
     run = runner.create_run(
@@ -325,8 +379,9 @@ async def _continue(server: Host, item: WorkItem, run_id: str, by: str) -> WorkI
 
 
 async def retry(server: Host, item: WorkItem, by: str) -> WorkItem:
-    """Buggy: a new run of the retry workflow (fresh fix-and-test rounds) on the item's
-    feature. Failed for any other reason: resume the failed run from the failed step."""
+    """Buggy: a new run on the item's feature, of ``<workflow>-retry`` (fresh fix-and-test
+    rounds) when that workflow exists, else of the item's workflow again. Failed for any
+    other reason: resume the failed run from the failed step."""
     db = server.db
     found = status.derive(db, server.home, item)
     run = found.run
@@ -346,8 +401,7 @@ async def _retry_run(server: Host, item: WorkItem, failed: Run, by: str) -> Work
     if feature is None:
         raise WorkItemError(f"{item.id}'s feature is gone")
     repo_settings = settings.repo_settings(db, repo.id)
-    loaded = loader.resolve(item.retry_workflow, Path(repo.path))
-    inputs = _repo_inputs(loaded.definition, repo_settings)
+    loaded, inputs = _retry_workflow(item, Path(repo.path), repo_settings)
     await server.settle(failed.id)  # its task may still hold the feature lock
     item = _reread(db, item)  # a person may have acted meanwhile (an abort, a retry)
     now = status.derive(db, server.home, item)
@@ -366,6 +420,17 @@ async def _retry_run(server: Host, item: WorkItem, failed: Run, by: str) -> Work
     _add_run(db, runner, item, run)
     await server.launch(runner, run.id)
     return item
+
+
+def _retry_workflow(
+    item: WorkItem, root: Path, repo_settings: RepoSettings
+) -> tuple[LoadedWorkflow, dict[str, Any]]:
+    """What retrying a buggy item runs, and its inputs."""
+    found = loader.find(f"{item.workflow}{RETRY_SUFFIX}", root)
+    if found is not None:
+        return found, _repo_inputs(found.definition, repo_settings)
+    loaded = loader.resolve(item.workflow, root)
+    return loaded, _spec_inputs(item, loaded.definition, repo_settings)
 
 
 def abort(server: Host, item: WorkItem, by: str, reason: str) -> WorkItem:
@@ -411,19 +476,19 @@ def _progress(db: Database, home: Home, run: Run) -> dict[str, int] | None:
     return {"step": min(len(done) + 1, total), "of": total}
 
 
-def view(db: Database, home: Home, item: WorkItem) -> dict[str, Any]:
+def view(db: Database, home: Home, item: WorkItem, *, sample_data: bool = False) -> dict[str, Any]:
     """The item as the API shows it: its fields, status, its latest run's status, branch,
-    progress, cost and diff."""
+    progress, cost and diff; with ``sample_data``, a completed item's placeholder scores."""
     found = status.derive(db, home, item)
     run = found.run
     feature = store.get(db, Feature, item.feature_id) if item.feature_id else None
     totals = [aggregate.grand_total(db, run_id=run_id) for run_id in item.run_ids]
-    extra = {"scores": samples.scores(item.id)} if found.status == "completed" else {}
+    scored = sample_data and found.status == "completed"
+    extra = {"scores": samples.scores(item.id)} if scored else {}
     return {
         **item.model_dump(mode="json"),
         "key": item.id,
         "label": item.label,
-        "workflow": item.workflow,
         "status": found.status,
         "reason": found.reason,
         "waiting_for": found.waiting_for,

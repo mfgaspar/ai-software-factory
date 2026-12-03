@@ -294,7 +294,7 @@ function Choices() {
         </Field>
       </Row>
       <Row label="Checkbox">
-        <Field label="with_constitution" inline>
+        <Field label="with_checklist" inline>
           <Checkbox defaultChecked />
         </Field>
         <Field label="with_checklist" inline>

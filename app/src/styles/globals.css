@@ -1,6 +1,10 @@
 @import "tailwindcss";
 @import "./tokens.css";
 
+/* A window big enough to work in: the shell fills it and panes scroll on their own. Smaller
+   (phones, a short window) and the page scrolls as a whole. */
+@custom-variant desk (@media (min-width: 768px) and (min-height: 640px));
+
 /* Tailwind theme from the tokens only: default palettes, shadows, fonts, radii and type
    scale are cleared so nothing outside the OFE system can be used by accident. */
 @theme inline {

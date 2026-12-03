@@ -366,3 +366,113 @@ async def test_settle_stops_when_another_task_takes_the_run(home: Home, fake: Fa
     assert time.monotonic() - started < 1
     for task in (settling, server.tasks[run.id]):
         task.cancel()
+
+
+# ---------------------------------------------------------- then clarity
+
+
+def clarity_runs(client: TestClient) -> list[dict[str, Any]]:
+    return [
+        r for r in ok(client.get("/runs", params={"repo": "app"})) if r["workflow_id"] == "clarity"
+    ]
+
+
+def approve(client: TestClient, repo: str, run_id: str, by: str = "Rui") -> None:
+    wait_turn(client, run_id, 1)
+    ok(
+        client.post(f"/repos/{repo}/brainstorm/messages", json={"message": "approve", "by": by}),
+        202,
+    )
+    wait(client, run_id, "completed")
+
+
+def wait_clarity(client: TestClient, timeout: float = 20) -> dict[str, Any]:
+    deadline = time.monotonic() + timeout
+    while not clarity_runs(client):
+        assert time.monotonic() < deadline, "no clarity run started"
+        time.sleep(0.05)
+    return clarity_runs(client)[0]
+
+
+def test_then_clarity_starts_clarity_once_approved(client: TestClient, repo: str) -> None:
+    body = {"message": "A word counter", "then_clarity": True, "clarity_mode": "auto"}
+    run_id = ok(client.post(f"/repos/{repo}/brainstorm", json=body), 202)["run_id"]
+    wait_turn(client, run_id, 1)
+    inputs = ok(client.get(f"/runs/{run_id}"))["inputs"]
+    assert (inputs["then_clarity"], inputs["clarity_mode"]) == (True, "auto")
+    assert ok(client.get(f"/repos/{repo}/brainstorm"))["then_clarity"] is True
+    assert clarity_runs(client) == []
+
+    approve(client, repo, run_id)
+    started = wait_clarity(client)
+    detail = ok(client.get(f"/runs/{started['id']}"))
+    assert detail["inputs"]["mode"] == "auto"
+    db = client.app.state.server.db  # type: ignore[attr-defined]
+    assert store.get(db, Run, started["id"]).started_by == "Rui"  # type: ignore[union-attr]
+    from compose.access import audit
+
+    rows = audit.query(db, repo_ids=None, action="start_clarity")
+    assert [(r.run_id, r.detail) for r in rows] == [
+        (started["id"], {"mode": "auto", "after_brainstorm": run_id})
+    ]
+    message = audit.query(db, repo_ids=None, action="brainstorm_message")[0]
+    assert (rows[0].actor_id, rows[0].actor_name) == (message.actor_id, message.actor_name)
+
+
+def test_without_then_clarity_nothing_follows(client: TestClient, repo: str) -> None:
+    run_id = ok(client.post(f"/repos/{repo}/brainstorm", json={}), 202)["run_id"]
+    wait_turn(client, run_id, 1)
+    status = ok(client.get(f"/repos/{repo}/brainstorm"))
+    assert status["then_clarity"] is False
+    assert ok(client.get(f"/runs/{run_id}"))["inputs"]["then_clarity"] is False
+    approve(client, repo, run_id)
+    time.sleep(0.3)
+    assert clarity_runs(client) == []
+    assert ok(client.get(f"/repos/{repo}/brainstorm"))["then_clarity"] is False  # no active run
+
+
+def test_then_clarity_survives_a_restart(home: Home, fake: FakeEngine, git_repo: Path) -> None:
+    with TestClient(create_app(home, engines=EngineRegistry({"fake": fake}))) as first:
+        ok(first.post("/repos", json={"path": str(git_repo), "name": "app"}), 201)
+        body = {"then_clarity": True}
+        run_id = ok(first.post("/repos/app/brainstorm", json=body), 202)["run_id"]
+        wait_turn(first, run_id, 1)
+    with TestClient(create_app(home, engines=EngineRegistry({"fake": fake}))) as second:
+        assert ok(second.get("/repos/app/brainstorm"))["then_clarity"] is True
+        approve(second, "app", run_id)
+        assert ok(second.get(f"/runs/{wait_clarity(second)['id']}"))["inputs"]["mode"] == "mixed"
+
+
+def test_then_clarity_refused_is_audited(
+    client: TestClient, repo: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from compose.access import audit
+    from compose.api import app as api_app
+    from compose.runner.errors import RunError
+
+    def refuse(*args: Any, **kwargs: Any) -> Any:
+        raise RunError("Repo app already has an active foundation run")
+
+    monkeypatch.setattr(api_app, "start_clarity_run", refuse)
+    run_id = ok(client.post(f"/repos/{repo}/brainstorm", json={"then_clarity": True}), 202)[
+        "run_id"
+    ]
+    approve(client, repo, run_id)
+    db = client.app.state.server.db  # type: ignore[attr-defined]
+    deadline = time.monotonic() + 10
+    while not (rows := audit.query(db, repo_ids=None, action="start_clarity_refused")):
+        assert time.monotonic() < deadline
+        time.sleep(0.05)
+    assert rows[0].run_id == run_id
+    assert rows[0].detail == {
+        "mode": "mixed", "after_brainstorm": run_id,
+        "error": "Repo app already has an active foundation run",
+    }  # fmt: skip
+    assert ok(client.get(f"/runs/{run_id}"))["status"] == "completed"
+    assert clarity_runs(client) == []
+
+
+def test_then_clarity_mode_is_checked(client: TestClient, repo: str) -> None:
+    body = {"then_clarity": True, "clarity_mode": "interactive"}
+    assert client.post(f"/repos/{repo}/brainstorm", json=body).status_code == 422
+    assert client.post(f"/repos/{repo}/brainstorm", json={"clarity_mode": "x"}).status_code == 422

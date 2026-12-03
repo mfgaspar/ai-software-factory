@@ -12,6 +12,8 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from compose.core.home import Home
 
 TOKEN_ENV = "COMPOSE_API_TOKEN"
+SAMPLE_DATA_ENV = "COMPOSE_SAMPLE_DATA"
+_TRUE = frozenset({"1", "true", "yes", "on"})
 
 
 class ConfigError(Exception):
@@ -31,6 +33,9 @@ class ServerConfig(_Section):
     # starting capacity (work item runs created or running at once); an Admin's
     # PUT /server/settings takes precedence once made
     capacity: int | None = Field(default=None, ge=1, le=50)
+    # made-up backlogs and quality scores standing in for integrations that don't exist yet
+    # (compose serve --sample-data); off, the backlog is empty and import is refused
+    sample_data: bool = False
 
 
 class AuthConfig(_Section):
@@ -92,7 +97,8 @@ def _format_validation_error(path: Path, err: ValidationError) -> str:
 def load_config(home: Home) -> Config:
     """Load the config file; a missing file means all defaults.
 
-    ``COMPOSE_API_TOKEN`` overrides ``server.token``.
+    ``COMPOSE_API_TOKEN`` overrides ``server.token``; ``COMPOSE_SAMPLE_DATA``, when set,
+    ``server.sample_data`` (``1``, ``true``, ``yes`` or ``on`` turn it on).
     """
     path = home.config_path
     data: object = {}
@@ -110,4 +116,7 @@ def load_config(home: Home) -> Config:
     token = os.environ.get(TOKEN_ENV)
     if token:
         config.server.token = token
+    sample = os.environ.get(SAMPLE_DATA_ENV)
+    if sample is not None:
+        config.server.sample_data = sample.strip().lower() in _TRUE
     return config

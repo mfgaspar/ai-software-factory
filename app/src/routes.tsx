@@ -1,15 +1,9 @@
 import { lazy, Suspense, type ComponentType, type ReactNode } from 'react'
-import { Navigate, Outlet, type RouteObject } from 'react-router-dom'
-import { useRepos } from '@/api/queries'
+import { Outlet, type RouteObject } from 'react-router-dom'
 import { useServers } from '@/api/ServersProvider'
 import { AppShell } from '@/shell/AppShell'
-import { useCurrentRepo } from '@/shell/currentRepo'
-import { useDateRange } from '@/shell/dateRange'
-import { projectPath } from '@/shell/format'
-import { Page, ScreenSkeleton } from '@/shell/Page'
+import { ScreenSkeleton } from '@/shell/Page'
 import { NotFound, RouteError } from '@/shell/RouteError'
-import { Button, Panel } from '@/ui'
-import { errorMessage } from '@/api/client'
 
 /** React.lazy for a module's default export, so each screen (and Monaco) is its own chunk. */
 function screen(load: () => Promise<{ default: ComponentType }>) {
@@ -26,28 +20,6 @@ const UiGallery = import.meta.env.DEV
 
 function Bare({ children }: { children: ReactNode }) {
   return <Suspense fallback={<ScreenSkeleton />}>{children}</Suspense>
-}
-
-/** `/`: the active server's current project, /new-project without repos, /connect without servers. */
-export function HomeRedirect() {
-  const repos = useRepos()
-  const repo = useCurrentRepo()
-  const range = useDateRange()
-  if (repos.isPending) return <ScreenSkeleton />
-  if (repos.isError) {
-    return (
-      <Page className="max-w-[640px]">
-        <Panel title="Can't load the projects">
-          <p className="font-mono text-sm text-critical-ink">{errorMessage(repos.error)}</p>
-          <Button className="mt-4" variant="secondary" onClick={() => void repos.refetch()}>
-            Try again
-          </Button>
-        </Panel>
-      </Page>
-    )
-  }
-  if (!repo) return <Navigate to="/new-project" replace />
-  return <Navigate to={projectPath(repo) + range.search} replace />
 }
 
 /** Connect is shown on its own; with no servers at all, every other route lands there. */
@@ -72,7 +44,7 @@ export const routes: RouteObject[] = [
         element: <AppShell />,
         errorElement: <RouteError />,
         children: [
-          { index: true, element: <HomeRedirect /> },
+          { index: true, element: screen(() => import('@/features/projects/ProjectsScreen')) },
           { path: '/new-project', element: screen(() => import('@/features/project-new/ProjectNewScreen')) },
           { path: '/audit', element: screen(() => import('@/features/audit/AuditScreen')) },
           { path: '/settings', element: screen(() => import('@/features/settings/ServerSettingsScreen')) },

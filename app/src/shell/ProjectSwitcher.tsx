@@ -1,4 +1,4 @@
-import { ChevronDownIcon, PlusIcon } from '@radix-ui/react-icons'
+import { ChevronDownIcon, DashboardIcon, PlusIcon } from '@radix-ui/react-icons'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useRepoDashboards, useRepos } from '@/api/queries'
 import { cn } from '@/lib/cn'
@@ -16,7 +16,7 @@ import {
   Spinner,
   Tip,
 } from '@/ui'
-import { useCurrentRepo } from './currentRepo'
+import { useRepoInUrl } from './currentRepo'
 import { useDateRange } from './dateRange'
 import { projectPath } from './format'
 
@@ -25,7 +25,7 @@ const KEEP = new Set(['workflows', 'settings'])
 
 export function ProjectSwitcher({ allowNew = true, className }: { allowNew?: boolean; className?: string }) {
   const repos = useRepos()
-  const current = useCurrentRepo()
+  const current = useRepoInUrl()
   const range = useDateRange()
   const names = repos.data?.map((r) => r.name) ?? []
   const dashboards = useRepoDashboards(names, range.window)
@@ -44,15 +44,19 @@ export function ProjectSwitcher({ allowNew = true, className }: { allowNew?: boo
           <Button
             variant="tertiary"
             size="sm"
-            aria-label={`Project: ${current ?? 'none'}`}
+            aria-label={`Project: ${current ?? 'all projects'}`}
             className={cn('min-w-16 max-w-44 shrink justify-between xl:max-w-64', className)}
           >
-            <span className="min-w-0 truncate">{current ?? 'No project'}</span>
+            <span className="min-w-0 truncate">{current ?? 'All projects'}</span>
             <ChevronDownIcon className="shrink-0" />
           </Button>
         </DropdownMenuTrigger>
       </Tip>
       <DropdownMenuContent align="start" className="w-72">
+        <DropdownMenuItem onSelect={() => navigate(`/${range.search}`)}>
+          <DashboardIcon /> All projects
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
         <DropdownMenuLabel>Projects</DropdownMenuLabel>
         {repos.isPending && (
           <div className="flex items-center gap-2 px-3 py-2 text-xs text-muted">

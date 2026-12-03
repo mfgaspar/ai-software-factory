@@ -167,9 +167,7 @@ export interface Scores {
 }
 
 export interface WorkItemInputs {
-  with_constitution?: boolean
   with_checklist?: boolean
-  skip_clarify?: boolean
 }
 
 export interface WorkItem {
@@ -197,7 +195,7 @@ export interface WorkItem {
   aborted_by: string | null
   /** `feat/` or `fix/`. */
   label: string
-  /** `automated` or `bugfix` (or their retry workflows). */
+  /** The workflow the item runs: the type's default (`automated` / `bugfix`) or one picked for it. */
   workflow: string
   status: WorkItemStatus
   reason: string | null
@@ -236,6 +234,8 @@ export interface NewWorkItemBody {
   priority?: Priority
   start_mode?: StartMode
   engine?: Engine
+  /** Default: the type's (`automated` for a feature, `bugfix` for a bug). */
+  workflow?: string
   inputs?: WorkItemInputs
   start?: boolean
 }
@@ -642,6 +642,8 @@ export interface WorkflowSummary {
   version: string
   description: string
   error: string | null
+  /** A work item can run it (takes a `spec`; not a foundation or `-retry` workflow). Older servers omit it. */
+  work_item?: boolean
 }
 
 export interface WorkflowInput {
@@ -693,6 +695,12 @@ export type WorkflowStepDef =
   | (StepDefBase & { type: 'do-while'; condition: string; max_iterations: number; steps: WorkflowStepDef[] })
   | (StepDefBase & { type: 'workflow'; workflow: string; with?: Record<string, unknown> })
 
+export interface WorkflowStage {
+  name: string
+  /** Top-level step ids. */
+  steps: string[]
+}
+
 export interface WorkflowDefinition {
   schema_version: string
   workflow: EngineFields & {
@@ -706,6 +714,8 @@ export interface WorkflowDefinition {
   }
   requires: { compose_version: string | null; engines: string[] }
   inputs: Record<string, WorkflowInput>
+  /** Optional grouping of top-level steps for the pipeline view (workflow.yml `stages:`). */
+  stages?: WorkflowStage[] | null
   hooks: Record<string, unknown>
   outputs: Record<string, unknown>
   steps: WorkflowStepDef[]
@@ -775,6 +785,8 @@ export interface BrainstormStatus {
   active_run: (RunBrief & Record<string, unknown>) | null
   turn: number | null
   accounted: boolean
+  /** The brainstorm in progress starts Clarity when its summary is approved (older servers omit it). */
+  then_clarity?: boolean
 }
 
 export interface BrainstormMessage {
@@ -789,6 +801,8 @@ export interface StartBrainstormBody {
   sources?: string[]
   message?: string
   by?: string
+  /** Start Clarity on its own once the design summary is approved. */
+  then_clarity?: boolean
 }
 
 export interface SendBrainstormBody {

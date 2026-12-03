@@ -104,7 +104,7 @@ function CreateView({ repo, queue }: { repo: string; queue: string }) {
   return (
     <Page>
       <Header
-        crumbs={[{ label: repo, to: queue }, { label: 'New work item' }]}
+        crumbs={[{ label: 'Projects', to: '/' }, { label: repo, to: queue }, { label: 'New work item' }]}
         eyebrow="New work item"
         title="New Feature / Bug"
         queue={queue}
@@ -133,7 +133,7 @@ function EditView({ repo, itemKey, queue }: { repo: string; itemKey: string; que
 
   const header = (
     <Header
-      crumbs={[{ label: repo, to: queue }, { label: itemKey, to: itemPath }, { label: 'Edit' }]}
+      crumbs={[{ label: 'Projects', to: '/' }, { label: repo, to: queue }, { label: itemKey, to: itemPath }, { label: 'Edit' }]}
       eyebrow="Edit work item"
       title={
         <>

@@ -132,16 +132,25 @@ def resolve(ref: str, repo_root: Path | None) -> LoadedWorkflow:
     """Load a workflow by id (repo first, then user, then built-in) or by path."""
     if _looks_like_path(ref):
         return load_path(Path(ref))
+    found = find(ref, repo_root)
+    if found is None:
+        raise WorkflowError(f"No workflow {ref!r} (see `compose workflow list`)")
+    return found
+
+
+def find(workflow_id: str, repo_root: Path | None) -> LoadedWorkflow | None:
+    """Load a workflow by id like :func:`resolve`; ``None`` when no source has it (one that
+    exists but doesn't load still raises)."""
     for base, source in _candidates(repo_root):
-        folder = base / ref
+        folder = base / workflow_id
         if folder.is_dir():
             loaded = load_path(folder, source)
-            if loaded.id != ref:
+            if loaded.id != workflow_id:
                 raise WorkflowError(
-                    f"{loaded.path}: workflow.id is {loaded.id!r} but its folder is {ref!r}"
+                    f"{loaded.path}: workflow.id is {loaded.id!r} but its folder is {workflow_id!r}"
                 )
             return loaded
-    raise WorkflowError(f"No workflow {ref!r} (see `compose workflow list`)")
+    return None
 
 
 @dataclass(frozen=True)

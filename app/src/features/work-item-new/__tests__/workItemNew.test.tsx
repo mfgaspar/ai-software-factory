@@ -62,18 +62,48 @@ describe('Create tab', () => {
     expect(bodies).toHaveLength(0)
   })
 
-  it('shows the branch label and workflow for Feature and Bug', async () => {
+  it('shows the branch label, preselects the type default workflow and its inputs', async () => {
     const user = userEvent.setup()
     renderApp(null, { route: NEW })
     const helper = await screen.findByTestId('type-helper')
     expect(helper).toHaveTextContent('feat/')
-    expect(helper).toHaveTextContent('Compose Build Automated Flow')
-    expect(await screen.findByRole('switch', { name: 'skip_clarify' })).toBeInTheDocument()
+    const workflow = screen.getByRole('combobox', { name: 'Workflow' })
+    expect(workflow).toHaveTextContent('Compose Build Automated Flow')
+    expect(workflow).toHaveTextContent('(automated)')
+    expect(await screen.findByRole('switch', { name: 'with_checklist' })).toBeInTheDocument()
+    // The two switches that don't apply to a work item are gone.
+    expect(screen.queryByRole('switch', { name: 'skip_clarify' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('switch', { name: 'with_constitution' })).not.toBeInTheDocument()
     await user.click(screen.getByRole('radio', { name: 'Bug' }))
     await waitFor(() => expect(screen.getByTestId('type-helper')).toHaveTextContent('fix/'))
-    expect(screen.getByTestId('type-helper')).toHaveTextContent('Bug fix')
+    expect(screen.getByRole('combobox', { name: 'Workflow' })).toHaveTextContent('(bugfix)')
     // bugfix declares none of the pipeline switches.
-    expect(screen.queryByRole('switch', { name: 'skip_clarify' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('switch', { name: 'with_checklist' })).not.toBeInTheDocument()
+  })
+
+  it('lists the work-item workflows and sends the one picked', async () => {
+    server.use(
+      http.get(`${DEMO_URL}/repos/:repo/workflows`, () =>
+        HttpResponse.json(
+          fixtures.workflows.map((w) => ({ ...w, work_item: ['automated', 'bugfix', 'quick'].includes(w.id) })),
+        ),
+      ),
+    )
+    const user = userEvent.setup()
+    const bodies = capture('post', '/repos/:repo/work-items', (b) => created(b, { id: 'CB-43', key: 'CB-43', number: 43 }))
+    renderApp(null, { route: NEW })
+    await fillForm(user)
+    await user.click(screen.getByRole('combobox', { name: 'Workflow' }))
+    const options = await screen.findAllByRole('option')
+    expect(options.map((o) => o.textContent)).toEqual([
+      expect.stringContaining('(automated) · default'),
+      expect.stringContaining('(bugfix)'),
+      expect.stringContaining('(quick)'),
+    ])
+    await user.click(options[2])
+    await user.click(screen.getByRole('button', { name: 'Create & Queue' }))
+    await waitFor(() => expect(bodies).toHaveLength(1))
+    expect(bodies[0]).toMatchObject({ type: 'feature', workflow: 'quick' })
   })
 
   it('Create & Queue posts the form and goes back to the dashboard', async () => {
@@ -95,7 +125,7 @@ describe('Create tab', () => {
         priority: 'P1',
         start_mode: 'manual',
         engine: 'auto',
-        inputs: { with_constitution: false, with_checklist: true, skip_clarify: false },
+        inputs: { with_checklist: true },
         start: false,
       },
     ])
@@ -134,7 +164,7 @@ describe('Create tab', () => {
     await screen.findByRole('button', { name: 'Create & Start Run' })
     await user.click(screen.getByRole('radio', { name: 'Bug' }))
     const note = await screen.findByRole('note')
-    expect(note).toHaveTextContent("a bug can't start until a Superuser sets one")
+    expect(note).toHaveTextContent("this workflow can't start until a Superuser sets one")
     expect(within(note).getByRole('link', { name: 'Repo settings' })).toHaveAttribute('href', `/p/${REPO}/settings`)
     expect(screen.getByRole('button', { name: 'Create & Start Run' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Create & Queue' })).toBeEnabled()

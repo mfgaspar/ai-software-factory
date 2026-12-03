@@ -555,6 +555,13 @@ class WorkflowMeta(EngineSettings):
     scope: Literal["feature", "repo"] = "feature"
 
 
+class Stage(_Model):
+    """A named group of top-level steps, shown together (the app's pipeline)."""
+
+    name: str = Field(min_length=1)
+    steps: list[str] = Field(min_length=1)
+
+
 class Requires(_Model):
     compose_version: str | None = None
     engines: list[str] = Field(default_factory=list)
@@ -568,6 +575,7 @@ class Workflow(_Model):
     hooks: dict[str, HookList] = Field(default_factory=dict)
     outputs: dict[str, OutputSpec] = Field(default_factory=dict)
     steps: list[Step] = Field(min_length=1)
+    stages: list[Stage] | None = None
 
     @field_validator("schema_version", mode="before")
     @classmethod
@@ -633,10 +641,37 @@ class Workflow(_Model):
                     f"hooks.{event}: {match.group(2)!r} is a step of type {kind!r}; hooks run only "
                     "around command, prompt, shell and gate steps"
                 )
+        errors.extend(self._check_stages())
         errors.extend(self._check_expressions(ids))
         if errors:
             raise ValueError("\n".join(errors))
         return self
+
+    def _check_stages(self) -> list[str]:
+        """Stage names are unique; each stage lists top-level steps no other stage has."""
+        if self.stages is None:
+            return []
+        errors: list[str] = []
+        if not self.stages:
+            errors.append("stages: list at least one stage, or leave stages out")
+        top = {step.id for step in self.steps}
+        names: set[str] = set()
+        owner: dict[str, str] = {}
+        for i, stage in enumerate(self.stages):
+            where = f"stages[{i}]({stage.name})"
+            if stage.name in names:
+                errors.append(f"{where}: duplicate stage name {stage.name!r}")
+            names.add(stage.name)
+            for step_id in stage.steps:
+                if step_id not in top:
+                    errors.append(f"{where}.steps: {step_id!r} is not a top-level step")
+                elif step_id in owner:
+                    errors.append(
+                        f"{where}.steps: {step_id!r} is already in stage {owner[step_id]!r}"
+                    )
+                else:
+                    owner[step_id] = stage.name
+        return errors
 
     def _check_expressions(self, step_ids: set[str]) -> list[str]:
         errors: list[str] = []

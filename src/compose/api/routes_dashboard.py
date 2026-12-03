@@ -1,5 +1,5 @@
-"""The dashboard, the sample backlog and importing from it. (No postponed annotations:
-FastAPI reads them.)"""
+"""The dashboard, the sample backlog and importing from it (with sample data on). (No
+postponed annotations: FastAPI reads them.)"""
 
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -17,6 +17,7 @@ from compose.workitems.models import StartMode
 from compose.workitems.samples import Provider
 
 router = APIRouter(tags=["dashboard"])
+NOT_CONNECTED = "No backlog integration is connected"
 
 
 class Import(BaseModel):
@@ -62,17 +63,28 @@ def repo_dashboard(
 
 @router.get("/repos/{repo}/backlog")
 def backlog(repo: str, provider: Provider, server: S, p: P) -> dict[str, Any]:
-    """A **sample** backlog (`"sample": true`): fixed items, nothing is read from the provider."""
+    """No integration is connected yet (`connected: false`), so no items. With sample data on
+    (`compose serve --sample-data`), a **sample** backlog (`"sample": true`): fixed items,
+    nothing is read from the provider."""
     found = registry.get_repo(server.db, repo)
+    if not server.config.server.sample_data:
+        return samples.not_connected(provider, found.name)
     return samples.backlog(provider, found.name)
 
 
-@router.post("/repos/{repo}/work-items/import", status_code=201)
+@router.post(
+    "/repos/{repo}/work-items/import",
+    status_code=201,
+    responses={409: {"description": f"{NOT_CONNECTED} (sample data is off)."}},
+)
 def import_items(repo: str, body: Import, server: S, p: P) -> list[dict[str, Any]]:
     """Create work items from keys of the sample backlog (`source` is the provider,
-    `source_key` the key). An unknown key is 422 and nothing is created."""
+    `source_key` the key). An unknown key is 422 and nothing is created; without sample
+    data, 409."""
     found = registry.get_repo(server.db, repo)
     require(server.db, p, Action.WORK, found)
+    if not server.config.server.sample_data:
+        raise HTTPException(409, NOT_CONNECTED)
     available = {i["source_key"]: i for i in samples.backlog(body.provider, found.name)["items"]}
     keys = list(dict.fromkeys(body.source_keys))
     unknown = [k for k in keys if k not in available]
@@ -97,4 +109,4 @@ def import_items(repo: str, body: Import, server: S, p: P) -> list[dict[str, Any
         repo_id=found.id, detail={"provider": body.provider, "source_keys": keys},
     )  # fmt: skip
     server.scheduler.wake()
-    return [service.view(server.db, server.home, c) for c in created]
+    return [service.view(server.db, server.home, c, sample_data=True) for c in created]

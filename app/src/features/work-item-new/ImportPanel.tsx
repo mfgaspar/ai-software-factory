@@ -31,9 +31,9 @@ import {
   Tr,
   toast,
 } from '@/ui'
-import { PROVIDERS, START_MODES, TYPE_META } from './meta'
+import { NOT_CONNECTED, noBacklog, PROVIDERS, START_MODES, TYPE_META } from './meta'
 
-/** The Import tab: the repo's (sample) upstream backlog, multi-select, import to the queue. */
+/** The Import tab: the repo's upstream backlog (sample data when the server has it on), multi-select, import to the queue. */
 export function ImportPanel({ repo }: { repo: string }) {
   const navigate = useNavigate()
   const range = useDateRange()
@@ -138,7 +138,7 @@ export function ImportPanel({ repo }: { repo: string }) {
         actions={
           <>
             {backlog.data && <Badge variant="neutral">Not connected</Badge>}
-            {backlog.data?.sample !== false && (
+            {backlog.data?.sample && (
               <Tip
                 content={`Sample data: these issues are made up by the server. Nothing is read from ${providerMeta.label}.`}
               >
@@ -172,6 +172,10 @@ export function ImportPanel({ repo }: { repo: string }) {
             <Button variant="secondary" size="sm" onClick={() => void backlog.refetch()}>
               Try again
             </Button>
+          </div>
+        ) : noBacklog(backlog.data) ? (
+          <div className="p-4">
+            <EmptyState title={NOT_CONNECTED.title} description={NOT_CONNECTED.description(providerMeta.label)} />
           </div>
         ) : visible.length === 0 ? (
           <div className="p-4">

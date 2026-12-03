@@ -31,6 +31,7 @@ server:
   name: compose                                # what GET /server calls this server
   cors_origins: [https://compose.example.com]  # browser origins allowed to call the API
   capacity: 3                                  # starting capacity; PUT /server/settings wins
+  sample_data: false                           # sample backlogs and scores (--sample-data)
 ```
 
 Clients sign in to Dex themselves (authorization code with PKCE) and send
@@ -70,7 +71,7 @@ so does every refusal (`result: denied`), and a person's first sign-in each day.
 
 | method and path | what it does |
 |---|---|
-| `GET /server` | no sign-in: `{name, version, auth: {enabled, issuer, client_id}}`, what a client needs to connect |
+| `GET /server` | no sign-in: `{name, version, auth: {enabled, issuer, client_id}, sample_data}`, what a client needs to connect; `sample_data` says whether the server serves [sample data](#dashboard-sample-backlog-and-placeholder-scores) |
 | `GET /me` | `{id, name, email, admin, kind, repos: {"<repo>": "<role>"}}`; `kind` is `person`, `service` or `local` |
 | `GET /users` | people who have signed in, `[{id, name, email, last_seen}]` (a Superuser of any repo, or Admin) |
 | `GET /repos/{repo}/members` | the repo's members, highest role first; `pending` for one added by email who hasn't signed in |
@@ -126,8 +127,8 @@ empty when there are none. For clarity runs the only one is the draft design sum
 | `GET /repos` | registered repos |
 | `POST /repos` | `{path}` or `{url}`, optional `name`: register or clone (201) |
 | `GET /repos/{repo}` · `DELETE /repos/{repo}?force=&delete_clone=` | show · unregister |
-| `GET /repos/{repo}/workflows` | built-in and installed workflows |
-| `GET /repos/{repo}/workflows/{id}` | definition and effective hooks |
+| `GET /repos/{repo}/workflows` | built-in and installed workflows; `work_item: true` on those a work item can run (a feature workflow with a required string input for the spec, not `brainstorm`, `brainstorm-check`, `clarity`, `clarity-validate` or a `-retry` one, and not shadowed) |
+| `GET /repos/{repo}/workflows/{id}` | definition (with `stages`, null when the workflow declares none, see [Stages](workflow-reference.md#stages)) and effective hooks |
 | `GET /repos/{repo}/features` | features with run counts |
 | `GET /repos/{repo}/features/{feature}` | paths, which spec files exist, worktree, runs, totals |
 | `POST /repos/{repo}/runs` | `{workflow, feature?, inputs}`: start a run (202, with the pre-run check's `warnings`). `test_command` or `allowed_tools` in `inputs` needs the Superuser role (they are the repo's settings), as on `/builds` and `/runs/{run}/resume` |
@@ -142,8 +143,8 @@ empty when there are none. For clarity runs the only one is the draft design sum
 | `POST /runs/{run}/gates/{step}` | `{choice}`: answer the waiting gate and resume (202) |
 | `POST /runs/{run}/abort` | `{reason?}`: abort. A work item's run needs a `reason` (422 without one), shown on the item with who aborted it |
 | `GET /dashboard?since=&until=` · `GET /repos/{repo}/dashboard?since=&until=` | work item counts per status, spend and the items waiting for you, see [Dashboard](#dashboard-sample-backlog-and-placeholder-scores) |
-| `GET /repos/{repo}/backlog?provider=` | a **sample** backlog (`jira`, `azure_devops`, `github`) |
-| `POST /repos/{repo}/work-items/import` | `{provider, source_keys, start_mode?}`: create work items from the sample backlog (201) |
+| `GET /repos/{repo}/backlog?provider=` | the backlog (`jira`, `azure_devops`, `github`): empty while nothing is connected, a **sample** one with sample data on |
+| `POST /repos/{repo}/work-items/import` | `{provider, source_keys, start_mode?}`: create work items from the sample backlog (201); 409 without sample data |
 | `GET /audit?repo=&user=&action=&work_item=&since=&until=&limit=&before=&format=` | the audit trail, see [Audit](#audit) |
 | `GET /costs?repo=&feature=&run=&group_by=&from=&to=` | totals grouped by `step`, `run`, `feature`, `repo` or `day` |
 
@@ -161,20 +162,26 @@ item's key, and the run's id when there is one.
 | method and path | body | what it does |
 |---|---|---|
 | `GET ""?status=&type=&q=` | | items, newest first; `q` matches the key or the title (any case) |
-| `POST ""` | `{type, title, spec, priority?, start_mode?, engine?, inputs?, start?}` | create (201); `start: true` also starts it |
+| `POST ""` | `{type, title, spec, priority?, start_mode?, engine?, workflow?, inputs?, start?}` | create (201); `start: true` also starts it |
 | `GET /{item}` | | the item plus `audit`, its audit entries newest first |
 | `PATCH /{item}` | any of the create fields | edit a pending item |
 | `DELETE /{item}` | | delete a pending item |
 | `POST /{item}/start` | | start a pending item |
 | `POST /{item}/pause` · `/resume` | | pause at the end of the current step · continue a run a person paused |
-| `POST /{item}/retry` | | buggy: a new run of the retry workflow; failed otherwise (a restart included): resume from the failed step |
+| `POST /{item}/retry` | | buggy: a new run on the item's feature of `<workflow>-retry` when the repo has that workflow (`automated-retry`, `bugfix-retry`), else of the item's workflow again; failed otherwise (a restart included): resume from the failed step |
 | `POST /{item}/abort` | `{reason}` | abort; a blank reason is 422 |
 | `POST /{item}/gate` | `{choice, note?}` | answer the gate its run waits at; `note` goes in the audit detail |
 
 Fields: `priority` is `P0`, `P1` or `P2` (default `P2`); `start_mode` is `manual` (default) or
-`auto`; `engine` is `auto` (default), `claude` or `copilot`; `inputs` holds the booleans
-`with_constitution`, `with_checklist` and `skip_clarify`. An item's body adds `key`, `label`,
-`workflow`, `status`, `reason`, `waiting_for` (`{kind, step_id, role}`), `run_id` (the latest
+`auto`; `engine` is `auto` (default), `claude` or `copilot`; `workflow` is the workflow the
+item runs, one with `work_item: true` in `GET /repos/{repo}/workflows` (422 for any other),
+by default `automated` for a feature and `bugfix` for a bug (changing a pending item's `type`
+moves it to the new type's default unless it had chosen another workflow); the item's spec
+goes in the workflow's first required string input (`spec`, or `report` for `bugfix`).
+`inputs` holds the boolean `with_checklist`, passed when the workflow declares it (the
+`automated` workflow's `with_constitution` and `skip_clarify` are for `compose run`; switches
+stored on older items other than `with_checklist` are ignored). An item's body adds `key`,
+`label`, `status`, `reason`, `waiting_for` (`{kind, step_id, role}`), `run_id` (the latest
 run), `run_status` (that run's status: `created`, `running`, `paused`, `failed`, `completed` or
 `aborted`; null before the first run), `branch`, `current_step`, `progress` (`{step, of}`), `cost_usd` and `diff`
 (`{files, added, removed}`).
@@ -236,26 +243,31 @@ those waiting for a role they hold (a gate needs Tech lead, a question or messag
 Member), and those waiting for nobody in particular (a refused start, a failed run) for any
 member of the repo. An admin sees all of them.
 
-**Backlog data is a sample.** `GET /repos/{repo}/backlog?provider=jira|azure_devops|github`
-returns fixed, made-up items and says so: `{"provider", "connected": false, "board":
-"<REPO>-ENG", "sample": true, "items": [{source_key, title, type, workflow, engine, spec}]}`.
-Nothing is read from Jira, Azure DevOps or GitHub, so `connected` is always `false`. An
-unknown provider is 422.
+**Sample data only when asked for.** No backlog integration exists yet. By default
+`GET /repos/{repo}/backlog?provider=jira|azure_devops|github` says so and lists nothing:
+`{"provider", "connected": false, "board": "<REPO>-ENG", "sample": false, "items": []}`, and
+import is 409 `{"detail": "No backlog integration is connected"}`. With sample data on
+(`compose serve --sample-data`, `server.sample_data: true` or `COMPOSE_SAMPLE_DATA=1`;
+`GET /server` reports `sample_data`), the backlog returns fixed, made-up items and says so:
+`{"provider", "connected": false, "board": "<REPO>-ENG", "sample": true, "items":
+[{source_key, title, type, workflow, engine, spec}]}`. Nothing is read from Jira, Azure
+DevOps or GitHub, so `connected` is always `false`. An unknown provider is 422.
 
-`POST /repos/{repo}/work-items/import` (needs the Member role) takes `{"provider",
-"source_keys": [...], "start_mode"?}` and creates one work item per key, with `source` set to
-the provider and `source_key` to the key. A key that isn't in that provider's sample backlog is
-422 and nothing is created. One `work_item_import` audit row is written per call, with detail
+`POST /repos/{repo}/work-items/import` (needs the Member role, and sample data on) takes
+`{"provider", "source_keys": [...], "start_mode"?}` and creates one work item per key, with
+`source` set to the provider and `source_key` to the key. A key that isn't in that provider's
+sample backlog is 422 and nothing is created. One `work_item_import` audit row is written per call, with detail
 `{provider, source_keys}`, and each item gets its own `work_item_create` row (with its
 `work_item_id`, detail `{source, source_key, "import": true}`), so the item's audit shows how
 it was made.
 
-**Scores are placeholders.** A `completed` work item's view carries `scores` with
+**Scores are placeholders.** With sample data on, a `completed` work item's view carries `scores` with
 `"placeholder": true`: `merge_danger` and `blast_radius` (each with a `tier` of `low`,
 `medium` or `high`) and `tests` (`unit`, `integration`, `e2e` and `security_lint`, each as
 `{passed, total}`). Each of `merge_danger`, `blast_radius` and `tests` also carries
 `"placeholder": true`. The numbers are made up, seeded by the item id, so they never
-change for an item. Items in any other status have no `scores`.
+change for an item. Items in any other status, and every item without sample data, have no
+`scores`.
 
 ## Audit
 
@@ -292,7 +304,10 @@ carriage return get a leading `'` so spreadsheets do not read them as formulas.
 
 Audited actions: `sign_in` (first sign-in each UTC day), `add_repo`, `remove_repo`,
 `server_settings`, `repo_settings`, `member_set`, `member_remove`, `start_run`, `resume_run`,
-`abort_run`, `decide_gate`, `start_brainstorm`, `brainstorm_message`, `start_clarity`,
+`abort_run`, `decide_gate`, `start_brainstorm`, `brainstorm_message`, `start_clarity`
+(also written when a brainstorm's `then_clarity` starts one: detail `{mode,
+after_brainstorm}`), `start_clarity_refused` (that start was refused: detail `{mode,
+after_brainstorm, error}`, on the brainstorm's run),
 `clarity_answers`, `clarity_merge`, `clarity_validate`, `start_build`, `work_item_create`,
 `work_item_edit`, `work_item_delete`, `work_item_start`, `work_item_pause`,
 `work_item_resume`, `work_item_retry`, `work_item_abort`, `work_item_gate`,
@@ -307,8 +322,8 @@ session, so the API offers the tracked conversation only.
 
 | method and path | body | response |
 |---|---|---|
-| `POST /repos/{repo}/brainstorm` | `{sources?: [str], message?: str, by?: str}` | 202, the run brief with `run_id` and `warnings` (always empty). Starts a brainstorm, with `message` as the person's opening idea, sent with the skill on turn 1; `by` (default the git user) is who starts the run and says it. With a paused or failed brainstorm, continues it instead: a failed one reruns its failed turn, and `message` (by `by`, default the git user) is the next turn. 409 while another foundation run is active, or the brainstorm is running. Unknown fields (such as `mode`) give 422 |
-| `GET /repos/{repo}/brainstorm` | — | `{summary, active_run, turn, accounted}`, as `compose brainstorm status --json` (below). No model call |
+| `POST /repos/{repo}/brainstorm` | `{sources?: [str], message?: str, by?: str, then_clarity?: bool, clarity_mode?: "mixed" \| "auto"}` | 202, the run brief with `run_id` and `warnings` (always empty). Starts a brainstorm, with `message` as the person's opening idea, sent with the skill on turn 1; `by` (default the git user) is who starts the run and says it. With `then_clarity: true` (default false), once the design summary is approved and the run completes, the server starts a clarity run in `clarity_mode` (default `mixed`), as `POST /repos/{repo}/clarity` with no sources would, even when no client is open; it is credited to whoever sent the approving message and audited as `start_clarity`. The choice is kept as the run's `then_clarity` and `clarity_mode` inputs, so it survives a server restart. If clarity can't start (another foundation run is active, the pre-run check refuses), the brainstorm still completes and `start_clarity_refused` is audited. `then_clarity` applies to a new brainstorm only. With a paused or failed brainstorm, continues it instead: a failed one reruns its failed turn, and `message` (by `by`, default the git user) is the next turn. 409 while another foundation run is active, or the brainstorm is running. Unknown fields (such as `mode`) give 422 |
+| `GET /repos/{repo}/brainstorm` | — | `{summary, active_run, turn, accounted, then_clarity}` (`then_clarity`: the active brainstorm will start clarity once approved; false with none), as `compose brainstorm status --json` (below). No model call |
 | `GET /repos/{repo}/brainstorm/messages` | — | the conversation of the active brainstorm, else the latest one, in order: `[{turn, from: "person" \| "agent" \| "compose", by?, text, at}]` (an opening message is turn 1's person message, by the run's starter, or `by` when given; a fix turn's request is `from: "compose"`, with no `by`) |
 | `POST /repos/{repo}/brainstorm/messages` | `{message: str, by: str}` | 202 `{run_id, turn}`, where `turn` is the turn the message starts; the turn then runs in the background. 409 `No brainstorm is waiting for a message` when none is paused for one (none, or it is running). 422 for a blank `message` or `by`, or an unknown field |
 
@@ -331,7 +346,8 @@ finished, `reply` its last message; the next message starts turn `turn + 1`:
               "items": {"G": 4, "N": 2, "A": 1, "C": 3, "D": 2, "O": 1}},
   "active_run": null,
   "turn": null,
-  "accounted": false
+  "accounted": false,
+  "then_clarity": false
 }
 ```
 
@@ -400,7 +416,8 @@ person in a Claude Code session, so the API offers `mixed` and `auto` only.
   "constitution": {"fingerprint": "3f9c…", "current": true},
   "coverage": {"settled": 31, "inferred": 18, "needs-person": 4, "not-applicable": 2},
   "active_run": {"id": "run_…", "status": "paused", "...": "..."},
-  "brainstorm": {"summary": {"exists": false}, "active_run": null, "turn": null, "accounted": false},
+  "brainstorm": {"summary": {"exists": false}, "active_run": null, "turn": null, "accounted": false,
+                 "then_clarity": false},
   "build": {"ok": false, "warnings": [],
             "problems": [{"message": "Clarity is in progress on branch `clarity` and hasn't passed yet.",
                           "fix": "compose clarity"}]}

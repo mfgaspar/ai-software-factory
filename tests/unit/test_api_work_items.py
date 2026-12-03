@@ -411,3 +411,66 @@ def test_abort_of_a_plain_run_needs_no_reason(
     ok(client.post(f"/runs/{run_id}/abort", headers=admin))
     (row,) = audit.query(db_of(client), repo_ids=None, action="abort_run")
     assert (row.work_item_id, row.detail) == (None, {})
+
+
+def test_workflow_list_flags_work_item_workflows(
+    client: TestClient, repo: str, admin: dict[str, str]
+) -> None:
+    listed = ok(client.get("/repos/app/workflows", headers=admin))
+    flagged = {w["id"] for w in listed if w["work_item"]}
+    assert flagged == {"automated", "bugfix", "quick", "full-cycle"}  # the repo's automated
+    shadowed = [w for w in ok(client.get("/repos/app/workflows", headers=admin)) if w["shadowed"]]
+    assert shadowed and not any(w["work_item"] for w in shadowed)
+
+
+def test_workflow_definition_has_stages(
+    client: TestClient, repo: str, admin: dict[str, str]
+) -> None:
+    assert (
+        ok(client.get("/repos/app/workflows/automated", headers=admin))["definition"]["stages"]
+        is None
+    )  # the repo's own automated declares none
+    bugfix = ok(client.get("/repos/app/workflows/bugfix", headers=admin))["definition"]
+    assert [s["name"] for s in bugfix["stages"]] == ["assess", "fix & test", "verify"]
+    assert bugfix["stages"][0] == {"name": "assess", "steps": ["assess", "review-assessment"]}
+
+
+def test_create_and_edit_with_a_workflow(
+    client: TestClient, repo: str, admin: dict[str, str], git_repo: Path
+) -> None:
+    folder = git_repo / ".compose" / "workflows" / "custom"
+    folder.mkdir(parents=True)
+    (folder / "workflow.yml").write_text(QUICK.replace("id: automated", "id: custom"))
+    made = ok(
+        client.post(BASE, json={**NEW, "workflow": "custom", "start": True}, headers=admin), 201
+    )
+    assert made["workflow"] == "custom"
+    done = status_of(client, admin, made["key"], "completed")
+    assert ok(client.get(f"/runs/{done['run_id']}", headers=admin))["workflow_id"] == "custom"
+    created = audit.query(db_of(client), repo_ids=None, action="work_item_create")
+    assert created[0].detail["workflow"] == "custom"
+
+    for refused in ("nope", "clarity", "automated-retry"):
+        response = client.post(BASE, json={**NEW, "workflow": refused}, headers=admin)
+        assert response.status_code == 422, (refused, response.text)
+    pending = ok(client.post(BASE, json=NEW, headers=admin), 201)
+    assert pending["workflow"] == "automated"
+    key = pending["key"]
+    assert (
+        client.patch(f"{BASE}/{key}", json={"workflow": "brainstorm"}, headers=admin).status_code
+        == 422
+    )
+    edited = ok(client.patch(f"{BASE}/{key}", json={"workflow": "quick"}, headers=admin))
+    assert edited["workflow"] == "quick"
+
+
+def test_work_item_inputs_only_take_with_checklist(
+    client: TestClient, repo: str, admin: dict[str, str]
+) -> None:
+    for old in ("with_constitution", "skip_clarify"):
+        body = {**NEW, "inputs": {old: True}}
+        assert client.post(BASE, json=body, headers=admin).status_code == 422
+    made = ok(
+        client.post(BASE, json={**NEW, "inputs": {"with_checklist": True}}, headers=admin), 201
+    )
+    assert made["inputs"] == {"with_checklist": True}

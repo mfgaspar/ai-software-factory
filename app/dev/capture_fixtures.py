@@ -1,6 +1,6 @@
 """Save real API responses from a running demo server as JSON fixtures for the app's tests.
 
-    uv run python app/dev/demo_server.py --idle          # in one terminal, wait for "Ready"
+    uv run python app/dev/demo_server.py --idle --sample-data   # in one terminal, wait for "Ready"
     uv run python app/dev/capture_fixtures.py [--url http://127.0.0.1:8765] [--out DIR]
 
 Writes app/dev/fixtures/*.json (and sse-sample.txt, the first lines of a live event stream).

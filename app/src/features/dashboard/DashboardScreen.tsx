@@ -1,9 +1,11 @@
-import { PlusIcon } from '@radix-ui/react-icons'
+import { LightningBoltIcon, PlusIcon } from '@radix-ui/react-icons'
+import { cn } from '@/lib/cn'
 import { Link, useParams } from 'react-router-dom'
 import { useRepoDashboard, useWorkItems } from '@/api/queries'
 import type { Dashboard, WorkItemType } from '@/api/types'
 import { useDateRange } from '@/shell/dateRange'
 import { formatUsd, projectPath } from '@/shell/format'
+import { Breadcrumb } from '@/shell/Breadcrumb'
 import { Page } from '@/shell/Page'
 import { useIsMobile } from '@/shell/useIsMobile'
 import {
@@ -46,6 +48,7 @@ export function DashboardScreen() {
   const counts = dashboard.data?.counts
   const filtered = !!(filters.status || filters.type || filters.q)
   const newHref = projectPath(repo, 'new') + range.search
+  const attention = !!dashboard.data?.attention.length
 
   const empty =
     rows && rows.length === 0 ? (
@@ -76,14 +79,11 @@ export function DashboardScreen() {
 
   return (
     <ItemActionsProvider repo={repo}>
-      <Page className="flex flex-col gap-6">
+      <Page fill className="flex flex-col gap-5">
         <header className="flex flex-wrap items-end justify-between gap-4">
           <div className="flex min-w-0 flex-col gap-1">
-            <Eyebrow>Project</Eyebrow>
+            <Breadcrumb repo={repo} />
             <h1 className={mobile ? 'truncate text-heading font-semibold' : 'truncate text-display font-semibold'}>{repo}</h1>
-            <Button asChild size="sm" variant="secondary" className="self-start">
-              <Link to={projectPath(repo, 'foundation') + range.search}>Foundation</Link>
-            </Button>
           </div>
           <div className="flex items-end gap-6">
             <div className="flex flex-col items-end leading-tight">
@@ -99,12 +99,20 @@ export function DashboardScreen() {
               )}
             </div>
             {!mobile && (
-              <Button asChild variant="primary">
-                <Link to={newHref}>
-                  <PlusIcon />
-                  New / Import
-                </Link>
-              </Button>
+              <div className="flex items-center gap-2">
+                <Button asChild variant="secondary">
+                  <Link to={projectPath(repo, 'foundation') + range.search}>
+                    <LightningBoltIcon aria-hidden />
+                    Brainstorm again
+                  </Link>
+                </Button>
+                <Button asChild variant="primary">
+                  <Link to={newHref}>
+                    <PlusIcon />
+                    New / Import
+                  </Link>
+                </Button>
+              </div>
             )}
           </div>
         </header>
@@ -117,12 +125,19 @@ export function DashboardScreen() {
             {empty ?? <MobileQueue repo={repo} items={rows} />}
           </section>
         ) : (
-          <>
-            <AttentionPanel repo={repo} items={dashboard.data?.attention} />
-            <section aria-label="Queue" className="rounded-sm border border-line bg-card">
+          <div
+            className={cn(
+              'grid gap-5 desk:min-h-0 desk:flex-1',
+              attention
+                ? 'desk:grid-rows-[auto_minmax(0,1fr)] xl:grid-cols-[minmax(0,1fr)_minmax(300px,380px)] xl:desk:grid-rows-[minmax(0,1fr)]'
+                : 'desk:grid-rows-[minmax(0,1fr)]',
+            )}
+          >
+            <section aria-label="Queue" className="order-2 flex min-w-0 flex-col rounded-sm border border-line bg-card desk:min-h-0 xl:order-1">
               <Tabs
                 value={filters.status ?? 'all'}
                 onValueChange={(v) => filters.setStatus(v === 'all' ? undefined : (v as WorkItemStatus))}
+                className="flex flex-col desk:min-h-0 desk:flex-1"
               >
                 <TabsList aria-label="Filter by status" className="px-4 pt-2">
                   <TabsTrigger value="all">
@@ -154,7 +169,7 @@ export function DashboardScreen() {
                   </ToggleGroup>
                 </div>
                 {['all', ...WORK_ITEM_STATUSES].map((v) => (
-                  <TabsContent key={v} value={v} className="pt-0">
+                  <TabsContent key={v} value={v} className="pt-0 desk:min-h-0 desk:flex-1 data-[state=inactive]:hidden">
                     {empty ? (
                       <div className="p-4">{empty}</div>
                     ) : (
@@ -164,7 +179,14 @@ export function DashboardScreen() {
                 ))}
               </Tabs>
             </section>
-          </>
+            {attention && (
+              <AttentionPanel
+                repo={repo}
+                items={dashboard.data?.attention}
+                className="order-1 min-w-0 desk:max-h-[30vh] xl:order-2 xl:desk:max-h-none"
+              />
+            )}
+          </div>
         )}
       </Page>
     </ItemActionsProvider>

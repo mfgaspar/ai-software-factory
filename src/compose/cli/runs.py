@@ -314,7 +314,6 @@ def _action_note(note: str) -> Text:
     match = ACTION_WORD.match(note)
     if match is None or note.startswith("»"):
         return Text(note, style="dim italic")
-    word = match.group(1).lower()
     action = Text(match.group(0), style="bold")
     return Text.assemble(action, (note[match.end():], "dim italic"))
 

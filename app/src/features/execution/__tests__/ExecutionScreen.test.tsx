@@ -78,11 +78,18 @@ describe('ExecutionScreen: completed', () => {
   })
 
   it('orders the stepper from the workflow definition, with statuses', async () => {
+    const user = userEvent.setup()
     open('CB-1')
     const nav = await screen.findByRole('navigation', { name: 'Pipeline' })
     await waitFor(() => expect(within(nav).getAllByRole('heading')).toHaveLength(5))
+    // A finished run starts with every stage collapsed to its status; each opens on click.
+    const stages = within(nav).getAllByRole('region')
+    expect(stages.map((r) => r.dataset.stageStatus)).toEqual(['completed', 'completed', 'completed', 'completed', 'completed'])
+    expect(within(nav).queryByRole('button', { name: 'specify, completed' })).not.toBeInTheDocument()
+    for (const h of within(nav).getAllByRole('heading')) await user.click(within(h).getByRole('button'))
     const steps = within(nav)
       .getAllByRole('button')
+      .filter((b) => b.dataset.step)
       .map((b) => [b.dataset.step, b.dataset.status])
     expect(steps.slice(0, 6)).toEqual([
       ['constitution-run', 'skipped'],
@@ -98,6 +105,7 @@ describe('ExecutionScreen: completed', () => {
   it("clicking a step shows its log lines and changed files", async () => {
     const user = userEvent.setup()
     open('CB-1')
+    await user.click(await screen.findByRole('button', { name: /1\. specify & clarify/ }))
     const specify = await screen.findByRole('button', { name: 'specify, completed' })
     await user.click(specify)
     expect(specify).toHaveAttribute('aria-current', 'step')
@@ -159,7 +167,7 @@ describe('ExecutionScreen: not completed', () => {
 
   it('shows the reason callout of a buggy item with Relaunch', async () => {
     open('CB-12')
-    expect(await screen.findByText("step 'converged-check' failed: exit code 1")).toBeInTheDocument()
+    expect(await screen.findByText(fixtures.items.buggy.reason!)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Relaunch' })).toBeInTheDocument()
   })
 })

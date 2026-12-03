@@ -2,7 +2,7 @@ schema_version: "1.0"
 workflow:
   id: automated
   name: Compose Build Automated Flow
-  version: 1.6.0
+  version: 1.7.0
   author: gaspar
   description: >
     Chains specify, clarify, plan, find-skills, tasks, analyze, implement and
@@ -269,3 +269,15 @@ steps:
         [ "$code" -eq 1 ] || exit "$code"
         echo verified
       fi
+# how the app groups the steps into stages (each a top-level step id)
+stages:
+  - name: specify & clarify
+    steps: [constitution, specify, clarify]
+  - name: plan & tasks
+    steps: [plan, skills, checklist, tasks]
+  - name: analyze
+    steps: [analyze]
+  - name: implement
+    steps: [implement]
+  - name: converge loop
+    steps: [converge-loop, converged-check]

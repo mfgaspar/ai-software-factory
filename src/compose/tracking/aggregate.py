@@ -87,12 +87,14 @@ changes(run_id, step_id, started_at, files, added, removed) AS (
 rows(kind, root_run_id, feature_id, repo_id, step_id, day, started_by, started_at,
      cost, tin, tout, tcr, tcw, files, added, removed) AS (
     SELECT 'u', roots.root, r.feature_id, r.repo_id, u.step_id, substr(u.started_at, 1, 10),
-           COALESCE(ru.started_by, 'unknown'), u.started_at, u.cost, u.tin, u.tout, u.tcr, u.tcw, 0, 0, 0
+           COALESCE(ru.started_by, 'unknown'), u.started_at,
+           u.cost, u.tin, u.tout, u.tcr, u.tcw, 0, 0, 0
     FROM usage u JOIN runs r ON r.id = u.run_id JOIN roots ON roots.id = r.id
     JOIN runs ru ON ru.id = roots.root
     UNION ALL
     SELECT 'c', roots.root, r.feature_id, r.repo_id, c.step_id, substr(c.started_at, 1, 10),
-           COALESCE(ru.started_by, 'unknown'), c.started_at, 0, 0, 0, 0, 0, c.files, c.added, c.removed
+           COALESCE(ru.started_by, 'unknown'), c.started_at,
+           0, 0, 0, 0, 0, c.files, c.added, c.removed
     FROM changes c JOIN runs r ON r.id = c.run_id JOIN roots ON roots.id = r.id
     JOIN runs ru ON ru.id = roots.root
 )

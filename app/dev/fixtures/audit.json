@@ -1,12 +1,12 @@
 {
   "entries": [
     {
-      "id": "aud_01M8G5KVW26WJGVPSXF9T5RM8E",
-      "ts": "2026-11-28T04:11:34.658570Z",
+      "id": "aud_01M8XJJ2ZXYN2BSXDNAV71047P",
+      "ts": "2026-12-03T09:07:55.517730Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_import",
-      "repo_id": "repo_01M8G5JA6H7GEJ9ZJPARB5KVC2",
+      "repo_id": "repo_01M8XJGV7G75RDEXM90N36VWTC",
       "work_item_id": null,
       "run_id": null,
       "detail": {
@@ -19,12 +19,12 @@
       "result": "ok"
     },
     {
-      "id": "aud_01M8G5KVW26WJGVPSXF9T5RM8D",
-      "ts": "2026-11-28T04:11:34.658534Z",
+      "id": "aud_01M8XJJ2ZXYN2BSXDNAV71047N",
+      "ts": "2026-12-03T09:07:55.517692Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_create",
-      "repo_id": "repo_01M8G5JA6H7GEJ9ZJPARB5KVC2",
+      "repo_id": "repo_01M8XJGV7G75RDEXM90N36VWTC",
       "work_item_id": "CB-22",
       "run_id": null,
       "detail": {
@@ -35,12 +35,12 @@
       "result": "ok"
     },
     {
-      "id": "aud_01M8G5KVW26WJGVPSXF9T5RM8C",
-      "ts": "2026-11-28T04:11:34.658489Z",
+      "id": "aud_01M8XJJ2ZXYN2BSXDNAV71047M",
+      "ts": "2026-12-03T09:07:55.517648Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_create",
-      "repo_id": "repo_01M8G5JA6H7GEJ9ZJPARB5KVC2",
+      "repo_id": "repo_01M8XJGV7G75RDEXM90N36VWTC",
       "work_item_id": "CB-21",
       "run_id": null,
       "detail": {
@@ -51,38 +51,40 @@
       "result": "ok"
     },
     {
-      "id": "aud_01M8G5KVVZHVZRYNG3Y0PAKK6N",
-      "ts": "2026-11-28T04:11:34.656001Z",
+      "id": "aud_01M8XJJ2ZS9TVDP023DET9HAC5",
+      "ts": "2026-12-03T09:07:55.513831Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_create",
-      "repo_id": "repo_01M8G5JA6H7GEJ9ZJPARB5KVC2",
+      "repo_id": "repo_01M8XJGV7G75RDEXM90N36VWTC",
       "work_item_id": "CB-20",
       "run_id": null,
       "detail": {
         "type": "bug",
-        "title": "Webhook retries ignore the Retry-After header"
+        "title": "Webhook retries ignore the Retry-After header",
+        "workflow": "bugfix"
       },
       "result": "ok"
     },
     {
-      "id": "aud_01M8G5KVVXNRSN39ERVRJ1NQQH",
-      "ts": "2026-11-28T04:11:34.653809Z",
+      "id": "aud_01M8XJJ2ZQ8HQNB2EMERSGDC4B",
+      "ts": "2026-12-03T09:07:55.511269Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_create",
-      "repo_id": "repo_01M8G5JA6H7GEJ9ZJPARB5KVC2",
+      "repo_id": "repo_01M8XJGV7G75RDEXM90N36VWTC",
       "work_item_id": "CB-19",
       "run_id": null,
       "detail": {
         "type": "feature",
-        "title": "Coupon stacking rules"
+        "title": "Coupon stacking rules",
+        "workflow": "automated"
       },
       "result": "ok"
     },
     {
-      "id": "aud_01M8G5KVVW7GGSNDBMEJ4VA5DD",
-      "ts": "2026-11-28T04:11:34.652301Z",
+      "id": "aud_01M8XJJ2ZNBC7YTC0KAB8WW4BP",
+      "ts": "2026-12-03T09:07:55.509245Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "server_settings",
@@ -95,14 +97,14 @@
       "result": "ok"
     },
     {
-      "id": "aud_01M8G5JP5TXEXDKH7TVZQQE763",
-      "ts": "2026-11-28T04:10:56.058279Z",
+      "id": "aud_01M8XJH81RA98ZR7DYXY4N5HN7",
+      "ts": "2026-12-03T09:07:27.928092Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_gate",
-      "repo_id": "repo_01M8G5JAAJ31PA9VCC7XY9PSG2",
+      "repo_id": "repo_01M8XJGVADFP9S1CWBFKJ1GF6D",
       "work_item_id": "CB-16",
-      "run_id": "run_01M8G5JDWX5H675RMA2N5H6TNF",
+      "run_id": "run_01M8XJGZ56E43XK6N7ZA3XGSC9",
       "detail": {
         "step_id": "clarify-gate",
         "choice": "approve",
@@ -111,78 +113,14 @@
       "result": "ok"
     },
     {
-      "id": "aud_01M8G5JNMAR54BFR2QSCXVG5S1",
-      "ts": "2026-11-28T04:10:55.498750Z",
+      "id": "aud_01M8XJH7JAHEP5MBMBTRPX3TSS",
+      "ts": "2026-12-03T09:07:27.434980Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_gate",
-      "repo_id": "repo_01M8G5JA6H7GEJ9ZJPARB5KVC2",
-      "work_item_id": "CB-8",
-      "run_id": "run_01M8G5JC9FM2Y98E5ZM5BMGTV6",
-      "detail": {
-        "step_id": "clarify-gate",
-        "choice": "approve",
-        "note": "Clarifications match what finance asked for."
-      },
-      "result": "ok"
-    },
-    {
-      "id": "aud_01M8G5JMR721J9PT3VQ50VA9SE",
-      "ts": "2026-11-28T04:10:54.599433Z",
-      "actor_id": "local",
-      "actor_name": "local",
-      "action": "work_item_gate",
-      "repo_id": "repo_01M8G5JA6H7GEJ9ZJPARB5KVC2",
-      "work_item_id": "CB-4",
-      "run_id": "run_01M8G5JB922R8FK7HQASYQ2T5Q",
-      "detail": {
-        "step_id": "clarify-gate",
-        "choice": "approve",
-        "note": "Clarifications match what finance asked for."
-      },
-      "result": "ok"
-    },
-    {
-      "id": "aud_01M8G5JMHX3Y6JJJEVAAJK4H1X",
-      "ts": "2026-11-28T04:10:54.397711Z",
-      "actor_id": "local",
-      "actor_name": "local",
-      "action": "work_item_gate",
-      "repo_id": "repo_01M8G5JA6H7GEJ9ZJPARB5KVC2",
-      "work_item_id": "CB-3",
-      "run_id": "run_01M8G5JB0VMY3BJV1649K6P1JZ",
-      "detail": {
-        "step_id": "clarify-gate",
-        "choice": "approve",
-        "note": "Clarifications match what finance asked for."
-      },
-      "result": "ok"
-    },
-    {
-      "id": "aud_01M8G5JMBRA01SERYZCSY07C9J",
-      "ts": "2026-11-28T04:10:54.200261Z",
-      "actor_id": "local",
-      "actor_name": "local",
-      "action": "work_item_gate",
-      "repo_id": "repo_01M8G5JA6H7GEJ9ZJPARB5KVC2",
-      "work_item_id": "CB-1",
-      "run_id": "run_01M8G5JAGNDPZPXYD84R94C8A1",
-      "detail": {
-        "step_id": "clarify-gate",
-        "choice": "approve",
-        "note": "Clarifications match what finance asked for."
-      },
-      "result": "ok"
-    },
-    {
-      "id": "aud_01M8G5JKT535RE0KFMFFMSM4TJ",
-      "ts": "2026-11-28T04:10:53.637571Z",
-      "actor_id": "local",
-      "actor_name": "local",
-      "action": "work_item_gate",
-      "repo_id": "repo_01M8G5JA6H7GEJ9ZJPARB5KVC2",
+      "repo_id": "repo_01M8XJGV7G75RDEXM90N36VWTC",
       "work_item_id": "CB-12",
-      "run_id": "run_01M8G5JDATHWE6YYQRYWB7CBSX",
+      "run_id": "run_01M8XJGYH26MWZ5Q1HGSEB3CMP",
       "detail": {
         "step_id": "clarify-gate",
         "choice": "approve",
@@ -191,14 +129,46 @@
       "result": "ok"
     },
     {
-      "id": "aud_01M8G5JJCZT1NFZ1K1QW4G4HP3",
-      "ts": "2026-11-28T04:10:52.191710Z",
+      "id": "aud_01M8XJH5Y7VA73NYRTF0MZDBNF",
+      "ts": "2026-12-03T09:07:25.767492Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_gate",
-      "repo_id": "repo_01M8G5JA6H7GEJ9ZJPARB5KVC2",
+      "repo_id": "repo_01M8XJGV7G75RDEXM90N36VWTC",
+      "work_item_id": "CB-8",
+      "run_id": "run_01M8XJGXCEV4PK8FK8700Q68BG",
+      "detail": {
+        "step_id": "clarify-gate",
+        "choice": "approve",
+        "note": "Clarifications match what finance asked for."
+      },
+      "result": "ok"
+    },
+    {
+      "id": "aud_01M8XJH5F1TTJDQQE2X2SEWEXQ",
+      "ts": "2026-12-03T09:07:25.281777Z",
+      "actor_id": "local",
+      "actor_name": "local",
+      "action": "work_item_gate",
+      "repo_id": "repo_01M8XJGV7G75RDEXM90N36VWTC",
+      "work_item_id": "CB-3",
+      "run_id": "run_01M8XJGW0KYQTT6RE8421TFCAS",
+      "detail": {
+        "step_id": "clarify-gate",
+        "choice": "approve",
+        "note": "Clarifications match what finance asked for."
+      },
+      "result": "ok"
+    },
+    {
+      "id": "aud_01M8XJH531E8YGTWVXXB04H7RY",
+      "ts": "2026-12-03T09:07:24.897741Z",
+      "actor_id": "local",
+      "actor_name": "local",
+      "action": "work_item_gate",
+      "repo_id": "repo_01M8XJGV7G75RDEXM90N36VWTC",
       "work_item_id": "CB-13",
-      "run_id": "run_01M8G5JDK7075KK19EM2E36DVY",
+      "run_id": "run_01M8XJGYVDC1Q3Z6PD81X4ZAAY",
       "detail": {
         "step_id": "review-assessment",
         "choice": "approve",
@@ -207,14 +177,46 @@
       "result": "ok"
     },
     {
-      "id": "aud_01M8G5JJ0JETDNBPC6G1Z73MC4",
-      "ts": "2026-11-28T04:10:51.794081Z",
+      "id": "aud_01M8XJH4ZM9FMHXYR995BZWPZ9",
+      "ts": "2026-12-03T09:07:24.788278Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_gate",
-      "repo_id": "repo_01M8G5JA6H7GEJ9ZJPARB5KVC2",
+      "repo_id": "repo_01M8XJGV7G75RDEXM90N36VWTC",
+      "work_item_id": "CB-4",
+      "run_id": "run_01M8XJGW98KZ83F6ZBPE0919AC",
+      "detail": {
+        "step_id": "clarify-gate",
+        "choice": "approve",
+        "note": "Clarifications match what finance asked for."
+      },
+      "result": "ok"
+    },
+    {
+      "id": "aud_01M8XJH445D09NFGNF9Z1A9K7S",
+      "ts": "2026-12-03T09:07:23.909636Z",
+      "actor_id": "local",
+      "actor_name": "local",
+      "action": "work_item_gate",
+      "repo_id": "repo_01M8XJGV7G75RDEXM90N36VWTC",
+      "work_item_id": "CB-1",
+      "run_id": "run_01M8XJGVG9PSR2F67MJFHTFGTQ",
+      "detail": {
+        "step_id": "clarify-gate",
+        "choice": "approve",
+        "note": "Clarifications match what finance asked for."
+      },
+      "result": "ok"
+    },
+    {
+      "id": "aud_01M8XJH32XWNXRGAY60PGGB5XF",
+      "ts": "2026-12-03T09:07:22.845027Z",
+      "actor_id": "local",
+      "actor_name": "local",
+      "action": "work_item_gate",
+      "repo_id": "repo_01M8XJGV7G75RDEXM90N36VWTC",
       "work_item_id": "CB-9",
-      "run_id": "run_01M8G5JCH74JPJ7GDP7W2X1ZQX",
+      "run_id": "run_01M8XJGXN8ZP0QZT4XXVFVZ7JP",
       "detail": {
         "step_id": "review-assessment",
         "choice": "approve",
@@ -223,30 +225,14 @@
       "result": "ok"
     },
     {
-      "id": "aud_01M8G5JH7CGT95ZVR47C5VWYYF",
-      "ts": "2026-11-28T04:10:50.988908Z",
+      "id": "aud_01M8XJH1BCDWMZ0V5R34B4B15C",
+      "ts": "2026-12-03T09:07:21.068989Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_gate",
-      "repo_id": "repo_01M8G5JA6H7GEJ9ZJPARB5KVC2",
-      "work_item_id": "CB-5",
-      "run_id": "run_01M8G5JBH7EC8MJQ84VHNKST48",
-      "detail": {
-        "step_id": "review-assessment",
-        "choice": "approve",
-        "note": "Root cause makes sense; go ahead."
-      },
-      "result": "ok"
-    },
-    {
-      "id": "aud_01M8G5JG968736BB66BBHWBDY4",
-      "ts": "2026-11-28T04:10:50.022978Z",
-      "actor_id": "local",
-      "actor_name": "local",
-      "action": "work_item_gate",
-      "repo_id": "repo_01M8G5JA6H7GEJ9ZJPARB5KVC2",
+      "repo_id": "repo_01M8XJGV7G75RDEXM90N36VWTC",
       "work_item_id": "CB-2",
-      "run_id": "run_01M8G5JARWJZVS5CH1EKV30NPC",
+      "run_id": "run_01M8XJGVRZA4VYEPVRAT0XXH58",
       "detail": {
         "step_id": "review-assessment",
         "choice": "approve",
@@ -255,466 +241,499 @@
       "result": "ok"
     },
     {
-      "id": "aud_01M8G5JEPCB2E37BDZ9PWHDG8P",
-      "ts": "2026-11-28T04:10:48.396355Z",
+      "id": "aud_01M8XJH10W6A8F55ZHZBBDG91V",
+      "ts": "2026-12-03T09:07:20.732314Z",
+      "actor_id": "local",
+      "actor_name": "local",
+      "action": "work_item_gate",
+      "repo_id": "repo_01M8XJGV7G75RDEXM90N36VWTC",
+      "work_item_id": "CB-5",
+      "run_id": "run_01M8XJGWHX089XHVWEXS1VT2X8",
+      "detail": {
+        "step_id": "review-assessment",
+        "choice": "approve",
+        "note": "Root cause makes sense; go ahead."
+      },
+      "result": "ok"
+    },
+    {
+      "id": "aud_01M8XJGZVK977YAV3W54SDE98Z",
+      "ts": "2026-12-03T09:07:19.539129Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_abort",
-      "repo_id": "repo_01M8G5JA6H7GEJ9ZJPARB5KVC2",
+      "repo_id": "repo_01M8XJGV7G75RDEXM90N36VWTC",
       "work_item_id": "CB-11",
-      "run_id": "run_01M8G5JD2XAC0XHKY5NE3WJZ96",
+      "run_id": "run_01M8XJGY82MYV2T0N5Y3E5PP76",
       "detail": {
         "reason": "Superseded: finance moved to the PDF and CSV exports, no customer still uses XML."
       },
       "result": "ok"
     },
     {
-      "id": "aud_01M8G5JEA7WKNK78AT73DWZ2VD",
-      "ts": "2026-11-28T04:10:48.007168Z",
+      "id": "aud_01M8XJGZM9F9JF3DDCVCYVWNVD",
+      "ts": "2026-12-03T09:07:19.305245Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_create",
-      "repo_id": "repo_01M8G5JAAJ31PA9VCC7XY9PSG2",
+      "repo_id": "repo_01M8XJGVADFP9S1CWBFKJ1GF6D",
       "work_item_id": "CB-18",
       "run_id": null,
       "detail": {
         "type": "feature",
-        "title": "Apple Pay on the checkout page"
+        "title": "Apple Pay on the checkout page",
+        "workflow": "automated"
       },
       "result": "ok"
     },
     {
-      "id": "aud_01M8G5JE9C05X1K84677YY7RKP",
-      "ts": "2026-11-28T04:10:47.980114Z",
+      "id": "aud_01M8XJGZKNK067J5MY6Q1JH7W2",
+      "ts": "2026-12-03T09:07:19.285565Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_start",
-      "repo_id": "repo_01M8G5JAAJ31PA9VCC7XY9PSG2",
+      "repo_id": "repo_01M8XJGVADFP9S1CWBFKJ1GF6D",
       "work_item_id": "CB-17",
-      "run_id": "run_01M8G5JE53R9M77SEB52XY0X8Z",
+      "run_id": "run_01M8XJGZFV03496H8P3HCG0PGJ",
       "detail": {},
       "result": "ok"
     },
     {
-      "id": "aud_01M8G5JE13Y5FBB6VTT36F6WY5",
-      "ts": "2026-11-28T04:10:47.715821Z",
+      "id": "aud_01M8XJGZANYSFF2A261PGZ48XY",
+      "ts": "2026-12-03T09:07:18.997687Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_create",
-      "repo_id": "repo_01M8G5JAAJ31PA9VCC7XY9PSG2",
+      "repo_id": "repo_01M8XJGVADFP9S1CWBFKJ1GF6D",
       "work_item_id": "CB-17",
       "run_id": null,
       "detail": {
         "type": "bug",
-        "title": "3-D Secure challenge times out on Safari"
+        "title": "3-D Secure challenge times out on Safari",
+        "workflow": "bugfix"
       },
       "result": "ok"
     },
     {
-      "id": "aud_01M8G5JE0KDH5N6NTT4XCZJZHY",
-      "ts": "2026-11-28T04:10:47.699126Z",
+      "id": "aud_01M8XJGZ9ZGZSD8SAQGTYS08ZW",
+      "ts": "2026-12-03T09:07:18.975506Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_start",
-      "repo_id": "repo_01M8G5JAAJ31PA9VCC7XY9PSG2",
+      "repo_id": "repo_01M8XJGVADFP9S1CWBFKJ1GF6D",
       "work_item_id": "CB-16",
-      "run_id": "run_01M8G5JDWX5H675RMA2N5H6TNF",
+      "run_id": "run_01M8XJGZ56E43XK6N7ZA3XGSC9",
       "detail": {},
       "result": "ok"
     },
     {
-      "id": "aud_01M8G5JDSGC5G3Z2NQ1D64S7BH",
-      "ts": "2026-11-28T04:10:47.472981Z",
+      "id": "aud_01M8XJGZ16GMGP5FSARKH8FMBX",
+      "ts": "2026-12-03T09:07:18.694926Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_create",
-      "repo_id": "repo_01M8G5JAAJ31PA9VCC7XY9PSG2",
+      "repo_id": "repo_01M8XJGVADFP9S1CWBFKJ1GF6D",
       "work_item_id": "CB-16",
       "run_id": null,
       "detail": {
         "type": "feature",
-        "title": "SEPA mandate management"
+        "title": "SEPA mandate management",
+        "workflow": "automated"
       },
       "result": "ok"
     },
     {
-      "id": "aud_01M8G5JDSDZR36X96GXEYJQW4R",
-      "ts": "2026-11-28T04:10:47.469981Z",
+      "id": "aud_01M8XJGZ12RW9PYVBEGZVB8EBS",
+      "ts": "2026-12-03T09:07:18.690823Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_create",
-      "repo_id": "repo_01M8G5JA6H7GEJ9ZJPARB5KVC2",
+      "repo_id": "repo_01M8XJGV7G75RDEXM90N36VWTC",
       "work_item_id": "CB-15",
       "run_id": null,
       "detail": {
         "type": "bug",
-        "title": "Timezone drift in billing period end dates"
+        "title": "Timezone drift in billing period end dates",
+        "workflow": "bugfix"
       },
       "result": "ok"
     },
     {
-      "id": "aud_01M8G5JDRJGJ52JEHDG5QJ5JRT",
-      "ts": "2026-11-28T04:10:47.442097Z",
+      "id": "aud_01M8XJGZ06EF7CYMSK5HKZ2B2C",
+      "ts": "2026-12-03T09:07:18.662981Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_create",
-      "repo_id": "repo_01M8G5JA6H7GEJ9ZJPARB5KVC2",
+      "repo_id": "repo_01M8XJGV7G75RDEXM90N36VWTC",
       "work_item_id": "CB-14",
       "run_id": null,
       "detail": {
         "type": "feature",
-        "title": "Invoice numbering per legal entity"
+        "title": "Invoice numbering per legal entity",
+        "workflow": "automated"
       },
       "result": "ok"
     },
     {
-      "id": "aud_01M8G5JDQ1E722P9JDW9T15JJA",
-      "ts": "2026-11-28T04:10:47.393939Z",
+      "id": "aud_01M8XJGYZDSTP6BYECW15Y6TMP",
+      "ts": "2026-12-03T09:07:18.637388Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_start",
-      "repo_id": "repo_01M8G5JA6H7GEJ9ZJPARB5KVC2",
+      "repo_id": "repo_01M8XJGV7G75RDEXM90N36VWTC",
       "work_item_id": "CB-13",
-      "run_id": "run_01M8G5JDK7075KK19EM2E36DVY",
+      "run_id": "run_01M8XJGYVDC1Q3Z6PD81X4ZAAY",
       "detail": {},
       "result": "ok"
     },
     {
-      "id": "aud_01M8G5JDFJ3HYGVM16KEAW6G40",
-      "ts": "2026-11-28T04:10:47.154370Z",
+      "id": "aud_01M8XJGYPPWF4PYZ6XWJNDRG75",
+      "ts": "2026-12-03T09:07:18.358811Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_create",
-      "repo_id": "repo_01M8G5JA6H7GEJ9ZJPARB5KVC2",
+      "repo_id": "repo_01M8XJGV7G75RDEXM90N36VWTC",
       "work_item_id": "CB-13",
       "run_id": null,
       "detail": {
         "type": "bug",
-        "title": "Proration rounds down by one cent on 3-day periods"
+        "title": "Proration rounds down by one cent on 3-day periods",
+        "workflow": "bugfix"
       },
       "result": "ok"
     },
     {
-      "id": "aud_01M8G5JDERGK32XS5KFF356RFA",
-      "ts": "2026-11-28T04:10:47.128583Z",
+      "id": "aud_01M8XJGYNVFJRH538P8FN09ZEP",
+      "ts": "2026-12-03T09:07:18.331930Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_start",
-      "repo_id": "repo_01M8G5JA6H7GEJ9ZJPARB5KVC2",
+      "repo_id": "repo_01M8XJGV7G75RDEXM90N36VWTC",
       "work_item_id": "CB-12",
-      "run_id": "run_01M8G5JDATHWE6YYQRYWB7CBSX",
+      "run_id": "run_01M8XJGYH26MWZ5Q1HGSEB3CMP",
       "detail": {},
       "result": "ok"
     },
     {
-      "id": "aud_01M8G5JD7DH9AERBGQYY3MTDYX",
-      "ts": "2026-11-28T04:10:46.893101Z",
+      "id": "aud_01M8XJGYCPYVBHEJKP5C75Q3VN",
+      "ts": "2026-12-03T09:07:18.038633Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_create",
-      "repo_id": "repo_01M8G5JA6H7GEJ9ZJPARB5KVC2",
+      "repo_id": "repo_01M8XJGV7G75RDEXM90N36VWTC",
       "work_item_id": "CB-12",
       "run_id": null,
       "detail": {
         "type": "feature",
-        "title": "Partial refunds on line items"
+        "title": "Partial refunds on line items",
+        "workflow": "automated"
       },
       "result": "ok"
     },
     {
-      "id": "aud_01M8G5JD6XQKZ7QG9223WF8Y2Q",
-      "ts": "2026-11-28T04:10:46.877845Z",
+      "id": "aud_01M8XJGYC4JVY2XGPQVVKTV0KQ",
+      "ts": "2026-12-03T09:07:18.020112Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_start",
-      "repo_id": "repo_01M8G5JA6H7GEJ9ZJPARB5KVC2",
+      "repo_id": "repo_01M8XJGV7G75RDEXM90N36VWTC",
       "work_item_id": "CB-11",
-      "run_id": "run_01M8G5JD2XAC0XHKY5NE3WJZ96",
+      "run_id": "run_01M8XJGY82MYV2T0N5Y3E5PP76",
       "detail": {},
       "result": "ok"
     },
     {
-      "id": "aud_01M8G5JCZGEKT04DZZNQ1N6W3Y",
-      "ts": "2026-11-28T04:10:46.640020Z",
+      "id": "aud_01M8XJGY3XJ1XPWGWX6PZQBV7M",
+      "ts": "2026-12-03T09:07:17.757088Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_create",
-      "repo_id": "repo_01M8G5JA6H7GEJ9ZJPARB5KVC2",
+      "repo_id": "repo_01M8XJGV7G75RDEXM90N36VWTC",
       "work_item_id": "CB-11",
       "run_id": null,
       "detail": {
         "type": "feature",
-        "title": "Legacy XML invoice export"
+        "title": "Legacy XML invoice export",
+        "workflow": "automated"
       },
       "result": "ok"
     },
     {
-      "id": "aud_01M8G5JCZ9EHN28ST0Y44Q2G4Y",
-      "ts": "2026-11-28T04:10:46.633809Z",
+      "id": "aud_01M8XJGY389JFY5RJKPH7FJ9P6",
+      "ts": "2026-12-03T09:07:17.736274Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_pause",
-      "repo_id": "repo_01M8G5JA6H7GEJ9ZJPARB5KVC2",
+      "repo_id": "repo_01M8XJGV7G75RDEXM90N36VWTC",
       "work_item_id": "CB-10",
-      "run_id": "run_01M8G5JCSVSY6CX2CM8M3BDDJR",
+      "run_id": "run_01M8XJGXY8C0H868JAH0HH0HMF",
       "detail": {},
       "result": "ok"
     },
     {
-      "id": "aud_01M8G5JCXVYCVGMVBSKD5QXJBY",
-      "ts": "2026-11-28T04:10:46.587862Z",
+      "id": "aud_01M8XJGY2HM1R87MGKBYEA9PZK",
+      "ts": "2026-12-03T09:07:17.713165Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_start",
-      "repo_id": "repo_01M8G5JA6H7GEJ9ZJPARB5KVC2",
+      "repo_id": "repo_01M8XJGV7G75RDEXM90N36VWTC",
       "work_item_id": "CB-10",
-      "run_id": "run_01M8G5JCSVSY6CX2CM8M3BDDJR",
+      "run_id": "run_01M8XJGXY8C0H868JAH0HH0HMF",
       "detail": {},
       "result": "ok"
     },
     {
-      "id": "aud_01M8G5JCP1MVP8E48XQH64HJVK",
-      "ts": "2026-11-28T04:10:46.337045Z",
+      "id": "aud_01M8XJGXT2BR2C3WADFEP4ECSW",
+      "ts": "2026-12-03T09:07:17.443078Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_create",
-      "repo_id": "repo_01M8G5JA6H7GEJ9ZJPARB5KVC2",
+      "repo_id": "repo_01M8XJGV7G75RDEXM90N36VWTC",
       "work_item_id": "CB-10",
       "run_id": null,
       "detail": {
         "type": "feature",
-        "title": "Annual plan discounts"
+        "title": "Annual plan discounts",
+        "workflow": "automated"
       },
       "result": "ok"
     },
     {
-      "id": "aud_01M8G5JCMX8KYAXRSXSCGKZM1V",
-      "ts": "2026-11-28T04:10:46.301222Z",
+      "id": "aud_01M8XJGXSH5BG03Q3W76EEM86K",
+      "ts": "2026-12-03T09:07:17.425037Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_start",
-      "repo_id": "repo_01M8G5JA6H7GEJ9ZJPARB5KVC2",
+      "repo_id": "repo_01M8XJGV7G75RDEXM90N36VWTC",
       "work_item_id": "CB-9",
-      "run_id": "run_01M8G5JCH74JPJ7GDP7W2X1ZQX",
+      "run_id": "run_01M8XJGXN8ZP0QZT4XXVFVZ7JP",
       "detail": {},
       "result": "ok"
     },
     {
-      "id": "aud_01M8G5JCDQC2581TPHF802XWCA",
-      "ts": "2026-11-28T04:10:46.071866Z",
+      "id": "aud_01M8XJGXGYFQKRD5085GRHQ7Z9",
+      "ts": "2026-12-03T09:07:17.150848Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_create",
-      "repo_id": "repo_01M8G5JA6H7GEJ9ZJPARB5KVC2",
+      "repo_id": "repo_01M8XJGV7G75RDEXM90N36VWTC",
       "work_item_id": "CB-9",
       "run_id": null,
       "detail": {
         "type": "bug",
-        "title": "Credit notes not applied to the next invoice"
+        "title": "Credit notes not applied to the next invoice",
+        "workflow": "bugfix"
       },
       "result": "ok"
     },
     {
-      "id": "aud_01M8G5JCD9R6MNMKNXE8RT9TTJ",
-      "ts": "2026-11-28T04:10:46.057473Z",
+      "id": "aud_01M8XJGXGCNH67QZ934X62TGPD",
+      "ts": "2026-12-03T09:07:17.132991Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_start",
-      "repo_id": "repo_01M8G5JA6H7GEJ9ZJPARB5KVC2",
+      "repo_id": "repo_01M8XJGV7G75RDEXM90N36VWTC",
       "work_item_id": "CB-8",
-      "run_id": "run_01M8G5JC9FM2Y98E5ZM5BMGTV6",
+      "run_id": "run_01M8XJGXCEV4PK8FK8700Q68BG",
       "detail": {},
       "result": "ok"
     },
     {
-      "id": "aud_01M8G5JC5V9YQE8Q9FZCYJXKDH",
-      "ts": "2026-11-28T04:10:45.819046Z",
+      "id": "aud_01M8XJGX88SBSRGM5F3VYEK0ND",
+      "ts": "2026-12-03T09:07:16.872243Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_create",
-      "repo_id": "repo_01M8G5JA6H7GEJ9ZJPARB5KVC2",
+      "repo_id": "repo_01M8XJGV7G75RDEXM90N36VWTC",
       "work_item_id": "CB-8",
       "run_id": null,
       "detail": {
         "type": "feature",
-        "title": "Dunning emails for failed payments"
+        "title": "Dunning emails for failed payments",
+        "workflow": "automated"
       },
       "result": "ok"
     },
     {
-      "id": "aud_01M8G5JC4SZF3E5YVFTYQKDK5P",
-      "ts": "2026-11-28T04:10:45.785169Z",
+      "id": "aud_01M8XJGX6ZG0A3ZEGM64JR3G37",
+      "ts": "2026-12-03T09:07:16.831224Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_start",
-      "repo_id": "repo_01M8G5JA6H7GEJ9ZJPARB5KVC2",
+      "repo_id": "repo_01M8XJGV7G75RDEXM90N36VWTC",
       "work_item_id": "CB-7",
-      "run_id": "run_01M8G5JC0JDB5TABF4G3SXSFGK",
+      "run_id": "run_01M8XJGX2WD6VAG54KV4CKFDNS",
       "detail": {},
       "result": "ok"
     },
     {
-      "id": "aud_01M8G5JBWY6M83AHSRE3FWVV3Y",
-      "ts": "2026-11-28T04:10:45.534503Z",
+      "id": "aud_01M8XJGWYGT996TFPFB85V9B1J",
+      "ts": "2026-12-03T09:07:16.560204Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_create",
-      "repo_id": "repo_01M8G5JA6H7GEJ9ZJPARB5KVC2",
+      "repo_id": "repo_01M8XJGV7G75RDEXM90N36VWTC",
       "work_item_id": "CB-7",
       "run_id": null,
       "detail": {
         "type": "feature",
-        "title": "Tax exemption certificates for B2B customers"
+        "title": "Tax exemption certificates for B2B customers",
+        "workflow": "automated"
       },
       "result": "ok"
     },
     {
-      "id": "aud_01M8G5JBWHXKCXWCA67FV6FPR9",
-      "ts": "2026-11-28T04:10:45.521301Z",
+      "id": "aud_01M8XJGWXQDE7MHS2VRD2YYQEP",
+      "ts": "2026-12-03T09:07:16.535433Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_start",
-      "repo_id": "repo_01M8G5JA6H7GEJ9ZJPARB5KVC2",
+      "repo_id": "repo_01M8XJGV7G75RDEXM90N36VWTC",
       "work_item_id": "CB-6",
-      "run_id": "run_01M8G5JBRQCHGPPHDF69AC2DRT",
+      "run_id": "run_01M8XJGWST6MBYZ32EADK12K2H",
       "detail": {},
       "result": "ok"
     },
     {
-      "id": "aud_01M8G5JBN5M0BCNBC47QWY6QN9",
-      "ts": "2026-11-28T04:10:45.285791Z",
+      "id": "aud_01M8XJGWP35N6WMB69GXY60K2V",
+      "ts": "2026-12-03T09:07:16.291175Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_create",
-      "repo_id": "repo_01M8G5JA6H7GEJ9ZJPARB5KVC2",
+      "repo_id": "repo_01M8XJGV7G75RDEXM90N36VWTC",
       "work_item_id": "CB-6",
       "run_id": null,
       "detail": {
         "type": "feature",
-        "title": "Multi-currency invoices"
+        "title": "Multi-currency invoices",
+        "workflow": "automated"
       },
       "result": "ok"
     },
     {
-      "id": "aud_01M8G5JBMVCGXFGK58KVVRPF5V",
-      "ts": "2026-11-28T04:10:45.275533Z",
+      "id": "aud_01M8XJGWNNS7M721DASV9ZHTSK",
+      "ts": "2026-12-03T09:07:16.277563Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_start",
-      "repo_id": "repo_01M8G5JA6H7GEJ9ZJPARB5KVC2",
+      "repo_id": "repo_01M8XJGV7G75RDEXM90N36VWTC",
       "work_item_id": "CB-5",
-      "run_id": "run_01M8G5JBH7EC8MJQ84VHNKST48",
+      "run_id": "run_01M8XJGWHX089XHVWEXS1VT2X8",
       "detail": {},
       "result": "ok"
     },
     {
-      "id": "aud_01M8G5JBDJ4TN4PPVJJ3CPECCN",
-      "ts": "2026-11-28T04:10:45.042215Z",
+      "id": "aud_01M8XJGWE2GW9CH7GXCPYVXBFY",
+      "ts": "2026-12-03T09:07:16.034469Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_create",
-      "repo_id": "repo_01M8G5JA6H7GEJ9ZJPARB5KVC2",
+      "repo_id": "repo_01M8XJGV7G75RDEXM90N36VWTC",
       "work_item_id": "CB-5",
       "run_id": null,
       "detail": {
         "type": "bug",
-        "title": "Duplicate refund when the Stripe webhook is retried"
+        "title": "Duplicate refund when the Stripe webhook is retried",
+        "workflow": "bugfix"
       },
       "result": "ok"
     },
     {
-      "id": "aud_01M8G5JBD407GVAT16ZTH0ZEY0",
-      "ts": "2026-11-28T04:10:45.028954Z",
+      "id": "aud_01M8XJGWDM6FWFTAE3991BXM9G",
+      "ts": "2026-12-03T09:07:16.020472Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_start",
-      "repo_id": "repo_01M8G5JA6H7GEJ9ZJPARB5KVC2",
+      "repo_id": "repo_01M8XJGV7G75RDEXM90N36VWTC",
       "work_item_id": "CB-4",
-      "run_id": "run_01M8G5JB922R8FK7HQASYQ2T5Q",
+      "run_id": "run_01M8XJGW98KZ83F6ZBPE0919AC",
       "detail": {},
       "result": "ok"
     },
     {
-      "id": "aud_01M8G5JB57FM7MK0DHCK393A1B",
-      "ts": "2026-11-28T04:10:44.775297Z",
+      "id": "aud_01M8XJGW537BQQV2FGV8JXM68W",
+      "ts": "2026-12-03T09:07:15.747033Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_create",
-      "repo_id": "repo_01M8G5JA6H7GEJ9ZJPARB5KVC2",
+      "repo_id": "repo_01M8XJGV7G75RDEXM90N36VWTC",
       "work_item_id": "CB-4",
       "run_id": null,
       "detail": {
         "type": "feature",
-        "title": "Usage-based billing for API calls"
+        "title": "Usage-based billing for API calls",
+        "workflow": "automated"
       },
       "result": "ok"
     },
     {
-      "id": "aud_01M8G5JB4SYJRN6DN3N7BXMTV0",
-      "ts": "2026-11-28T04:10:44.761241Z",
+      "id": "aud_01M8XJGW4K9B0ZXYAEQSJZ8JV9",
+      "ts": "2026-12-03T09:07:15.731900Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_start",
-      "repo_id": "repo_01M8G5JA6H7GEJ9ZJPARB5KVC2",
+      "repo_id": "repo_01M8XJGV7G75RDEXM90N36VWTC",
       "work_item_id": "CB-3",
-      "run_id": "run_01M8G5JB0VMY3BJV1649K6P1JZ",
+      "run_id": "run_01M8XJGW0KYQTT6RE8421TFCAS",
       "detail": {},
       "result": "ok"
     },
     {
-      "id": "aud_01M8G5JAWVE4E91D39G6M24Q0M",
-      "ts": "2026-11-28T04:10:44.507016Z",
+      "id": "aud_01M8XJGVWZFMXYPSFHNGTKJKC3",
+      "ts": "2026-12-03T09:07:15.487073Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_create",
-      "repo_id": "repo_01M8G5JA6H7GEJ9ZJPARB5KVC2",
+      "repo_id": "repo_01M8XJGV7G75RDEXM90N36VWTC",
       "work_item_id": "CB-3",
       "run_id": null,
       "detail": {
         "type": "feature",
-        "title": "Webhook signature verification (HMAC-SHA256)"
+        "title": "Webhook signature verification (HMAC-SHA256)",
+        "workflow": "automated"
       },
       "result": "ok"
     },
     {
-      "id": "aud_01M8G5JAWGRG5TP9GDQV64D70X",
-      "ts": "2026-11-28T04:10:44.496494Z",
+      "id": "aud_01M8XJGVWMFGJXWYF3FD6C229X",
+      "ts": "2026-12-03T09:07:15.476083Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_start",
-      "repo_id": "repo_01M8G5JA6H7GEJ9ZJPARB5KVC2",
+      "repo_id": "repo_01M8XJGV7G75RDEXM90N36VWTC",
       "work_item_id": "CB-2",
-      "run_id": "run_01M8G5JARWJZVS5CH1EKV30NPC",
+      "run_id": "run_01M8XJGVRZA4VYEPVRAT0XXH58",
       "detail": {},
       "result": "ok"
     },
     {
-      "id": "aud_01M8G5JAND73J5YKDES4MV3XVT",
-      "ts": "2026-11-28T04:10:44.269689Z",
+      "id": "aud_01M8XJGVNCWHV3JT5WTNFYMK5N",
+      "ts": "2026-12-03T09:07:15.244834Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_create",
-      "repo_id": "repo_01M8G5JA6H7GEJ9ZJPARB5KVC2",
+      "repo_id": "repo_01M8XJGV7G75RDEXM90N36VWTC",
       "work_item_id": "CB-2",
       "run_id": null,
       "detail": {
         "type": "bug",
-        "title": "Invoice PDF shows the wrong VAT total for EU customers"
+        "title": "Invoice PDF shows the wrong VAT total for EU customers",
+        "workflow": "bugfix"
       },
       "result": "ok"
     },
     {
-      "id": "aud_01M8G5JAN1RRME8QXMRSKZK8W5",
-      "ts": "2026-11-28T04:10:44.257769Z",
+      "id": "aud_01M8XJGVN0PYZJWHRSW8RA383V",
+      "ts": "2026-12-03T09:07:15.232627Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_start",
-      "repo_id": "repo_01M8G5JA6H7GEJ9ZJPARB5KVC2",
+      "repo_id": "repo_01M8XJGV7G75RDEXM90N36VWTC",
       "work_item_id": "CB-1",
-      "run_id": "run_01M8G5JAGNDPZPXYD84R94C8A1",
+      "run_id": "run_01M8XJGVG9PSR2F67MJFHTFGTQ",
       "detail": {},
       "result": "ok"
     }
   ],
-  "next": "aud_01M8G5JAN1RRME8QXMRSKZK8W5"
+  "next": "aud_01M8XJGVN0PYZJWHRSW8RA383V"
 }

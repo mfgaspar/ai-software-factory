@@ -3,7 +3,6 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { http, HttpResponse } from 'msw'
 import { demoServer, renderApp } from '@/test/render'
-import { formatUsd } from '@/shell/format'
 import { DEMO_URL, fixtures } from '@/test/msw/handlers'
 import { server } from '@/test/msw/server'
 import { parseRange } from '../dateRange'
@@ -31,16 +30,27 @@ function mockViewport(mobile: boolean, width = mobile ? 390 : 1440) {
 afterEach(() => vi.restoreAllMocks())
 
 describe('AppShell (desktop)', () => {
-  it('shows the server and project switchers and the spend from the fixtures', async () => {
-    renderApp(null, { route: '/p/billing-engine-v2' })
+  it('shows the server and project switchers, Audit and Config, and no total spend', async () => {
+    const user = userEvent.setup()
+    const { router } = renderApp(null, { route: '/p/billing-engine-v2' })
     expect(await screen.findByRole('button', { name: 'Server: compose demo' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Project: billing-engine-v2' })).toBeInTheDocument()
-    expect(await screen.findByTestId('total-spend')).toHaveTextContent(formatUsd(fixtures.dashboard.spend_usd))
-    expect(screen.getByRole('link', { name: 'Compose Build' })).toHaveAttribute('href', '/p/billing-engine-v2')
-    expect(screen.getByRole('link', { name: 'Workflows' })).toHaveAttribute('href', '/p/billing-engine-v2/workflows')
-    expect(screen.getByRole('link', { name: /New Feature \/ Bug/ })).toHaveAttribute('href', '/p/billing-engine-v2/new')
+    expect(screen.queryByTestId('total-spend')).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Compose Build' })).toHaveAttribute('href', '/')
+    expect(screen.getByRole('link', { name: 'Audit' })).toHaveAttribute('href', '/audit')
+    expect(screen.queryByRole('link', { name: 'Workflows' })).not.toBeInTheDocument()
+    expect(await screen.findByRole('link', { name: /New Feature \/ Bug/ })).toHaveAttribute('href', '/p/billing-engine-v2/new')
     // The dashboard rendered inside the shell.
     expect(await screen.findByRole('heading', { level: 1, name: 'billing-engine-v2' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Config' }))
+    const config = await screen.findByRole('menu')
+    expect(within(config).getAllByRole('menuitem').map((i) => i.textContent)).toEqual([
+      'Workflows',
+      'Project settings',
+      'Server settings',
+    ])
+    await user.click(within(config).getByRole('menuitem', { name: 'Workflows' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/p/billing-engine-v2/workflows'))
   })
 
   it('lists both projects with their needs-attention counts and switches project', async () => {
@@ -108,9 +118,31 @@ describe('AppShell (desktop)', () => {
     expect(await screen.findByRole('button', { name: 'Account: Bea Costa' })).toBeInTheDocument()
   })
 
-  it('redirects / to the first project', async () => {
+  it('opens on the project list and goes into a project from it', async () => {
+    const user = userEvent.setup()
     const { router } = renderApp(null, { route: '/' })
-    await waitFor(() => expect(router.state.location.pathname).toBe('/p/billing-engine-v2'))
+    expect(await screen.findByRole('heading', { level: 1, name: 'Projects' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Project: all projects' })).toBeInTheDocument()
+    const list = screen.getByRole('list', { name: 'Projects' })
+    expect(within(list).getAllByRole('article').map((a) => a.getAttribute('aria-label'))).toEqual([
+      'billing-engine-v2',
+      'payments-api',
+    ])
+    // A project screen is project-scoped: no New Feature / Bug on the list.
+    expect(screen.queryByRole('link', { name: /New Feature \/ Bug/ })).not.toBeInTheDocument()
+    await user.click(within(list).getByRole('link', { name: 'Open payments-api' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/p/payments-api'))
+    // The breadcrumb leads back to the list.
+    await user.click(within(await screen.findByRole('navigation', { name: 'Breadcrumb' })).getByRole('link', { name: 'Projects' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/'))
+  })
+
+  it('goes to the project list from the project switcher', async () => {
+    const user = userEvent.setup()
+    const { router } = renderApp(null, { route: '/p/billing-engine-v2' })
+    await user.click(await screen.findByRole('button', { name: 'Project: billing-engine-v2' }))
+    await user.click(within(await screen.findByRole('menu')).getByRole('menuitem', { name: /All projects/ }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/'))
   })
 
   it('sends people without a server to /connect', async () => {
@@ -120,7 +152,7 @@ describe('AppShell (desktop)', () => {
 })
 
 describe('AppShell (narrow desktop, under 1200 px)', () => {
-  it('folds Workflows / Audit / Settings into More and shortens the New button', async () => {
+  it('folds Audit into the Config menu (More) and shortens the New button', async () => {
     mockViewport(false, 1024)
     const user = userEvent.setup()
     const { router } = renderApp(null, { route: '/p/billing-engine-v2?since=30d' })
@@ -133,7 +165,12 @@ describe('AppShell (narrow desktop, under 1200 px)', () => {
 
     await user.click(screen.getByRole('button', { name: 'More' }))
     const menu = await screen.findByRole('menu')
-    expect(within(menu).getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['Workflows', 'Audit', 'Settings'])
+    expect(within(menu).getAllByRole('menuitem').map((i) => i.textContent)).toEqual([
+      'Audit',
+      'Workflows',
+      'Project settings',
+      'Server settings',
+    ])
     await user.click(within(menu).getByRole('menuitem', { name: 'Audit' }))
     await waitFor(() => expect(router.state.location.pathname).toBe('/audit'))
     expect(router.state.location.search).toBe('?since=30d')

@@ -4,7 +4,16 @@ import { useId, useMemo, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useCan } from '@/api/access'
 import { useCreateWorkItem, useEditWorkItem, useRepoSettings, useWorkflow, useWorkflows } from '@/api/queries'
-import type { Engine, NewWorkItemBody, Priority, StartMode, WorkItem, WorkItemInputs, WorkItemType } from '@/api/types'
+import type {
+  Engine,
+  NewWorkItemBody,
+  Priority,
+  StartMode,
+  WorkflowSummary,
+  WorkItem,
+  WorkItemInputs,
+  WorkItemType,
+} from '@/api/types'
 import { useDateRange } from '@/shell/dateRange'
 import { projectPath } from '@/shell/format'
 import {
@@ -66,19 +75,27 @@ export function WorkItemForm({ repo, item }: WorkItemFormProps) {
   const [priority, setPriority] = useState<Priority>(item?.priority ?? 'P2')
   const [startMode, setStartMode] = useState<StartMode>(item?.start_mode ?? 'manual')
   const [inputs, setInputs] = useState<WorkItemInputs>(item?.inputs ?? {})
+  /** Null: follow the type's default workflow. */
+  const [picked, setPicked] = useState<string | null>(
+    item && item.workflow !== TYPE_META[item.type].workflow ? item.workflow : null,
+  )
   const [errors, setErrors] = useState<Errors>({})
   const [pending, setPending] = useState<'queue' | 'start' | 'save' | null>(null)
 
   const meta = TYPE_META[type]
-  const workflowName = workflows.data?.find((w) => w.id === meta.workflow)?.name ?? meta.workflowName
-  const definition = useWorkflow(repo, meta.workflow)
+  const workflow = picked ?? meta.workflow
+  const choices = useMemo(() => workflowChoices(workflows.data, meta.workflow, picked), [workflows.data, meta.workflow, picked])
+  const workflowName = choices.find((w) => w.id === workflow)?.name ?? (workflow === meta.workflow ? meta.workflowName : workflow)
+  const definition = useWorkflow(repo, workflow)
   const declared: PipelineInput[] = useMemo(() => {
     const defined = definition.data?.definition.inputs
-    if (!defined) return FALLBACK_INPUTS[type]
+    if (!defined) return workflow === meta.workflow ? FALLBACK_INPUTS[type] : []
     return PIPELINE_INPUTS.map((p) => p.key).filter((k) => k in defined)
-  }, [definition.data, type])
+  }, [definition.data, type, workflow, meta.workflow])
 
-  const noTestCommand = type === 'bug' && settings.isSuccess && !settings.data.test_command?.trim()
+  // The workflow runs the repo's tests (it declares test_command): the server refuses to start it without one.
+  const runsTests = definition.data ? 'test_command' in definition.data.definition.inputs : workflow === 'bugfix'
+  const noTestCommand = runsTests && settings.isSuccess && !settings.data.test_command?.trim()
   const defaultEngine = settings.data?.default_engine
   const startBlocked = !access.allowed ? access.reason : noTestCommand ? NO_TEST_COMMAND : null
 
@@ -102,6 +119,7 @@ export function WorkItemForm({ repo, item }: WorkItemFormProps) {
       priority,
       start_mode: startMode,
       engine,
+      ...(workflow !== meta.workflow || item ? { workflow } : {}),
       ...(declared.length ? { inputs: sent } : {}),
     }
   }
@@ -168,8 +186,28 @@ export function WorkItemForm({ repo, item }: WorkItemFormProps) {
             <ToggleGroupItem value="feature">Feature</ToggleGroupItem>
             <ToggleGroupItem value="bug">Bug</ToggleGroupItem>
           </ToggleGroup>
-          <TypeHelper type={type} workflowName={workflowName} />
+          <TypeHelper type={type} />
         </div>
+
+        <Field
+          label="Workflow"
+          hint={choices.find((w) => w.id === workflow)?.description?.trim() || undefined}
+        >
+          <Select value={workflow} onValueChange={(v) => setPicked(v === meta.workflow ? null : v)}>
+            <SelectTrigger>
+              <span className="truncate">
+                {workflowName} <span className="font-mono text-xs text-muted">({workflow})</span>
+              </span>
+            </SelectTrigger>
+            <SelectContent>
+              {choices.map((w) => (
+                <SelectItem key={w.id} value={w.id}>
+                  {w.name} <span className="font-mono text-xs text-muted">({w.id}){w.id === meta.workflow ? ' · default' : ''}</span>
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </Field>
 
         {noTestCommand && <NoTestCommandCallout repo={repo} />}
 
@@ -259,7 +297,7 @@ export function WorkItemForm({ repo, item }: WorkItemFormProps) {
             </p>
             {declared.length === 0 ? (
               <p className="text-xs text-muted">
-                The <span className="font-mono">{meta.workflow}</span> workflow takes no switches.
+                The <span className="font-mono">{workflow}</span> workflow takes no switches.
               </p>
             ) : (
               PIPELINE_INPUTS.filter((p) => declared.includes(p.key)).map((p) => (
@@ -306,12 +344,12 @@ export function WorkItemForm({ repo, item }: WorkItemFormProps) {
   )
 }
 
-/** Branch label and workflow for the chosen type, crossfading on change. */
-function TypeHelper({ type, workflowName }: { type: WorkItemType; workflowName: string }) {
+/** Branch label for the chosen type, crossfading on change. */
+function TypeHelper({ type }: { type: WorkItemType }) {
   const reduce = useReducedMotion()
   const meta = TYPE_META[type]
   return (
-    <div className="min-h-10" aria-live="polite">
+    <div aria-live="polite">
       <AnimatePresence mode="wait" initial={false}>
         <motion.p
           key={type}
@@ -323,15 +361,33 @@ function TypeHelper({ type, workflowName }: { type: WorkItemType; workflowName: 
           className="text-xs text-muted"
         >
           Branch label <code className="rounded-sm bg-neutral-tint px-1 font-mono text-ink">{meta.prefix}</code> ·
-          workflow <span className="font-semibold text-ink">{workflowName}</span>{' '}
-          <span className="font-mono">({meta.workflow})</span>
-          <br />
-          Branches follow compose&apos;s <span className="font-mono">NNN-name</span> scheme; the prefix is a label.
+          branches follow compose&apos;s <span className="font-mono">NNN-name</span> scheme; the prefix is a label.
         </motion.p>
       </AnimatePresence>
     </div>
   )
 }
+
+/**
+ * The workflows a work item can run: the server's `work_item` ones (an older server doesn't say,
+ * so only the type's default), with the default first and a picked one kept even if not listed.
+ */
+export function workflowChoices(
+  all: WorkflowSummary[] | undefined,
+  fallback: string,
+  picked: string | null,
+): Pick<WorkflowSummary, 'id' | 'name' | 'description'>[] {
+  const listed = (all ?? []).filter((w) => !w.error && (w.work_item ?? w.id === fallback))
+  const ids = new Set(listed.map((w) => w.id))
+  const out: Pick<WorkflowSummary, 'id' | 'name' | 'description'>[] = [...listed]
+  if (!ids.has(fallback)) out.unshift({ id: fallback, name: TYPE_META_NAME[fallback] ?? fallback, description: '' })
+  if (picked && !ids.has(picked) && picked !== fallback) out.push({ id: picked, name: picked, description: '' })
+  return out.sort((a, b) => (a.id === fallback ? -1 : b.id === fallback ? 1 : 0))
+}
+
+const TYPE_META_NAME: Record<string, string> = Object.fromEntries(
+  Object.values(TYPE_META).map((m) => [m.workflow, m.workflowName]),
+)
 
 function NoTestCommandCallout({ repo }: { repo: string }) {
   return (

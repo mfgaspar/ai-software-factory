@@ -26,15 +26,19 @@ router = APIRouter(prefix="/repos/{repo}/work-items", tags=["work items"])
 
 
 class NewWorkItem(BaseModel):
-    type: ItemType = Field(description="`feature` runs `automated`; `bug` runs `bugfix`.")
+    type: ItemType = Field(description="By default a `feature` runs `automated`, a `bug` `bugfix`.")
     title: str
     spec: str = Field(description="What to build, or the bug report.")
     priority: Priority = "P2"
     start_mode: StartMode = Field("manual", description="`auto` lets the scheduler start it.")
     engine: EngineName = "auto"
+    workflow: str | None = Field(
+        None,
+        description="A work-item workflow of the repo (`work_item: true` in"
+        " `GET /repos/{repo}/workflows`); default: the type's. 422 for any other.",
+    )
     inputs: dict[str, Any] = Field(
-        default_factory=dict,
-        description="Workflow switches: with_constitution, with_checklist, skip_clarify.",
+        default_factory=dict, description="Workflow switches: with_checklist."
     )
     start: bool = Field(False, description="Start it right after creating it.")
 
@@ -46,6 +50,9 @@ class EditWorkItem(BaseModel):
     priority: Priority | None = None
     start_mode: StartMode | None = None
     engine: EngineName | None = None
+    workflow: str | None = Field(
+        None, description="A work-item workflow of the repo; 422 for any other."
+    )
     inputs: dict[str, Any] | None = None
 
 
@@ -76,10 +83,14 @@ def _invalid(exc: ValueError) -> HTTPException:
     return HTTPException(422, str(exc))
 
 
+def _shown(server: S, item: WorkItem) -> dict[str, Any]:
+    return service.view(server.db, server.home, item, sample_data=server.config.server.sample_data)
+
+
 def _view(server: S, item_id: str) -> dict[str, Any]:
     fresh = service.get(server.db, item_id)
     assert fresh is not None
-    return service.view(server.db, server.home, fresh)
+    return _shown(server, fresh)
 
 
 def _audit(
@@ -120,7 +131,7 @@ def list_items(
             continue
         if needle and needle not in item.id.lower() and needle not in item.title.lower():
             continue
-        shown = service.view(server.db, server.home, item)
+        shown = _shown(server, item)
         if status is None or shown["status"] == status:
             out.append(shown)
     return out
@@ -147,11 +158,14 @@ async def create_item(repo: str, body: NewWorkItem, server: S, p: P) -> dict[str
         item = service.create(
             server.db, found, by=_by(p), type=body.type, title=body.title, spec=body.spec,
             priority=body.priority, start_mode=body.start_mode, engine=body.engine,
-            inputs=body.inputs,
+            workflow=body.workflow, inputs=body.inputs,
         )  # fmt: skip
     except ValueError as exc:
         raise _invalid(exc) from exc
-    _audit(server, p, "create", found, item, type=item.type, title=item.title)
+    _audit(
+        server, p, "create", found, item,
+        type=item.type, title=item.title, workflow=item.workflow,
+    )  # fmt: skip
     start_error = None
     if body.start:
         start_error = await _try_start(
@@ -171,7 +185,7 @@ def get_item(repo: str, item: str, server: S, p: P) -> dict[str, Any]:
     shown = _item(server, found, item)
     entries = audit.query(server.db, repo_ids={found.id}, work_item_id=shown.id, limit=1000)
     return {
-        **service.view(server.db, server.home, shown),
+        **_shown(server, shown),
         "audit": [e.model_dump(mode="json") for e in entries],
     }
 
@@ -234,8 +248,9 @@ async def resume_item(repo: str, item: str, server: S, p: P) -> dict[str, Any]:
 
 @router.post("/{item}/retry")
 async def retry_item(repo: str, item: str, server: S, p: P) -> dict[str, Any]:
-    """Buggy: a new retry run. Failed for another reason (a restart included): resume from
-    the failed step."""
+    """Buggy: a new run of `<workflow>-retry` when the repo has it, else of the item's
+    workflow again. Failed for another reason (a restart included): resume from the failed
+    step."""
     found = _repo(server, p, repo, Action.WORK)
     shown = _item(server, found, item)
     shown = await service.retry(server, shown, _by(p))

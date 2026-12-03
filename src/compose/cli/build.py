@@ -54,7 +54,9 @@ def build(
     progress = None if as_json or detach else Progress(verbose)
     with open_store() as (home, db):
         target = registry.resolve_repo(db, repo, Path.cwd())
-        runner = _make_runner(db, home, interactive=ask, progress=progress, auto_approve=auto_approve)
+        runner = _make_runner(
+            db, home, interactive=ask, progress=progress, auto_approve=auto_approve
+        )
         loaded = loader.resolve(workflow or runner.config.defaults.workflow, Path(target.path))
         values = service.build_inputs(loaded.definition, description, values)
         created = runner.create_run(target, loaded, values, feature=feature)

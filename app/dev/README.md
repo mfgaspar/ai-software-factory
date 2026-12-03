@@ -11,6 +11,7 @@ two demo git repos and the server config) and `seed.py` (the work items it seeds
 ```sh
 uv run python app/dev/demo_server.py                 # http://127.0.0.1:8765
 uv run python app/dev/demo_server.py --idle          # started items never finish (tests)
+uv run python app/dev/demo_server.py --sample-data   # sample backlogs, import and scores
 ```
 
 | flag | default | what it does |
@@ -20,6 +21,7 @@ uv run python app/dev/demo_server.py --idle          # started items never finis
 | `--home DIR` | a temp dir | the `COMPOSE_HOME` to use. A temp home is deleted on exit; a `--home` is kept, and when it already holds a `config.yml` it is served as it is (no new repos, no seeding) |
 | `--no-seed` | off | register the repos (with settings and members) but create no work items |
 | `--idle` | off | `[demo:slow]` items wait forever, so `started` items stay started |
+| `--sample-data` | off | serve sample data, as `compose serve --sample-data`: the sample Jira / Azure DevOps / GitHub backlogs, import from them, and placeholder scores on completed items. Without it the backlog is empty (`connected: false`), import is 409 and items have no `scores`. On a kept `--home` it applies on every start (`server.sample_data` in its `config.yml` works too) |
 | `--log-level` | `warning` | uvicorn log level |
 
 Ctrl-C stops it. Seeding runs in the background once the server is up and takes about a minute;
@@ -48,7 +50,7 @@ it prints a table of keys and states, then `Ready`.
 
 | status | items (billing-engine-v2 unless noted) |
 |---|---|
-| `pending` | 2 manual (a feature and a bug), 2 `auto` (created last, when the slow runs fill both slots), 2 imported from the sample Jira backlog (`ENG-102`, `ENG-105`), 1 in payments-api |
+| `pending` | 2 manual (a feature and a bug), 2 `auto` (created last, when the slow runs fill both slots), with `--sample-data` 2 imported from the sample Jira backlog (`ENG-102`, `ENG-105`), 1 in payments-api |
 | `started` | a feature in `implement` and a bug in `fix`, both `[demo:slow]` |
 | `needs_attention` | 2 features at `clarify-gate`, a feature and a bug whose engine failed, a payments-api bug at `review-assessment` |
 | `stopped` | one paused by a person (`paused by local`), one aborted with a reason |
@@ -75,8 +77,8 @@ reads it back from the feature's `spec.md` / `assessment.md`):
 | `[demo:slow]` | `implement` / `fix` takes 2 to 5 minutes of steady output (forever with `--idle`) |
 
 Every feature run waits at `clarify-gate` and every bug run at `review-assessment` (that is the
-real workflow): answer the gate from the app, or create the item with
-`inputs: {skip_clarify: true}` to skip the clarify gate. Each step streams a few messages, tool
+real workflow): answer the gate from the app (the work item API no longer takes
+`skip_clarify`; `compose run automated -i skip_clarify=true` still does). Each step streams a few messages, tool
 calls (`Read`, `Grep`, `Bash`, `Write`, `Edit`) with outputs, writes files
 (`specs/NNN-name/spec.md`, `plan.md`, `tasks.md`, code and tests) and reports usage
 ($0.02 to $0.40 per step), with 0.3 to 1.2 s pauses.
@@ -157,11 +159,11 @@ answer the three questions, **Submit answers**, and once the run ends the verdic
 
 ## Fixtures
 
-`fixtures/` holds real responses from a seeded demo server (paths under the temp home are
-replaced with `/home/demo/.compose`). To regenerate them:
+`fixtures/` holds real responses from a seeded demo server with sample data on (paths under
+the temp home are replaced with `/home/demo/.compose`). To regenerate them:
 
 ```sh
-uv run python app/dev/demo_server.py --idle   # wait for "Ready"
+uv run python app/dev/demo_server.py --idle --sample-data   # wait for "Ready"
 uv run python app/dev/capture_fixtures.py     # --url http://127.0.0.1:8765 --out app/dev/fixtures
 ```
 

@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import ClassVar, Literal
+from typing import Any, ClassVar, Literal
 
-from pydantic import Field
+from pydantic import Field, field_validator, model_validator
 
 from compose.core.db import utcnow
 from compose.core.models import Record
@@ -16,9 +16,10 @@ StartMode = Literal["manual", "auto"]
 EngineName = Literal["auto", "claude", "copilot"]
 Source = Literal["manual", "jira", "azure_devops", "github"]
 
-INPUTS = frozenset({"with_constitution", "with_checklist", "skip_clarify"})
-WORKFLOWS: dict[str, str] = {"feature": "automated", "bug": "bugfix"}
-RETRY_WORKFLOWS: dict[str, str] = {"feature": "automated-retry", "bug": "bugfix-retry"}
+# the workflow switches a work item may set; a stored item's other keys (older switches) are
+# dropped when it is read
+INPUTS = frozenset({"with_checklist"})
+WORKFLOWS: dict[str, str] = {"feature": "automated", "bug": "bugfix"}  # the default per type
 LABELS: dict[str, str] = {"feature": "feat/", "bug": "fix/"}
 
 
@@ -35,6 +36,7 @@ class WorkItem(Record):
     priority: Priority = "P2"
     start_mode: StartMode = "manual"
     engine: EngineName = "auto"
+    workflow: str = ""  # the workflow it runs; blank: its type's default
     inputs: dict[str, bool] = Field(default_factory=dict)
     source: Source = "manual"
     source_key: str | None = None
@@ -47,13 +49,17 @@ class WorkItem(Record):
     abort_reason: str | None = None
     aborted_by: str | None = None
 
-    @property
-    def workflow(self) -> str:
-        return WORKFLOWS[self.type]
+    @field_validator("inputs")
+    @classmethod
+    def _known_inputs(cls, value: dict[str, bool]) -> dict[str, bool]:
+        return {k: v for k, v in value.items() if k in INPUTS}
 
-    @property
-    def retry_workflow(self) -> str:
-        return RETRY_WORKFLOWS[self.type]
+    @model_validator(mode="before")
+    @classmethod
+    def _default_workflow(cls, data: Any) -> Any:
+        if isinstance(data, dict) and not data.get("workflow"):
+            return {**data, "workflow": WORKFLOWS.get(data.get("type", ""), "")}
+        return data
 
     @property
     def label(self) -> str:

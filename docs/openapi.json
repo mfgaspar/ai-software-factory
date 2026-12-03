@@ -225,6 +225,18 @@
               }
             ],
             "title": "Type"
+          },
+          "workflow": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A work-item workflow of the repo; 422 for any other.",
+            "title": "Workflow"
           }
         },
         "title": "EditWorkItem",
@@ -332,7 +344,7 @@
           },
           "inputs": {
             "additionalProperties": true,
-            "description": "Workflow switches: with_constitution, with_checklist, skip_clarify.",
+            "description": "Workflow switches: with_checklist.",
             "title": "Inputs",
             "type": "object"
           },
@@ -372,13 +384,25 @@
             "type": "string"
           },
           "type": {
-            "description": "`feature` runs `automated`; `bug` runs `bugfix`.",
+            "description": "By default a `feature` runs `automated`, a `bug` `bugfix`.",
             "enum": [
               "feature",
               "bug"
             ],
             "title": "Type",
             "type": "string"
+          },
+          "workflow": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A work-item workflow of the repo (`work_item: true` in `GET /repos/{repo}/workflows`); default: the type's. 422 for any other.",
+            "title": "Workflow"
           }
         },
         "required": [
@@ -512,6 +536,16 @@
             "description": "Who says the message (default: the git user). For a new brainstorm, who starts it: the opening message and the run are credited to them.",
             "title": "By"
           },
+          "clarity_mode": {
+            "default": "mixed",
+            "description": "The mode of that clarity run (mixed or auto).",
+            "enum": [
+              "mixed",
+              "auto"
+            ],
+            "title": "Clarity Mode",
+            "type": "string"
+          },
           "message": {
             "anyOf": [
               {
@@ -531,6 +565,12 @@
             },
             "title": "Sources",
             "type": "array"
+          },
+          "then_clarity": {
+            "default": false,
+            "description": "A new brainstorm only: once its design summary is approved (the run completes), the server starts a clarity run, as POST /repos/{repo}/clarity would.",
+            "title": "Then Clarity",
+            "type": "boolean"
           }
         },
         "title": "StartBrainstorm",
@@ -1451,7 +1491,7 @@
     },
     "/repos/{repo}/backlog": {
       "get": {
-        "description": "A **sample** backlog (`\"sample\": true`): fixed items, nothing is read from the provider.",
+        "description": "No integration is connected yet (`connected: false`), so no items. With sample data on\n(`compose serve --sample-data`), a **sample** backlog (`\"sample\": true`): fixed items,\nnothing is read from the provider.",
         "operationId": "backlog_repos__repo__backlog_get",
         "parameters": [
           {
@@ -2479,6 +2519,218 @@
         ]
       }
     },
+    "/repos/{repo}/foundation": {
+      "get": {
+        "operationId": "documents_repos__repo__foundation_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "repo",
+            "required": true,
+            "schema": {
+              "title": "Repo",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Documents Repos  Repo  Foundation Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Documents",
+        "tags": [
+          "foundation"
+        ]
+      }
+    },
+    "/repos/{repo}/foundation/runs": {
+      "get": {
+        "operationId": "history_repos__repo__foundation_runs_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "repo",
+            "required": true,
+            "schema": {
+              "title": "Repo",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response History Repos  Repo  Foundation Runs Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "History",
+        "tags": [
+          "foundation"
+        ]
+      }
+    },
+    "/repos/{repo}/foundation/runs/{run_id}": {
+      "get": {
+        "operationId": "run_history_repos__repo__foundation_runs__run_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "repo",
+            "required": true,
+            "schema": {
+              "title": "Repo",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Run History Repos  Repo  Foundation Runs  Run Id  Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Run History",
+        "tags": [
+          "foundation"
+        ]
+      }
+    },
     "/repos/{repo}/members": {
       "get": {
         "description": "The repo's members, signed in and pending (added by email), highest role first.",
@@ -3089,7 +3341,7 @@
     },
     "/repos/{repo}/work-items/import": {
       "post": {
-        "description": "Create work items from keys of the sample backlog (`source` is the provider,\n`source_key` the key). An unknown key is 422 and nothing is created.",
+        "description": "Create work items from keys of the sample backlog (`source` is the provider,\n`source_key` the key). An unknown key is 422 and nothing is created; without sample\ndata, 409.",
         "operationId": "import_items_repos__repo__work_items_import_post",
         "parameters": [
           {
@@ -3143,6 +3395,9 @@
               }
             },
             "description": "Successful Response"
+          },
+          "409": {
+            "description": "No backlog integration is connected (sample data is off)."
           },
           "422": {
             "content": {
@@ -3679,7 +3934,7 @@
     },
     "/repos/{repo}/work-items/{item}/retry": {
       "post": {
-        "description": "Buggy: a new retry run. Failed for another reason (a restart included): resume from\nthe failed step.",
+        "description": "Buggy: a new run of `<workflow>-retry` when the repo has it, else of the item's\nworkflow again. Failed for another reason (a restart included): resume from the failed\nstep.",
         "operationId": "retry_item_repos__repo__work_items__item__retry_post",
         "parameters": [
           {
@@ -3819,6 +4074,7 @@
     },
     "/repos/{repo}/workflows": {
       "get": {
+        "description": "Every workflow the repo can run; ``work_item``: whether a work item can run it (it\ntakes a spec and isn't a foundation or ``-retry`` workflow). A shadowed one never\nruns, so it isn't.",
         "operationId": "list_workflows_repos__repo__workflows_get",
         "parameters": [
           {
@@ -4712,7 +4968,7 @@
     },
     "/server": {
       "get": {
-        "description": "What a client needs to connect: the server's name and version, and where to sign in.\nNeeds no sign-in.",
+        "description": "What a client needs to connect: the server's name and version, where to sign in and\nwhether it serves sample data (backlogs, scores). Needs no sign-in.",
         "operationId": "server_info_server_get",
         "responses": {
           "200": {

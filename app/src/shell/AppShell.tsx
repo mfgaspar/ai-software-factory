@@ -37,7 +37,7 @@ export function AppShell() {
   if (!active) return <Navigate to="/connect" replace />
   const signedOut = session(active.id) === 'signed_out'
   return (
-    <div className="flex min-h-dvh flex-col">
+    <div className="flex min-h-dvh flex-col desk:h-dvh desk:min-h-0">
       <a
         href="#main"
         className="sr-only z-50 rounded-control bg-ink px-3 py-2 font-mono text-xs text-inverse focus:not-sr-only focus:fixed focus:top-2 focus:left-2"
@@ -45,7 +45,7 @@ export function AppShell() {
         Skip to content
       </a>
       {mobile ? <MobileHeader /> : <TopBar />}
-      <main id="main" className="min-w-0 flex-1">
+      <main id="main" className="min-w-0 flex-1 desk:min-h-0 desk:overflow-y-auto">
         {signedOut ? (
           <SignInPrompt />
         ) : (

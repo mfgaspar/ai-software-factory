@@ -1,4 +1,4 @@
-import type { ExecStatus, RunStep, WorkflowDefinition, WorkflowStepDef } from '@/api/types'
+import type { ExecStatus, RunStep, WorkflowDefinition, WorkflowStage, WorkflowStepDef } from '@/api/types'
 
 /*
  * The pipeline stepper's model: the workflow definition's steps, in order, merged with the
@@ -42,15 +42,16 @@ export interface StepGroup {
 }
 
 /**
- * The design's five stages of the automated workflow, by top-level step id. A definition whose
- * top-level steps match none of these is grouped one stage per top-level step.
+ * Fallback stages for a definition without `stages:` (older servers): the automated workflow's
+ * five, by top-level step id. A definition whose top-level steps match none of these is grouped
+ * one stage per top-level step.
  */
-export const STAGES: { name: string; ids: string[] }[] = [
-  { name: 'specify & clarify', ids: ['constitution', 'specify', 'clarify'] },
-  { name: 'plan & tasks', ids: ['plan', 'skills', 'checklist', 'tasks'] },
-  { name: 'analyze', ids: ['analyze'] },
-  { name: 'implement', ids: ['implement'] },
-  { name: 'converge-loop', ids: ['converge-loop', 'converged-check'] },
+export const STAGES: WorkflowStage[] = [
+  { name: 'specify & clarify', steps: ['constitution', 'specify', 'clarify'] },
+  { name: 'plan & tasks', steps: ['plan', 'skills', 'checklist', 'tasks'] },
+  { name: 'analyze', steps: ['analyze'] },
+  { name: 'implement', steps: ['implement'] },
+  { name: 'converge loop', steps: ['converge-loop', 'converged-check'] },
 ]
 
 const FINISHED: ExecStatus[] = ['completed', 'failed', 'skipped', 'aborted']
@@ -124,26 +125,70 @@ function cardFrom(
 }
 
 /**
- * Group top-level ids into stages (the design's five when they match, else one per step).
- * `converged-check` alone doesn't count as a match: the bugfix workflows end with one too.
+ * Group top-level ids into stages, in workflow order. `declared` (the workflow's `stages:`) wins;
+ * without it, the built-in five when they match, else one stage per step. A top-level step no
+ * stage names gets a stage of its own. `converged-check` alone doesn't count as a match for the
+ * built-in five: the bugfix workflows end with one too.
  */
-export function stagesFor(topIds: string[]): { label: string; ids: string[] }[] {
-  const known = new Set(STAGES.flatMap((s) => s.ids).filter((id) => id !== 'converged-check'))
-  const matches = topIds.some((id) => known.has(id))
+export function stagesFor(topIds: string[], declared?: WorkflowStage[] | null): { label: string; ids: string[] }[] {
+  let stages: WorkflowStage[] = []
+  if (declared?.length) stages = declared
+  else {
+    const known = new Set(STAGES.flatMap((s) => s.steps).filter((id) => id !== 'converged-check'))
+    if (topIds.some((id) => known.has(id))) stages = STAGES
+  }
   const out: { name: string; ids: string[] }[] = []
-  if (matches) {
-    for (const id of topIds) {
-      const stage = STAGES.find((s) => s.ids.includes(id))
-      const name = stage?.name ?? id
-      const last = out[out.length - 1]
-      if (last && last.name === name) last.ids.push(id)
-      else if (stage && out.some((g) => g.name === name)) out.find((g) => g.name === name)!.ids.push(id)
-      else out.push({ name, ids: [id] })
-    }
-  } else {
-    for (const id of topIds) out.push({ name: id, ids: [id] })
+  for (const id of topIds) {
+    const stage = stages.find((s) => s.steps.includes(id))
+    const name = stage?.name ?? id
+    const existing = stage ? out.find((g) => g.name === name) : undefined
+    if (existing) existing.ids.push(id)
+    else out.push({ name, ids: [id] })
   }
   return out.map((g, i) => ({ label: `${i + 1}. ${g.name}`, ids: g.ids }))
+}
+
+export type StageStatus = 'pending' | 'running' | 'paused' | 'completed' | 'failed' | 'aborted' | 'skipped'
+
+/**
+ * Failed steps the run went past (a `continue_on_error` step, or a loop's check that "fails" by
+ * finding nothing): some step after it in the pipeline ran. They don't make a stage fail.
+ */
+export function toleratedFailures(groups: StepGroup[]): Set<string> {
+  const cards = allCards(groups)
+  const out = new Set<string>()
+  cards.forEach((c, i) => {
+    if (c.status === 'failed' && cards.slice(i + 1).some((k) => k.execs.length > 0 && k.status !== 'skipped')) out.add(c.id)
+  })
+  return out
+}
+
+/**
+ * One status for a whole stage: waiting (paused) or failing first, then running, then done.
+ * A stage partly done and partly pending is running (the run is between its steps). Failures in
+ * `tolerated` (see toleratedFailures) count as done.
+ */
+export function stageStatus(group: StepGroup, tolerated: Set<string> = new Set()): StageStatus {
+  const st = group.cards.map((c) => (c.status === 'failed' && tolerated.has(c.id) ? 'completed' : c.status))
+  if (st.length === 0) return 'pending'
+  if (st.includes('paused')) return 'paused'
+  if (st.includes('failed')) return 'failed'
+  if (st.includes('aborted')) return 'aborted'
+  if (st.includes('running')) return 'running'
+  if (st.every((s) => s === 'pending')) return 'pending'
+  if (st.every((s) => s === 'skipped')) return 'skipped'
+  if (st.every((s) => s === 'completed' || s === 'skipped')) return 'completed'
+  return 'running'
+}
+
+/** Summed time and cost of a stage's cards, and how many steps ran. */
+export function stageTotals(group: StepGroup): { durationMs: number | null; costUsd: number; ran: number } {
+  const ran = group.cards.filter((c) => c.durationMs !== null)
+  return {
+    durationMs: ran.length ? ran.reduce((n, c) => n + (c.durationMs ?? 0), 0) : null,
+    costUsd: group.cards.reduce((n, c) => n + c.costUsd, 0),
+    ran: group.cards.filter((c) => c.execs.length > 0 && c.status !== 'skipped').length,
+  }
 }
 
 /**
@@ -160,7 +205,10 @@ export function buildPipeline(
   if (definition) {
     const seen = new Set<string>()
     const tops = definition.steps
-    const groups = stagesFor(tops.map((t) => t.id))
+    const groups = stagesFor(
+      tops.map((t) => t.id),
+      definition.stages,
+    )
     const cardsFor = (top: WorkflowStepDef): StepCard[] =>
       leaves(top).map(({ def, parents, loop }) => {
         seen.add(def.id)

@@ -29,7 +29,7 @@ QUICK = """
 workflow: {id: automated, name: Automated}
 inputs:
   spec: {type: string, required: true}
-  with_constitution: {type: boolean, default: false}
+  with_checklist: {type: boolean, default: false}
   skip_clarify: {type: boolean, default: false}
   allowed_tools: {type: string, default: ""}
 steps:
@@ -176,7 +176,11 @@ def test_create_rejects_blank_spec(env: Env) -> None:
     with pytest.raises(ValueError, match="inputs"):
         _item(env, inputs={"with_skills": True})
     with pytest.raises(ValueError, match="inputs"):
-        _item(env, inputs={"skip_clarify": "yes"})
+        _item(env, inputs={"with_checklist": "yes"})
+    with pytest.raises(ValueError, match="Unknown inputs: skip_clarify"):
+        _item(env, inputs={"skip_clarify": True})  # the workflow's, not the work item API's
+    with pytest.raises(ValueError, match="Unknown inputs: with_constitution"):
+        _item(env, inputs={"with_constitution": True})
     with pytest.raises(ValueError):
         _item(env, priority="P9")
     assert service.items(env.db, env.repo.id) == []
@@ -260,12 +264,11 @@ async def test_status_stopped_after_abort_with_reason(env: Env, server: Server) 
 
 async def test_status_completed(env: Env, server: Server) -> None:
     _install(env, QUICK)
-    item = await _started(server, env, inputs={"skip_clarify": True, "with_checklist": True})
+    item = await _started(server, env, inputs={"with_checklist": True})
     got = _status(env, item)
     assert (got.status, got.reason, got.waiting_for) == ("completed", None, None)
     assert got.run is not None
-    # with_checklist isn't an input of this workflow, so it isn't passed
-    assert got.run.inputs["skip_clarify"] is True and "with_checklist" not in got.run.inputs
+    assert got.run.inputs["with_checklist"] is True and got.run.inputs["skip_clarify"] is False
     assert got.run.inputs["spec"] == "build todo"
     view = service.view(env.db, env.home, item)
     assert view["status"] == "completed"
@@ -283,13 +286,16 @@ async def test_status_buggy_after_unconverged(env: Env, server: Server) -> None:
 
 
 async def test_status_buggy_with_open_verification(env: Env, server: Server) -> None:
-    _install(env, """
+    _install(
+        env,
+        """
 workflow: {id: automated, name: Automated, verification_check: converged-check}
 inputs: {spec: {type: string, required: true}}
 steps:
   - id: converged-check
     run: printf '%s\\n' open_tasks '1:- [ ] T027 Verify Safari'
-""")
+""",
+    )
     item = await _started(server, env)
     got = _status(env, item)
     assert got.run is not None and got.run.status is RunStatus.COMPLETED
@@ -596,3 +602,106 @@ def test_refused_start_never_marks_a_started_item(env: Env) -> None:
     store.update(env.db, db_item)
     service.record_refused_start(env.db, item.id, "late")
     assert _fresh(env, item).start_error is None
+
+
+# ------------------------------------------------------- workflow per item
+
+CUSTOM = """
+workflow: {id: custom, name: Custom}
+inputs:
+  spec: {type: string, required: true}
+steps:
+  - {id: only, run: "echo custom"}
+"""
+
+
+def test_workflow_defaults_per_type_and_is_stored(env: Env) -> None:
+    feature, bug = _item(env), _item(env, type="bug", title="Crash", spec="it crashes")
+    assert (_fresh(env, feature).workflow, _fresh(env, bug).workflow) == ("automated", "bugfix")
+    row = env.db.execute("SELECT workflow FROM work_items WHERE id = ?", (bug.id,)).fetchone()
+    assert row[0] == "bugfix"
+    assert service.view(env.db, env.home, feature)["workflow"] == "automated"
+    # a new type takes its default, unless the item had chosen another workflow
+    assert service.edit(env.db, _fresh(env, feature), type="bug").workflow == "bugfix"
+    _install(env, CUSTOM, "custom")
+    chosen = _item(env, workflow="custom")
+    assert service.edit(env.db, chosen, type="bug").workflow == "custom"
+
+
+def test_blank_stored_workflow_reads_as_the_type_default(env: Env) -> None:
+    item = _item(env, type="bug", title="Crash", spec="it crashes")
+    env.db.execute("UPDATE work_items SET workflow = '' WHERE id = ?", (item.id,))
+    assert _fresh(env, item).workflow == "bugfix"
+
+
+def test_workflow_must_be_a_work_item_workflow(env: Env) -> None:
+    _install(env, CUSTOM, "custom")
+    assert _item(env, workflow="custom").workflow == "custom"
+    assert _item(env, workflow="quick").workflow == "quick"  # a built-in
+    for refused in ("nope", "clarity", "brainstorm", "automated-retry", "../x", ""):
+        with pytest.raises(ValueError):
+            _item(env, workflow=refused)
+    item = _item(env)
+    with pytest.raises(ValueError, match="isn't a workflow a work item can run"):
+        service.edit(env.db, item, workflow="clarity-validate")
+    assert service.edit(env.db, item, workflow="custom").workflow == "custom"
+    assert _fresh(env, item).workflow == "custom"
+
+
+def test_is_work_item_workflow_on_the_built_ins() -> None:
+    from compose.workflows import loader
+
+    flags = {
+        listing.id: service.is_work_item_workflow(listing.workflow.definition)
+        for listing in loader.list_workflows(None)
+        if listing.workflow is not None
+    }
+    assert {k for k, v in flags.items() if v} == {"automated", "bugfix", "quick", "full-cycle"}
+
+
+async def test_start_runs_the_items_workflow(env: Env, server: Server) -> None:
+    _install(env, CUSTOM, "custom")
+    item = await _started(server, env, workflow="custom")
+    run = store.get(env.db, Run, item.run_ids[0])
+    assert run is not None and run.workflow_id == "custom"
+    assert run.inputs["spec"] == "build todo" and run.status is RunStatus.COMPLETED
+
+
+async def test_old_switches_on_a_stored_item_are_dropped(env: Env, server: Server) -> None:
+    _install(env, QUICK)
+    item = _item(env, inputs={"with_checklist": True})
+    raw = '{"skip_clarify": true, "with_constitution": true, "with_checklist": true}'
+    env.db.execute("UPDATE work_items SET inputs_json = ? WHERE id = ?", (raw, item.id))
+    stored = _fresh(env, item)
+    assert stored.inputs == {"with_checklist": True}
+    service.edit(env.db, stored, title="still editable")
+    started = await service.start(server, _fresh(env, item), by="Ana")
+    run = await _settled(server, started)
+    assert run.status is RunStatus.COMPLETED, run.error
+    assert run.inputs["skip_clarify"] is False  # the workflow's default, not the old switch
+
+
+async def test_retry_without_a_retry_workflow_runs_the_workflow_again(
+    env: Env, server: Server
+) -> None:
+    _install(env, UNCONVERGED.replace("id: automated, name: Automated", "id: custom, name: C"),
+             "custom")  # fmt: skip
+    item = await _started(server, env, workflow="custom")
+    assert _status(env, item).status == "buggy"
+    first = store.get(env.db, Run, item.run_ids[0])
+    _install(env, CUSTOM, "custom")  # converges this time
+    retried = await service.retry(server, item, "Bea")
+    run = await _settled(server, retried)
+    assert run.workflow_id == "custom" and run.feature_id == first.feature_id  # type: ignore[union-attr]
+    assert run.inputs["spec"] == "build todo" and run.started_by == "Bea"
+    assert _status(env, retried).status == "completed"
+
+
+async def test_retry_uses_the_workflows_own_retry(env: Env, server: Server) -> None:
+    _install(env, UNCONVERGED.replace("id: automated, name: Automated", "id: custom, name: C"),
+             "custom")  # fmt: skip
+    _install(env, RETRY.replace("id: automated-retry", "id: custom-retry"), "custom-retry")
+    item = await _started(server, env, workflow="custom")
+    retried = await service.retry(server, item, "Bea")
+    run = await _settled(server, retried)
+    assert run.workflow_id == "custom-retry" and run.status is RunStatus.COMPLETED, run.error

@@ -1,6 +1,6 @@
 import { ChevronDownIcon, PlusIcon } from '@radix-ui/react-icons'
 import type { ReactNode } from 'react'
-import { NavLink, useNavigate } from 'react-router-dom'
+import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { useCan } from '@/api/access'
 import { cn } from '@/lib/cn'
 import {
@@ -8,18 +8,19 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
   Separator,
   Tip,
 } from '@/ui'
-import { useCurrentRepo } from './currentRepo'
+import { useRepoInUrl } from './currentRepo'
 import { DateRangeSelect } from './DateRangeSelect'
 import { useDateRange } from './dateRange'
 import { projectPath } from './format'
 import { PersonMenu } from './PersonMenu'
 import { ProjectSwitcher } from './ProjectSwitcher'
 import { ServerSwitcher } from './ServerSwitcher'
-import { Spend } from './Spend'
 import { NARROW_TOP_BAR_QUERY, useMediaQuery } from './useIsMobile'
 import { Wordmark } from './Wordmark'
 
@@ -68,22 +69,54 @@ export function NewWorkItemButton({ repo, short = false }: { repo: string | null
   return short ? <Tip content={NEW_LABEL}>{button}</Tip> : button
 }
 
-/** Workflows / Audit / Settings folded into one menu when the bar is narrow. */
-function MoreMenu({ repo, search }: { repo: string | null; search: string }) {
+/** Config: the project's workflows and settings, and the server's settings. */
+function configItems(repo: string | null, search: string) {
+  return [
+    ...(repo
+      ? [
+          { label: 'Workflows', to: projectPath(repo, 'workflows') + search },
+          { label: 'Project settings', to: projectPath(repo, 'settings') + search },
+        ]
+      : []),
+    { label: 'Server settings', to: `/settings${search}` },
+  ]
+}
+
+const CONFIG_SECTIONS = ['/workflows', '/settings']
+
+/** "Config" menu; under 1200 px it also carries Audit ("More"). */
+function ConfigMenu({ repo, search, withAudit }: { repo: string | null; search: string; withAudit: boolean }) {
   const navigate = useNavigate()
+  const { pathname } = useLocation()
+  const inConfig = CONFIG_SECTIONS.some((s) => pathname.endsWith(s))
+  const items = configItems(repo, search)
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="sm" className="shrink-0 font-mono text-xs">
-          More <ChevronDownIcon aria-hidden />
+        <Button
+          variant="ghost"
+          size="sm"
+          className={cn(
+            'shrink-0 font-mono text-xs',
+            inConfig && !withAudit && 'underline decoration-critical decoration-2 underline-offset-[6px]',
+          )}
+        >
+          {withAudit ? 'More' : 'Config'} <ChevronDownIcon aria-hidden />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-48">
-        {repo && (
-          <DropdownMenuItem onSelect={() => navigate(projectPath(repo, 'workflows') + search)}>Workflows</DropdownMenuItem>
+      <DropdownMenuContent align="end" className="w-52">
+        {withAudit && (
+          <>
+            <DropdownMenuItem onSelect={() => navigate(`/audit${search}`)}>Audit</DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuLabel>Config</DropdownMenuLabel>
+          </>
         )}
-        <DropdownMenuItem onSelect={() => navigate(`/audit${search}`)}>Audit</DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => navigate(`/settings${search}`)}>Settings</DropdownMenuItem>
+        {items.map((i) => (
+          <DropdownMenuItem key={i.label} onSelect={() => navigate(i.to)}>
+            {i.label}
+          </DropdownMenuItem>
+        ))}
       </DropdownMenuContent>
     </DropdownMenu>
   )
@@ -91,33 +124,30 @@ function MoreMenu({ repo, search }: { repo: string | null; search: string }) {
 
 /**
  * The desktop top bar: a 55 px paper band with a hairline bottom edge (DESIGN.md header).
- * Fits 768–1440 px: Total spend shows from 1280 px; under 1200 px the section links fold into
- * "More" and the primary action reads "New".
+ * The wordmark goes to the project list. Under 1200 px, Audit folds into the Config menu
+ * ("More") and the primary action reads "New".
  */
 export function TopBar() {
-  const repo = useCurrentRepo()
+  const repo = useRepoInUrl()
   const range = useDateRange()
   const narrow = useMediaQuery(NARROW_TOP_BAR_QUERY)
-  const home = repo ? projectPath(repo) + range.search : '/'
   return (
-    <header className="sticky top-0 z-30 flex h-header min-w-0 items-center gap-2 border-b border-line bg-paper px-4 lg:gap-3 lg:px-6">
-      <Wordmark to={home} condensed />
+    <header className="sticky top-0 z-30 flex h-header min-w-0 shrink-0 items-center gap-2 border-b border-line bg-paper px-4 lg:gap-3 lg:px-6">
+      <Wordmark to={`/${range.search}`} condensed />
       <Separator orientation="vertical" className="h-6" />
       <ServerSwitcher />
       <ProjectSwitcher />
       <div className="min-w-0 flex-1" />
       <DateRangeSelect />
-      <Spend className="hidden xl:flex" />
       {narrow ? (
-        <MoreMenu repo={repo} search={range.search} />
+        <ConfigMenu repo={repo} search={range.search} withAudit />
       ) : (
         <nav aria-label="Main" className="flex shrink-0 items-center gap-1">
-          {repo && <NavItem to={projectPath(repo, 'workflows') + range.search}>Workflows</NavItem>}
           <NavItem to={`/audit${range.search}`}>Audit</NavItem>
-          <NavItem to={`/settings${range.search}`}>Settings</NavItem>
+          <ConfigMenu repo={repo} search={range.search} withAudit={false} />
         </nav>
       )}
-      <NewWorkItemButton repo={repo} short={narrow} />
+      {repo && <NewWorkItemButton repo={repo} short={narrow} />}
       <PersonMenu />
     </header>
   )

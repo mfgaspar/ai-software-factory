@@ -2,7 +2,7 @@ schema_version: "1.0"
 workflow:
   id: bugfix
   name: Bug fix
-  version: 2.3.0
+  version: 2.4.0
   description: >
     Assess a bug report, review the assessment, then fix and test until the tests pass
     (up to 3 tries), and verify the fix. The run fails at converged-check when the
@@ -94,3 +94,11 @@ steps:
         echo "unconverged: verification failed" >&2
         exit 1
       fi
+# how the app groups the steps into stages (each a top-level step id)
+stages:
+  - name: assess
+    steps: [assess, review-assessment]
+  - name: fix & test
+    steps: [fix-loop]
+  - name: verify
+    steps: [verify-if-passing, converged-check]

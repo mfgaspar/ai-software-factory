@@ -29,8 +29,8 @@ class SetMember(BaseModel):
 
 @router.get("/server", tags=["server"])
 def server_info(server: S) -> dict[str, Any]:
-    """What a client needs to connect: the server's name and version, and where to sign in.
-    Needs no sign-in."""
+    """What a client needs to connect: the server's name and version, where to sign in and
+    whether it serves sample data (backlogs, scores). Needs no sign-in."""
     auth = server.config.auth
     enabled = server.verifier is not None
     return {
@@ -41,6 +41,7 @@ def server_info(server: S) -> dict[str, Any]:
             "issuer": auth.issuer if enabled else None,
             "client_id": auth.public_client_id if enabled else None,
         },
+        "sample_data": server.config.server.sample_data,
     }
 
 

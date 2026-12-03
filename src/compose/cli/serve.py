@@ -15,6 +15,11 @@ def serve(
     host: str | None = typer.Option(None, "--host", help="Address to bind (default: config)."),
     port: int | None = typer.Option(None, "--port", help="Port (default: config, 8765)."),
     log_level: str = typer.Option("info", "--log-level", help="uvicorn log level."),
+    sample_data: bool = typer.Option(
+        False,
+        "--sample-data",
+        help="Serve sample backlogs and quality scores (default: config server.sample_data).",
+    ),
 ) -> None:
     """Serve the compose API (OpenAPI document at /openapi.json, docs at /docs)."""
     import uvicorn
@@ -31,7 +36,7 @@ def serve(
             highlight=False,
         )
     uvicorn.run(
-        create_app(home),
+        create_app(home, sample_data=sample_data or None),
         host=bind,
         port=port or config.server.port,
         log_level=log_level,

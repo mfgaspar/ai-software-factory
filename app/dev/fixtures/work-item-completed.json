@@ -1,33 +1,33 @@
 {
   "id": "CB-1",
   "number": 1,
-  "repo_id": "repo_01M8G5JA6H7GEJ9ZJPARB5KVC2",
+  "repo_id": "repo_01M8XJGV7G75RDEXM90N36VWTC",
   "type": "feature",
   "title": "Prorate plan upgrades mid-cycle",
   "spec": "When a customer upgrades their plan mid-cycle, charge the prorated difference on the next invoice and credit the unused part of the old plan.",
   "priority": "P1",
   "start_mode": "manual",
   "engine": "claude",
+  "workflow": "automated",
   "inputs": {},
   "source": "manual",
   "source_key": null,
   "created_by": "local",
-  "created_at": "2026-11-28T04:10:43.993939Z",
-  "updated_at": "2026-11-28T04:10:44.119282Z",
-  "feature_id": "feat_01M8G5JAGNDPZPXYD84R94C8A0",
+  "created_at": "2026-12-03T09:07:14.954179Z",
+  "updated_at": "2026-12-03T09:07:15.083750Z",
+  "feature_id": "feat_01M8XJGVG9PSR2F67MJFHTFGTP",
   "run_ids": [
-    "run_01M8G5JAGNDPZPXYD84R94C8A1"
+    "run_01M8XJGVG9PSR2F67MJFHTFGTQ"
   ],
   "start_error": null,
   "abort_reason": null,
   "aborted_by": null,
   "key": "CB-1",
   "label": "feat/",
-  "workflow": "automated",
   "status": "completed",
   "reason": null,
   "waiting_for": null,
-  "run_id": "run_01M8G5JAGNDPZPXYD84R94C8A1",
+  "run_id": "run_01M8XJGVG9PSR2F67MJFHTFGTQ",
   "run_status": "completed",
   "branch": "001-when-customer-upgrades-plan",
   "current_step": null,
@@ -35,7 +35,7 @@
     "step": 11,
     "of": 11
   },
-  "cost_usd": 0.91,
+  "cost_usd": 0.7635,
   "diff": {
     "files": 9,
     "added": 114,
@@ -75,14 +75,14 @@
   },
   "audit": [
     {
-      "id": "aud_01M8G5JMBRA01SERYZCSY07C9J",
-      "ts": "2026-11-28T04:10:54.200261Z",
+      "id": "aud_01M8XJH445D09NFGNF9Z1A9K7S",
+      "ts": "2026-12-03T09:07:23.909636Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_gate",
-      "repo_id": "repo_01M8G5JA6H7GEJ9ZJPARB5KVC2",
+      "repo_id": "repo_01M8XJGV7G75RDEXM90N36VWTC",
       "work_item_id": "CB-1",
-      "run_id": "run_01M8G5JAGNDPZPXYD84R94C8A1",
+      "run_id": "run_01M8XJGVG9PSR2F67MJFHTFGTQ",
       "detail": {
         "step_id": "clarify-gate",
         "choice": "approve",
@@ -91,29 +91,30 @@
       "result": "ok"
     },
     {
-      "id": "aud_01M8G5JAN1RRME8QXMRSKZK8W5",
-      "ts": "2026-11-28T04:10:44.257769Z",
+      "id": "aud_01M8XJGVN0PYZJWHRSW8RA383V",
+      "ts": "2026-12-03T09:07:15.232627Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_start",
-      "repo_id": "repo_01M8G5JA6H7GEJ9ZJPARB5KVC2",
+      "repo_id": "repo_01M8XJGV7G75RDEXM90N36VWTC",
       "work_item_id": "CB-1",
-      "run_id": "run_01M8G5JAGNDPZPXYD84R94C8A1",
+      "run_id": "run_01M8XJGVG9PSR2F67MJFHTFGTQ",
       "detail": {},
       "result": "ok"
     },
     {
-      "id": "aud_01M8G5JACTFP39YFXHT73JBR14",
-      "ts": "2026-11-28T04:10:43.994066Z",
+      "id": "aud_01M8XJGVCAQHQ3ASK5GJY7PCK5",
+      "ts": "2026-12-03T09:07:14.954353Z",
       "actor_id": "local",
       "actor_name": "local",
       "action": "work_item_create",
-      "repo_id": "repo_01M8G5JA6H7GEJ9ZJPARB5KVC2",
+      "repo_id": "repo_01M8XJGV7G75RDEXM90N36VWTC",
       "work_item_id": "CB-1",
       "run_id": null,
       "detail": {
         "type": "feature",
-        "title": "Prorate plan upgrades mid-cycle"
+        "title": "Prorate plan upgrades mid-cycle",
+        "workflow": "automated"
       },
       "result": "ok"
     }

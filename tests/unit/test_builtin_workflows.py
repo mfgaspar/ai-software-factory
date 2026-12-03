@@ -553,11 +553,13 @@ async def test_automated_rejected_skills_are_not_installed(builtin: Env, fake_np
 
 def test_brainstorm_loads_with_its_conversation_loop() -> None:
     definition = workflow("brainstorm").definition
-    assert (definition.workflow.scope, definition.workflow.version) == ("repo", "1.0.0")
+    assert (definition.workflow.scope, definition.workflow.version) == ("repo", "1.1.0")
     assert {name: spec.default for name, spec in definition.inputs.items()} == {
         "sources": "",
         "opening": "",
         "reasoning": "",
+        "then_clarity": False,
+        "clarity_mode": "mixed",
     }
     loop, approved, commit = definition.steps
     assert (loop.type, loop.max_iterations, loop.condition) == (

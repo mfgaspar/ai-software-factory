@@ -15,7 +15,7 @@ const brainstorm = {
 }
 const clarity = { ...brainstorm, id: 'run_app', workflow_id: 'clarity', verdict: 'PASS' }
 
-it('opens project foundation from the dashboard and keeps working and published documents separate', async () => {
+it('opens Brainstorm again from the dashboard and keeps working and published documents separate', async () => {
   server.use(http.get(FOUNDATION, () => HttpResponse.json({
     published_commit: 'e67e159bbbca',
     published: [{ path: 'goal/rules.md', text: 'Approved rules' }],
@@ -23,7 +23,11 @@ it('opens project foundation from the dashboard and keeps working and published 
   })))
   const user = userEvent.setup()
   renderApp(null, { route: ROUTE })
-  await user.click(await screen.findByRole('link', { name: 'Foundation' }))
+  await user.click(await screen.findByRole('link', { name: 'Brainstorm again' }))
+  expect(await screen.findByRole('heading', { level: 1, name: 'Brainstorm again' })).toBeInTheDocument()
+  // It opens on the brainstorm and Clarity side by side.
+  expect(screen.getByRole('region', { name: 'Brainstorm' })).toBeInTheDocument()
+  await user.click(screen.getByRole('tab', { name: 'Published' }))
   expect(await screen.findByText('Approved rules')).toBeVisible()
   expect(screen.queryByText('Proposed rules')).not.toBeInTheDocument()
   await user.click(screen.getByRole('tab', { name: 'Working' }))
@@ -43,6 +47,7 @@ it('loads the selected conversation or clarity details and handles missing artif
   )
   const user = userEvent.setup()
   renderApp(null, { route: `${ROUTE}/foundation` })
+  await user.click(await screen.findByRole('tab', { name: 'Published' }))
   expect(await screen.findByText('No foundation has been published yet.')).toBeVisible()
   await user.click(screen.getByRole('tab', { name: 'Run history' }))
   await user.click(await screen.findByRole('button', { name: /Brainstorm/ }))
@@ -51,4 +56,23 @@ it('loads the selected conversation or clarity details and handles missing artif
   const panel = screen.getByRole('tabpanel', { name: 'Run history' })
   expect(await within(panel).findByText('Verdict: PASS')).toBeVisible()
   expect(within(panel).getByText('No saved steps for this run.')).toBeVisible()
+})
+
+it('starts a brainstorm that runs Clarity once the summary is approved, unless switched off', async () => {
+  const bodies: unknown[] = []
+  server.use(
+    http.post(`${DEMO_URL}/repos/${REPO}/brainstorm`, async ({ request }) => {
+      bodies.push(await request.json())
+      return HttpResponse.json({ run_id: 'run_new', status: 'running', warnings: [] }, { status: 202 })
+    }),
+  )
+  const user = userEvent.setup()
+  renderApp(null, { route: `${ROUTE}/foundation` })
+  const toggle = await screen.findByRole('switch', { name: 'Run Clarity when the summary is approved' })
+  expect(toggle).toBeChecked()
+  const panel = screen.getByRole('region', { name: 'Brainstorm' })
+  await user.type(within(panel).getByRole('textbox', { name: /Opening message/ }), 'Add invoicing')
+  await user.click(within(panel).getByRole('button', { name: 'Start Brainstorming' }))
+  await expect.poll(() => bodies).toHaveLength(1)
+  expect(bodies[0]).toMatchObject({ message: 'Add invoicing', then_clarity: true })
 })

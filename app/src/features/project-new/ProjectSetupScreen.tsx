@@ -21,6 +21,7 @@ import {
   Badge,
   Button,
   Checkbox,
+  EmptyState,
   Eyebrow,
   Field,
   Input,
@@ -39,6 +40,7 @@ import {
   Tr,
   toast,
 } from '@/ui'
+import { NOT_CONNECTED, noBacklog } from '@/features/work-item-new/meta'
 import { StepTransition, WizardOnMobile, WizardSteps } from './WizardSteps'
 
 export const PROVIDERS: { id: BacklogProvider; name: string; blurb: string }[] = [
@@ -143,7 +145,7 @@ function ProjectSetup() {
         variant: 'success',
         title: 'Project factory launched',
         description: imported
-          ? `Imported ${imported} work item${imported === 1 ? '' : 's'} from ${providerName} (sample data).`
+          ? `Imported ${imported} work item${imported === 1 ? '' : 's'} from ${providerName}${backlog.data?.sample ? ' (sample data)' : ''}.`
           : 'No items imported: add work items from the dashboard.',
       })
       navigate(projectPath(repo))
@@ -247,6 +249,10 @@ function ProjectSetup() {
                   <p role="alert" className="p-4 font-mono text-sm text-critical-ink">
                     {errorMessage(backlog.error)}
                   </p>
+                ) : noBacklog(backlog.data) ? (
+                  <div className="p-4">
+                    <EmptyState title={NOT_CONNECTED.title} description={NOT_CONNECTED.description(providerName)} />
+                  </div>
                 ) : (
                   <Table aria-label="Backlog preview">
                     <THead>
@@ -331,7 +337,7 @@ function ProjectSetup() {
                         disabled={!settingsAccess.allowed}
                       />
                     </Field>
-                    <p className="text-xs text-muted">Pipeline inputs (skip_clarify and the like) are set per work item.</p>
+                    <p className="text-xs text-muted">Pipeline inputs (with_checklist and the like) and the workflow are set per work item.</p>
                     <div className="flex items-center gap-2">
                       <Tip content={settingsAccess.allowed ? (dirty ? undefined : 'Nothing changed') : settingsAccess.reason}>
                         <Button

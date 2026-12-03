@@ -1,6 +1,7 @@
 """Serve the real compose API with a scripted fake engine and seeded data.
 
     uv run python app/dev/demo_server.py [--port 8765] [--home DIR] [--no-seed] [--idle]
+                                         [--sample-data]
 
 Builds a fresh COMPOSE_HOME (a temp dir unless --home names one), two demo git repos
 (``billing-engine-v2`` and ``payments-api``), and serves ``create_app`` with a FakeEngine
@@ -48,6 +49,11 @@ def main() -> None:
     parser.add_argument("--home", type=Path, help="COMPOSE_HOME to use (default: a temp dir)")
     parser.add_argument("--no-seed", action="store_true", help="serve the repos without items")
     parser.add_argument("--idle", action="store_true", help="slow (started) items never finish")
+    parser.add_argument(
+        "--sample-data",
+        action="store_true",
+        help="serve the sample backlogs and scores (compose serve --sample-data)",
+    )
     parser.add_argument("--log-level", default="warning")
     args = parser.parse_args()
     demo.base.IDLE = args.idle
@@ -63,7 +69,7 @@ def main() -> None:
         make_repo(repos[BILLING], BILLING_FILES)
         make_repo(repos[PAYMENTS], PAYMENTS_FILES)
 
-    app = create_app(home, engines=registry())
+    app = create_app(home, engines=registry(), sample_data=args.sample_data or None)
     base = f"http://{args.host}:{args.port}"
     print(f"compose demo server on {base}  (COMPOSE_HOME={root})")
     print(f"Add {base} as a server in the app (npm run dev); no sign-in needed.")

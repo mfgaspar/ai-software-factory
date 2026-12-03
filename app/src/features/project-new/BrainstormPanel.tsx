@@ -50,8 +50,22 @@ function statusLine(status: BrainstormStatus | undefined): string {
   return `${turn} · ${run.status}`
 }
 
-/** Left half of step 1: the conversation with the brainstorm agent and the design summary. */
-export function BrainstormPanel({ repo }: { repo: string }) {
+/**
+ * The conversation with the brainstorm agent and the design summary (step 1 of a new project, and
+ * Brainstorm again). `thenClarity`: a brainstorm started here starts Clarity once approved.
+ * `fill`: take the height it is given (the conversation scrolls) instead of a fixed one.
+ */
+export function BrainstormPanel({
+  repo,
+  thenClarity = false,
+  fill = false,
+  className,
+}: {
+  repo: string
+  thenClarity?: boolean
+  fill?: boolean
+  className?: string
+}) {
   const { can, me } = useCan()
   const status = useBrainstorm(repo)
   const messages = useBrainstormMessages(repo)
@@ -95,7 +109,12 @@ export function BrainstormPanel({ repo }: { repo: string }) {
       send.mutate({ message, by }, { onSuccess: () => { setDraft(''); live.reconnect() } })
     } else if (mode === 'start') {
       start.mutate(
-        { message: message || undefined, sources: sources.length ? sources : undefined, by: by || undefined },
+        {
+          message: message || undefined,
+          sources: sources.length ? sources : undefined,
+          by: by || undefined,
+          ...(thenClarity ? { then_clarity: true } : {}),
+        },
         { onSuccess: () => { setDraft(''); live.reconnect() } },
       )
     }
@@ -123,15 +142,16 @@ export function BrainstormPanel({ repo }: { repo: string }) {
   return (
     <Panel
       title="Brainstorm"
-      className="flex min-h-[560px] flex-col"
-      bodyClassName="flex flex-1 flex-col gap-3 p-0"
+      aria-label="Brainstorm"
+      className={cn('flex flex-col', fill ? 'min-h-[480px] desk:min-h-0' : 'min-h-[560px]', className)}
+      bodyClassName="flex min-h-0 flex-1 flex-col gap-3 p-0"
       actions={run ? <StatusBadge status={run.status} /> : <Badge variant="neutral">Not started</Badge>}
     >
       <p className="border-b border-line px-4 py-2 font-mono text-xs text-muted" aria-live="polite">
         {statusLine(status.data)}
       </p>
 
-      <ScrollArea className="h-[340px] flex-1 px-4" viewportRef={viewportRef}>
+      <ScrollArea className={cn('flex-1 px-4', fill ? 'min-h-[200px] desk:min-h-0' : 'h-[340px]')} viewportRef={viewportRef}>
         <ol aria-label="Conversation" className="flex flex-col gap-3 py-2">
           {messages.isPending && (
             <li>

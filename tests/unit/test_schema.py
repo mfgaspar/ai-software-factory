@@ -226,3 +226,41 @@ def test_coerce_input(spec: InputSpec, raw: Any, expected: Any) -> None:
 def test_coerce_input_errors(spec: InputSpec, raw: Any, message: str) -> None:
     with pytest.raises(ValueError, match=message):
         coerce_input(spec, raw)
+
+
+# --------------------------------------------------------------------- stages
+
+STEPS = [{"id": "a", "run": "ls"}, {"id": "b", "run": "ls"}, {"id": "c", "run": "ls"}]
+
+
+def test_stages_are_optional() -> None:
+    assert Workflow.model_validate(wf(STEPS)).stages is None
+
+
+def test_stages_group_top_level_steps() -> None:
+    w = Workflow.model_validate(
+        wf(STEPS, stages=[{"name": "first", "steps": ["a", "b"]}, {"name": "last", "steps": ["c"]}])
+    )
+    assert w.stages is not None
+    assert [(s.name, s.steps) for s in w.stages] == [("first", ["a", "b"]), ("last", ["c"])]
+    # not every step needs a stage
+    assert Workflow.model_validate(wf(STEPS, stages=[{"name": "x", "steps": ["b"]}])).stages
+
+
+def test_stage_errors() -> None:
+    nested = [{"id": "loop", "type": "while", "condition": "true", "max_iterations": 1,
+               "steps": [{"id": "inner", "run": "ls"}]}]  # fmt: skip
+    assert "'inner' is not a top-level step" in errors(
+        wf(nested, stages=[{"name": "s", "steps": ["inner"]}])
+    )
+    assert "'zzz' is not a top-level step" in errors(
+        wf(STEPS, stages=[{"name": "s", "steps": ["zzz"]}])
+    )
+    two = [{"name": "s", "steps": ["a"]}, {"name": "t", "steps": ["a"]}]
+    assert "'a' is already in stage 's'" in errors(wf(STEPS, stages=two))
+    same = [{"name": "s", "steps": ["a"]}, {"name": "s", "steps": ["b"]}]
+    assert "duplicate stage name 's'" in errors(wf(STEPS, stages=same))
+    assert "at least one stage" in errors(wf(STEPS, stages=[]))
+    errors(wf(STEPS, stages=[{"name": "", "steps": ["a"]}]))
+    errors(wf(STEPS, stages=[{"name": "s", "steps": []}]))
+    errors(wf(STEPS, stages=[{"name": "s", "steps": ["a"], "extra": 1}]))

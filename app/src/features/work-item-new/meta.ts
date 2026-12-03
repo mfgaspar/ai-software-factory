@@ -30,14 +30,12 @@ export const START_MODES: { value: StartMode; label: string; description: string
 export type PipelineInput = keyof WorkItemInputs
 
 export const PIPELINE_INPUTS: { key: PipelineInput; description: string }[] = [
-  { key: 'with_constitution', description: 'Run the constitution step even when the project already has one.' },
   { key: 'with_checklist', description: 'Add a requirements-quality checklist after planning.' },
-  { key: 'skip_clarify', description: 'Skip clarify and its review gate; plan runs straight after specify.' },
 ]
 
-/** The inputs each built-in workflow declares, used until its definition loads. */
+/** The inputs the type's default workflow declares, used until the chosen definition loads. */
 export const FALLBACK_INPUTS: Record<WorkItemType, PipelineInput[]> = {
-  feature: ['with_constitution', 'with_checklist', 'skip_clarify'],
+  feature: ['with_checklist'],
   bug: [],
 }
 
@@ -47,4 +45,14 @@ export const PROVIDERS: { value: BacklogProvider; label: string; short: string }
   { value: 'github', label: 'GitHub Issues', short: 'GitHub' },
 ]
 
-export const NO_TEST_COMMAND = "This repo has no test command; a bug can't start until a Superuser sets one"
+export const NO_TEST_COMMAND = "This repo has no test command; this workflow can't start until a Superuser sets one"
+
+/** What Import says when the server has no backlog to offer (sample data off, no integration). */
+export const NOT_CONNECTED = {
+  title: 'No backlog integration is connected',
+  description: (provider: string) =>
+    `Nothing can be read from ${provider} yet. To try importing with made-up issues, start the server with --sample-data.`,
+}
+
+/** The server sent no items because it has no source for them (not because the board is empty). */
+export const noBacklog = (b: { sample: boolean; items: unknown[] } | undefined) => !!b && !b.sample && b.items.length === 0

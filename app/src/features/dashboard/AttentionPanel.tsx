@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom'
 import type { WorkItem } from '@/api/types'
+import { cn } from '@/lib/cn'
 import { useDateRange } from '@/shell/dateRange'
 import { projectPath } from '@/shell/format'
 import { Badge, Panel, Tip } from '@/ui'
@@ -7,7 +8,15 @@ import { waitingText } from '@/api/workItemActions'
 import { PrimaryActionButton } from './ItemActions'
 
 /** "Needs your attention": the dashboard's attention list. Hidden when empty. */
-export function AttentionPanel({ repo, items }: { repo: string; items: WorkItem[] | undefined }) {
+export function AttentionPanel({
+  repo,
+  items,
+  className,
+}: {
+  repo: string
+  items: WorkItem[] | undefined
+  className?: string
+}) {
   const range = useDateRange()
   if (!items?.length) return null
   return (
@@ -16,6 +25,8 @@ export function AttentionPanel({ repo, items }: { repo: string; items: WorkItem[
       aria-label="Needs your attention"
       actions={<Badge variant="attention">{items.length}</Badge>}
       flush
+      className={cn('desk:flex desk:min-h-0 desk:flex-col', className)}
+      bodyClassName="desk:min-h-0 desk:flex-1 desk:overflow-y-auto"
     >
       <ul className="divide-y divide-line">
         {items.map((item) => (

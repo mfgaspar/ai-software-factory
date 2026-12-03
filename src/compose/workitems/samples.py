@@ -1,7 +1,8 @@
 """Sample data standing in for integrations that don't exist yet.
 
 Every payload says so: backlogs carry ``"sample": true`` and scores ``"placeholder": true``.
-Nothing here talks to Jira, Azure DevOps or GitHub.
+Nothing here talks to Jira, Azure DevOps or GitHub. The server serves them only with sample
+data on (``compose serve --sample-data``); otherwise :func:`not_connected`.
 """
 
 from __future__ import annotations
@@ -144,6 +145,17 @@ def backlog(provider: Provider, repo_name: str) -> dict[str, Any]:
         "board": f"{repo_name.upper()}-ENG",
         "sample": True,
         "items": [dict(i) for i in _BACKLOGS[provider]],
+    }
+
+
+def not_connected(provider: Provider, repo_name: str) -> dict[str, Any]:
+    """The backlog without sample data: no integration is connected, so no items."""
+    return {
+        "provider": provider,
+        "connected": False,
+        "board": f"{repo_name.upper()}-ENG",
+        "sample": False,
+        "items": [],
     }
 
 

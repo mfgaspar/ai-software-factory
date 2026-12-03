@@ -1,13 +1,13 @@
-import { ChevronRightIcon, CodeIcon } from '@radix-ui/react-icons'
+import { CodeIcon } from '@radix-ui/react-icons'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { errorMessage } from '@/api/client'
 import type { RunDetail, WorkItem, WorkItemDetail } from '@/api/types'
-import { cn } from '@/lib/cn'
 import { medium } from '@/lib/motion'
 import { formatUsd, projectPath } from '@/shell/format'
-import { Page, ScreenSkeleton } from '@/shell/Page'
+import { Breadcrumb } from '@/shell/Breadcrumb'
+import { Page, Pane, ScreenSkeleton } from '@/shell/Page'
 import { useIsMobile } from '@/shell/useIsMobile'
 import { Badge, Button, EmptyState, Panel, StatusBadge } from '@/ui'
 import { Activity } from './Activity'
@@ -65,21 +65,7 @@ function Header({
   ]
   return (
     <header className="flex flex-col gap-4">
-      <nav aria-label="Breadcrumb">
-        <ol className="flex items-center gap-1.5 font-mono text-xs text-muted">
-          <li>
-            <Link to={projectPath(repo)} className="hover:text-ink hover:underline">
-              {repo}
-            </Link>
-          </li>
-          <li aria-hidden>
-            <ChevronRightIcon />
-          </li>
-          <li aria-current="page" className="text-ink">
-            {item.key}
-          </li>
-        </ol>
-      </nav>
+      <Breadcrumb repo={repo} trail={[{ label: item.key }]} />
       <div className="flex flex-wrap items-start justify-between gap-6">
         <div className="flex min-w-0 flex-1 flex-col gap-2">
           <div className="flex flex-wrap items-center gap-2">
@@ -154,44 +140,46 @@ function Desktop({ repo, x }: { repo: string; x: Execution }) {
     : []
 
   return (
-    <Page className="flex flex-col gap-6">
+    <Page fill className="flex flex-col gap-5">
       <Header repo={repo} item={item} run={run} passed={passed} onTrace={item.run_id ? () => setTraceOpen(true) : undefined} />
-      {!atGate && <ReasonCallout item={item} />}
-      {atGate && <GateBanner ctx={ctx} decision={decision} />}
-      {item.waiting_for && !atGate && <WaitingElsewhere repo={repo} item={item} />}
 
-      <Panel
-        title="Pipeline"
-        actions={
-          item.progress ? (
-            <span className="font-mono text-xs text-muted tabular-nums">
-              step {item.progress.step} of {item.progress.of}
-              {item.current_step ? ` · ${item.current_step}` : ''}
-            </span>
-          ) : undefined
-        }
-      >
-        {x.run.isPending && item.run_id ? (
-          <p className="font-mono text-xs text-muted">Loading the run…</p>
-        ) : cards.length === 0 ? (
-          <p className="font-mono text-xs text-muted">Not started: the pipeline appears once the run starts.</p>
-        ) : (
-          <Stepper
-            groups={x.groups}
-            selectedId={shown?.id ?? null}
-            waitingStep={waitingStep}
-            onSelect={(c) => {
-              setSelectedId(c.id)
-              setClosed(false)
-            }}
-          />
-        )}
-      </Panel>
+      <div className="grid gap-5 desk:min-h-0 desk:flex-1 desk:grid-rows-[auto_minmax(0,1fr)] lg:grid-cols-[minmax(300px,380px)_minmax(0,1fr)] lg:desk:grid-rows-[minmax(0,1fr)] 2xl:grid-cols-[420px_minmax(0,1fr)]">
+        <Panel
+          title="Pipeline"
+          className="flex min-w-0 flex-col desk:max-h-[40vh] desk:min-h-0 lg:desk:max-h-none"
+          bodyClassName="desk:min-h-0 desk:flex-1 desk:overflow-y-auto p-3"
+          actions={
+            item.progress ? (
+              <span className="font-mono text-xs text-muted tabular-nums">
+                step {item.progress.step} of {item.progress.of}
+              </span>
+            ) : undefined
+          }
+        >
+          {x.run.isPending && item.run_id ? (
+            <p className="font-mono text-xs text-muted">Loading the run…</p>
+          ) : cards.length === 0 ? (
+            <p className="font-mono text-xs text-muted">Not started: the pipeline appears once the run starts.</p>
+          ) : (
+            <Stepper
+              groups={x.groups}
+              selectedId={shown?.id ?? null}
+              waitingStep={waitingStep}
+              onSelect={(c) => {
+                setSelectedId(c.id)
+                setClosed(false)
+              }}
+            />
+          )}
+        </Panel>
 
-      <div className={cn('grid items-start gap-6', completed && 'lg:grid-cols-[minmax(0,1fr)_360px]')}>
-        <div ref={logRef} className="flex min-w-0 scroll-mt-20 flex-col gap-6">
+        <Pane className="flex flex-col gap-5 desk:pr-1">
+          {!atGate && <ReasonCallout item={item} />}
+          {atGate && <GateBanner ctx={ctx} decision={decision} />}
+          {item.waiting_for && !atGate && <WaitingElsewhere repo={repo} item={item} />}
+          <div ref={logRef} className="scroll-mt-4">
           <AnimatePresence initial={false} mode="popLayout">
-            {shown && (
+            {shown ? (
               <motion.div
                 key={shown.id}
                 initial={reduce ? false : { opacity: 0, y: 8 }}
@@ -211,15 +199,22 @@ function Desktop({ repo, x }: { repo: string; x: Execution }) {
                   }}
                 />
               </motion.div>
+            ) : (
+              cards.length > 0 && (
+                <p key="hint" className="rounded-sm border border-dashed border-line px-4 py-6 text-center font-mono text-xs text-muted">
+                  Select a step in the pipeline to see its log.
+                </p>
+              )
             )}
           </AnimatePresence>
+          </div>
+          {completed && item.scores && (
+            <aside aria-label="Verification evidence">
+              <Evidence scores={item.scores} />
+            </aside>
+          )}
           <Activity audit={item.audit ?? []} />
-        </div>
-        {completed && item.scores && (
-          <aside aria-label="Verification evidence">
-            <Evidence scores={item.scores} />
-          </aside>
-        )}
+        </Pane>
       </div>
 
       {item.run_id && (

@@ -98,7 +98,7 @@ describe('Project setup, step 2', () => {
   it('lists the two pipelines with their step chain', async () => {
     renderApp(null, { route: ROUTE })
     const automated = await screen.findByRole('listitem', { name: 'Compose Build Automated Flow' })
-    expect(within(automated).getByText('v1.6.0')).toBeInTheDocument()
+    expect(within(automated).getByText(`v${fixtures.workflows.find((w) => w.id === 'automated')!.version}`)).toBeInTheDocument()
     expect(await within(automated).findByText(/specify → clarify → plan/)).toBeInTheDocument()
     expect(screen.getByRole('listitem', { name: 'Bug fix' })).toBeInTheDocument()
     expect(stepChain(fixtures.workflowAutomated.definition.steps)).toContain('converge-loop (max ')

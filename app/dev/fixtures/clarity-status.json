@@ -37,7 +37,8 @@
     },
     "accounted": false,
     "active_run": null,
-    "turn": null
+    "turn": null,
+    "then_clarity": false
   },
   "build": {
     "ok": true,
