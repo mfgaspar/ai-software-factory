@@ -42,6 +42,10 @@ export const APPROVE_MESSAGE = 'I approve the design summary.'
 /** What the upload accepts (the server's document types). */
 const ATTACH_ACCEPT = '.md,.markdown,.txt,.rst,.adoc,.pdf,.docx,.csv,.json,.yaml,.yml,.png,.jpg,.jpeg,.gif,.svg,.webp'
 
+function isTerminalRunStatus(status: string | null | undefined): boolean {
+  return status === 'completed' || status === 'aborted'
+}
+
 /** The message with the attached files listed for the agent to read. */
 export function withAttachments(message: string, attached: string[]): string {
   if (!attached.length) return message
@@ -139,7 +143,7 @@ export function BrainstormPanel({
   const approve = can('approve', repo)
   const by = me?.name ?? ''
   const mode: 'start' | 'send' | 'busy' =
-    !run || run.status === 'completed' || run.status === 'aborted' ? 'start' : run.status === 'paused' ? 'send' : run.status === 'failed' ? 'start' : 'busy'
+    !run || isTerminalRunStatus(run.status) ? 'start' : run.status === 'paused' ? 'send' : run.status === 'failed' ? 'start' : 'busy'
   const pending = start.isPending || send.isPending || upload.isPending
   const resetPending = resetting || abort.isPending || reset.isPending
   const hasBrainstorm = !!run || !!status.data?.summary.exists || conversation.length > 0
@@ -149,10 +153,10 @@ export function BrainstormPanel({
     setResetting(true)
     try {
       const currentRunStatus = runDetail.data?.status ?? run?.status
-      if (run && currentRunStatus !== 'completed' && currentRunStatus !== 'aborted') {
+      if (run && !isTerminalRunStatus(currentRunStatus)) {
         await abort.mutateAsync({ runId: run.id })
         let current = await runDetail.refetch()
-        while (current.data?.status !== 'completed' && current.data?.status !== 'aborted') {
+        while (!isTerminalRunStatus(current.data?.status)) {
           if (current.isError) throw current.error
           await new Promise((resolve) => window.setTimeout(resolve, LIVE_INTERVAL))
           current = await runDetail.refetch()
@@ -374,7 +378,7 @@ export function BrainstormPanel({
         <DialogContent
           size="sm"
           title="Reset this brainstorm?"
-          description="This removes the current conversation and unapproved working summary. Previous runs, approved design summaries, published foundation, and project documents are preserved."
+          description="The active brainstorm will stop, and its history will remain available. Reset clears the current conversation and removes only the unapproved working design-summary draft. Approved design summaries, the published foundation, and other project files are preserved."
           showClose={!resetPending}
         >
           <DialogFooter>

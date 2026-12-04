@@ -128,7 +128,9 @@ it('does not abort or reset when the user cancels the reset confirmation', async
   expect(await screen.findByText('Keep the existing conversation')).toBeVisible()
   await user.click(await screen.findByRole('button', { name: 'Reset brainstorm' }))
   await waitFor(() => expect(screen.getByRole('dialog', { name: 'Reset this brainstorm?' })).toBeVisible())
-  expect(screen.getByText(/unapproved working summary/i)).toBeVisible()
+  expect(within(screen.getByRole('dialog')).getByText(
+    'The active brainstorm will stop, and its history will remain available. Reset clears the current conversation and removes only the unapproved working design-summary draft. Approved design summaries, the published foundation, and other project files are preserved.',
+  )).toBeVisible()
   await user.click(screen.getByRole('button', { name: 'Cancel' }))
 
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
