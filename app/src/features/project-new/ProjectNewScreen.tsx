@@ -92,7 +92,7 @@ function ProjectNew() {
   }
 
   return (
-    <Page>
+    <Page fill className="desk:overflow-y-auto">
       <StepTransition step="1">
         <div className="flex flex-col gap-8">
           <header className="flex flex-col gap-4">

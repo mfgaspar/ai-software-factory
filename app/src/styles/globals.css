@@ -27,6 +27,10 @@
   --color-positive-ink: var(--positive-ink);
   --color-attention-tint: var(--attention-tint);
   --color-attention-ink: var(--attention-ink);
+  --color-activity-green-soft: var(--activity-green-soft);
+  --color-activity-green: var(--activity-green);
+  --color-activity-yellow: var(--activity-yellow);
+  --color-activity-red: var(--activity-red);
   --color-neutral-tint: var(--neutral-tint);
   --color-term-text: var(--term-text);
   --color-term-tool: var(--term-tool);

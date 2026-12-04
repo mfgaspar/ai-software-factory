@@ -63,6 +63,7 @@ const FIELD_LABEL: Record<string, string> = {
   fields: 'Changed',
   auto: 'Started by',
   needs: 'Needed role',
+  paths: 'Files',
 }
 
 const FIELD_ORDER = Object.keys(FIELD_LABEL)
@@ -169,6 +170,10 @@ export function summary(entry: AuditEntry): string | null {
       return str(d.title) ? quote(str(d.title)!) : null
     case 'work_item_start':
       return d.auto === true ? 'Started automatically by the scheduler' : null
+    case 'document_upload': {
+      const paths = list(d.paths)
+      return paths.length ? paths.map((x) => x.split('/').pop()).join(', ') : null
+    }
     case 'work_item_import': {
       const keys = list(d.source_keys)
       return join(keys.length > 0 && plural(keys.length, 'item'), str(d.provider) && `from ${humanize(str(d.provider)!)}`)

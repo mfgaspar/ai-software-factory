@@ -30,5 +30,6 @@ export const webPlatform: Platform = {
   async openExternal(url) {
     window.open(url, '_blank', 'noopener,noreferrer')
   },
+  desktopNotifications: null,
   desktopAuth: null,
 }

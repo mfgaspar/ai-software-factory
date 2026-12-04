@@ -80,8 +80,10 @@ compose abort <run>
   again whenever they change (`⚙ Engine: copilot (gpt-5)`). `--json` and `--detach` print
   nothing; the `engine_started` event carries `engine` and `model`.
 - **Notifications**: compose sends a desktop notification when a run waits for answers or a
-  gate decision, completes or fails, in the foreground, detached or through the API. It uses
-  `osascript` on macOS, `notify-send` on Linux and a PowerShell toast on Windows. `compose init` prints what to allow in the system settings the first time (macOS: "Script Editor" under System Settings > Notifications). Turn it off
+  gate decision, completes or fails, in the foreground, detached or through the API. On macOS,
+  notifications are sent by the Compose Build desktop app; install and launch it once, then allow Compose Build
+  under System Settings > Notifications. Linux uses `notify-send`, and Windows a PowerShell
+  toast. `compose init` prints the system settings guidance the first time. Turn it off
   with `notifications: {enabled: false}` in the config, or `COMPOSE_NOTIFY=0`.
 - `--detach` runs in a background process and returns the run id at once. Its output goes
   to `~/.compose/runs/<run>/process.log`.

@@ -37,6 +37,16 @@ const denied: AuditEntry = {
 }
 
 describe('AuditScreen', () => {
+  it('keeps audit results in a desktop scroll region', async () => {
+    renderApp(null, { route: '/audit' })
+
+    const table = await screen.findByRole('table', { name: 'Audit entries' })
+    const results = screen.getByRole('region', { name: 'Audit results' })
+
+    expect(results).toContainElement(table)
+    expect(results).toHaveClass('desk:overflow-y-auto')
+  })
+
   it('lists the entries with person, action, project, work item and result', async () => {
     render()
     const table = await screen.findByRole('table', { name: 'Audit entries' })

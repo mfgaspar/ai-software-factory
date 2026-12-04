@@ -55,4 +55,5 @@ export const NOT_CONNECTED = {
 }
 
 /** The server sent no items because it has no source for them (not because the board is empty). */
-export const noBacklog = (b: { sample: boolean; items: unknown[] } | undefined) => !!b && !b.sample && b.items.length === 0
+export const noBacklog = (b: { connected: boolean; items: unknown[] } | undefined) =>
+  !!b && !b.connected && b.items.length === 0

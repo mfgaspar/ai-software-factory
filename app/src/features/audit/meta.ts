@@ -29,6 +29,7 @@ export const ACTION_LABEL: Record<string, string> = {
   work_item_abort: 'Aborted a work item',
   work_item_gate: 'Decided a work item gate',
   work_item_import: 'Imported work items',
+  document_upload: 'Attached files',
 }
 
 /** The refusals the server records today (docs/api.md, Audit). */

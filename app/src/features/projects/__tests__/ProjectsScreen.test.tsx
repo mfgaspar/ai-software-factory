@@ -2,32 +2,53 @@ import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import { renderApp } from '@/test/render'
+import { fixtures } from '@/test/msw/handlers'
 
 const card = () => screen.findByRole('article', { name: 'billing-engine-v2' })
 
 describe('ProjectsScreen', () => {
-  it('shows the project cards first, with no list above them', async () => {
+  it('keeps the all-projects overview above the independently scrolling project list', async () => {
     renderApp(null, { route: '/' })
-    expect(await screen.findByRole('list', { name: 'Projects' })).toBeInTheDocument()
-    expect(screen.queryByRole('region', { name: 'For you' })).not.toBeInTheDocument()
+    const list = await screen.findByRole('list', { name: 'Projects' })
+    const main = screen.getByRole('main')
+    expect(main).toHaveClass('desk:overflow-hidden')
+    expect(main.firstElementChild).toHaveClass('desk:h-full')
+    const kpis = screen.getByRole('complementary', { name: 'All projects KPIs' })
+    expect(kpis.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(list).toHaveClass('desk:overflow-y-auto')
+    expect(screen.queryByRole('region', { name: 'Action needed' })).not.toBeInTheDocument()
   })
 
-  it('each card carries its For you, collapsed to a highlighted count', async () => {
+  it('shows server-wide KPIs above the project list for the selected date range', async () => {
+    renderApp(null, { route: '/?since=30d' })
+    const kpis = await screen.findByRole('complementary', { name: 'All projects KPIs' })
+    const activityChart = await within(kpis).findByRole('img', { name: /activity squares/ })
+    expect(activityChart.closest('dl')).toBeInTheDocument()
+    const projectsMetric = within(kpis).getByText('Projects').closest('div')!
+    expect(within(projectsMetric).getByText(String(fixtures.repos.length))).toBeInTheDocument()
+    expect(within(kpis).getByText('Action needed')).toBeInTheDocument()
+    expect(within(kpis).getByText('Running')).toBeInTheDocument()
+    expect(within(kpis).getByText('Completed')).toBeInTheDocument()
+    expect(within(kpis).getByText('Test failures')).toBeInTheDocument()
+    expect(within(kpis).queryByText('Spend')).not.toBeInTheDocument()
+    expect(within(kpis).getByText('Last 30 days')).toBeInTheDocument()
+  })
+
+  it('each card carries its Action needed section, expanded with the rows visible', async () => {
     renderApp(null, { route: '/' })
     const c = await card()
     expect(await within(c).findByText('2 running · 3 done')).toBeInTheDocument()
     expect(within(c).queryByText('Pending')).not.toBeInTheDocument()
-    const forYou = within(c).getByRole('region', { name: 'For you in billing-engine-v2' })
-    const toggle = await within(forYou).findByRole('button', { name: /^For you\s*7$/ })
-    expect(toggle).toHaveAttribute('aria-expanded', 'false')
-    expect(within(forYou).queryAllByTestId('advisory-row')).toHaveLength(0)
+    const forYou = within(c).getByRole('region', { name: 'Action needed in billing-engine-v2' })
+    const toggle = await within(forYou).findByRole('button', { name: /^Action needed\s*7$/ })
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    expect(within(forYou).getAllByTestId('advisory-row')).toHaveLength(7)
   })
 
-  it('opens to compact rows with their action, then the quiet counts', async () => {
+  it('shows compact rows with actions and quiet counts, and can collapse them', async () => {
     const user = userEvent.setup()
     renderApp(null, { route: '/' })
-    const forYou = within(await card()).getByRole('region', { name: 'For you in billing-engine-v2' })
-    await user.click(await within(forYou).findByRole('button', { name: /^For you/ }))
+    const forYou = within(await card()).getByRole('region', { name: 'Action needed in billing-engine-v2' })
     const rows = within(forYou).getAllByTestId('advisory-row')
     expect(rows).toHaveLength(7)
     expect(rows[0].dataset.key).toBe('CB-6')
@@ -38,5 +59,19 @@ describe('ProjectsScreen', () => {
       expect.stringContaining('/p/billing-engine-v2?'),
     )
     expect(within(forYou).getByRole('link', { name: '2 waiting on others' })).toBeInTheDocument()
+    await user.click(within(forYou).getByRole('button', { name: /^Action needed/ }))
+    expect(within(forYou).getByRole('button', { name: /^Action needed/ })).toHaveAttribute('aria-expanded', 'false')
+    expect(within(forYou).queryAllByTestId('advisory-row')).toHaveLength(0)
+  })
+
+  it('opens the project work-item creation screen from the add button', async () => {
+    const user = userEvent.setup()
+    const { router } = renderApp(null, { route: '/' })
+    const c = await card()
+    const header = c.querySelector('header')!
+    expect(await within(header).findByText(/\d+ items?/)).toBeInTheDocument()
+    await user.click(within(header).getByRole('link', { name: 'Add a feature or bug to billing-engine-v2' }))
+    expect(router.state.location.pathname).toBe('/p/billing-engine-v2/new')
+    expect(await screen.findByRole('heading', { level: 1, name: 'New Feature / Bug' })).toBeInTheDocument()
   })
 })

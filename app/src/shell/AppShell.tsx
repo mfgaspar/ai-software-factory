@@ -47,7 +47,7 @@ export function AppShell() {
           Skip to content
         </a>
         {mobile ? <MobileHeader /> : <TopBar />}
-        <main id="main" className="min-w-0 flex-1 desk:min-h-0 desk:overflow-y-auto">
+        <main id="main" className="min-w-0 flex-1 desk:min-h-0 desk:overflow-hidden">
           {signedOut ? (
             <SignInPrompt />
           ) : (

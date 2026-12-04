@@ -42,6 +42,62 @@ test('dashboard: six status cards with counts and a queue of items', async ({ pa
   await noHorizontalScroll(page)
 })
 
+test('new work item actions fit a desktop-height viewport without scrolling', async ({ page }) => {
+  await page.setViewportSize({ width: 1365, height: 768 })
+  await page.goto(`/p/${REPO}/new`)
+
+  const createAction = page.getByRole('button', { name: 'Create & Queue' })
+  await expect(createAction).toBeVisible()
+  const createBox = await createAction.boundingBox()
+  expect(createBox).toBeTruthy()
+  expect(createBox!.y + createBox!.height).toBeLessThanOrEqual(768)
+
+  await page.getByRole('tab', { name: 'Import from upstream' }).click()
+  const importAction = page.getByRole('button', { name: /Import Selected/ })
+  await expect(importAction).toBeVisible()
+  const importBox = await importAction.boundingBox()
+  expect(importBox).toBeTruthy()
+  expect(importBox!.y + importBox!.height).toBeLessThanOrEqual(768)
+
+  await page.getByRole('tab', { name: 'Create' }).click()
+  await page.getByRole('textbox', { name: /Specification/ }).evaluate((el) => {
+    const textarea = el as HTMLTextAreaElement
+    textarea.style.height = '600px'
+  })
+  const expandedBox = await createAction.boundingBox()
+  expect(expandedBox).toBeTruthy()
+  expect(expandedBox!.y + expandedBox!.height).toBeGreaterThan(768)
+
+  const pageContent = page.locator('main > div').first()
+  const scrollBefore = await pageContent.evaluate((el) => el.scrollTop)
+  await createAction.scrollIntoViewIfNeeded()
+  const scrollAfter = await pageContent.evaluate((el) => el.scrollTop)
+  expect(scrollAfter).toBeGreaterThan(scrollBefore)
+  const scrolledBox = await createAction.boundingBox()
+  expect(scrolledBox).toBeTruthy()
+  expect(scrolledBox!.y + scrolledBox!.height).toBeLessThanOrEqual(768)
+})
+
+test('new project wizard scrolls its content instead of clipping the bottom', async ({ page }) => {
+  await page.setViewportSize({ width: 1365, height: 768 })
+  await page.goto('/new-project')
+
+  const pageContent = page.locator('main > div').first()
+  const saveAndExit = page.getByRole('button', { name: 'Save & Exit' })
+  await expect(saveAndExit).toBeVisible()
+
+  const initialBox = await saveAndExit.boundingBox()
+  expect(initialBox).toBeTruthy()
+  expect(initialBox!.y + initialBox!.height).toBeGreaterThan(768)
+
+  await saveAndExit.scrollIntoViewIfNeeded()
+  const scrollTop = await pageContent.evaluate((el) => el.scrollTop)
+  expect(scrollTop).toBeGreaterThan(0)
+  const finalBox = await saveAndExit.boundingBox()
+  expect(finalBox).toBeTruthy()
+  expect(finalBox!.y + finalBox!.height).toBeLessThanOrEqual(768)
+})
+
 test('foundation: a web-started brainstorm is saved in project history', async ({ page }) => {
   await page.goto(`/new-project?repo=${REPO}`)
   await page.getByRole('button', { name: 'Start Brainstorming' }).click()

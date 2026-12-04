@@ -1,5 +1,5 @@
 # Packages the desktop app (Electron). `npm run desktop:build` makes an unpacked app in
-# release/ for a quick check; `npm run desktop:dist` makes the installers. Unsigned.
+# release/ for a quick check; `npm run desktop:dist` makes the installers. Locally ad-hoc signed.
 appId: com.hitachi.compose
 productName: Compose Build
 copyright: Copyright © Hitachi
@@ -13,21 +13,27 @@ files:
   - package.json
   # Everything the app runs is bundled: no runtime node_modules in the package.
   - "!node_modules/**"
+extraResources:
+  - from: build/icon.png
+    to: icon.png
 asar: true
 npmRebuild: false
 mac:
+  icon: build/icon.icns
   category: public.app-category.developer-tools
   target: [dmg, zip]
-  identity: null
+  identity: "-"
   hardenedRuntime: false
 dmg:
   sign: false
 win:
+  icon: build/icon.ico
   target: nsis
   signAndEditExecutable: false
 nsis:
   oneClick: false
   allowToChangeInstallationDirectory: true
 linux:
+  icon: build/icon.png
   target: AppImage
   category: Development

@@ -3,7 +3,7 @@ import { useMemo } from 'react'
 import { seesWholeRepoAudit, useCan } from '@/api/access'
 import { errorMessage } from '@/api/client'
 import { useAudit, useExportAuditCsv, useRepos } from '@/api/queries'
-import { Page } from '@/shell/Page'
+import { Page, Pane } from '@/shell/Page'
 import { useIsMobile } from '@/shell/useIsMobile'
 import { Button, EmptyState, Eyebrow, Panel, Skeleton, toast } from '@/ui'
 import { AuditFiltersBar } from './AuditFiltersBar'
@@ -66,7 +66,7 @@ export function AuditScreen() {
   }
 
   return (
-    <Page className="flex flex-col gap-4">
+    <Page fill className="flex flex-col gap-4">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div className="flex min-w-0 flex-col gap-1.5">
           <Eyebrow>Audit trail</Eyebrow>
@@ -86,53 +86,55 @@ export function AuditScreen() {
         <AuditFiltersBar f={f} />
       </Panel>
 
-      {audit.isError ? (
-        <Panel title="Can't load the audit">
-          <p role="alert" className="font-mono text-sm text-critical-ink">
-            {errorMessage(audit.error)}
-          </p>
-        </Panel>
-      ) : audit.isPending ? (
-        <div role="status" aria-label="Loading the audit" className="flex flex-col gap-2">
-          {Array.from({ length: 6 }, (_, i) => (
-            <Skeleton key={i} className="h-12" />
-          ))}
-        </div>
-      ) : entries.length === 0 ? (
-        <EmptyState
-          title="No entries"
-          description={f.active ? 'Nothing matches these filters.' : 'Nothing has been audited yet.'}
-          action={
-            f.active ? (
-              <Button variant="secondary" size="sm" onClick={f.clear}>
-                Clear filters
-              </Button>
-            ) : undefined
-          }
-        />
-      ) : (
-        <>
-          {isMobile ? (
-            <AuditCards entries={entries} repoNames={repoNames} />
-          ) : (
-            <Panel flush>
-              <AuditTable entries={entries} repoNames={repoNames} />
-            </Panel>
-          )}
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="font-mono text-xs text-muted" aria-live="polite">
-              {entries.length} {entries.length === 1 ? 'entry' : 'entries'}
-              {deniedCount > 0 && ` · ${deniedCount} denied`}
-              {audit.hasNextPage ? ' · older entries available' : ' · that’s all'}
+      <Pane role="region" aria-label="Audit results" className="flex flex-col gap-4">
+        {audit.isError ? (
+          <Panel title="Can't load the audit">
+            <p role="alert" className="font-mono text-sm text-critical-ink">
+              {errorMessage(audit.error)}
             </p>
-            {audit.hasNextPage && (
-              <Button variant="secondary" onClick={() => void audit.fetchNextPage()} loading={audit.isFetchingNextPage}>
-                Load older
-              </Button>
-            )}
+          </Panel>
+        ) : audit.isPending ? (
+          <div role="status" aria-label="Loading the audit" className="flex flex-col gap-2">
+            {Array.from({ length: 6 }, (_, i) => (
+              <Skeleton key={i} className="h-12" />
+            ))}
           </div>
-        </>
-      )}
+        ) : entries.length === 0 ? (
+          <EmptyState
+            title="No entries"
+            description={f.active ? 'Nothing matches these filters.' : 'Nothing has been audited yet.'}
+            action={
+              f.active ? (
+                <Button variant="secondary" size="sm" onClick={f.clear}>
+                  Clear filters
+                </Button>
+              ) : undefined
+            }
+          />
+        ) : (
+          <>
+            {isMobile ? (
+              <AuditCards entries={entries} repoNames={repoNames} />
+            ) : (
+              <Panel flush>
+                <AuditTable entries={entries} repoNames={repoNames} />
+              </Panel>
+            )}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p className="font-mono text-xs text-muted" aria-live="polite">
+                {entries.length} {entries.length === 1 ? 'entry' : 'entries'}
+                {deniedCount > 0 && ` · ${deniedCount} denied`}
+                {audit.hasNextPage ? ' · older entries available' : ' · that’s all'}
+              </p>
+              {audit.hasNextPage && (
+                <Button variant="secondary" onClick={() => void audit.fetchNextPage()} loading={audit.isFetchingNextPage}>
+                  Load older
+                </Button>
+              )}
+            </div>
+          </>
+        )}
+      </Pane>
     </Page>
   )
 }

@@ -3,12 +3,14 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { errorMessage } from '@/api/client'
-import type { RunDetail, WorkItem, WorkItemDetail } from '@/api/types'
+import type { Diff, RunDetail, WorkItem, WorkItemDetail } from '@/api/types'
 import { medium } from '@/lib/motion'
 import { formatUsd, projectPath } from '@/shell/format'
 import { Breadcrumb } from '@/shell/Breadcrumb'
 import { Page, Pane, ScreenSkeleton } from '@/shell/Page'
 import { useIsMobile } from '@/shell/useIsMobile'
+import { useItemFiles } from '@/api/queries'
+import { ChangedFiles } from '@/features/files/ChangedFiles'
 import { Badge, Button, EmptyState, Panel, StatusBadge } from '@/ui'
 import { tourTarget } from '@/features/advisory/tour/target'
 import { Activity } from './Activity'
@@ -43,12 +45,14 @@ function Header({
   item,
   run,
   passed,
+  diff,
   onTrace,
 }: {
   repo: string
   item: WorkItemDetail
   run: RunDetail | undefined
   passed: boolean
+  diff: Diff | undefined
   onTrace?: () => void
 }) {
   const meta: [string, string][] = [
@@ -84,7 +88,7 @@ function Header({
           <div className="flex gap-8">
             <Metric label="Total cost">{formatUsd(item.cost_usd)}</Metric>
             <Metric label="Total diff">
-              <DiffValue item={item} />
+              <DiffValue diff={diff} />
             </Metric>
           </div>
           <ItemActions
@@ -108,9 +112,10 @@ function Header({
 function Desktop({ repo, x }: { repo: string; x: Execution }) {
   const item = x.item.data!
   const run = x.run.data
+  const files = useItemFiles(repo, item.key, { live: x.live })
   const reduce = useReducedMotion()
   const [selectedId, setSelectedId] = useState<string | null>(null)
-  const [closed, setClosed] = useState(false)
+  const [closed, setClosed] = useState(true)
   const [traceOpen, setTraceOpen] = useState(false)
   const logRef = useRef<HTMLDivElement>(null)
   // A clicked step's log comes into view (the stepper can be taller than the window).
@@ -122,6 +127,12 @@ function Desktop({ repo, x }: { repo: string; x: Execution }) {
   const autoId = !closed && active?.status === 'running' ? active.id : null
   const shownId = selectedId ?? autoId
   const shown = shownId ? (cards.find((c) => c.id === shownId) ?? null) : null
+  const stepChanges = shown
+    ? shown.execs.flatMap((exec) => {
+        const changes = x.changesByExec.get(exec.exec_id)
+        return changes ? [changes] : []
+      })
+    : undefined
   const atGate = item.waiting_for?.kind === 'gate'
   const waitingStep = atGate ? (item.waiting_for?.step_id ?? null) : null
   const ctx = useMemo(
@@ -131,13 +142,16 @@ function Desktop({ repo, x }: { repo: string; x: Execution }) {
   const decision = useGateDecision(repo, item.key, x.stream.reconnect)
   const completed = item.status === 'completed' && !!item.scores
   const passed = gatePassed(x.events, item.audit)
-  const stepChanges = shown
-    ? shown.execs.map((e) => x.changesByExec.get(e.exec_id)).filter((c): c is NonNullable<typeof c> => !!c)
-    : []
-
   return (
     <Page fill className="flex flex-col gap-5">
-      <Header repo={repo} item={item} run={run} passed={passed} onTrace={item.run_id ? () => setTraceOpen(true) : undefined} />
+      <Header
+        repo={repo}
+        item={item}
+        run={run}
+        passed={passed}
+        diff={files.data?.totals}
+        onTrace={item.run_id ? () => setTraceOpen(true) : undefined}
+      />
 
       <div className="grid gap-5 desk:min-h-0 desk:flex-1 desk:grid-rows-[auto_minmax(0,1fr)] lg:grid-cols-[minmax(300px,380px)_minmax(0,1fr)] lg:desk:grid-rows-[minmax(0,1fr)] 2xl:grid-cols-[420px_minmax(0,1fr)]">
         <Panel
@@ -171,11 +185,11 @@ function Desktop({ repo, x }: { repo: string; x: Execution }) {
 
         <Pane className="flex flex-col gap-5 desk:pr-1">
           {!atGate && <ReasonCallout item={item} />}
-          {atGate && <GateBanner ctx={ctx} decision={decision} />}
+          {atGate && <GateBanner ctx={ctx} decision={decision} repo={repo} itemKey={item.key} />}
           {item.waiting_for && !atGate && <WaitingElsewhere item={item} />}
           <div ref={logRef} className="scroll-mt-4">
           <AnimatePresence initial={false} mode="popLayout">
-            {shown ? (
+            {shown && shown.status !== 'paused' ? (
               <motion.div
                 key={shown.id}
                 initial={reduce ? false : { opacity: 0, y: 8 }}
@@ -188,20 +202,19 @@ function Desktop({ repo, x }: { repo: string; x: Execution }) {
                   events={x.events}
                   live={x.live && x.stream.live}
                   loading={x.eventsLoading}
-                  changes={stepChanges}
                   onClose={() => {
                     setSelectedId(null)
                     setClosed(true)
                   }}
                 />
               </motion.div>
-            ) : (
+            ) : !shown ? (
               cards.length > 0 && (
                 <p key="hint" className="rounded-sm border border-dashed border-line px-4 py-6 text-center font-mono text-xs text-muted">
                   Select a step in the pipeline to see its log.
                 </p>
               )
-            )}
+            ) : null}
           </AnimatePresence>
           </div>
           {completed && item.scores && (
@@ -209,6 +222,16 @@ function Desktop({ repo, x }: { repo: string; x: Execution }) {
               <Evidence scores={item.scores} />
             </aside>
           )}
+          <ChangedFiles
+            repo={repo}
+            itemKey={item.key}
+            live={x.live}
+            step={
+              shown
+                ? { id: shown.id, executions: stepChanges ?? [], loading: x.changes.isPending, error: x.changes.error }
+                : undefined
+            }
+          />
           <Activity audit={item.audit ?? []} />
         </Pane>
       </div>
@@ -242,7 +265,7 @@ export function ExecutionScreen() {
       </Page>
     )
   }
-  return mobile ? <MobileExecution repo={repo} x={x} /> : <Desktop repo={repo} x={x} />
+  return mobile ? <MobileExecution repo={repo} x={x} /> : <Desktop key={`${repo}:${key}`} repo={repo} x={x} />
 }
 
 export default ExecutionScreen

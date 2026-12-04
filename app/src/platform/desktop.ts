@@ -15,6 +15,7 @@ export function desktopPlatform(bridge: ComposeDesktopBridge): Platform {
     loadActiveServerId,
     saveActiveServerId,
     openExternal: (url) => bridge.openExternal(url),
+    desktopNotifications: bridge.notifications,
     desktopAuth: { signIn: (o) => bridge.auth.signIn(o), refresh: (o) => bridge.auth.refresh(o) },
   }
 }

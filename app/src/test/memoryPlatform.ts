@@ -30,6 +30,7 @@ export function memoryPlatform(
       saved.activeId = id
     },
     openExternal: async () => {},
+    desktopNotifications: null,
     desktopAuth: null,
   }
 }

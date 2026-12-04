@@ -8,6 +8,7 @@ import {
   useQueryClient,
   type QueryKey,
 } from '@tanstack/react-query'
+import { platform } from '@/platform'
 import { toast } from '@/ui'
 import { ApiError, errorMessage, type ApiClient } from './client'
 import { useActiveServer } from './ServersProvider'
@@ -18,6 +19,7 @@ import type {
   AuditPage,
   Backlog,
   BacklogProvider,
+  BacklogProviderInfo,
   BrainstormMessage,
   BrainstormStatus,
   Changes,
@@ -67,6 +69,10 @@ import type {
   User,
   Workflow,
   WorkflowSummary,
+  FileContent,
+  ItemFiles,
+  ProjectDocuments,
+  UploadedDocuments,
   WorkItem,
   WorkItemDetail,
   WorkItemFilters,
@@ -136,7 +142,13 @@ export const qk = {
   itemList: (s: string, repo: string, f: WorkItemFilters = {}) =>
     ['srv', s, 'repo', repo, 'items', { status: f.status ?? null, type: f.type ?? null, q: f.q ?? null }] as const,
   item: (s: string, repo: string, key: string) => ['srv', s, 'repo', repo, 'item', key] as const,
+  itemFiles: (s: string, repo: string, key: string) => ['srv', s, 'repo', repo, 'item', key, 'files'] as const,
+  itemFile: (s: string, repo: string, key: string, path: string) =>
+    ['srv', s, 'repo', repo, 'item', key, 'files', path] as const,
+  documents: (s: string, repo: string) => ['srv', s, 'repo', repo, 'documents'] as const,
+  document: (s: string, repo: string, path: string) => ['srv', s, 'repo', repo, 'documents', path] as const,
   backlog: (s: string, repo: string, provider: BacklogProvider) => ['srv', s, 'repo', repo, 'backlog', provider] as const,
+  backlogProviders: (s: string, repo: string) => ['srv', s, 'repo', repo, 'backlog', 'providers'] as const,
   workflows: (s: string, repo: string) => ['srv', s, 'repo', repo, 'workflows'] as const,
   workflow: (s: string, repo: string, id: string) => ['srv', s, 'repo', repo, 'workflows', id] as const,
   serverWorkflows: (s: string) => ['srv', s, 'workflows'] as const,
@@ -320,6 +332,7 @@ export function useRepoWorkItems(repos: string[]) {
         conn ? conn.api.get<WorkItem[]>(`${repoPath(repo)}/work-items`, {}, signal) : noConn(),
       enabled,
       ...live,
+      refetchIntervalInBackground: platform.kind === 'desktop',
     })),
   })
 }
@@ -416,8 +429,15 @@ export function useImportWorkItems(repo: string) {
 export const useBacklog = (repo: string | undefined, provider: BacklogProvider) =>
   useApiQuery<Backlog>((s) => qk.backlog(s, repo ?? '', provider), `${repoPath(repo ?? '')}/backlog`, {
     query: { provider },
-    enabled: !!repo,
+    enabled: !!repo && !!provider,
   })
+
+export const useBacklogProviders = (repo: string | undefined) =>
+  useApiQuery<BacklogProviderInfo[]>(
+    (s) => qk.backlogProviders(s, repo ?? ''),
+    `${repoPath(repo ?? '')}/backlog/providers`,
+    { enabled: !!repo },
+  )
 
 // ------------------------------------------------------------------ runs
 
@@ -685,3 +705,36 @@ export function useStartBuild(repo: string) {
 // ------------------------------------------------------------------ costs
 
 export const useCosts = (f: CostFilters = {}) => useApiQuery<Costs>((s) => qk.costs(s, f), '/costs', { query: { ...f } })
+
+// ------------------------------------------------------------------ files and documents
+
+/** The files a work item changed; `live` polls while its run is going. */
+export const useItemFiles = (repo: string, key: string, opts: { live?: boolean } = {}) =>
+  useApiQuery<ItemFiles>((s) => qk.itemFiles(s, repo, key), `${itemPath(repo, key)}/files`, { live: opts.live })
+
+export const useItemFileContent = (repo: string, key: string, path: string | null) =>
+  useApiQuery<FileContent>((s) => qk.itemFile(s, repo, key, path ?? ''), `${itemPath(repo, key)}/files/content`, {
+    query: { path },
+    enabled: !!path,
+  })
+
+/** The project's documents, polled so the list follows files the agent (or anyone) changes. */
+export const useDocuments = (repo: string) =>
+  useApiQuery<ProjectDocuments>((s) => qk.documents(s, repo), `${repoPath(repo)}/documents`, { live: true })
+
+export const useDocumentContent = (repo: string, path: string | null, version?: string) =>
+  useApiQuery<FileContent>((s) => [...qk.document(s, repo, path ?? ''), version ?? ''], `${repoPath(repo)}/documents/content`, {
+    query: { path },
+    enabled: !!path,
+  })
+
+export function useUploadDocuments(repo: string) {
+  return useApiMutation(
+    (api, files: File[]) => {
+      const form = new FormData()
+      for (const f of files) form.append('files', f, f.name)
+      return api.postForm<UploadedDocuments>(`${repoPath(repo)}/documents`, form)
+    },
+    { errorTitle: "Couldn't attach the files", invalidate: (s) => [qk.documents(s, repo)] },
+  )
+}

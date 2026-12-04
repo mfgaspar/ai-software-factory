@@ -151,6 +151,7 @@ OFE is a light-canvas web experience built on a warm off-white ground (`#f7f6f1`
 - **{colors.color.critical-red}** (`#c63224`): destructive_fill_and_error_signal. use for destructive action fill (action-danger); error indicators; validation signals; avoid large background fills; body text; decorative accents; non-destructive CTAs.
 - **{colors.color.info-tint-blue}** (`#4b7bbf24`): informational_tint_inferred. use for informational callouts; neutral status highlights; avoid primary CTA fills; body text; critical or destructive states.
 - **{colors.color.positive-tint-green}** (`#2e8b5724`): positive_status_tint_inferred. use for success badges; positive status backgrounds; avoid primary CTA fills; body text; large page sections.
+- **Activity heatmap ramp**: neutral paper `#efede6`, soft green `#c3dac9`, green `#709b83`, warm yellow `#e3be70`, and critical red `#c63224`. The green shades derive from the positive palette, yellow from the existing attention color, and red from critical; use dark ink on the green/yellow shades and inverse white on red.
 #### Text
 - **{colors.color.text.muted}** (`#0e0e149e`): muted_text_and_disabled_label. use for secondary text; captions; metadata; disabled action labels; avoid headings; primary body copy on dark surfaces; button fills.
 

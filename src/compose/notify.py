@@ -1,9 +1,9 @@
 """Desktop notifications: when a run needs a person, or ends.
 
-Sent with the command each OS already has: ``osascript`` on macOS, ``notify-send`` on Linux
-and a PowerShell toast on Windows, showing only the message: no title, no logo. A notification is
-a courtesy: it never raises, never blocks a run for more than a few seconds, and is skipped
-when ``COMPOSE_NOTIFY`` is off.
+macOS notifications go through the Compose Build desktop app so they use its app identity;
+Linux uses ``notify-send`` and Windows a PowerShell toast. A notification is a courtesy: it
+never raises, never blocks a run for more than a few seconds, and is skipped when
+``COMPOSE_NOTIFY`` is off.
 """
 
 from __future__ import annotations
@@ -38,7 +38,15 @@ def command(message: str, platform: str | None = None) -> list[str] | None:
     """The command that shows the notification here, or None when there's none."""
     platform = platform or sys.platform
     if platform == "darwin":
-        return ["osascript", "-e", f"display notification {_applescript(message)}"]
+        return [
+            "open",
+            "-b",
+            "com.hitachi.compose",
+            "-g",
+            "--args",
+            "--compose-notify",
+            message,
+        ]
     if platform.startswith("win"):
         xml = (
             "<toast><visual><binding template='ToastGeneric'>"
@@ -71,7 +79,9 @@ def notify(message: str, *, configured: bool = True) -> None:
         argv = command(message)
         if argv is None:
             return
-        subprocess.run(argv, capture_output=True, timeout=TIMEOUT_S, check=False)
+        result = subprocess.run(argv, capture_output=True, timeout=TIMEOUT_S, check=False)
+        if result.returncode:
+            log.debug("notification command exited with status %d", result.returncode)
     except Exception as exc:  # a notification must never break a run
         log.debug("notification failed: %s", exc)
 
@@ -81,8 +91,9 @@ def setup_hint(platform: str | None = None) -> str:
     platform = platform or sys.platform
     if platform == "darwin":
         return (
-            'Desktop notifications: allow "Script Editor" in System Settings > Notifications'
-            " (and turn off Focus / Do Not Disturb) to see them."
+            "Install and launch Compose Build once, then allow it in"
+            " System Settings > Notifications"
+            " (and turn off Focus / Do Not Disturb) to see desktop notifications."
         )
     if platform.startswith("win"):
         return (

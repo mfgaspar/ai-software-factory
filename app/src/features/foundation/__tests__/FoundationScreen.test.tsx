@@ -25,7 +25,9 @@ it('opens Brainstorm again from the dashboard and keeps working and published do
   renderApp(null, { route: ROUTE })
   await user.click(await screen.findByRole('link', { name: 'Brainstorm again' }))
   expect(await screen.findByRole('heading', { level: 1, name: 'Brainstorm again' })).toBeInTheDocument()
-  // It opens on the brainstorm and Clarity side by side.
+  expect(screen.getByRole('tab', { name: 'Brainstorm & Fidelity review' })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { level: 2, name: 'Fidelity review' })).toBeInTheDocument()
+  // It opens on the brainstorm and review side by side.
   expect(screen.getByRole('region', { name: 'Brainstorm' })).toBeInTheDocument()
   await user.click(screen.getByRole('tab', { name: 'Published' }))
   expect(await screen.findByText('Approved rules')).toBeVisible()

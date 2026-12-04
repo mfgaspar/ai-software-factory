@@ -174,8 +174,8 @@ export function WorkItemForm({ repo, item }: WorkItemFormProps) {
   const busy = pending !== null
 
   return (
-    <form noValidate onSubmit={onSubmit} className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_380px]">
-      <div className="flex min-w-0 flex-col gap-6">
+    <form noValidate onSubmit={onSubmit} className="grid gap-2 lg:grid-cols-[minmax(0,1fr)_380px]">
+      <div className="flex min-w-0 flex-col gap-2">
         <div className="flex flex-col gap-2">
           <span id={`type-${uid}`} className="font-mono text-xs font-semibold text-ink">
             Type
@@ -239,8 +239,8 @@ export function WorkItemForm({ repo, item }: WorkItemFormProps) {
               setSpec(e.target.value)
               if (errors.spec) setErrors((x) => ({ ...x, spec: undefined }))
             }}
-            rows={16}
-            className="min-h-80 leading-relaxed"
+            rows={6}
+            className="h-[clamp(6.5rem,16vh,22rem)] min-h-24 leading-relaxed"
             placeholder={
               type === 'feature'
                 ? '## Goal\n\n## Acceptance criteria\n- …'
@@ -251,7 +251,7 @@ export function WorkItemForm({ repo, item }: WorkItemFormProps) {
       </div>
 
       <div className="flex flex-col gap-6">
-        <Panel title="Execution parameters" bodyClassName="flex flex-col gap-5">
+        <Panel title="Execution parameters" bodyClassName="flex flex-col gap-1">
           <Field label="Coding Agent">
             <Select value={engine} onValueChange={(v) => setEngine(v as Engine)}>
               <SelectTrigger />
@@ -316,7 +316,7 @@ export function WorkItemForm({ repo, item }: WorkItemFormProps) {
         </Panel>
       </div>
 
-      <div className="flex flex-wrap items-center justify-end gap-3 border-t border-line pt-5 lg:col-span-2">
+      <div className="flex flex-wrap items-center justify-end gap-3 border-t border-line pt-2 lg:col-span-2">
         {editing ? (
           <Tip content={access.allowed ? undefined : (access.reason ?? undefined)}>
             <Button type="submit" variant="primary" loading={pending === 'save'} disabled={!access.allowed || busy}>

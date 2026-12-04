@@ -2,6 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { groupSuggestions } from '@/features/advisory/lists'
 import { formatUsd } from '@/shell/format'
 import { DEMO_URL, fixtures } from '@/test/msw/handlers'
 import { server } from '@/test/msw/server'
@@ -11,6 +12,7 @@ import DashboardScreen from '../DashboardScreen'
 
 const ROUTE = '/p/billing-engine-v2'
 const render = (route = ROUTE) => renderApp(<TourProvider><DashboardScreen /></TourProvider>, { route, path: '/p/:repo' })
+const statusButton = (status: string) => screen.getByRole('button', { name: new RegExp(`^${status}`) })
 
 function mockViewport(mobile: boolean) {
   vi.spyOn(window, 'matchMedia').mockImplementation(
@@ -42,47 +44,144 @@ function capturePosts() {
 }
 
 const table = () => screen.findByRole('table', { name: 'Work item queue' })
-const kpis = () => screen.findByRole('radiogroup', { name: 'Work items by status' })
+const kpis = () => screen.findByRole('toolbar', { name: 'Filter work items by status' })
 
 afterEach(() => vi.restoreAllMocks())
 
 describe('DashboardScreen (desktop)', () => {
-  it('renders the tab counts, spend and what needs you from the fixtures', async () => {
+  it('renders status counts, spend and what needs you from the fixtures', async () => {
     render()
+    const visibleCount = fixtures.workItems.filter((item) => item.status !== 'completed').length
     expect(await screen.findByRole('heading', { level: 1, name: 'billing-engine-v2' })).toBeInTheDocument()
-    await waitFor(() => expect(screen.getByRole('tab', { name: /Pending\s*6/ })).toBeInTheDocument())
-    expect(screen.getByRole('tab', { name: /Needs Attention\s*4/ })).toBeInTheDocument()
-    expect(screen.queryByRole('radiogroup', { name: 'Work items by status' })).not.toBeInTheDocument()
+    await waitFor(() => expect(statusButton('Pending')).toBeInTheDocument())
+    expect(statusButton('Needs Attention')).toBeInTheDocument()
+    expect(screen.queryByRole('toolbar', { name: 'Filter work items by status' })).not.toBeInTheDocument()
     expect(screen.getByTestId('repo-spend')).toHaveTextContent(formatUsd(fixtures.repoDashboard.spend_usd))
-    expect(screen.getByRole('tab', { name: /All\s*19/ })).toHaveAttribute('aria-selected', 'true')
+    expect(statusButton('Pending')).toHaveAttribute('aria-pressed', 'true')
+    expect(statusButton('Completed')).toHaveAttribute('aria-pressed', 'false')
 
-    const forYou = await screen.findByRole('region', { name: 'For you' })
+    const forYou = await screen.findByRole('region', { name: 'Action needed' })
     expect(within(forYou).getByRole('button', { name: 'Review Plan CB-6' })).toBeInTheDocument()
     expect(within(forYou).getByRole('button', { name: 'Retry CB-8' })).toBeInTheDocument()
     expect(screen.queryByRole('region', { name: 'Needs your attention' })).not.toBeInTheDocument()
 
     const rows = within(await table()).getAllByRole('row')
-    await waitFor(() => expect(within(rows[0].closest('table')!).getAllByRole('row')).toHaveLength(fixtures.workItems.length + 1))
+    await waitFor(() =>
+      expect(within(rows[0].closest('table')!).getAllByRole('row')).toHaveLength(visibleCount + 1),
+    )
   })
 
-  it('filters by clicking a status tab and keeps the date range in the URL', async () => {
+  it('toggles statuses independently and keeps the date range in the URL', async () => {
     const user = userEvent.setup()
     const { router } = render(`${ROUTE}?since=30d`)
-    await user.click(await screen.findByRole('tab', { name: /Started/ }))
-    await waitFor(() => expect(router.state.location.search).toContain('status=started'))
+    await user.click(statusButton('Pending'))
+    await user.click(statusButton('Completed'))
+    await waitFor(() => {
+      const params = new URLSearchParams(router.state.location.search)
+      expect(params.getAll('status')).toContain('completed')
+      expect(params.getAll('status')).not.toContain('pending')
+    })
     expect(router.state.location.search).toContain('since=30d')
-    expect(screen.getByRole('tab', { name: /Started/ })).toHaveAttribute('aria-selected', 'true')
     const t = await table()
-    await waitFor(() => expect(within(t).queryByText('Export orders to CSV')).not.toBeInTheDocument())
-    expect(within(t).getByText('Usage-based billing for API calls')).toBeInTheDocument()
-    expect(within(t).getByText('Duplicate refund when the Stripe webhook is retried')).toBeInTheDocument()
+    const pending = fixtures.workItems.find((item) => item.status === 'pending')!
+    const completed = fixtures.workItems.find((item) => item.status === 'completed')!
+    await waitFor(() => expect(within(t).queryByText(pending.title)).not.toBeInTheDocument())
+    expect(await within(t).findByText(completed.title)).toBeInTheDocument()
 
-    await user.click(screen.getByRole('tab', { name: /^All/ }))
+    await user.click(statusButton('Pending'))
+    await user.click(statusButton('Completed'))
     await waitFor(() => expect(router.state.location.search).not.toContain('status='))
+    expect(router.state.location.search).toContain('since=30d')
+  })
+
+  it('filters to Action needed independently of status and preserves both URL filters', async () => {
+    const user = userEvent.setup()
+    const expected = groupSuggestions(
+      [{ repo: 'billing-engine-v2', items: fixtures.workItems }],
+      fixtures.me,
+    ).forYou.map((row) => row.item.key)
+    const { router } = render(`${ROUTE}?since=30d&status=needs_attention`)
+    const queue = await table()
+
+    await user.click(await screen.findByRole('switch', { name: /^Action needed \(\d+\)$/ }))
+
+    await waitFor(() => {
+      expect(router.state.location.search).toContain('forYou=1')
+      expect(new URLSearchParams(router.state.location.search).getAll('status')).toContain('needs_attention')
+      expect(router.state.location.search).toContain('since=30d')
+      const keys = within(queue)
+        .getAllByRole('row')
+        .slice(1)
+        .map((row) => row.getAttribute('data-key'))
+        .filter((key): key is string => key !== null)
+      expect(keys).toHaveLength(expected.length)
+      expect(new Set(keys)).toEqual(new Set(expected))
+    })
+  })
+
+  it('shows the Action needed count and enables every status with actionable items', async () => {
+    const user = userEvent.setup()
+    const actionableItems = groupSuggestions(
+      [{ repo: 'billing-engine-v2', items: fixtures.workItems }],
+      fixtures.me,
+    ).forYou
+    const actionableStatuses = [...new Set(actionableItems.map((row) => row.item.status))]
+    const { router } = render(`${ROUTE}?status=pending`)
+    const toggle = await screen.findByRole('switch', { name: /^Action needed \(\d+\)$/ })
+    expect(toggle).toHaveAccessibleName(`Action needed (${actionableItems.length})`)
+    await user.click(toggle)
+
+    await waitFor(() => {
+      const selectedStatuses = new URLSearchParams(router.state.location.search).getAll('status')
+      expect(selectedStatuses).toContain('pending')
+      for (const status of actionableStatuses) expect(selectedStatuses).toContain(status)
+      expect(router.state.location.search).toContain('forYou=1')
+    })
+  })
+
+  it('shows completed items only when the Completed status is enabled', async () => {
+    const user = userEvent.setup()
+    const completed = fixtures.workItems.find((item) => item.status === 'completed')!
+    render()
+    const t = await table()
+    const toggle = statusButton('Completed')
+    expect(toggle).toHaveAttribute('aria-pressed', 'false')
+    expect(within(t).queryByText(completed.title)).not.toBeInTheDocument()
+
+    await user.click(toggle)
+    expect(await within(t).findByText(completed.title)).toBeInTheDocument()
+
+    await user.click(toggle)
+    await waitFor(() => expect(within(t).queryByText(completed.title)).not.toBeInTheDocument())
+  })
+
+  it('selects all statuses and clears All when one status is unchecked', async () => {
+    const user = userEvent.setup()
+    const { router } = render()
+    const all = statusButton('All')
+    expect(all).toHaveAttribute('aria-pressed', 'false')
+    await waitFor(() => expect(all).toHaveTextContent(String(fixtures.workItems.length)))
+
+    await user.click(all)
+    expect(all).toHaveAttribute('aria-pressed', 'true')
+    expect(new URLSearchParams(router.state.location.search).getAll('status')).toEqual([
+      'pending',
+      'started',
+      'stopped',
+      'needs_attention',
+      'completed',
+      'buggy',
+    ])
+
+    await user.click(statusButton('Pending'))
+    expect(statusButton('All')).toHaveAttribute('aria-pressed', 'false')
+    expect(new URLSearchParams(router.state.location.search).getAll('status')).not.toContain('pending')
   })
 
   it('maps each status to its action in the table', async () => {
+    const user = userEvent.setup()
     render()
+    await user.click(statusButton('Completed'))
     const t = await table()
     expect(await within(t).findByRole('button', { name: 'Start CB-22' })).toBeInTheDocument()
     expect(within(t).getByRole('button', { name: 'Pause CB-4' })).toBeInTheDocument()
@@ -140,6 +239,7 @@ describe('DashboardScreen (desktop)', () => {
     render()
     const t = await table()
     await within(t).findByText('Zulu')
+    await user.click(statusButton('Completed'))
     const rowKeys = () => within(t).getAllByRole('row').slice(1).map((row) => row.getAttribute('data-key'))
     const column = (name: string) => within(t).getByRole('columnheader', { name, hidden: true })
     const sortBy = async (name: string) => user.click(within(column(name)).getByRole('button', { name, hidden: true }))
@@ -264,6 +364,7 @@ describe('DashboardScreen (desktop)', () => {
     )
     const user = userEvent.setup()
     render()
+    await user.click(statusButton('Completed'))
     const t = await table()
     expect(await within(t).findByRole('button', { name: 'Start CB-21' })).toBeInTheDocument()
     expect(within(t).queryByRole('button', { name: 'Retry CB-21' })).not.toBeInTheDocument()
@@ -304,6 +405,7 @@ describe('DashboardScreen (desktop)', () => {
     )
     const user = userEvent.setup()
     render()
+    await user.click(statusButton('Completed'))
     const t = await table()
     await user.click(await within(t).findByRole('button', { name: 'More actions for CB-1' }))
     expect(await screen.findByRole('menuitem', { name: 'Inspect' })).toBeInTheDocument()
@@ -340,13 +442,36 @@ describe('DashboardScreen (desktop)', () => {
 })
 
 describe('DashboardScreen (mobile)', () => {
+  it('toggles completed work item cards independently from other statuses', async () => {
+    mockViewport(true)
+    const user = userEvent.setup()
+    const completed = fixtures.workItems.find((item) => item.status === 'completed')!
+    const pending = fixtures.workItems.find((item) => item.status === 'pending')!
+    render()
+    const cards = await screen.findByRole('list', { name: 'Work items' })
+    const completedToggle = statusButton('Completed')
+    const pendingToggle = statusButton('Pending')
+    expect(completedToggle).toHaveAttribute('aria-pressed', 'false')
+    expect(pendingToggle).toHaveAttribute('aria-pressed', 'true')
+    expect(within(cards).queryByText(completed.title)).not.toBeInTheDocument()
+
+    await user.click(completedToggle)
+    expect(await within(cards).findByText(completed.title)).toBeInTheDocument()
+    await user.click(pendingToggle)
+    await waitFor(() => expect(within(cards).queryByText(pending.title)).not.toBeInTheDocument())
+    expect(within(cards).getByText(completed.title)).toBeInTheDocument()
+  })
+
   it('renders the 2×3 status grid and work item cards, no table', async () => {
     mockViewport(true)
     const user = userEvent.setup()
     const { router } = render()
     const strip = await kpis()
-    expect(within(strip).getAllByRole('radio')).toHaveLength(6)
-    const needsAttention = within(strip).getByRole('radio', { name: /^Needs Attention/ })
+    expect(within(strip).getAllByRole('button')).toHaveLength(6)
+    const all = statusButton('All')
+    expect(all).toHaveAttribute('aria-pressed', 'false')
+    const needsAttention = within(strip).getByRole('button', { name: /^Needs Attention/ })
+    expect(needsAttention).toHaveAttribute('aria-pressed', 'true')
     expect(needsAttention).toHaveClass('border-attention-ink')
     expect(await within(needsAttention).findByTestId('kpi-needs_attention')).toHaveClass('text-attention-ink')
     const cards = await screen.findByRole('list', { name: 'Work items' })
@@ -360,8 +485,16 @@ describe('DashboardScreen (mobile)', () => {
     expect(screen.queryByRole('table')).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: /New \/ Import/ })).not.toBeInTheDocument()
 
-    await user.click(within(strip).getByRole('radio', { name: /^Buggy/ }))
-    await waitFor(() => expect(router.state.location.search).toContain('status=buggy'))
-    await waitFor(() => expect(within(cards).queryByRole('button', { name: 'Pause Run CB-4' })).not.toBeInTheDocument())
+    const pending = fixtures.workItems.find((item) => item.status === 'pending')!
+    await user.click(within(strip).getByRole('button', { name: /^Pending/ }))
+    await waitFor(() => {
+      expect(new URLSearchParams(router.state.location.search).getAll('status')).not.toContain('pending')
+      expect(within(cards).queryByText(pending.title)).not.toBeInTheDocument()
+    })
+    await user.click(screen.getByRole('switch', { name: /^Action needed \(\d+\)$/ }))
+    await waitFor(() => {
+      expect(router.state.location.search).toContain('forYou=1')
+      expect(new URLSearchParams(router.state.location.search).getAll('status')).not.toContain('pending')
+    })
   })
 })

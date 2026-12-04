@@ -8,6 +8,7 @@ import {
   BrowserWindow,
   ipcMain,
   Menu,
+  Notification,
   protocol,
   safeStorage,
   screen,
@@ -17,6 +18,7 @@ import {
   type MenuItemConstructorOptions,
 } from 'electron'
 import { IPC } from './ipc'
+import { notificationRequestFromArgs, type NotificationRequest } from './notification-args'
 import * as oidc from './oidc'
 import { APP_ORIGIN, APP_SCHEME, corsPatch, originOf, serveApp } from './protocol'
 import { DesktopStore, loadWindowBounds, saveWindowBounds, type WindowBounds } from './store'
@@ -37,6 +39,13 @@ const isDev = devUrl !== null
 const pageOrigin = devUrl ? originOf(devUrl)! : APP_ORIGIN
 const startUrl = devUrl ?? `${APP_ORIGIN}/`
 const distDir = path.join(app.getAppPath(), 'dist')
+const startupNotification = notificationRequestFromArgs(process.argv)
+
+function notificationIconPath(): string {
+  return app.isPackaged
+    ? path.join(process.resourcesPath, 'icon.png')
+    : path.join(app.getAppPath(), 'build', 'icon.png')
+}
 
 // Same name (and so the same userData folder) unpackaged as packaged. COMPOSE_USER_DATA points
 // it elsewhere (a throwaway profile for checks).
@@ -50,13 +59,18 @@ protocol.registerSchemesAsPrivileged([
 if (!app.requestSingleInstanceLock()) {
   app.quit()
 } else {
-  app.on('second-instance', () => {
+  app.on('second-instance', (_event, commandLine) => {
+    const request = notificationRequestFromArgs(commandLine)
+    if (request) {
+      showNativeNotification(request)
+      return
+    }
     const win = mainWindow
     if (!win) return
     if (win.isMinimized()) win.restore()
     win.focus()
   })
-  app.whenReady().then(start, (err) => {
+  app.whenReady().then(() => start(startupNotification), (err) => {
     console.error(err)
     app.quit()
   })
@@ -65,16 +79,24 @@ if (!app.requestSingleInstanceLock()) {
 let mainWindow: BrowserWindow | null = null
 let store: DesktopStore
 
-async function start() {
+async function start(notification?: NotificationRequest | null) {
+  if (process.platform === 'darwin' && !app.isPackaged) {
+    if (!app.dock) throw new Error('Cannot set the Compose Dock icon: Dock is unavailable')
+    app.dock.setIcon(path.join(app.getAppPath(), 'build', 'icon.png'))
+  }
   store = new DesktopStore(app.getPath('userData'), safeStorage)
   if (!isDev) protocol.handle(APP_SCHEME, (req) => serveApp(distDir, req.url))
   registerIpc()
   buildMenu()
   guardSession()
-  await createWindow()
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) void createWindow()
   })
+  if (notification) {
+    showNativeNotification(notification)
+    return
+  }
+  await createWindow()
 }
 
 app.on('window-all-closed', () => {
@@ -152,7 +174,7 @@ function isOwnPage(url: string): boolean {
 
 function guardSession() {
   const ses = session.defaultSession
-  // The app needs no camera, microphone, location, notifications...
+  // The renderer needs no web notification permission; native notifications are created in main.
   ses.setPermissionRequestHandler((_wc, permission, callback) => {
     callback(permission === 'clipboard-sanitized-write' || permission === 'fullscreen')
   })
@@ -202,7 +224,34 @@ function registerIpc() {
     return tokens
   })
   handle(IPC.authRefresh, (opts) => oidc.refresh(v.refreshOptions(opts)))
+  handle(IPC.notificationsShow, (input) => {
+    const content = v.notification(input)
+    return showNativeNotification(content)
+  })
   handle(IPC.openExternal, (url) => shell.openExternal(v.externalUrl(url)))
+}
+
+function showNativeNotification(content: NotificationRequest): boolean {
+  if (!Notification.isSupported()) return false
+  const notification = new Notification({ ...content, icon: notificationIconPath() })
+  notification.on('failed', (_event, error) => {
+    console.error(`Desktop notification failed: ${error}`)
+  })
+  notification.on('click', () => {
+    void focusMainWindow().catch((err: unknown) => console.error(err))
+  })
+  notification.show()
+  return true
+}
+
+async function focusMainWindow(): Promise<void> {
+  if (!mainWindow || mainWindow.isDestroyed()) await createWindow()
+  const win = mainWindow
+  if (!win || win.isDestroyed()) return
+  if (win.isMinimized()) win.restore()
+  win.show()
+  win.focus()
+  if (process.platform === 'darwin') app.focus({ steal: true })
 }
 
 // ---------------------------------------------------------------- menu

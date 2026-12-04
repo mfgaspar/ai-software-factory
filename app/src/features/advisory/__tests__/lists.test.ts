@@ -68,7 +68,7 @@ const pending = (key: string) => makeItem({ key, status: 'pending', start_mode: 
 const queued = (key: string) => makeItem({ key, status: 'pending', start_mode: 'auto' })
 
 describe('groupSuggestions', () => {
-  it('orders For you by rank, then the longest wait first', () => {
+  it('orders Action needed rows by rank, then the longest wait first', () => {
     const entries = [
       { repo: 'a', items: [paused('PAUSED', '2026-12-03T07:00:00Z'), failed('FAILED', '2026-12-03T09:00:00Z')] },
       { repo: 'b', items: [gate('GATE'), buggy('BUGGY', '2026-12-03T08:00:00Z')] },

@@ -46,8 +46,8 @@ function CompactRow({ row, href, now, mobile, onShowMe }: { row: AdvisoryRow; hr
 }
 
 /**
- * A project card's "For you": collapsed to a highlighted count, opened to compact rows, then
- * the project's not-started and waiting-on-others counts as quiet links.
+ * A project card's "Action needed" section: open to compact rows, then the project's not-started and
+ * waiting-on-others counts as quiet links.
  */
 export function ProjectAdvisory({
   repo,
@@ -72,10 +72,10 @@ export function ProjectAdvisory({
   const itemHref = (r: AdvisoryRow) => projectPath(r.repo, `items/${encodeURIComponent(r.item.key)}`) + range.search
 
   return (
-    <section aria-label={`For you in ${repo}`} className="border-t border-line pt-3">
-      <Collapsible.Root>
+    <section aria-label={`Action needed in ${repo}`} className="border-t border-line pt-3">
+      <Collapsible.Root defaultOpen>
         <Collapsible.Trigger className="group flex w-full items-center gap-2 text-left text-sm font-medium">
-          For you
+          Action needed
           <Badge variant={rows.length > 0 ? 'attention' : 'neutral'} className="tabular-nums">
             {rows.length}
           </Badge>

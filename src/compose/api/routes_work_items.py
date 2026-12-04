@@ -1,9 +1,9 @@
 """Work items: ``/repos/{repo}/work-items``. (No postponed annotations: FastAPI reads them.)"""
 
 from collections.abc import Callable
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from compose.access import audit
@@ -13,7 +13,9 @@ from compose.api.deps import P, S, speaker
 from compose.clarity.preflight import PreflightError
 from compose.core.models import Repo
 from compose.repos import registry
+from compose.repos.files import FileError
 from compose.runner.errors import RunError
+from compose.workitems import files as item_changes
 from compose.workitems import service
 from compose.workitems import status as work_status
 from compose.workitems.models import EngineName, ItemType, Priority, StartMode, WorkItem
@@ -188,6 +190,30 @@ def get_item(repo: str, item: str, server: S, p: P) -> dict[str, Any]:
         **_shown(server, shown),
         "audit": [e.model_dump(mode="json") for e in entries],
     }
+
+
+@router.get("/{item}/files")
+def item_files(repo: str, item: str, server: S, p: P) -> dict[str, Any]:
+    """The files the item changed: its branch against where it left the default branch,
+    from its worktree while it has one (uncommitted edits and new files included)."""
+    found = _repo(server, p, repo, Action.VIEW)
+    return item_changes.changed_files(server.db, found, _item(server, found, item))
+
+
+@router.get("/{item}/files/content")
+def item_file_content(
+    repo: str, item: str, server: S, p: P, path: Annotated[str, Query(min_length=1)]
+) -> dict[str, Any]:
+    """One changed file's content (UTF-8 text, cut at 512 KB; `binary: true` and no text
+    for a binary file). A deleted file is shown as it was at the base."""
+    found = _repo(server, p, repo, Action.VIEW)
+    shown = _item(server, found, item)
+    try:
+        return item_changes.file_content(server.db, found, shown, path)
+    except FileError as exc:
+        raise HTTPException(422, str(exc)) from None
+    except LookupError as exc:
+        raise HTTPException(404, str(exc)) from None
 
 
 @router.patch("/{item}")

@@ -31,7 +31,17 @@ import { ChipInput } from './ChipInput'
 import { clarityGate, docMeta, isRunning } from './clarity'
 
 /** Right half of step 1: the clarity foundation's documents, verdict, questions and merge. */
-export function ClarityPanel({ repo, className, bodyClassName }: { repo: string; className?: string; bodyClassName?: string }) {
+export function ClarityPanel({
+  repo,
+  title = 'Clarity',
+  className,
+  bodyClassName,
+}: {
+  repo: string
+  title?: string
+  className?: string
+  bodyClassName?: string
+}) {
   const { can } = useCan()
   const status = useClarity(repo)
   const s = status.data
@@ -47,7 +57,7 @@ export function ClarityPanel({ repo, className, bodyClassName }: { repo: string;
 
   return (
     <Panel
-      title="Clarity"
+      title={title}
       className={cn('flex flex-col', className)}
       bodyClassName={cn('flex flex-col gap-5', bodyClassName)}
       actions={run ? <StatusBadge status={run.status} /> : s?.started ? <Badge variant="neutral">Idle</Badge> : <Badge variant="neutral">Not started</Badge>}

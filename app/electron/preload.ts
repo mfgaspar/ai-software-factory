@@ -22,6 +22,9 @@ const bridge: ComposeDesktopBridge = {
     signIn: (opts) => ipcRenderer.invoke(IPC.authSignIn, opts),
     refresh: (opts) => ipcRenderer.invoke(IPC.authRefresh, opts),
   },
+  notifications: {
+    show: (notification) => ipcRenderer.invoke(IPC.notificationsShow, notification),
+  },
   openExternal: (url) => ipcRenderer.invoke(IPC.openExternal, url),
 }
 

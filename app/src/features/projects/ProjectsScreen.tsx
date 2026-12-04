@@ -2,7 +2,7 @@ import { ArrowRightIcon, PlusIcon } from '@radix-ui/react-icons'
 import { Link } from 'react-router-dom'
 import { errorMessage } from '@/api/client'
 import { useServers } from '@/api/ServersProvider'
-import { useRepoDashboards, useRepos } from '@/api/queries'
+import { useDashboard, useRepoDashboards, useRepoWorkItems, useRepos } from '@/api/queries'
 import type { Dashboard, Repo } from '@/api/types'
 import { cn } from '@/lib/cn'
 import { useDateRange } from '@/shell/dateRange'
@@ -13,11 +13,12 @@ import type { AdvisoryRow } from '@/features/advisory/lists'
 import { ProjectAdvisory } from '@/features/advisory/ProjectAdvisory'
 import { useStartTour } from '@/features/advisory/toTourStart'
 import { useAdvisory } from '@/features/advisory/useAdvisory'
-import { Badge, Button, EmptyState, Eyebrow, Panel, Skeleton, WORK_ITEM_STATUSES } from '@/ui'
+import { WorkItemTrendChart } from '@/features/projects/WorkItemTrendChart'
+import { Badge, Button, EmptyState, Eyebrow, IconButton, Panel, Skeleton, WORK_ITEM_STATUSES } from '@/ui'
 
 const total = (counts: Dashboard['counts']) => WORK_ITEM_STATUSES.reduce((n, s) => n + counts[s].total, 0)
 
-/** "2 running · 3 done": zero parts dropped (what needs you is the card's For you count). */
+/** "2 running · 3 done": zero parts dropped (what needs action is the card's Action needed count). */
 function summaryLine({ counts }: Dashboard) {
   const parts = [
     [counts.started.total, 'running'],
@@ -40,7 +41,7 @@ function ProjectCard({
 }: {
   repo: Repo
   dashboard: Dashboard | undefined
-  /** Its rows in For you (undefined until they load): the same number as the badge. */
+  /** Its action-needed rows (undefined until they load): the same number as the badge. */
   needYou: number | undefined
   rows: AdvisoryRow[]
   pending: number
@@ -49,6 +50,7 @@ function ProjectCard({
   search: string
 }) {
   const href = projectPath(repo.name) + search
+  const newItemHref = projectPath(repo.name, 'new') + search
   const attention = needYou ?? 0
   return (
     <li className="flex min-w-0">
@@ -70,13 +72,25 @@ function ProjectCard({
               {repo.origin_url ?? repo.path}
             </p>
           </div>
-          {dashboard ? (
-            <Badge variant="neutral" className="shrink-0">
-              {total(dashboard.counts)} item{total(dashboard.counts) === 1 ? '' : 's'}
-            </Badge>
-          ) : (
-            <Skeleton className="h-5 w-20" />
-          )}
+          <div className="flex shrink-0 items-center gap-2">
+            {dashboard ? (
+              <Badge variant="neutral">
+                {total(dashboard.counts)} item{total(dashboard.counts) === 1 ? '' : 's'}
+              </Badge>
+            ) : (
+              <Skeleton className="h-5 w-20" />
+            )}
+            <IconButton
+              asChild
+              size="sm"
+              variant="tertiary"
+              aria-label={`Add a feature or bug to ${repo.name}`}
+            >
+              <Link to={newItemHref}>
+                <PlusIcon aria-hidden />
+              </Link>
+            </IconButton>
+          </div>
         </header>
 
         <p className="font-mono text-xs text-muted">
@@ -106,10 +120,15 @@ export function ProjectsScreen() {
   const { active } = useServers()
   const range = useDateRange()
   const mobile = useIsMobile()
+  const overview = useDashboard(range.window)
   const names = repos.data?.map((r) => r.name) ?? []
   const advisory = useAdvisory(names)
+  const workItems = useRepoWorkItems(names)
   const showMe = useStartTour(advisory.lists)
   const dashboards = useRepoDashboards(names, range.window)
+  const activityItems = workItems.flatMap((query) => query.data ?? [])
+  const activityLoading = workItems.some((query) => query.isPending)
+  const activityError = workItems.some((query) => query.isError)
 
   if (repos.isPending) return <ScreenSkeleton />
   if (repos.isError) {
@@ -134,7 +153,7 @@ export function ProjectsScreen() {
   )
 
   return (
-    <Page fill className="flex flex-col gap-6">
+    <Page fill className="flex flex-col gap-5">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div className="flex min-w-0 flex-col gap-1">
           <Eyebrow>{active?.name ?? 'Server'}</Eyebrow>
@@ -142,32 +161,122 @@ export function ProjectsScreen() {
         </div>
         {names.length > 0 && newButton}
       </header>
-      <Pane>
-        {names.length === 0 ? (
+      {names.length === 0 ? (
+        <Pane>
           <EmptyState
             title="No projects on this server yet"
             description="A project is a git repo on the compose server. Register one to start building."
             action={newButton || undefined}
           />
-        ) : (
-          <ul aria-label="Projects" className="grid items-start gap-4 [grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr))]">
-              {repos.data.map((repo, i) => (
-                <ProjectCard
-                  key={repo.id}
-                  repo={repo}
-                  dashboard={dashboards[i]?.data}
-                  needYou={advisory.forYouIn[repo.name]}
-                  rows={advisory.lists.forYou.filter((r) => r.repo === repo.name)}
-                  pending={advisory.lists.pending.find((p) => p.repo === repo.name)?.count ?? 0}
-                  others={advisory.lists.others.filter((r) => r.repo === repo.name).length}
-                  onShowMe={showMe}
-                  search={range.search}
-                />
-              ))}
-            </ul>
-        )}
-      </Pane>
+        </Pane>
+      ) : (
+        <>
+          <aside
+            aria-label="All projects KPIs"
+            className="shrink-0 rounded-sm border border-line bg-card p-4 md:p-5"
+          >
+            <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2 border-b border-line pb-3">
+              <div className="flex items-baseline gap-3">
+                <Eyebrow as="h2">All projects</Eyebrow>
+                <span className="font-mono text-caption text-muted">Server overview</span>
+              </div>
+              <span className="font-mono text-caption text-muted">{range.label}</span>
+            </div>
+            {overview.isError && (
+              <p role="alert" className="mb-3 font-mono text-xs text-critical-ink">
+                Couldn't load server totals: {errorMessage(overview.error)}
+              </p>
+            )}
+            {advisory.failed.length > 0 && (
+              <p role="status" className="mb-3 font-mono text-xs text-muted">
+                Action-needed and running totals are partial; {advisory.failed.length} project
+                {advisory.failed.length === 1 ? '' : 's'} couldn't be loaded.
+              </p>
+            )}
+            <dl className="grid grid-cols-2 gap-x-4 gap-y-4 md:grid-cols-3 xl:grid-cols-6 xl:divide-x xl:divide-line">
+              <OverviewMetric label="Projects" value={names.length} detail="on this server" />
+              <OverviewMetric
+                label="Action needed"
+                value={advisory.loading ? undefined : advisory.lists.forYou.length}
+                detail={advisory.failed.length ? 'partial total' : 'for your role'}
+                tone="attention"
+              />
+              <OverviewMetric
+                label="Running"
+                value={advisory.loading ? undefined : advisory.running}
+                detail="currently active"
+                tone="info"
+              />
+              <OverviewMetric
+                label="Completed"
+                value={overview.data?.counts.completed.total}
+                detail={`in ${range.label.toLowerCase()}`}
+                tone="positive"
+              />
+              <OverviewMetric
+                label="Test failures"
+                value={overview.data?.counts.buggy.total}
+                detail={`in ${range.label.toLowerCase()}`}
+                tone="critical"
+              />
+              <WorkItemTrendChart
+                items={activityItems}
+                window={range.window}
+                loading={activityLoading}
+                error={activityError}
+              />
+            </dl>
+          </aside>
+          <ul
+            aria-label="Projects"
+            className="grid min-w-0 items-start gap-4 [grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr))] desk:min-h-0 desk:flex-1 desk:overflow-y-auto"
+          >
+            {repos.data.map((repo, i) => (
+              <ProjectCard
+                key={repo.id}
+                repo={repo}
+                dashboard={dashboards[i]?.data}
+                needYou={advisory.forYouIn[repo.name]}
+                rows={advisory.lists.forYou.filter((r) => r.repo === repo.name)}
+                pending={advisory.lists.pending.find((p) => p.repo === repo.name)?.count ?? 0}
+                others={advisory.lists.others.filter((r) => r.repo === repo.name).length}
+                onShowMe={showMe}
+                search={range.search}
+              />
+            ))}
+          </ul>
+        </>
+      )}
     </Page>
+  )
+}
+
+function OverviewMetric({
+  label,
+  value,
+  detail,
+  tone = 'neutral',
+}: {
+  label: string
+  value: string | number | undefined
+  detail: string
+  tone?: 'neutral' | 'attention' | 'info' | 'positive' | 'critical'
+}) {
+  const toneClass = {
+    neutral: 'text-ink',
+    attention: 'text-attention-ink',
+    info: 'text-info-ink',
+    positive: 'text-positive-ink',
+    critical: 'text-critical-ink',
+  }[tone]
+  return (
+    <div className="min-w-0 xl:px-4 xl:first:pl-0 xl:last:pr-0">
+      <dt className="font-mono text-caption font-semibold tracking-wider text-muted uppercase">{label}</dt>
+      <dd className={cn('mt-1 truncate font-sans text-2xl font-semibold tabular-nums', toneClass)}>
+        {value === undefined ? <Skeleton className="h-6 w-20" /> : value}
+      </dd>
+      <p className="mt-1 truncate font-mono text-caption text-muted">{detail}</p>
+    </div>
   )
 }
 

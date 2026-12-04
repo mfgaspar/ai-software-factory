@@ -507,3 +507,75 @@ def test_project_workflow_per_type_is_the_new_items_default(
     own = ok(client.post(BASE, json={**NEW, "workflow": "full-cycle"}, headers=admin), 201)
     kept = ok(client.patch(f"{BASE}/{own['key']}", json={"title": "Renamed"}, headers=admin))
     assert kept["workflow"] == "full-cycle"
+
+
+WRITES = """
+workflow: {id: automated, name: Automated}
+inputs:
+  spec: {type: string, required: true}
+steps:
+  - id: one
+    run: |
+      printf 'hello\\nworld\\n' > notes.md
+      echo more >> README.md
+      printf 'x\\0y' > blob.bin
+"""
+
+
+def test_item_files_lists_its_changes_and_shows_their_content(
+    client: TestClient, repo: str, admin: dict[str, str], install: Callable[[str], None]
+) -> None:
+    install(WRITES)
+    made = ok(client.post(BASE, json=NEW, headers=admin), 201)
+    before = ok(client.get(f"{BASE}/{made['key']}/files", headers=admin))
+    assert before["files"] == [] and before["source"] is None  # never ran
+    ok(client.post(f"{BASE}/{made['key']}/start", headers=admin))
+    status_of(client, admin, made["key"], "completed")
+    listed = ok(client.get(f"{BASE}/{made['key']}/files", headers=admin))
+    by_path = {f["path"]: f for f in listed["files"]}
+    assert {"notes.md", "README.md", "blob.bin"} <= set(by_path)
+    assert by_path["notes.md"]["status"] == "A" and by_path["notes.md"]["added"] == 2
+    assert by_path["README.md"]["status"] == "M" and by_path["README.md"]["added"] == 1
+    assert by_path["blob.bin"]["added"] is None  # binary
+    assert listed["branch"] and listed["source"] in ("worktree", "branch")
+
+    url = f"{BASE}/{made['key']}/files/content"
+    shown = ok(client.get(url, params={"path": "notes.md"}, headers=admin))
+    assert shown["text"] == "hello\nworld\n" and not shown["binary"]
+    binary = ok(client.get(url, params={"path": "blob.bin"}, headers=admin))
+    assert binary["binary"] and binary["text"] is None
+    assert client.get(url, params={"path": "../etc/passwd"}, headers=admin).status_code == 422
+    assert client.get(url, params={"path": ".git/config"}, headers=admin).status_code == 422
+    assert client.get(url, params={"path": "nope.md"}, headers=admin).status_code == 404
+
+
+def test_documents_list_upload_and_content(
+    client: TestClient, repo: str, admin: dict[str, str], git_repo: Path
+) -> None:
+    listed = ok(client.get("/repos/app/documents", headers=admin))
+    assert listed["source"] == "default_branch"
+    assert [d["path"] for d in listed["documents"]] == ["README.md"]
+    assert listed["documents"][0]["group"] == "project"
+
+    upload = [
+        ("files", ("brief notes.md", b"# Brief\n", "text/markdown")),
+        ("files", ("brief notes.md", b"# Again\n", "text/markdown")),
+    ]
+    saved = ok(client.post("/repos/app/documents", files=upload, headers=admin), 201)
+    paths = [d["path"] for d in saved["documents"]]
+    assert paths == [".clarity/attachments/brief-notes.md", ".clarity/attachments/brief-notes-2.md"]
+    (row,) = audit.query(db_of(client), repo_ids=None, action="document_upload")
+    assert row.detail == {"paths": paths}
+
+    after = ok(client.get("/repos/app/documents", headers=admin))
+    assert after["source"] == "worktree" and after["version"] != listed["version"]
+    groups = {d["path"]: d["group"] for d in after["documents"]}
+    assert groups[paths[0]] == "attachment" and groups["README.md"] == "project"
+    shown = ok(client.get("/repos/app/documents/content", params={"path": paths[1]}, headers=admin))
+    assert shown["text"] == "# Again\n"
+
+    bad = [("files", ("run.sh", b"echo", "text/x-sh"))]
+    assert client.post("/repos/app/documents", files=bad, headers=admin).status_code == 422
+    content = "/repos/app/documents/content"
+    assert client.get(content, params={"path": "../x.md"}, headers=admin).status_code == 422
+    assert client.get(content, params={"path": "src/app.py"}, headers=admin).status_code == 404

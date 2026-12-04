@@ -17,7 +17,7 @@ export type WorkItemType = 'feature' | 'bug'
 export type WorkItemStatus = 'pending' | 'started' | 'stopped' | 'needs_attention' | 'completed' | 'buggy'
 export type RunStatus = 'created' | 'running' | 'paused' | 'completed' | 'failed' | 'aborted'
 export type ExecStatus = 'pending' | 'running' | 'completed' | 'failed' | 'skipped' | 'paused' | 'aborted'
-export type BacklogProvider = 'jira' | 'azure_devops' | 'github'
+export type BacklogProvider = string
 
 export interface Tokens {
   input: number
@@ -188,7 +188,7 @@ export interface WorkItem {
   start_mode: StartMode
   engine: Engine
   inputs: WorkItemInputs
-  source: 'manual' | BacklogProvider
+  source: 'manual' | 'jira' | 'azure_devops' | 'github' | 'rest'
   source_key: string | null
   created_by: string
   created_at: IsoDate
@@ -294,12 +294,17 @@ export interface BacklogItem {
 
 export interface Backlog {
   provider: BacklogProvider
-  /** Always false: nothing is read from the provider yet. */
-  connected: false
+  connected: boolean
   board: string
-  /** Always true: the backlog is made up. */
   sample: boolean
   items: BacklogItem[]
+}
+
+export interface BacklogProviderInfo {
+  id: BacklogProvider
+  name: string
+  kind: 'provider' | 'webhook'
+  sample: boolean
 }
 
 // ------------------------------------------------------------------ runs
@@ -559,9 +564,9 @@ export interface FileChange {
   path: string
   old_path: string | null
   /** git status letter: A, M, D, R… */
-  status: string
-  added: number
-  removed: number
+  status: FileChangeStatus
+  added: number | null
+  removed: number | null
 }
 
 export interface TraceHook {
@@ -896,4 +901,51 @@ export interface CostFilters {
   group_by?: CostGroupBy
   from?: string
   to?: string
+}
+
+// ------------------------------------------------------------------ files and documents
+
+export type FileChangeStatus = 'A' | 'M' | 'D' | 'R' | 'C' | 'T'
+
+/** One file a work item changed; `added`/`removed` are null for a binary file. */
+export type ChangedFile = FileChange
+
+/** GET .../work-items/{item}/files: the item's branch against where it started. */
+export interface ItemFiles {
+  branch: string | null
+  base: string | null
+  /** `worktree` (uncommitted edits included) or `branch`; null before the first run. */
+  source: 'worktree' | 'branch' | null
+  files: ChangedFile[]
+  totals: { files: number; added: number; removed: number }
+}
+
+/** A file's content: UTF-8 text cut at 512 KB, or `binary` with no text. */
+export interface FileContent {
+  path: string
+  source: string
+  size: number
+  binary: boolean
+  truncated: boolean
+  text: string | null
+}
+
+export type DocumentGroup = 'project' | 'foundation' | 'attachment'
+
+export interface ProjectDocument {
+  path: string
+  group: DocumentGroup
+  size: number
+  modified: IsoDate | null
+}
+
+/** GET /repos/{repo}/documents. `version` changes whenever a document does. */
+export interface ProjectDocuments {
+  source: 'worktree' | 'default_branch'
+  version: string
+  documents: ProjectDocument[]
+}
+
+export interface UploadedDocuments {
+  documents: { path: string; size: number }[]
 }

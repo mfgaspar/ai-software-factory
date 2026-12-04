@@ -39,6 +39,11 @@ export interface DesktopRefreshOptions {
   refreshToken: string
 }
 
+export interface DesktopNotification {
+  title: string
+  body: string
+}
+
 export interface ComposeDesktopBridge {
   platform: 'darwin' | 'win32' | 'linux'
   servers: {
@@ -54,6 +59,9 @@ export interface ComposeDesktopBridge {
     /** Loopback PKCE flow in the main process (system browser); resolves with the tokens. */
     signIn(opts: DesktopSignInOptions): Promise<TokenSet>
     refresh(opts: DesktopRefreshOptions): Promise<TokenSet>
+  }
+  notifications: {
+    show(notification: DesktopNotification): Promise<boolean>
   }
   openExternal(url: string): Promise<void>
 }

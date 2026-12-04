@@ -89,31 +89,30 @@ steps that run after it.
 
 ### Step 5: Present Options to the User
 
-When you find relevant skills, present them to the user with:
+Present every candidate in a review checklist. Include the skill name, a plain-language description, its install package (`owner/repo@skill`), source repository link, and direct skills.sh link when available. Include install count when verified. Do not imply that any skill will be installed until the user approves it.
 
-1. The skill name and what it does
-2. The install count and source
-3. The install command they can run
-4. A link to learn more at skills.sh
-
-Example response:
-
-```
-I found a skill that might help! The "react-best-practices" skill provides
-React and Next.js performance optimization guidelines from Vercel Engineering.
-(185K installs)
-
-To install it:
-npx skills add vercel-labs/agent-skills@react-best-practices
-
-Learn more: https://skills.sh/vercel-labs/agent-skills/react-best-practices
+```text
+- [ ] skill-name — What it does.
+  Package: owner/repo@skill
+  Source: https://github.com/owner/repo
+  Details: https://skills.sh/owner/repo/skill-name
 ```
 
-### Step 6: Offer to Install
+Ask the user to mark the skills they want with `[x]` and reply `approve selected`. They may also name the selected skills explicitly. Treat skills left unchecked or unselected as declined once the selection is approved. If the selection is empty or ambiguous, do not install; ask the user to clarify.
 
-Only install after the user has said yes to that specific skill. In a headless compose
-run (`COMPOSE_RUN_ID` is set) nobody can answer, so never install there: report the
-options and the install command instead.
+### Step 6: Install Only Approved Skills
+
+Only run an install command after the user explicitly replies `approve selected` for a clear selection. Install only the selected skills:
+
+```
+npx skills add <owner/repo@skill> -g -y
+```
+
+If the user replies `reject all`, decline every candidate and do not install anything.
+
+After the decision, report separate **Approved** and **Declined** sections. Include each skill's name, description, package/source, and direct skills.sh link in the applicable section. Report installation failures separately; do not describe a failed install as installed.
+
+In a headless compose run (`COMPOSE_RUN_ID` is set), nobody can approve or decline, so never install. Report the checklist and commands instead.
 
 If the user wants to proceed, you can install the skill for them:
 

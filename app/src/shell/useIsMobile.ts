@@ -3,7 +3,7 @@ import { useCallback, useSyncExternalStore } from 'react'
 /** DESIGN / design/test.md: the mobile companion is anything under 768 px. */
 export const MOBILE_QUERY = '(max-width: 767px)'
 
-/** Under 1200 px the top bar folds Workflows / Audit / Settings into "More" and shortens "New". */
+/** Under 1200 px the top bar folds Documentation and Advanced destinations into "More". */
 export const NARROW_TOP_BAR_QUERY = '(max-width: 1199px)'
 
 function matches(query: string) {

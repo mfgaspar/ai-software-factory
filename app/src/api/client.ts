@@ -116,7 +116,9 @@ export class ApiClient {
       const token = await this.opts.getToken?.()
       if (token) headers.Authorization = `Bearer ${token}`
       let body: BodyInit | undefined
-      if (options.body !== undefined) {
+      if (options.body instanceof FormData) {
+        body = options.body // the browser sets the multipart boundary
+      } else if (options.body !== undefined) {
         headers['Content-Type'] = 'application/json'
         body = JSON.stringify(options.body)
       }
@@ -152,6 +154,10 @@ export class ApiClient {
   }
   post<T>(path: string, body?: unknown, query?: Query) {
     return this.request<T>('POST', path, { body: body ?? {}, query })
+  }
+  /** A multipart upload (files). */
+  postForm<T>(path: string, form: FormData) {
+    return this.request<T>('POST', path, { body: form })
   }
   put<T>(path: string, body?: unknown) {
     return this.request<T>('PUT', path, { body: body ?? {} })

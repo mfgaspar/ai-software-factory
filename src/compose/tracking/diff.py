@@ -79,3 +79,31 @@ def diff_trees(worktree: Path, before: str, after: str) -> list[Change]:
         Change(path, status, old, *counts.get(path, (None, None))) for status, old, path in statuses
     ]
     return sorted(changes, key=lambda c: c.path)
+
+
+def diff_checkout(worktree: Path, base: str) -> list[Change]:
+    """Per-file status and line counts between commit ``base`` and the checkout as it is now:
+    commits, uncommitted edits and new (untracked, not ignored) files, sorted by path."""
+    statuses = _name_status(git(worktree, *_DIFF, "--name-status", base))
+    counts = _numstat(git(worktree, *_DIFF, "--numstat", base))
+    changes = [
+        Change(path, status, old, *counts.get(path, (None, None))) for status, old, path in statuses
+    ]
+    seen = {c.path for c in changes}
+    untracked = git(worktree, "ls-files", "-z", "--others", "--exclude-standard").split("\0")
+    for path in filter(None, untracked):
+        if path in seen:
+            continue
+        changes.append(Change(path, FileStatus.ADDED, None, _line_count(worktree / path), 0))
+    return sorted(changes, key=lambda c: c.path)
+
+
+def _line_count(path: Path) -> int | None:
+    """Lines in a new file, None for a binary (or unreadable) one."""
+    try:
+        data = path.read_bytes()
+    except OSError:
+        return None
+    if b"\0" in data[:8192]:
+        return None
+    return data.count(b"\n") + (0 if not data or data.endswith(b"\n") else 1)

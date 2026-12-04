@@ -18,11 +18,11 @@ const QUESTIONS: WorkItem = {
 }
 const GATE = base('CB-7')
 
-describe('Advisory button', () => {
-  it('shows how many need you and starts the top one', async () => {
+describe('Advisory Tour button', () => {
+  it('shows how many actions are needed and starts the top one', async () => {
     const user = userEvent.setup()
     renderApp(null, { route: '/' })
-    const button = await screen.findByRole('button', { name: /^Advisory, \d+ need you$/ })
+    const button = await screen.findByRole('button', { name: /^Advisory Tour, \d+ actions? needed$/ })
     await user.click(button)
     expect(await screen.findByRole('dialog', { name: 'This feature is waiting at a review gate' })).toBeInTheDocument()
   })
@@ -30,7 +30,7 @@ describe('Advisory button', () => {
   it('Next item goes on to the next one', async () => {
     const user = userEvent.setup()
     const { router } = renderApp(null, { route: '/' })
-    await user.click(await screen.findByRole('button', { name: /^Advisory, \d+ need you$/ }))
+    await user.click(await screen.findByRole('button', { name: /^Advisory Tour, \d+ actions? needed$/ }))
     await screen.findByRole('dialog', { name: 'This feature is waiting at a review gate' })
     const first = router.state.location.pathname
     // Walk the first tour's tour to its end card.
@@ -47,9 +47,8 @@ describe('Advisory button', () => {
   it('Show me on a home row starts that row', async () => {
     const user = userEvent.setup()
     renderApp(null, { route: '/' })
-    // A card's For you starts collapsed: open the first project's, then Show me on CB-13.
-    const forYou = await screen.findByRole('region', { name: 'For you in billing-engine-v2' })
-    await user.click(await within(forYou).findByRole('button', { name: /^For you/ }))
+    // A card's Action needed section starts expanded; use Show me on CB-13.
+    const forYou = await screen.findByRole('region', { name: 'Action needed in billing-engine-v2' })
     await user.click(within(forYou).getByRole('button', { name: 'Show me CB-13' }))
     // The demo fixture has no failed step card to point at, so the first step is skipped (after
     // the 2 s wait) and the tour carries on at Relaunch.
@@ -63,7 +62,7 @@ describe('Advisory button', () => {
     )
     const user = userEvent.setup()
     const { router } = renderApp(null, { route: '/' })
-    await user.click(await screen.findByRole('button', { name: /^Advisory, \d+ need you$/ }))
+    await user.click(await screen.findByRole('button', { name: /^Advisory Tour, \d+ actions? needed$/ }))
     expect(await screen.findByRole('dialog', { name: 'This feature is waiting at a review gate' })).toBeInTheDocument()
     expect(router.state.location.pathname).toMatch(/\/items\/CB-7$/)
   })
@@ -72,7 +71,7 @@ describe('Advisory button', () => {
     server.use(http.get(`${DEMO_URL}/repos/:repo/work-items`, () => new Promise<never>(() => {})))
     const user = userEvent.setup()
     renderApp(null, { route: '/' })
-    await user.click(await screen.findByRole('button', { name: 'Advisory' }))
+    await user.click(await screen.findByRole('button', { name: 'Advisory Tour' }))
     expect(await screen.findByText('Loading…')).toBeInTheDocument()
     expect(screen.queryByText('Nothing needs you right now.')).not.toBeInTheDocument()
   })
@@ -81,7 +80,7 @@ describe('Advisory button', () => {
     server.use(http.get(`${DEMO_URL}/repos/:repo/work-items`, () => HttpResponse.json({ error: 'boom' }, { status: 500 })))
     const user = userEvent.setup()
     renderApp(null, { route: '/' })
-    await user.click(await screen.findByRole('button', { name: 'Advisory' }))
+    await user.click(await screen.findByRole('button', { name: 'Advisory Tour' }))
     expect(await screen.findByText(/^Couldn't load \d+ projects?\.$/)).toBeInTheDocument()
     expect(screen.queryByText('Nothing needs you right now.')).not.toBeInTheDocument()
   })
@@ -90,7 +89,7 @@ describe('Advisory button', () => {
     server.use(http.get(`${DEMO_URL}/repos/:repo/work-items`, () => HttpResponse.json([])))
     const user = userEvent.setup()
     renderApp(null, { route: '/' })
-    await user.click(await screen.findByRole('button', { name: 'Advisory' }))
+    await user.click(await screen.findByRole('button', { name: 'Advisory Tour' }))
     expect(await screen.findAllByText('Nothing needs you right now.')).not.toHaveLength(0)
   })
 
@@ -99,7 +98,7 @@ describe('Advisory button', () => {
     server.use(http.get(`${DEMO_URL}/repos/:repo/work-items`, () => HttpResponse.json([manual])))
     const user = userEvent.setup()
     renderApp(null, { route: '/' })
-    await user.click(await screen.findByRole('button', { name: 'Advisory' }))
+    await user.click(await screen.findByRole('button', { name: 'Advisory Tour' }))
     // The home page lists the same lines behind it: look only inside the popover.
     const popover = await screen.findByRole('dialog')
     expect(within(popover).getByText('Nothing needs you right now.')).toBeInTheDocument()

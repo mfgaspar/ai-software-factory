@@ -25,9 +25,17 @@ def sent(monkeypatch: pytest.MonkeyPatch) -> list[list[str]]:
     return calls
 
 
-def test_macos_uses_osascript_with_escaped_strings() -> None:
+def test_macos_sends_notifications_through_the_desktop_app() -> None:
     argv = notify.command('a \\ "b"', platform="darwin")
-    assert argv == ["osascript", "-e", 'display notification "a \\\\ \\"b\\""']
+    assert argv == [
+        "open",
+        "-b",
+        "com.hitachi.compose",
+        "-g",
+        "--args",
+        "--compose-notify",
+        'a \\ "b"',
+    ]
 
 
 def test_linux_uses_notify_send_when_there(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -48,7 +56,7 @@ def test_windows_uses_a_powershell_toast_with_escaped_text() -> None:
 
 
 def test_setup_hint_names_what_to_allow_on_each_system() -> None:
-    assert "Script Editor" in notify.setup_hint("darwin")
+    assert "Compose Build" in notify.setup_hint("darwin")
     assert "PowerShell" in notify.setup_hint("win32")
     assert "notify-send" in notify.setup_hint("linux")
 
@@ -74,7 +82,7 @@ def test_config_switch_turns_it_off(sent: list[list[str]]) -> None:
 
 
 @pytest.mark.parametrize(
-    "error", [subprocess.TimeoutExpired("osascript", 5), OSError("no such file"), RuntimeError()]
+    "error", [subprocess.TimeoutExpired("open", 5), OSError("no such file"), RuntimeError()]
 )
 def test_failures_never_raise(monkeypatch: pytest.MonkeyPatch, error: Exception) -> None:
     monkeypatch.delenv("COMPOSE_NOTIFY", raising=False)
@@ -85,6 +93,23 @@ def test_failures_never_raise(monkeypatch: pytest.MonkeyPatch, error: Exception)
 
     monkeypatch.setattr(notify.subprocess, "run", boom)
     notify.notify("x")  # no exception
+
+
+def test_nonzero_command_exit_is_logged(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    monkeypatch.delenv("COMPOSE_NOTIFY", raising=False)
+    monkeypatch.setattr(notify, "command", lambda message: ["open"])
+    monkeypatch.setattr(
+        notify.subprocess,
+        "run",
+        lambda argv, **_: subprocess.CompletedProcess(argv, 1),
+    )
+
+    with caplog.at_level("DEBUG", logger="compose.notify"):
+        notify.notify("x")
+
+    assert "notification command exited with status 1" in caplog.text
 
 
 @pytest.fixture

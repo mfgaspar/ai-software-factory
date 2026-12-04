@@ -1,22 +1,34 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { useRepos } from '@/api/queries'
+import { useConn, useRepos } from '@/api/queries'
+import { platform } from '@/platform'
 import { Badge, Button, Popover, PopoverAnchor, PopoverContent } from '@/ui'
 import { usePendingHref } from './AdvisoryLists'
 import { useStartTour } from './toTourStart'
+import { useActionNeededNotifications } from './useActionNeededNotifications'
 import { useAdvisory } from './useAdvisory'
 
-/** The top bar's Advisory: how many items need you; click starts the tour of the top one that has one. */
+/** The top bar's Advisory Tour: how many actions are needed; click starts the top available tour. */
 export function AdvisoryButton() {
   const repos = useRepos()
+  const { conn } = useConn()
   const names = (repos.data ?? []).map((r) => r.name)
   const { lists, loading, failed, nothing } = useAdvisory(names)
+  useActionNeededNotifications({
+    serverId: conn?.serverId ?? null,
+    rows: lists.forYou,
+    loading: repos.isPending || repos.data === undefined || loading,
+    notifications: platform.desktopNotifications,
+  })
   const startTour = useStartTour(lists)
   const pendingHref = usePendingHref()
   const [open, setOpen] = useState(false)
   // Rows without a tour (questions, stalled) would only open the item: a toured one goes first.
   const first = lists.forYou.find((r) => r.suggestion.tour) ?? lists.forYou[0]
-  const label = lists.badge > 0 ? `Advisory, ${lists.badge} need you` : 'Advisory'
+  const label =
+    lists.badge > 0
+      ? `Advisory Tour, ${lists.badge} action${lists.badge === 1 ? '' : 's'} needed`
+      : 'Advisory Tour'
   // Manual not-started items are counted, not rows: nothing to start a tour on, but not nothing either.
   const onlyPending = lists.forYou.length === 0 && lists.pending.length > 0
   const couldnt = failed.length > 0 && `Couldn't load ${failed.length} project${failed.length === 1 ? '' : 's'}.`
@@ -30,7 +42,7 @@ export function AdvisoryButton() {
           className="shrink-0"
           onClick={() => (first ? startTour(first) : setOpen((o) => !o))}
         >
-          Advisory
+          Advisory Tour
           {lists.badge > 0 && <Badge variant="attention" aria-hidden>{lists.badge}</Badge>}
         </Button>
       </PopoverAnchor>

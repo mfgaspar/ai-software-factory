@@ -74,13 +74,21 @@ export function NewWorkItemButton({ repo, short = false }: { repo: string | null
   return short ? <Tip content={NEW_LABEL}>{button}</Tip> : button
 }
 
-const CONFIG_SECTIONS = ['/workflows', '/settings']
+const ADVANCED_SECTIONS = ['/audit', '/workflows', '/settings']
 
-/** "Config" menu; under 1200 px it also carries Audit ("More"). */
-function ConfigMenu({ repo, search, withAudit }: { repo: string | null; search: string; withAudit: boolean }) {
+/** Audit and configuration destinations, with Documentation folded in on narrow desktop. */
+function AdvancedMenu({
+  repo,
+  search,
+  compact = false,
+}: {
+  repo: string | null
+  search: string
+  compact?: boolean
+}) {
   const navigate = useNavigate()
   const { pathname } = useLocation()
-  const inConfig = CONFIG_SECTIONS.some((s) => pathname.endsWith(s))
+  const inAdvanced = ADVANCED_SECTIONS.some((s) => pathname.endsWith(s))
   const repos = useRepos()
   const names = (repos.data ?? []).map((r) => r.name)
   return (
@@ -91,20 +99,23 @@ function ConfigMenu({ repo, search, withAudit }: { repo: string | null; search: 
           size="sm"
           className={cn(
             'shrink-0 font-mono text-xs',
-            inConfig && !withAudit && 'underline decoration-critical decoration-2 underline-offset-[6px]',
+            inAdvanced && 'underline decoration-critical decoration-2 underline-offset-[6px]',
           )}
         >
-          {withAudit ? 'More' : 'Config'} <ChevronDownIcon aria-hidden />
+          {compact ? 'More' : 'Advanced'} <ChevronDownIcon aria-hidden />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-52">
-        {withAudit && (
+        {compact && (
           <>
-            <DropdownMenuItem onSelect={() => navigate(`/audit${search}`)}>Audit</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => navigate(`/documentation${search}`)}>Documentation</DropdownMenuItem>
             <DropdownMenuSeparator />
-            <DropdownMenuLabel>Config</DropdownMenuLabel>
+            <DropdownMenuLabel>Advanced</DropdownMenuLabel>
           </>
         )}
+        <DropdownMenuItem onSelect={() => navigate(`/audit${search}`)}>Audit</DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuLabel>Configuration</DropdownMenuLabel>
         {/* The server's workflows, shared by every project. */}
         <DropdownMenuItem onSelect={() => navigate(`/workflows${search}`)}>Workflows</DropdownMenuItem>
         {repo ? (
@@ -133,8 +144,8 @@ function ConfigMenu({ repo, search, withAudit }: { repo: string | null; search: 
 
 /**
  * The desktop top bar: a 55 px paper band with a hairline bottom edge (DESIGN.md header).
- * The wordmark goes to the project list. Under 1200 px, Audit folds into the Config menu
- * ("More") and the primary action reads "New".
+ * The wordmark goes to the project list. Under 1200 px, Documentation folds into More and
+ * the primary action reads "New".
  */
 export function TopBar() {
   const repo = useRepoInUrl()
@@ -149,14 +160,17 @@ export function TopBar() {
       <div className="min-w-0 flex-1" />
       <DateRangeSelect />
       {narrow ? (
-        <ConfigMenu repo={repo} search={range.search} withAudit />
+        <>
+          <AdvisoryButton />
+          <AdvancedMenu repo={repo} search={range.search} compact />
+        </>
       ) : (
         <nav aria-label="Main" className="flex shrink-0 items-center gap-1">
-          <NavItem to={`/audit${range.search}`}>Audit</NavItem>
-          <ConfigMenu repo={repo} search={range.search} withAudit={false} />
+          <AdvisoryButton />
+          <NavItem to={`/documentation${range.search}`}>Documentation</NavItem>
+          <AdvancedMenu repo={repo} search={range.search} />
         </nav>
       )}
-      <AdvisoryButton />
       {repo && <NewWorkItemButton repo={repo} short={narrow} />}
       <PersonMenu />
     </header>

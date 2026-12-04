@@ -146,7 +146,7 @@ export function TourOverlay({ view, target, onBack, onNext, onNextItem, onExit }
                 {view.kind === 'changed'
                   ? 'This item has changed since. Nothing to show.'
                   : view.more > 0
-                    ? `Done. ${view.more} more need you.`
+                    ? `Done. ${view.more} more action${view.more === 1 ? '' : 's'} needed.`
                     : 'Done. Nothing else needs you.'}
               </p>
               <div className="flex items-center gap-2">

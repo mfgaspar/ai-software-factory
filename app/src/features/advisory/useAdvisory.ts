@@ -10,7 +10,7 @@ export interface Advisory {
   failed: string[]
   /** Items in progress. */
   running: number
-  /** For you rows per project, for the projects that loaded. */
+  /** Action-needed rows per project, for the projects that loaded. */
   forYouIn: Record<string, number>
   /** Settled, something loaded (or there is nothing to load), and nothing is for you. */
   nothing: boolean

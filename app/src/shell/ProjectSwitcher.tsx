@@ -1,6 +1,7 @@
 import { ChevronDownIcon, DashboardIcon, PlusIcon } from '@radix-ui/react-icons'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { useRepoDashboards, useRepos } from '@/api/queries'
+import { useRepos } from '@/api/queries'
+import { useAdvisory } from '@/features/advisory/useAdvisory'
 import { cn } from '@/lib/cn'
 import {
   Badge,
@@ -28,7 +29,7 @@ export function ProjectSwitcher({ allowNew = true, className }: { allowNew?: boo
   const current = useRepoInUrl()
   const range = useDateRange()
   const names = repos.data?.map((r) => r.name) ?? []
-  const dashboards = useRepoDashboards(names, range.window)
+  const advisory = useAdvisory(names)
   const navigate = useNavigate()
   const location = useLocation()
 
@@ -65,18 +66,18 @@ export function ProjectSwitcher({ allowNew = true, className }: { allowNew?: boo
         )}
         {repos.isSuccess && names.length === 0 && <p className="px-3 py-2 text-xs text-muted">No projects yet</p>}
         <DropdownMenuRadioGroup value={current ?? ''} onValueChange={go}>
-          {names.map((name, i) => {
-            const attention = dashboards[i]?.data?.counts.needs_attention.total
+          {names.map((name) => {
+            const forYou = advisory.forYouIn[name]
             return (
               <DropdownMenuRadioItem key={name} value={name}>
                 <span className="min-w-0 truncate">{name}</span>
-                {attention !== undefined && (
+                {forYou !== undefined && (
                   <Badge
-                    variant={attention > 0 ? 'attention' : 'neutral'}
+                    variant={forYou > 0 ? 'attention' : 'neutral'}
                     className="ml-auto tabular-nums"
                   >
-                    {attention}
-                    <span className="sr-only"> need attention</span>
+                    {forYou}
+                    <span className="sr-only">{forYou === 1 ? ' action needed' : ' actions needed'}</span>
                   </Badge>
                 )}
               </DropdownMenuRadioItem>

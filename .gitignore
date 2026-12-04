@@ -3,6 +3,7 @@ __pycache__/
 .venv/
 dist/
 build/
+!app/build/
 *.egg-info/
 .pytest_cache/
 .ruff_cache/
@@ -19,3 +20,5 @@ deploy/docker-compose/.env
 /.agents
 /.claude
 skills-lock.json
+/docs/superpowers
+/docs/superpowers

@@ -30,43 +30,65 @@ function mockViewport(mobile: boolean, width = mobile ? 390 : 1440) {
 afterEach(() => vi.restoreAllMocks())
 
 describe('AppShell (desktop)', () => {
-  it('shows the server and project switchers, Audit and Config, and no total spend', async () => {
+  it('shows the Documentation guide and an active link that keeps the date range', async () => {
+    mockViewport(false, 1440)
+    renderApp(null, { route: '/documentation?since=30d' })
+    const docs = await screen.findByRole('link', { name: 'Documentation' })
+    expect(docs).toHaveAttribute('href', '/documentation?since=30d')
+    expect(docs).toHaveAttribute('aria-current', 'page')
+    expect(await screen.findByRole('heading', { level: 1, name: 'Documentation' })).toBeInTheDocument()
+    const topics = screen.getByRole('navigation', { name: 'Documentation topics' })
+    expect(within(topics).getByRole('link', { name: 'Getting started' })).toHaveAttribute('aria-current', 'page')
+    expect(within(topics).getByRole('link', { name: 'Project Foundation' })).toBeInTheDocument()
+    expect(within(topics).getByRole('link', { name: 'Troubleshooting and current limits' })).toBeInTheDocument()
+  })
+
+  it('shows Advisory Tour, Documentation and Advanced in order, and no total spend', async () => {
     const user = userEvent.setup()
     const { router } = renderApp(null, { route: '/p/billing-engine-v2' })
     expect(await screen.findByRole('button', { name: 'Server: compose demo' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Project: billing-engine-v2' })).toBeInTheDocument()
     expect(screen.queryByTestId('total-spend')).not.toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Compose Build' })).toHaveAttribute('href', '/')
-    expect(screen.getByRole('link', { name: 'Audit' })).toHaveAttribute('href', '/audit')
+    const main = screen.getByRole('navigation', { name: 'Main' })
+    const advisory = within(main).getByRole('button', { name: /^Advisory Tour/ })
+    const documentation = within(main).getByRole('link', { name: 'Documentation' })
+    const advanced = within(main).getByRole('button', { name: 'Advanced' })
+    expect(advisory.compareDocumentPosition(documentation) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(documentation.compareDocumentPosition(advanced) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(documentation).toHaveAttribute('href', '/documentation')
+    expect(screen.queryByRole('link', { name: 'Audit' })).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Workflows' })).not.toBeInTheDocument()
     expect(await screen.findByRole('link', { name: /New Feature \/ Bug/ })).toHaveAttribute('href', '/p/billing-engine-v2/new')
-    expect(await screen.findByRole('button', { name: /^Advisory, \d+ need you$/ })).toBeInTheDocument()
+    expect(advisory).toBeInTheDocument()
     // The dashboard rendered inside the shell.
     expect(await screen.findByRole('heading', { level: 1, name: 'billing-engine-v2' })).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Config' }))
-    const config = await screen.findByRole('menu')
-    expect(within(config).getAllByRole('menuitem').map((i) => i.textContent)).toEqual([
+    await user.click(advanced)
+    const menu = await screen.findByRole('menu')
+    expect(within(menu).getAllByRole('menuitem').map((i) => i.textContent)).toEqual([
+      'Audit',
       'Workflows',
       'Project settings',
       'Server settings',
     ])
-    await user.click(within(config).getByRole('menuitem', { name: 'Workflows' }))
+    await user.click(within(menu).getByRole('menuitem', { name: 'Workflows' }))
     // The workflows are the server's, not the project's.
     await waitFor(() => expect(router.state.location.pathname).toBe('/workflows'))
   })
 
-  it('keeps Workflows (the server’s) and Project settings (per project) in Config on the Projects list', async () => {
+  it('keeps Audit and the configuration options in Advanced on the Projects list', async () => {
     const user = userEvent.setup()
     const { router } = renderApp(null, { route: '/' })
-    await user.click(await screen.findByRole('button', { name: 'Config' }))
-    const config = await screen.findByRole('menu')
-    expect(within(config).getAllByRole('menuitem').map((i) => i.textContent)).toEqual([
+    await user.click(await screen.findByRole('button', { name: 'Advanced' }))
+    const menu = await screen.findByRole('menu')
+    expect(within(menu).getAllByRole('menuitem').map((i) => i.textContent)).toEqual([
+      'Audit',
       'Workflows',
       'Project settings',
       'Server settings',
     ])
     // Project settings opens a submenu of the server's projects (keyboard: jsdom has no pointer hover).
-    within(config).getByRole('menuitem', { name: 'Project settings' }).focus()
+    within(menu).getByRole('menuitem', { name: 'Project settings' }).focus()
     await user.keyboard('{ArrowRight}')
     await waitFor(() => expect(screen.getAllByRole('menu')).toHaveLength(2))
     const projects = screen.getAllByRole('menu')[1]
@@ -85,7 +107,9 @@ describe('AppShell (desktop)', () => {
     expect(router.state.location.search).toBe('?since=30d')
   })
 
-  it('lists both projects with their needs-attention counts and switches project', async () => {
+  it('lists both projects with their Action needed counts and switches project', async () => {
+    const actionable = fixtures.workItems.find((item) => item.key === 'CB-7')!
+    server.use(http.get(`${DEMO_URL}/repos/:repo/work-items`, () => HttpResponse.json([actionable])))
     const user = userEvent.setup()
     const { router } = renderApp(null, { route: '/p/billing-engine-v2/settings?since=30d' })
     await user.click(await screen.findByRole('button', { name: 'Project: billing-engine-v2' }))
@@ -95,8 +119,7 @@ describe('AppShell (desktop)', () => {
       expect.stringContaining('billing-engine-v2'),
       expect.stringContaining('payments-api'),
     ])
-    const billingAttention = fixtures.repoDashboard.counts.needs_attention.total
-    await waitFor(() => expect(within(items[0]).getByText(String(billingAttention))).toHaveTextContent(`${billingAttention} need attention`))
+    await waitFor(() => expect(within(items[0]).getByText('1')).toHaveTextContent('1 action needed'))
     expect(within(menu).getByRole('menuitem', { name: /New project/ })).toBeInTheDocument()
     await user.click(items[1])
     // Keeps the section and the date range.
@@ -184,7 +207,7 @@ describe('AppShell (desktop)', () => {
 })
 
 describe('AppShell (narrow desktop, under 1200 px)', () => {
-  it('folds Audit into the Config menu (More) and shortens the New button', async () => {
+  it('folds Documentation into More after Advisory Tour and shortens the New button', async () => {
     mockViewport(false, 1024)
     const user = userEvent.setup()
     const { router } = renderApp(null, { route: '/p/billing-engine-v2?since=30d' })
@@ -195,9 +218,13 @@ describe('AppShell (narrow desktop, under 1200 px)', () => {
     expect(screen.queryByRole('link', { name: 'Workflows' })).not.toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Compose Build' })).toBeInTheDocument()
 
-    await user.click(screen.getByRole('button', { name: 'More' }))
+    const advisory = screen.getByRole('button', { name: /^Advisory Tour/ })
+    const more = screen.getByRole('button', { name: 'More' })
+    expect(advisory.compareDocumentPosition(more) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    await user.click(more)
     const menu = await screen.findByRole('menu')
     expect(within(menu).getAllByRole('menuitem').map((i) => i.textContent)).toEqual([
+      'Documentation',
       'Audit',
       'Workflows',
       'Project settings',
@@ -206,6 +233,18 @@ describe('AppShell (narrow desktop, under 1200 px)', () => {
     await user.click(within(menu).getByRole('menuitem', { name: 'Audit' }))
     await waitFor(() => expect(router.state.location.pathname).toBe('/audit'))
     expect(router.state.location.search).toBe('?since=30d')
+  })
+
+  it('opens Documentation from More and preserves the date range', async () => {
+    mockViewport(false, 1024)
+    const user = userEvent.setup()
+    const { router } = renderApp(null, { route: '/p/billing-engine-v2?since=30d' })
+    await user.click(await screen.findByRole('button', { name: 'More' }))
+    const menu = await screen.findByRole('menu')
+    await user.click(within(menu).getByRole('menuitem', { name: 'Documentation' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/documentation'))
+    expect(router.state.location.search).toBe('?since=30d')
+    expect(await screen.findByRole('heading', { name: 'Documentation' })).toBeInTheDocument()
   })
 
   it('keeps the full links from 1200 px', async () => {
@@ -227,7 +266,7 @@ describe('AppShell (mobile)', () => {
     expect(screen.queryByRole('link', { name: 'Workflows' })).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: /New Feature \/ Bug/ })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /New Feature \/ Bug/ })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /^Advisory/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Advisory Tour/ })).not.toBeInTheDocument()
 
     await user.click(project)
     const projects = await screen.findByRole('menu')
@@ -237,7 +276,20 @@ describe('AppShell (mobile)', () => {
     await user.click(screen.getByRole('button', { name: 'Menu' }))
     const menu = await screen.findByRole('menu')
     expect(within(menu).getByRole('menuitem', { name: 'Audit' })).toBeInTheDocument()
+    expect(within(menu).getByRole('menuitem', { name: 'Documentation' })).toBeInTheDocument()
     expect(within(menu).queryByRole('menuitem', { name: 'Workflows' })).not.toBeInTheDocument()
+  })
+
+  it('opens Documentation from the mobile menu and preserves the date range', async () => {
+    mockViewport(true)
+    const user = userEvent.setup()
+    const { router } = renderApp(null, { route: '/p/billing-engine-v2?since=30d' })
+    await user.click(await screen.findByRole('button', { name: 'Menu' }))
+    const menu = await screen.findByRole('menu')
+    await user.click(within(menu).getByRole('menuitem', { name: 'Documentation' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/documentation'))
+    expect(router.state.location.search).toBe('?since=30d')
+    expect(await screen.findByRole('heading', { name: 'Documentation' })).toBeInTheDocument()
   })
 })
 
@@ -254,4 +306,5 @@ describe('parseRange', () => {
     expect(c.preset).toBe('custom')
     expect(c.window).toEqual({ since: new Date(2026, 10, 1).toISOString(), until: new Date(2026, 10, 11).toISOString() })
   })
+
 })

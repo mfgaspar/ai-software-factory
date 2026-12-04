@@ -144,8 +144,9 @@ empty when there are none. For clarity runs the only one is the draft design sum
 | `POST /runs/{run}/gates/{step}` | `{choice}`: answer the waiting gate and resume (202) |
 | `POST /runs/{run}/abort` | `{reason?}`: abort. A work item's run needs a `reason` (422 without one), shown on the item with who aborted it |
 | `GET /dashboard?since=&until=` · `GET /repos/{repo}/dashboard?since=&until=` | work item counts per status, spend and the items waiting for you, see [Dashboard](#dashboard-sample-backlog-and-placeholder-scores) |
-| `GET /repos/{repo}/backlog?provider=` | the backlog (`jira`, `azure_devops`, `github`): empty while nothing is connected, a **sample** one with sample data on |
-| `POST /repos/{repo}/work-items/import` | `{provider, source_keys, start_mode?}`: create work items from the sample backlog (201); 409 without sample data |
+| `GET /repos/{repo}/backlog/providers` | built-in provider options and configured REST web hooks |
+| `GET /repos/{repo}/backlog?provider=` | live REST web hook backlog, or a **sample** backlog when sample data is on |
+| `POST /repos/{repo}/work-items/import` | `{provider, source_keys, start_mode?}`: create work items from the selected backlog (201) |
 | `GET /audit?repo=&user=&action=&work_item=&since=&until=&limit=&before=&format=` | the audit trail, see [Audit](#audit) |
 | `GET /costs?repo=&feature=&run=&group_by=&from=&to=` | totals grouped by `step`, `run`, `feature`, `repo` or `day` |
 
@@ -172,6 +173,8 @@ item's key, and the run's id when there is one.
 | `POST /{item}/retry` | | buggy: a new run on the item's feature of `<workflow>-retry` when the repo has that workflow (`automated-retry`, `bugfix-retry`), else of the item's workflow again; failed otherwise (a restart included): resume from the failed step |
 | `POST /{item}/abort` | `{reason}` | abort; a blank reason is 422 |
 | `POST /{item}/gate` | `{choice, note?}` | answer the gate its run waits at; `note` goes in the audit detail |
+| `GET /{item}/files` | | the files the item changed: `{branch, base, source, files: [{path, old_path, status, added, removed}], totals}`. Its branch against where the branch started (the oldest entry of its reflog, else its merge base with the default branch), read from its worktree while it has one (`source: "worktree"`, uncommitted edits and new files included), else from the branch's last commit (`"branch"`); `status` is git's letter (`A`, `M`, `D`, `R`…), `added`/`removed` null for a binary file; no files and `source: null` before the first run |
+| `GET /{item}/files/content?path=` | | one of those files: `{path, source, size, binary, truncated, text}`, UTF-8 text cut at 512 KB (`truncated`), no text for a binary file; a deleted file as it was at the base (`source: "base"`). 422 for a path outside the project or in `.git`, 404 for no such file |
 
 Fields: `priority` is `P0`, `P1` or `P2` (default `P2`); `start_mode` is `manual` (default) or
 `auto`; `engine` is `auto` (default), `claude` or `copilot`; `workflow` is the workflow the
@@ -245,23 +248,40 @@ those waiting for a role they hold (a gate needs Tech lead, a question or messag
 Member), and those waiting for nobody in particular (a refused start, a failed run) for any
 member of the repo. An admin sees all of them.
 
-**Sample data only when asked for.** No backlog integration exists yet. By default
-`GET /repos/{repo}/backlog?provider=jira|azure_devops|github` says so and lists nothing:
-`{"provider", "connected": false, "board": "<REPO>-ENG", "sample": false, "items": []}`, and
-import is 409 `{"detail": "No backlog integration is connected"}`. With sample data on
-(`compose serve --sample-data`, `server.sample_data: true` or `COMPOSE_SAMPLE_DATA=1`;
-`GET /server` reports `sample_data`), the backlog returns fixed, made-up items and says so:
-`{"provider", "connected": false, "board": "<REPO>-ENG", "sample": true, "items":
-[{source_key, title, type, workflow, engine, spec}]}`. Nothing is read from Jira, Azure
-DevOps or GitHub, so `connected` is always `false`. An unknown provider is 422.
+**Built-in and REST web hook sources.** Jira, Azure DevOps and GitHub remain available as
+provider options. They show made-up issues only when sample data is explicitly enabled; otherwise
+their backlog is empty and import returns 409. Servers can add REST web hooks in
+`server.backlog_hooks` in `$COMPOSE_HOME/config.yml`:
 
-`POST /repos/{repo}/work-items/import` (needs the Member role, and sample data on) takes
+```yaml
+server:
+  backlog_hooks:
+    - id: planning
+      name: Planning API
+      url: https://planning.example.com/api/issues
+      token_env: PLANNING_API_TOKEN
+      items_path: issues
+      fields:
+        source_key: key
+        title: summary
+        type: kind
+        spec: description
+```
+
+Each hook makes a server-side HTTPS GET, optionally with a bearer token from the named
+environment variable. The endpoint must return a JSON array at `items_path`. Dot-separated
+`fields` map each issue's source key, title, type (`feature` or `bug`), and spec; `engine` may
+also be mapped and otherwise defaults to `auto`. URLs cannot contain credentials, redirects are
+not followed, request timeouts are 10 seconds, and responses are limited to 5 MiB and 500 issues.
+The configuration is server-trusted; hook requests require the repo's work permission.
+
+`GET /repos/{repo}/backlog/providers` lists all built-in options and configured hooks.
+`POST /repos/{repo}/work-items/import` (needs the Member role) takes
 `{"provider", "source_keys": [...], "start_mode"?}` and creates one work item per key, with
-`source` set to the provider and `source_key` to the key. A key that isn't in that provider's
-sample backlog is 422 and nothing is created. One `work_item_import` audit row is written per call, with detail
-`{provider, source_keys}`, and each item gets its own `work_item_create` row (with its
-`work_item_id`, detail `{source, source_key, "import": true}`), so the item's audit shows how
-it was made.
+`source` set to the source kind (`rest` for a web hook) and `source_key` to the key. A key that
+isn't in that provider's backlog is 422 and nothing is created. One `work_item_import` audit row
+is written per call, with detail `{provider, source_keys}`, and each item gets its own
+`work_item_create` row (with its `work_item_id`, detail `{source, source_key, "import": true}`).
 
 **Scores are placeholders.** With sample data on, a `completed` work item's view carries `scores` with
 `"placeholder": true`: `merge_danger` and `blast_radius` (each with a `tier` of `low`,
@@ -306,7 +326,7 @@ carriage return get a leading `'` so spreadsheets do not read them as formulas.
 
 Audited actions: `sign_in` (first sign-in each UTC day), `add_repo`, `remove_repo`,
 `server_settings`, `repo_settings`, `member_set`, `member_remove`, `start_run`, `resume_run`,
-`abort_run`, `decide_gate`, `start_brainstorm`, `brainstorm_message`, `start_clarity`
+`abort_run`, `decide_gate`, `start_brainstorm`, `brainstorm_message`, `document_upload`, `start_clarity`
 (also written when a brainstorm's `then_clarity` starts one: detail `{mode,
 after_brainstorm}`), `start_clarity_refused` (that start was refused: detail `{mode,
 after_brainstorm, error}`, on the brainstorm's run),
@@ -452,6 +472,19 @@ These read-only endpoints use the same project and store as the CLI:
 
 Working documents can be newer than the published foundation. A revision pending merge
 doesn't replace what the published endpoint reads from the default branch.
+
+### Project documents
+
+The documents Brainstorm and Clarity work with, read where they work: the clarity worktree,
+or the default branch while there is none. They are the files at the top of the repo and
+under `docs/`, `specs/`, `.clarity/` and `.compose/memory/` with a document extension (`.md`,
+`.txt`, `.pdf`, `.docx`, `.csv`, `.json`, `.yaml`, images and a few more).
+
+| Method and path | Body | Response |
+|---|---|---|
+| `GET /repos/{repo}/documents` | | `{source, version, documents: [{path, group, size, modified}]}`, sorted by path; `group` is `project`, `foundation` (`.clarity/`, `.compose/memory/`) or `attachment`; `source` is `worktree` or `default_branch` (then `modified` is null); `version` changes whenever a document is added, removed or changed, so a client can poll it |
+| `GET /repos/{repo}/documents/content?path=` | | `{path, source, size, binary, truncated, text}` as for a work item's file. 404 for a path that isn't a document |
+| `POST /repos/{repo}/documents` | multipart, one `files` part per file (up to 10, 10 MB each) | 201 `{documents: [{path, size}]}`: saved in the clarity worktree (made from the default branch when there is none) under `.clarity/attachments/`, the name made safe and a taken one given `-2`, `-3`…; point the brainstorm at the paths (its `sources`, or the message). They are committed with the clarity documents. Member; audited as `document_upload` with `{paths}`. 422 for another file type, 413 for a file over 10 MB |
 
 ### Example: clarity, then a build
 

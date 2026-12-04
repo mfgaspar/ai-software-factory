@@ -19,6 +19,7 @@ dependencies = [
     "pydantic>=2.7",
     "pyyaml>=6.0",
     "fastapi>=0.115",
+    "python-multipart>=0.0.18",  # file uploads (POST /repos/{repo}/documents)
     "uvicorn>=0.30",
     "httpx>=0.27",
     "PyJWT[crypto]>=2.8",

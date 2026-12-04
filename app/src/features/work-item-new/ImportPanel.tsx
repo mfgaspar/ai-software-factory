@@ -1,9 +1,9 @@
 import { InfoCircledIcon, MagnifyingGlassIcon, ReloadIcon } from '@radix-ui/react-icons'
-import { useId, useMemo, useState } from 'react'
+import { useEffect, useId, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useCan } from '@/api/access'
 import { errorMessage } from '@/api/client'
-import { useBacklog, useImportWorkItems, useWorkflows } from '@/api/queries'
+import { useBacklog, useBacklogProviders, useImportWorkItems, useWorkflows } from '@/api/queries'
 import type { BacklogProvider, StartMode } from '@/api/types'
 import { useDateRange } from '@/shell/dateRange'
 import { projectPath } from '@/shell/format'
@@ -43,12 +43,25 @@ export function ImportPanel({ repo }: { repo: string }) {
   const [query, setQuery] = useState('')
   const [selected, setSelected] = useState<Set<string>>(() => new Set())
   const [startMode, setStartMode] = useState<StartMode>('manual')
+  const providers = useBacklogProviders(repo)
+  useEffect(() => {
+    if (providers.data?.length && !providers.data.some((p) => p.id === provider)) {
+      setProvider(providers.data[0].id)
+    }
+  }, [provider, providers.data])
   const backlog = useBacklog(repo, provider)
   const workflows = useWorkflows(repo)
   const importItems = useImportWorkItems(repo)
   const uid = useId()
 
-  const providerMeta = PROVIDERS.find((p) => p.value === provider) ?? PROVIDERS[0]
+  const providerMeta = providers.data?.find((p) => p.id === provider)
+  const providerTitle =
+    providerMeta?.kind === 'webhook'
+      ? `Web hooks · ${providerMeta.name}`
+      : PROVIDERS.find((p) => p.value === provider)?.short ?? providerMeta?.name ?? provider
+  const providerOptions =
+    providers.data ??
+    PROVIDERS.map((p) => ({ id: p.value, name: p.label, kind: 'provider' as const, sample: false }))
   const items = useMemo(() => backlog.data?.items ?? [], [backlog.data])
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -102,16 +115,16 @@ export function ImportPanel({ repo }: { repo: string }) {
   const importBlocked = !access.allowed ? access.reason : null
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <ToggleGroup
           aria-label="Upstream tracker"
           value={provider}
           onValueChange={(v) => switchProvider(v as BacklogProvider)}
         >
-          {PROVIDERS.map((p) => (
-            <ToggleGroupItem key={p.value} value={p.value}>
-              {p.label}
+          {providerOptions.map((p) => (
+            <ToggleGroupItem key={p.id} value={p.id}>
+              {p.kind === 'webhook' ? `Web hooks · ${p.name}` : p.name}
             </ToggleGroupItem>
           ))}
         </ToggleGroup>
@@ -132,15 +145,17 @@ export function ImportPanel({ repo }: { repo: string }) {
         flush
         title={
           <span data-testid="board">
-            {providerMeta.short} · {backlog.data?.board ?? '…'}
+            {providerTitle} · {backlog.data?.board ?? '…'}
           </span>
         }
         actions={
           <>
-            {backlog.data && <Badge variant="neutral">Not connected</Badge>}
+            {backlog.data && (
+              <Badge variant="neutral">{backlog.data.connected ? 'Connected' : 'Not connected'}</Badge>
+            )}
             {backlog.data?.sample && (
               <Tip
-                content={`Sample data: these issues are made up by the server. Nothing is read from ${providerMeta.label}.`}
+                content={`Sample data: these issues are made up by the server. Nothing is read from ${providerMeta?.name ?? provider}.`}
               >
                 <Badge variant="info" tabIndex={0} className="cursor-help">
                   <InfoCircledIcon aria-hidden className="size-3.5" />
@@ -175,7 +190,10 @@ export function ImportPanel({ repo }: { repo: string }) {
           </div>
         ) : noBacklog(backlog.data) ? (
           <div className="p-4">
-            <EmptyState title={NOT_CONNECTED.title} description={NOT_CONNECTED.description(providerMeta.label)} />
+            <EmptyState
+              title={NOT_CONNECTED.title}
+              description={NOT_CONNECTED.description(providerMeta?.name ?? provider)}
+            />
           </div>
         ) : visible.length === 0 ? (
           <div className="p-4">
@@ -238,7 +256,7 @@ export function ImportPanel({ repo }: { repo: string }) {
         )}
       </Panel>
 
-      <div className="flex flex-wrap items-end justify-end gap-4 border-t border-line pt-5">
+      <div className="flex flex-wrap items-end justify-end gap-4 border-t border-line pt-2">
         <Field label="Start mode" className="w-full sm:w-80" id={`import-start-${uid}`}>
           <Select value={startMode} onValueChange={(v) => setStartMode(v as StartMode)}>
             <SelectTrigger />

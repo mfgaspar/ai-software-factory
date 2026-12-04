@@ -43,6 +43,14 @@ def run_git(
     return proc
 
 
+def run_git_bytes(cwd: Path, *args: str) -> bytes:
+    """Run git and return its raw stdout (file contents); raise :class:`GitError` on failure."""
+    proc = subprocess.run(["git", *args], cwd=cwd, capture_output=True)
+    if proc.returncode != 0:
+        raise GitError(args, proc.returncode, proc.stderr.decode("utf-8", errors="replace"))
+    return proc.stdout
+
+
 def git(cwd: Path, *args: str, env: Mapping[str, str] | None = None) -> str:
     """Run git and return stripped stdout; raise :class:`GitError` on failure."""
     return run_git(cwd, *args, env=env).stdout.strip()

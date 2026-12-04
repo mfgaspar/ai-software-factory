@@ -53,4 +53,13 @@ describe('IPC argument checks', () => {
       expect(() => v.externalUrl(bad), String(bad)).toThrow(v.InvalidArgument)
     }
   })
+
+  it('validates notification text', () => {
+    const notification = { title: 'Action needed', body: 'BILL-142: Review the plan' }
+    expect(v.notification(notification)).toEqual(notification)
+    expect(() => v.notification({ ...notification, title: '' })).toThrow(v.InvalidArgument)
+    expect(() => v.notification({ ...notification, body: 42 })).toThrow(v.InvalidArgument)
+    expect(() => v.notification({ ...notification, title: 'x'.repeat(501) })).toThrow(v.InvalidArgument)
+    expect(() => v.notification({ ...notification, body: 'x'.repeat(2001) })).toThrow(v.InvalidArgument)
+  })
 })

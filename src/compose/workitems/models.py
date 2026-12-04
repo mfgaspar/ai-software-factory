@@ -14,7 +14,7 @@ ItemType = Literal["feature", "bug"]
 Priority = Literal["P0", "P1", "P2"]
 StartMode = Literal["manual", "auto"]
 EngineName = Literal["auto", "claude", "copilot"]
-Source = Literal["manual", "jira", "azure_devops", "github"]
+Source = Literal["manual", "jira", "azure_devops", "github", "rest"]
 
 # the workflow switches a work item may set; a stored item's other keys (older switches) are
 # dropped when it is read

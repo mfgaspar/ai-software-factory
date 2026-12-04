@@ -53,6 +53,7 @@ export const routes: RouteObject[] = [
           { index: true, element: screen(() => import('@/features/projects/ProjectsScreen')) },
           { path: '/new-project', element: screen(() => import('@/features/project-new/ProjectNewScreen')) },
           { path: '/audit', element: screen(() => import('@/features/audit/AuditScreen')) },
+          { path: '/documentation', element: screen(() => import('@/features/documentation/DocumentationScreen')) },
           { path: '/settings', element: screen(() => import('@/features/settings/ServerSettingsScreen')) },
           { path: '/workflows', element: screen(() => import('@/features/workflows/WorkflowsScreen')) },
           {

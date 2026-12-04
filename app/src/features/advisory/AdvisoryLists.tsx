@@ -89,7 +89,7 @@ export function AdvisoryLists({ repos, showRepo, onShowMe }: Props) {
     <div className="flex flex-col gap-4">
       <section aria-labelledby={headingId}>
         <Eyebrow as="h2" id={headingId}>
-          For you
+          Action needed
         </Eyebrow>
         {lists.forYou.length > 0 && (
           <ul className="divide-y divide-border">

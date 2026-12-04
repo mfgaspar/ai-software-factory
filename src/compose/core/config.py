@@ -7,7 +7,15 @@ from pathlib import Path
 from typing import Any
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import (
+    AnyHttpUrl,
+    BaseModel,
+    ConfigDict,
+    Field,
+    ValidationError,
+    field_validator,
+    model_validator,
+)
 
 from compose.core.home import Home
 
@@ -24,6 +32,45 @@ class _Section(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+class BacklogHook(_Section):
+    """A trusted server-side REST endpoint that returns normalized backlog issues."""
+
+    id: str = Field(pattern=r"^[a-z0-9][a-z0-9_-]*$")
+    name: str = Field(min_length=1)
+    url: AnyHttpUrl
+    token_env: str | None = None
+    items_path: str = "items"
+    fields: dict[str, str] = Field(
+        default_factory=lambda: {
+            "source_key": "id",
+            "title": "title",
+            "type": "type",
+            "spec": "description",
+        }
+    )
+
+    @field_validator("url")
+    @classmethod
+    def secure_url(cls, value: AnyHttpUrl) -> AnyHttpUrl:
+        if value.scheme != "https":
+            raise ValueError("backlog hook URLs must use HTTPS")
+        if value.username or value.password or value.fragment:
+            raise ValueError("backlog hook URLs cannot contain credentials or fragments")
+        return value
+
+    @model_validator(mode="after")
+    def validate_mapping(self) -> BacklogHook:
+        required = {"source_key", "title", "type", "spec"}
+        missing = sorted(required - self.fields.keys())
+        unsupported = sorted(self.fields.keys() - required - {"engine"})
+        empty_paths = sorted(key for key, path in self.fields.items() if not path.strip())
+        if missing or unsupported or empty_paths or not self.items_path.strip():
+            raise ValueError(
+                "backlog hook fields must map source_key, title, type and spec to JSON paths"
+            )
+        return self
+
+
 class ServerConfig(_Section):
     name: str = "compose"  # what clients call this server (GET /server)
     host: str = "127.0.0.1"
@@ -33,9 +80,20 @@ class ServerConfig(_Section):
     # starting capacity (work item runs created or running at once); an Admin's
     # PUT /server/settings takes precedence once made
     capacity: int | None = Field(default=None, ge=1, le=50)
-    # made-up backlogs and quality scores standing in for integrations that don't exist yet
-    # (compose serve --sample-data); off, the backlog is empty and import is refused
+    # made-up backlogs and quality scores for trying the import flow (compose serve --sample-data)
     sample_data: bool = False
+    backlog_hooks: list[BacklogHook] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def unique_backlog_hooks(self) -> ServerConfig:
+        ids = [hook.id for hook in self.backlog_hooks]
+        if len(ids) != len(set(ids)):
+            raise ValueError("backlog_hooks ids must be unique")
+        collisions = sorted({"jira", "azure_devops", "github"}.intersection(ids))
+        if collisions:
+            names = ", ".join(collisions)
+            raise ValueError(f"backlog_hooks ids cannot use reserved names: {names}")
+        return self
 
 
 class AuthConfig(_Section):

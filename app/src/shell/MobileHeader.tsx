@@ -36,6 +36,7 @@ export function MobileHeader() {
           <DropdownMenuSeparator />
           <DropdownMenuItem onSelect={() => navigate(`/${range.search}`)}>All projects</DropdownMenuItem>
           <DropdownMenuItem onSelect={() => navigate(`/audit${range.search}`)}>Audit</DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => navigate(`/documentation${range.search}`)}>Documentation</DropdownMenuItem>
           <DropdownMenuItem onSelect={() => navigate(`/settings${range.search}`)}>Settings</DropdownMenuItem>
           <DropdownMenuSeparator />
           <ServerMenuItems />

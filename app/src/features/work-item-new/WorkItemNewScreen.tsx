@@ -57,7 +57,7 @@ function Header({
   queue: string
 }) {
   return (
-    <header className="mb-6 flex flex-col gap-4">
+    <header className="mb-1 flex flex-col gap-2">
       <nav aria-label="Breadcrumb">
         <ol className="flex flex-wrap items-center gap-1.5 font-mono text-xs text-muted">
           {crumbs.map((c, i) => (
@@ -102,7 +102,7 @@ function CreateView({ repo, queue }: { repo: string; queue: string }) {
     )
 
   return (
-    <Page>
+    <Page fill className="desk:overflow-y-auto pt-0 pb-4 md:pt-0 md:pb-4">
       <Header
         crumbs={[{ label: 'Projects', to: '/' }, { label: repo, to: queue }, { label: 'New work item' }]}
         eyebrow="New work item"
@@ -114,10 +114,10 @@ function CreateView({ repo, queue }: { repo: string; queue: string }) {
           <TabsTrigger value="create">Create</TabsTrigger>
           <TabsTrigger value="import">Import from upstream</TabsTrigger>
         </TabsList>
-        <TabsContent value="create" className="pt-6">
+        <TabsContent value="create" className="pt-1">
           <WorkItemForm repo={repo} />
         </TabsContent>
-        <TabsContent value="import" className="pt-6">
+        <TabsContent value="import" className="pt-1">
           <ImportPanel repo={repo} />
         </TabsContent>
       </Tabs>

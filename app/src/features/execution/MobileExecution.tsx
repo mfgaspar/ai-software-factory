@@ -2,6 +2,8 @@ import { ArrowLeftIcon } from '@radix-ui/react-icons'
 import { motion, useReducedMotion } from 'motion/react'
 import { useMemo } from 'react'
 import { Link } from 'react-router-dom'
+import { useItemFiles } from '@/api/queries'
+import { ChangedFiles } from '@/features/files/ChangedFiles'
 import { cn } from '@/lib/cn'
 import { medium } from '@/lib/motion'
 import { formatUsd, projectPath } from '@/shell/format'
@@ -18,6 +20,7 @@ import type { Execution } from './useExecution'
 export function MobileExecution({ repo, x }: { repo: string; x: Execution }) {
   const item = x.item.data!
   const run = x.run.data
+  const files = useItemFiles(repo, item.key, { live: x.live })
   const reduce = useReducedMotion()
   const atGate = item.waiting_for?.kind === 'gate'
   const ctx = useMemo(
@@ -53,7 +56,7 @@ export function MobileExecution({ repo, x }: { repo: string; x: Execution }) {
           <div>
             <dt className="text-muted">diff</dt>
             <dd className="font-bold tabular-nums">
-              <DiffValue item={item} />
+              <DiffValue diff={files.data?.totals} />
             </dd>
           </div>
         )}
@@ -70,7 +73,7 @@ export function MobileExecution({ repo, x }: { repo: string; x: Execution }) {
           </div>
           {ctx.message && <p className="text-sm">{ctx.message}</p>}
           <Resolutions ctx={ctx} />
-          <QaDiff ctx={ctx} />
+          <QaDiff ctx={ctx} repo={repo} itemKey={item.key} />
           <Field label="Clarification override or abort reason" hint="Optional.">
             <Textarea
               rows={2}
@@ -118,6 +121,7 @@ export function MobileExecution({ repo, x }: { repo: string; x: Execution }) {
         </ol>
       </Panel>
 
+      <ChangedFiles repo={repo} itemKey={item.key} live={x.live} />
       <Activity audit={item.audit ?? []} />
 
       {atGate && (

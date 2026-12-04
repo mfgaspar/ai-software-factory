@@ -105,6 +105,23 @@
         "title": "Answers",
         "type": "object"
       },
+      "Body_upload_documents_repos__repo__documents_post": {
+        "properties": {
+          "files": {
+            "items": {
+              "contentMediaType": "application/octet-stream",
+              "type": "string"
+            },
+            "title": "Files",
+            "type": "array"
+          }
+        },
+        "required": [
+          "files"
+        ],
+        "title": "Body_upload_documents_repos__repo__documents_post",
+        "type": "object"
+      },
       "BrainstormMessage": {
         "additionalProperties": false,
         "properties": {
@@ -271,11 +288,7 @@
       "Import": {
         "properties": {
           "provider": {
-            "enum": [
-              "jira",
-              "azure_devops",
-              "github"
-            ],
+            "minLength": 1,
             "title": "Provider",
             "type": "string"
           },
@@ -1515,7 +1528,7 @@
     },
     "/repos/{repo}/backlog": {
       "get": {
-        "description": "No integration is connected yet (`connected: false`), so no items. With sample data on\n(`compose serve --sample-data`), a **sample** backlog (`\"sample\": true`): fixed items,\nnothing is read from the provider.",
+        "description": "Return a live REST web hook backlog or a sample backlog.",
         "operationId": "backlog_repos__repo__backlog_get",
         "parameters": [
           {
@@ -1532,11 +1545,6 @@
             "name": "provider",
             "required": true,
             "schema": {
-              "enum": [
-                "jira",
-                "azure_devops",
-                "github"
-              ],
               "title": "Provider",
               "type": "string"
             }
@@ -1583,6 +1591,70 @@
           }
         },
         "summary": "Backlog",
+        "tags": [
+          "dashboard"
+        ]
+      }
+    },
+    "/repos/{repo}/backlog/providers": {
+      "get": {
+        "description": "Return built-in provider options and configured REST web hooks.",
+        "operationId": "backlog_providers_repos__repo__backlog_providers_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "repo",
+            "required": true,
+            "schema": {
+              "title": "Repo",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "title": "Response Backlog Providers Repos  Repo  Backlog Providers Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Backlog Providers",
         "tags": [
           "dashboard"
         ]
@@ -2406,6 +2478,207 @@
         "summary": "Repo Dashboard",
         "tags": [
           "dashboard"
+        ]
+      }
+    },
+    "/repos/{repo}/documents": {
+      "get": {
+        "description": "``{source, version, documents}``: the documents, ``{path, group, size, modified}``,\nsorted by path. ``group`` is ``project``, ``foundation`` or ``attachment``; ``source``\nsays where they were read (``worktree`` or ``default_branch``); ``version`` changes when\nany document is added, removed or changed, so a client can poll it cheaply.",
+        "operationId": "list_documents_repos__repo__documents_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "repo",
+            "required": true,
+            "schema": {
+              "title": "Repo",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response List Documents Repos  Repo  Documents Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Documents",
+        "tags": [
+          "documents"
+        ]
+      },
+      "post": {
+        "description": "Attach files (multipart, field ``files``, up to 10 of 10 MB each): saved in the\nclarity worktree under ``.clarity/attachments/`` (made from the default branch when there\nis none), a taken name getting ``-2``, ``-3``\u2026. Answers ``{documents: [{path, size}]}``,\nthe paths to point the brainstorm at. Member; audited as ``document_upload``.",
+        "operationId": "upload_documents_repos__repo__documents_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "repo",
+            "required": true,
+            "schema": {
+              "title": "Repo",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_upload_documents_repos__repo__documents_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Upload Documents Repos  Repo  Documents Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Upload Documents",
+        "tags": [
+          "documents"
+        ]
+      }
+    },
+    "/repos/{repo}/documents/content": {
+      "get": {
+        "description": "A document's content (UTF-8 text, cut at 512 KB; ``binary: true`` and no text for a\nbinary file such as a PDF). 404 for a path that isn't one of the documents.",
+        "operationId": "document_content_repos__repo__documents_content_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "repo",
+            "required": true,
+            "schema": {
+              "title": "Repo",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "path",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "title": "Path",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Document Content Repos  Repo  Documents Content Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Document Content",
+        "tags": [
+          "documents"
         ]
       }
     },
@@ -3365,7 +3638,7 @@
     },
     "/repos/{repo}/work-items/import": {
       "post": {
-        "description": "Create work items from keys of the sample backlog (`source` is the provider,\n`source_key` the key). An unknown key is 422 and nothing is created; without sample\ndata, 409.",
+        "description": "Create work items from a selected built-in or REST web hook backlog.",
         "operationId": "import_items_repos__repo__work_items_import_post",
         "parameters": [
           {
@@ -3731,6 +4004,156 @@
           }
         },
         "summary": "Abort Item",
+        "tags": [
+          "work items"
+        ]
+      }
+    },
+    "/repos/{repo}/work-items/{item}/files": {
+      "get": {
+        "description": "The files the item changed: its branch against where it left the default branch,\nfrom its worktree while it has one (uncommitted edits and new files included).",
+        "operationId": "item_files_repos__repo__work_items__item__files_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "repo",
+            "required": true,
+            "schema": {
+              "title": "Repo",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "item",
+            "required": true,
+            "schema": {
+              "title": "Item",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Item Files Repos  Repo  Work Items  Item  Files Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Item Files",
+        "tags": [
+          "work items"
+        ]
+      }
+    },
+    "/repos/{repo}/work-items/{item}/files/content": {
+      "get": {
+        "description": "One changed file's content (UTF-8 text, cut at 512 KB; `binary: true` and no text\nfor a binary file). A deleted file is shown as it was at the base.",
+        "operationId": "item_file_content_repos__repo__work_items__item__files_content_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "repo",
+            "required": true,
+            "schema": {
+              "title": "Repo",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "item",
+            "required": true,
+            "schema": {
+              "title": "Item",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "path",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "title": "Path",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Item File Content Repos  Repo  Work Items  Item  Files Content Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Item File Content",
         "tags": [
           "work items"
         ]

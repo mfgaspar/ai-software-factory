@@ -9,6 +9,7 @@ import {
   useFoundationRun,
 } from '@/api/queries'
 import type { FoundationDocument } from '@/api/types'
+import { DocumentsPanel } from '@/features/files/DocumentsPanel'
 import { BrainstormPanel } from '@/features/project-new/BrainstormPanel'
 import { ClarityPanel } from '@/features/project-new/ClarityPanel'
 import { cn } from '@/lib/cn'
@@ -134,7 +135,7 @@ function FoundationPage({ repo }: { repo: string }) {
         </div>
         {running ? (
           <Badge variant={autoClarity ? 'info' : 'neutral'}>
-            {autoClarity ? 'Clarity starts when the summary is approved' : 'Clarity is started by hand'}
+            {autoClarity ? 'Fidelity review starts when the summary is approved' : 'Clarity is started by hand'}
           </Badge>
         ) : (
           <Field label="Run Clarity when the summary is approved" inline>
@@ -144,14 +145,26 @@ function FoundationPage({ repo }: { repo: string }) {
       </header>
       <Tabs defaultValue="workspace" className="flex min-w-0 flex-col desk:min-h-0 desk:flex-1">
         <TabsList aria-label="Project foundation" className="mb-4">
-          <TabsTrigger value="workspace">Brainstorm &amp; Clarity</TabsTrigger>
+          <TabsTrigger value="workspace">Brainstorm &amp; Fidelity review</TabsTrigger>
           <TabsTrigger value="published">Published</TabsTrigger>
           <TabsTrigger value="working">Working</TabsTrigger>
           <TabsTrigger value="history">Run history</TabsTrigger>
         </TabsList>
-        <TabsContent value="workspace" className={cn('grid gap-4 pt-0 xl:grid-cols-2 desk:xl:grid-rows-[minmax(0,1fr)]', fillTab)}>
+        <TabsContent
+          value="workspace"
+          className={cn(
+            'grid gap-4 pt-0 xl:grid-cols-[260px_minmax(0,1fr)_minmax(0,1fr)] 2xl:grid-cols-[300px_minmax(0,1fr)_minmax(0,1fr)] desk:xl:grid-rows-[minmax(0,1fr)]',
+            fillTab,
+          )}
+        >
+          <DocumentsPanel repo={repo} className="max-h-[360px] xl:max-h-none desk:min-h-0" />
           <BrainstormPanel repo={repo} thenClarity={thenClarity} fill />
-          <ClarityPanel repo={repo} className="desk:min-h-0" bodyClassName="desk:min-h-0 desk:flex-1 desk:overflow-y-auto" />
+          <ClarityPanel
+            repo={repo}
+            title="Fidelity review"
+            className="desk:min-h-0"
+            bodyClassName="desk:min-h-0 desk:flex-1 desk:overflow-y-auto"
+          />
         </TabsContent>
         <TabsContent value="published" className={cn('flex flex-col gap-3 pt-0 desk:overflow-y-auto', fillTab)}>
           <p className="text-sm text-muted">The foundation on the default branch that features build on.</p>

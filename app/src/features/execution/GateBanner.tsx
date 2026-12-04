@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { useCan } from '@/api/access'
-import { useGateWorkItem } from '@/api/queries'
+import { useGateWorkItem, useItemFileContent } from '@/api/queries'
 import type { RunEvent, RunWaiting, StepChanges, WorkItem } from '@/api/types'
+import { FileViewer } from '@/features/files/FileViewer'
 import { DEFAULT_GATE_OPTIONS, gateChoiceLabel, gateChoices } from '@/api/workItemActions'
 import { cn } from '@/lib/cn'
 import { tourTarget } from '@/features/advisory/tour/target'
@@ -45,7 +46,19 @@ export function gateContext(
 export type GateContext = ReturnType<typeof gateContext>
 
 /** `# compose-clarify Q&A Diff`: the subject step's file changes on the dark canvas. */
-export function QaDiff({ ctx, className }: { ctx: GateContext; className?: string }) {
+export function QaDiff({
+  ctx,
+  repo,
+  itemKey,
+  className,
+}: {
+  ctx: GateContext
+  repo: string
+  itemKey: string
+  className?: string
+}) {
+  const [open, setOpen] = useState<string | null>(null)
+  const content = useItemFileContent(repo, itemKey, open)
   const files = ctx.changes.flatMap((c) => c.files)
   const name = ctx.subject?.command ?? ctx.subject?.id ?? 'step'
   return (
@@ -58,13 +71,22 @@ export function QaDiff({ ctx, className }: { ctx: GateContext; className?: strin
           {files.map((f, i) => (
             <li key={`${f.path}-${i}`} className="flex gap-3">
               <span className="w-3 text-term-tool">{f.status}</span>
-              <span className="min-w-0 flex-1 truncate text-term-text">{f.path}</span>
+              <button
+                type="button"
+                aria-label={`Open ${f.path}`}
+                title={f.path}
+                onClick={() => setOpen(f.path)}
+                className="min-w-0 flex-1 truncate text-left text-term-text underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-term-text"
+              >
+                {f.path}
+              </button>
               <span className="text-term-result tabular-nums">+{f.added}</span>
               <span className="text-term-error tabular-nums">−{f.removed}</span>
             </li>
           ))}
         </ul>
       )}
+      <FileViewer path={open} content={content} onClose={() => setOpen(null)} />
     </div>
   )
 }
@@ -151,7 +173,17 @@ export function GateButtons({ decision, options, fullWidth = false }: { decision
 }
 
 /** Screen 4b: the gate review banner (desktop). */
-export function GateBanner({ ctx, decision }: { ctx: GateContext; decision: GateDecision }) {
+export function GateBanner({
+  ctx,
+  decision,
+  repo,
+  itemKey,
+}: {
+  ctx: GateContext
+  decision: GateDecision
+  repo: string
+  itemKey: string
+}) {
   return (
     <section
       aria-label="Gate review"
@@ -176,7 +208,7 @@ export function GateBanner({ ctx, decision }: { ctx: GateContext; decision: Gate
           <p className="font-mono text-xs font-semibold uppercase">Clarifications &amp; proposed resolutions</p>
           <Resolutions ctx={ctx} />
         </div>
-        <QaDiff ctx={ctx} className="self-start" />
+        <QaDiff ctx={ctx} repo={repo} itemKey={itemKey} className="self-start" />
       </div>
       <div className="mt-4 flex flex-col gap-4 lg:flex-row lg:items-end">
         <div className="flex flex-1 flex-col" {...tourTarget('gate-note')}>

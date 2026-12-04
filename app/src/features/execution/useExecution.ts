@@ -64,6 +64,7 @@ export function useExecution(
     eventsLoading: !live && !!runId && log.isPending,
     groups,
     changesByExec,
+    changes,
   }
 }
 

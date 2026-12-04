@@ -230,7 +230,7 @@ describe('tour engine', () => {
     expect(screen.getByText('Done. Nothing else needs you.')).toBeInTheDocument()
   })
 
-  it('offers the next item when more need you', async () => {
+  it('offers the next item when more actions are needed', async () => {
     const next: TourStart = { repo: 'app', key: 'CB-2', steps: [start] }
     const later: TourStart = { repo: 'app', key: 'CB-3', steps: [start] }
     const { user, router } = setup({
@@ -243,12 +243,12 @@ describe('tour engine', () => {
     await user.click(
       within(await screen.findByRole('dialog', { name: 'Look here first' })).getByRole('button', { name: 'Finish' }),
     )
-    expect(await screen.findByText('Done. 2 more need you.')).toBeInTheDocument()
+    expect(await screen.findByText('Done. 2 more actions needed.')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Next item' }))
     expect(await screen.findByRole('dialog', { name: 'Click Start' })).toBeInTheDocument()
     expect(router.state.location.pathname).toBe('/p/app/items/CB-2')
     await user.click(screen.getByRole('button', { name: 'Finish' }))
-    expect(await screen.findByText('Done. 1 more need you.')).toBeInTheDocument()
+    expect(await screen.findByText('Done. 1 more action needed.')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Close' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   })

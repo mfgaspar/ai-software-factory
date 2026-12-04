@@ -1,4 +1,11 @@
-import type { ComposeDesktopBridge, DesktopRefreshOptions, DesktopSignInOptions, ServerConn, TokenSet } from './bridge'
+import type {
+  ComposeDesktopBridge,
+  DesktopNotification,
+  DesktopRefreshOptions,
+  DesktopSignInOptions,
+  ServerConn,
+  TokenSet,
+} from './bridge'
 import { desktopPlatform } from './desktop'
 import { webPlatform } from './web'
 
@@ -22,6 +29,10 @@ export interface Platform {
   loadActiveServerId(): string | null
   saveActiveServerId(id: string | null): void
   openExternal(url: string): Promise<void>
+  /** Desktop-only OS notification support; null on the web. */
+  desktopNotifications: null | {
+    show(notification: DesktopNotification): Promise<boolean>
+  }
   /** Desktop only: sign in / refresh in the main process. */
   desktopAuth: null | {
     signIn(opts: DesktopSignInOptions): Promise<TokenSet>

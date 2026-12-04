@@ -1,6 +1,8 @@
 import { http, HttpResponse, type HttpHandler } from 'msw'
 import type {
   Backlog,
+  ItemFiles,
+  ProjectDocuments,
   BrainstormStatus,
   Changes,
   ClarityStatus,
@@ -81,6 +83,26 @@ export const fixtures = {
   changes: changesJson as unknown as Changes,
   backlog: backlogJson as unknown as Backlog,
   workflows: workflowsJson as unknown as WorkflowSummary[],
+  itemFiles: {
+    branch: '017-csv-export',
+    base: 'a1b2c3d4',
+    source: 'worktree',
+    files: [
+      { path: 'assets/logo.png', old_path: null, status: 'A', added: null, removed: null },
+      { path: 'src/export.py', old_path: null, status: 'M', added: 12, removed: 3 },
+      { path: 'tests/test_export.py', old_path: null, status: 'A', added: 30, removed: 0 },
+    ],
+    totals: { files: 3, added: 42, removed: 3 },
+  } as ItemFiles,
+  documents: {
+    source: 'worktree',
+    version: 'v1',
+    documents: [
+      { path: '.clarity/design-summary.md', group: 'foundation', size: 2300, modified: '2026-12-01T10:00:00Z' },
+      { path: 'README.md', group: 'project', size: 400, modified: '2026-12-01T10:00:00Z' },
+      { path: 'docs/brief.md', group: 'project', size: 1200, modified: '2026-12-01T10:00:00Z' },
+    ],
+  } as ProjectDocuments,
   workflowAutomated: workflowAutomatedJson as unknown as Workflow,
   settingsServer: settingsServerJson as ServerSettings,
   settingsRepo: settingsRepoJson as unknown as RepoSettings,
@@ -185,6 +207,36 @@ export function createHandlers(base = DEMO_URL): HttpHandler[] {
       return item ? HttpResponse.json(item) : notFound(`Work item ${String(params.key)}`)
     }),
     http.get(u('/repos/:repo/backlog'), () => HttpResponse.json(fixtures.backlog)),
+    http.get(u('/repos/:repo/backlog/providers'), () =>
+      HttpResponse.json([
+        { id: 'jira', name: 'Jira Cloud', kind: 'provider', sample: true },
+        { id: 'azure_devops', name: 'Azure DevOps', kind: 'provider', sample: true },
+        { id: 'github', name: 'GitHub Issues', kind: 'provider', sample: true },
+      ]),
+    ),
+    http.get(u('/repos/:repo/work-items/:key/files'), () => HttpResponse.json(fixtures.itemFiles)),
+    http.get(u('/repos/:repo/work-items/:key/files/content'), ({ request }) => {
+      const path = new URL(request.url).searchParams.get('path') ?? ''
+      return path === 'src/export.py'
+        ? HttpResponse.json({ path, source: 'worktree', size: 42, binary: false, truncated: false, text: 'def export():\n    return "csv"\n' })
+        : path === 'assets/logo.png'
+          ? HttpResponse.json({ path, source: 'worktree', size: 2048, binary: true, truncated: false, text: null })
+          : notFound(`No file ${path}`)
+    }),
+    http.get(u('/repos/:repo/documents'), () => HttpResponse.json(fixtures.documents)),
+    http.get(u('/repos/:repo/documents/content'), ({ request }) => {
+      const path = new URL(request.url).searchParams.get('path') ?? ''
+      return HttpResponse.json({ path, source: 'worktree', size: 12, binary: false, truncated: false, text: `# ${path}\n` })
+    }),
+    // jsdom's File doesn't survive the test fetch (names and bytes are lost), so this answers one
+    // attachment per multipart part; tests that care about names answer with their own.
+    http.post(u('/repos/:repo/documents'), async ({ request }) => {
+      const parts = ((await request.text()).match(/name="files"/g) ?? []).length
+      return HttpResponse.json(
+        { documents: Array.from({ length: parts }, (_, i) => ({ path: `.clarity/attachments/file-${i + 1}.md`, size: 1 })) },
+        { status: 201 },
+      )
+    }),
     http.get(u('/workflows'), () => HttpResponse.json(fixtures.workflows.filter((w) => w.source !== 'repo'))),
     http.get(u('/workflows/:id'), ({ params }) =>
       params.id === 'automated'

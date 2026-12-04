@@ -175,7 +175,7 @@ export function describeAudit(entry: AuditEntry): string {
   if (entry.action === 'work_item_start' && d.auto) return `${base} (auto start)`
   // An import writes one work_item_create per item: {source, source_key, import: true}.
   if (entry.action === 'work_item_create' && d.import) {
-    const provider = PROVIDERS.find((p) => p.value === d.source)?.short ?? (typeof d.source === 'string' ? d.source : null)
+    const provider = d.source === 'rest' ? 'Web hook' : PROVIDERS.find((p) => p.value === d.source)?.short ?? (typeof d.source === 'string' ? d.source : null)
     const from = [provider, typeof d.source_key === 'string' ? d.source_key : null].filter(Boolean).join(' ')
     return from ? `Imported from ${from}` : 'Imported it'
   }

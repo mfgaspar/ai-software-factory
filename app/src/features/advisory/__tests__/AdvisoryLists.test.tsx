@@ -20,7 +20,7 @@ function setup(repos = [REPO]) {
 describe('AdvisoryLists', () => {
   it('lists what needs you, gates first, with the fixture items', async () => {
     setup()
-    const forYou = await screen.findByRole('region', { name: 'For you' })
+    const forYou = await screen.findByRole('region', { name: 'Action needed' })
     expect(await within(forYou).findByText('4 not started yet')).toBeInTheDocument()
     const keys = within(forYou).getAllByTestId('advisory-row').map((r) => r.dataset.key)
     expect(keys.slice(0, 2)).toEqual(['CB-6', 'CB-7'])
@@ -28,10 +28,10 @@ describe('AdvisoryLists', () => {
     expect(keys).not.toContain('CB-11')
   })
 
-  it('heads the For you list with a visible heading', async () => {
+  it('heads the Action needed list with a visible heading', async () => {
     setup()
-    const forYou = await screen.findByRole('region', { name: 'For you' })
-    expect(within(forYou).getByRole('heading', { level: 2, name: 'For you' })).toBeInTheDocument()
+    const forYou = await screen.findByRole('region', { name: 'Action needed' })
+    expect(within(forYou).getByRole('heading', { level: 2, name: 'Action needed' })).toBeInTheDocument()
   })
 
   it('folds queued items under Waiting on others', async () => {
@@ -61,7 +61,7 @@ describe('AdvisoryLists', () => {
     )
     setup([REPO, 'broken'])
     expect(await screen.findByText("Couldn't load broken.")).toBeInTheDocument()
-    expect(within(screen.getByRole('region', { name: 'For you' })).getAllByTestId('advisory-row').length).toBeGreaterThan(0)
+    expect(within(screen.getByRole('region', { name: 'Action needed' })).getAllByTestId('advisory-row').length).toBeGreaterThan(0)
   })
 
   it("sends a row's action to that row's own repo", async () => {

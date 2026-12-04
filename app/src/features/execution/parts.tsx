@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import type { WorkItem } from '@/api/types'
+import type { Diff, WorkItem } from '@/api/types'
 import { tourTarget } from '@/features/advisory/tour/target'
 import { cn } from '@/lib/cn'
 
@@ -12,11 +12,13 @@ export function Metric({ label, children }: { label: string; children: ReactNode
   )
 }
 
-export function DiffValue({ item }: { item: WorkItem }) {
+export function DiffValue({ diff }: { diff: Diff | undefined }) {
+  if (!diff) return <span className="text-muted">—</span>
   return (
     <>
-      <span className="text-positive-ink">+{item.diff.added}</span> <span className="text-critical-ink">−{item.diff.removed}</span>
-      <span className="ml-2 text-sm text-muted">{item.diff.files} files</span>
+      <span className="text-positive-ink">+{diff.added}</span>{' '}
+      <span className="text-critical-ink">−{diff.removed}</span>{' '}
+      <span className="ml-2 text-sm text-muted">{diff.files} files</span>
     </>
   )
 }

@@ -4,6 +4,7 @@
  */
 import type {
   DesktopRefreshOptions,
+  DesktopNotification,
   DesktopSignInOptions,
   ServerConn,
   TokenSet,
@@ -88,6 +89,15 @@ export function refreshOptions(v: unknown): DesktopRefreshOptions {
   if (!isNonEmpty(clientId, 500)) throw new InvalidArgument('client id')
   if (!isNonEmpty(refreshToken, 65536)) throw new InvalidArgument('refresh token')
   return { issuer: issuer as string, clientId, refreshToken }
+}
+
+export function notification(v: unknown): DesktopNotification {
+  if (!isObj(v)) throw new InvalidArgument('notification')
+  const { title, body } = v
+  if (!isNonEmpty(title, 500)) throw new InvalidArgument('notification title')
+  if (!isNonEmpty(body, 2000)) throw new InvalidArgument('notification body')
+  if (!title.trim() || !body.trim()) throw new InvalidArgument('notification text')
+  return { title, body }
 }
 
 /** Only http(s) links leave the app (no file:, javascript:, custom schemes). */

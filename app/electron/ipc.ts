@@ -7,5 +7,6 @@ export const IPC = {
   tokensClear: 'compose:tokens:clear',
   authSignIn: 'compose:auth:signIn',
   authRefresh: 'compose:auth:refresh',
+  notificationsShow: 'compose:notifications:show',
   openExternal: 'compose:openExternal',
 } as const

@@ -1,11 +1,12 @@
 import * as RadioGroupPrimitive from '@radix-ui/react-radio-group'
 import { ArrowLeftIcon, RocketIcon } from '@radix-ui/react-icons'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useCan } from '@/api/access'
 import { errorMessage } from '@/api/client'
 import {
   useBacklog,
+  useBacklogProviders,
   useImportWorkItems,
   usePutRepoSettings,
   useRepoSettings,
@@ -97,6 +98,12 @@ function ProjectSetup() {
   const navigate = useNavigate()
   const { can } = useCan()
   const [provider, setProvider] = useState<BacklogProvider>('jira')
+  const providers = useBacklogProviders(repo)
+  useEffect(() => {
+    if (providers.data?.length && !providers.data.some((p) => p.id === provider)) {
+      setProvider(providers.data[0].id)
+    }
+  }, [provider, providers.data])
   const backlog = useBacklog(repo, provider)
   /** Unchecked keys per provider: everything is checked by default. */
   const [excluded, setExcluded] = useState<Record<string, Set<string>>>({})
@@ -114,7 +121,10 @@ function ProjectSetup() {
   const items = backlog.data?.items ?? []
   const off = excluded[provider] ?? new Set<string>()
   const selected = items.filter((i) => !off.has(i.source_key)).map((i) => i.source_key)
-  const providerName = PROVIDERS.find((p) => p.id === provider)?.name ?? provider
+  const providerOptions =
+    providers.data ??
+    PROVIDERS.map((p) => ({ id: p.id, name: p.name, kind: 'provider' as const, sample: false }))
+  const providerName = providerOptions.find((p) => p.id === provider)?.name ?? provider
 
   const toggle = (key: string, on: boolean) =>
     setExcluded((cur) => {
@@ -185,7 +195,7 @@ function ProjectSetup() {
                 onValueChange={(v) => setProvider(v as BacklogProvider)}
                 className="grid gap-3 md:grid-cols-3"
               >
-                {PROVIDERS.map((p) => (
+                {providerOptions.map((p) => (
                   <RadioGroupPrimitive.Item
                     key={p.id}
                     value={p.id}
@@ -204,7 +214,13 @@ function ProjectSetup() {
                         <RadioGroupPrimitive.Indicator className="block size-2 rounded-[1px] bg-ink" />
                       </span>
                     </span>
-                    <span className="text-xs text-muted">{p.blurb}</span>
+                    <span className="text-xs text-muted">
+                      {p.kind === 'webhook'
+                        ? 'REST API web hook'
+                        : p.sample
+                          ? 'Sample backlog'
+                          : 'Not connected'}
+                    </span>
                   </RadioGroupPrimitive.Item>
                 ))}
               </RadioGroupPrimitive.Root>
@@ -215,8 +231,7 @@ function ProjectSetup() {
                 actions={
                   backlog.data && (
                     <span className="flex items-center gap-2">
-                      {/* nothing is ever connected yet: `connected` is always false */}
-                      <Badge variant="neutral">Not connected</Badge>
+                      <Badge variant="neutral">{backlog.data.connected ? 'Connected' : 'Not connected'}</Badge>
                       {backlog.data.sample && (
                         <Tip content={`Sample items — nothing is read from ${providerName}`}>
                           <Badge variant="attention" tabIndex={0}>

@@ -257,6 +257,45 @@ describe('Import tab', () => {
     expect(await screen.findByText('Imported 2 items')).toBeInTheDocument()
   })
 
+  it('imports from a configured REST Web hook alongside built-in providers', async () => {
+    const user = userEvent.setup()
+    const hookItem = { ...items[0], source_key: 'PLN-1', title: 'Ship export' }
+    server.use(
+      http.get(`${DEMO_URL}/repos/:repo/backlog/providers`, () =>
+        HttpResponse.json([
+          { id: 'jira', name: 'Jira Cloud', kind: 'provider', sample: false },
+          { id: 'azure_devops', name: 'Azure DevOps', kind: 'provider', sample: false },
+          { id: 'github', name: 'GitHub Issues', kind: 'provider', sample: false },
+          { id: 'planning', name: 'Planning API', kind: 'webhook', sample: false },
+        ]),
+      ),
+      http.get(`${DEMO_URL}/repos/:repo/backlog`, () =>
+        HttpResponse.json({
+          ...fixtures.backlog,
+          provider: 'planning',
+          connected: true,
+          sample: false,
+          board: 'Planning API',
+          items: [hookItem],
+        }),
+      ),
+    )
+    const bodies = capture('post', '/repos/:repo/work-items/import', () =>
+      HttpResponse.json([{ ...fixtures.items.pending, key: 'CB-101' }], { status: 201 }),
+    )
+    renderApp(null, { route: `${NEW}?tab=import` })
+
+    await user.click(await screen.findByText('Web hooks · Planning API'))
+    await user.click(await screen.findByRole('checkbox', { name: 'Select PLN-1' }))
+    expect(screen.getByText('Connected')).toBeInTheDocument()
+    expect(screen.getByTestId('board')).toHaveTextContent('Web hooks · Planning API')
+    await user.click(screen.getByRole('button', { name: 'Import Selected (1) to Queue' }))
+
+    await waitFor(() => {
+      expect(bodies).toEqual([{ provider: 'planning', source_keys: ['PLN-1'], start_mode: 'manual' }])
+    })
+  })
+
   it('select all selects every visible issue, and search filters', async () => {
     const user = userEvent.setup()
     renderApp(null, { route: `${NEW}?tab=import` })
