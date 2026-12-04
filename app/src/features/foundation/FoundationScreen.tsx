@@ -158,7 +158,7 @@ function FoundationPage({ repo }: { repo: string }) {
           )}
         >
           <DocumentsPanel repo={repo} className="max-h-[360px] xl:max-h-none desk:min-h-0" />
-          <BrainstormPanel repo={repo} thenClarity={thenClarity} fill />
+          <BrainstormPanel repo={repo} thenClarity={autoClarity} fill />
           <ClarityPanel
             repo={repo}
             title="Fidelity review"

@@ -136,7 +136,7 @@ it('does not abort or reset when the user cancels the reset confirmation', async
   expect(resetCalls).toBe(0)
 })
 
-it('aborts the current run and waits for it to become terminal before resetting', async () => {
+it('aborts and waits for the current run, then resets with its saved Clarity choice', async () => {
   const runStatuses: string[] = []
   const resetBodies: unknown[] = []
   let runReads = 0
@@ -166,7 +166,7 @@ it('aborts the current run and waits for it to become terminal before resetting'
   await user.click(screen.getByRole('button', { name: 'Reset brainstorm now' }))
 
   await act(async () => {
-    await expect.poll(() => resetBodies, { timeout: 8_000 }).toEqual([{ then_clarity: true }])
+    await expect.poll(() => resetBodies, { timeout: 8_000 }).toEqual([{ then_clarity: false }])
   })
 }, 10_000)
 
