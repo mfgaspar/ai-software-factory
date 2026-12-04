@@ -335,9 +335,62 @@ def test_messages_show_the_latest_brainstorm(client: TestClient, repo: str) -> N
 def test_openapi_lists_brainstorm_routes(client: TestClient) -> None:
     paths = ok(client.get("/openapi.json"))["paths"]
     assert set(paths["/repos/{repo}/brainstorm"]) == {"get", "post"}
+    assert set(paths["/repos/{repo}/brainstorm/reset"]) == {"post"}
     assert set(paths["/repos/{repo}/brainstorm/messages"]) == {"get", "post"}
     schemas = ok(client.get("/openapi.json"))["components"]["schemas"]
-    assert {"StartBrainstorm", "BrainstormMessage"} <= set(schemas)
+    assert {"StartBrainstorm", "ResetBrainstorm", "BrainstormMessage"} <= set(schemas)
+
+
+def test_reset_starts_clean_brainstorm_and_keeps_previous_runs(
+    client: TestClient,
+    repo: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    previous_id = ok(client.post(f"/repos/{repo}/brainstorm", json={}), 202)["run_id"]
+    wait_turn(client, previous_id, 1)
+    home = client.app.state.server.home  # type: ignore[attr-defined]
+    working = home.worktrees / repo / "clarity" / design.DESIGN_FILE
+    assert working.exists() and not design.is_approved(working)
+    ok(client.post(f"/runs/{previous_id}/abort"))
+    wait(client, previous_id, "aborted")
+
+    reset_results: list[tuple[bool, bool]] = []
+    reset = design.reset_working_summary
+
+    def observe_reset(workdir: Path) -> bool:
+        result = reset(workdir)
+        reset_results.append((result, working.exists()))
+        return result
+
+    monkeypatch.setattr(design, "reset_working_summary", observe_reset)
+    brief = ok(client.post(f"/repos/{repo}/brainstorm/reset", json={"then_clarity": True}), 202)
+    assert brief["workflow_id"] == "brainstorm" and brief["run_id"] != previous_id
+    inputs = ok(client.get(f"/runs/{brief['run_id']}"))["inputs"]
+    assert inputs["opening"] == inputs["sources"] == ""
+    assert inputs["then_clarity"] is True
+    assert reset_results == [(True, False)]
+
+    db = client.app.state.server.db  # type: ignore[attr-defined]
+    assert store.get(db, Run, previous_id).status is RunStatus.ABORTED  # type: ignore[union-attr]
+    from compose.access import audit
+
+    rows = audit.query(db, repo_ids=None, action="reset_brainstorm")
+    assert len(rows) == 1 and rows[0].run_id == brief["run_id"]
+
+
+def test_reset_refuses_active_foundation_without_touching_summary(
+    client: TestClient, repo: str
+) -> None:
+    run_id = ok(client.post(f"/repos/{repo}/clarity", json={}), 202)["run_id"]
+    wait(client, run_id, "paused")
+    home = client.app.state.server.home  # type: ignore[attr-defined]
+    working = home.worktrees / repo / "clarity" / design.DESIGN_FILE
+    working.write_text(SUMMARY.replace("{status}", "draft"))
+    before = working.read_bytes()
+
+    refused = client.post(f"/repos/{repo}/brainstorm/reset", json={})
+    assert refused.status_code == 409
+    assert working.read_bytes() == before
 
 
 async def test_settle_stops_when_another_task_takes_the_run(home: Home, fake: FakeEngine) -> None:

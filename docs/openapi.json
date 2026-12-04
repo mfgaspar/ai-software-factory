@@ -497,6 +497,19 @@
         "title": "RepoSettingsBody",
         "type": "object"
       },
+      "ResetBrainstorm": {
+        "additionalProperties": false,
+        "properties": {
+          "then_clarity": {
+            "default": false,
+            "description": "Start clarity after the new brainstorm summary is approved.",
+            "title": "Then Clarity",
+            "type": "boolean"
+          }
+        },
+        "title": "ResetBrainstorm",
+        "type": "object"
+      },
       "ResumeRun": {
         "properties": {
           "choice": {
@@ -1924,6 +1937,80 @@
           }
         },
         "summary": "Brainstorm Message",
+        "tags": [
+          "brainstorm"
+        ]
+      }
+    },
+    "/repos/{repo}/brainstorm/reset": {
+      "post": {
+        "description": "Remove an unapproved working summary and start a fresh brainstorm. Member;\n409 while another foundation run holds the repo lock.",
+        "operationId": "reset_brainstorm_repos__repo__brainstorm_reset_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "repo",
+            "required": true,
+            "schema": {
+              "title": "Repo",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResetBrainstorm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Reset Brainstorm Repos  Repo  Brainstorm Reset Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "409": {
+            "description": "Another foundation run is active for this repo."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Reset Brainstorm",
         "tags": [
           "brainstorm"
         ]

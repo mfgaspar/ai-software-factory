@@ -35,6 +35,7 @@ from compose.api import (
     routes_work_items,
 )
 from compose.api.deps import P, S, current_principal, speaker
+from compose.clarity import design
 from compose.clarity import service as clarity
 from compose.clarity.preflight import PreflightError
 from compose.core import store
@@ -164,6 +165,15 @@ class StartBrainstorm(BaseModel):
 
     not_blank = field_validator("message", "by")(_not_blank)
     no_interactive = field_validator("clarity_mode", mode="before")(_no_interactive)
+
+
+class ResetBrainstorm(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    then_clarity: bool = Field(
+        False,
+        description="Start clarity after the new brainstorm summary is approved.",
+    )
 
 
 class BrainstormMessage(BaseModel):
@@ -1024,6 +1034,45 @@ def create_app(
         done(server, p, "start_brainstorm", found, current.id, message=body.message)
         now = views.get_run(server.db, current.id)
         return {**views.run_brief(server.db, now, server.home), "run_id": now.id, "warnings": []}
+
+    @app.post(
+        "/repos/{repo}/brainstorm/reset",
+        tags=["brainstorm"],
+        dependencies=auth,
+        status_code=202,
+        responses={
+            409: {"description": "Another foundation run is active for this repo."},
+        },
+    )
+    async def reset_brainstorm(repo: str, body: ResetBrainstorm, server: S, p: P) -> dict[str, Any]:
+        """Remove an unapproved working summary and start a fresh brainstorm. Member;
+        409 while another foundation run holds the repo lock."""
+        found = registry.get_repo(server.db, repo)
+        require(server.db, p, Action.WORK, found)
+        held = clarity.foundation_run(server.db, found)
+        if held is not None:
+            raise HTTPException(
+                409,
+                clarity.foundation_refusal(found, held.id, held.workflow_id, held.status),
+            )
+        workdir = clarity.workdir(server.home, found, clarity_branch(server), create=True)
+        assert workdir is not None
+        design.reset_working_summary(workdir)
+        runner = server.runner()
+        run = runner.create_run(
+            found,
+            clarity.BRAINSTORM,
+            {
+                "sources": "",
+                "opening": "",
+                "reasoning": "",
+                "then_clarity": body.then_clarity,
+                "clarity_mode": DEFAULT_CLARITY_MODE,
+            },
+            started_by=speaker(p, None),
+        )
+        done(server, p, "reset_brainstorm", found, run.id, then_clarity=body.then_clarity)
+        return await started(server, runner, run.id)
 
     @app.get("/repos/{repo}/brainstorm", tags=["brainstorm"], dependencies=auth)
     def brainstorm_status(repo: str, server: S) -> dict[str, Any]:
