@@ -7,6 +7,7 @@ import time
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from threading import Event
 from typing import Any
 
 import pytest
@@ -445,6 +446,59 @@ def test_reset_reserves_foundation_lock_before_deleting_summary(
     assert reset.status_code == 202
     assert competitor_blocked == [True]
     assert not working.exists()
+
+
+def test_competing_foundation_start_cannot_race_reset_preflight(
+    client: TestClient,
+    repo: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from compose.runner.runner import Runner
+
+    previous_id = ok(client.post(f"/repos/{repo}/brainstorm", json={}), 202)["run_id"]
+    wait_turn(client, previous_id, 1)
+    home = client.app.state.server.home  # type: ignore[attr-defined]
+    working = home.worktrees / repo / "clarity" / design.DESIGN_FILE
+    assert working.exists() and not design.is_approved(working)
+    ok(client.post(f"/runs/{previous_id}/abort"))
+    wait(client, previous_id, "aborted")
+    before = working.read_bytes()
+
+    checked = Event()
+    continue_start = Event()
+    original = Runner._check_no_repo_run
+    paused = False
+    server = client.app.state.server  # type: ignore[attr-defined]
+    previous = store.get(server.db, Run, previous_id)
+    target = store.get(server.db, Repo, previous.repo_id) if previous is not None else None
+    assert target is not None and previous is not None
+    runner = server.runner()
+
+    def pause_after_preflight(
+        runner: Runner, target: Repo, *, repo_lock: locks.Lock | None = None
+    ) -> None:
+        nonlocal paused
+        original(runner, target, repo_lock=repo_lock)
+        if not paused:
+            paused = True
+            checked.set()
+            assert continue_start.wait(10)
+
+    monkeypatch.setattr(Runner, "_check_no_repo_run", pause_after_preflight)
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        competing_start = pool.submit(
+            runner.create_run, target, "brainstorm", dict(previous.inputs, opening="concurrent")
+        )
+        try:
+            assert checked.wait(10)
+            reset = client.post(f"/repos/{repo}/brainstorm/reset", json={})
+            assert reset.status_code == 409
+            assert working.read_bytes() == before
+        finally:
+            continue_start.set()
+        competing = competing_start.result(timeout=30)
+
+    assert competing.status is RunStatus.CREATED
 
 
 async def test_settle_stops_when_another_task_takes_the_run(home: Home, fake: FakeEngine) -> None:

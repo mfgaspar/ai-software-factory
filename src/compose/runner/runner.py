@@ -790,13 +790,31 @@ class Runner:
         resolved = self.resolve_inputs(definition, inputs or {}, ask_missing=True)
         run_engine = None if engine in (None, "auto") else engine
         repo_scope = definition.workflow.scope == "repo"
+        owns_repo_lock = False
+        if repo_scope and repo_lock is None:
+            try:
+                repo_lock = locks.acquire(self.db, locks.repo_lock_key(repo.id))
+            except locks.LockHeld as exc:
+                self._check_no_repo_run(repo)
+                raise RunError(
+                    f"Repo {repo.name} already has an active run ({exc.info.run_id})"
+                ) from exc
+            repo_lock.keep_alive()
+            owns_repo_lock = True
         if repo_scope:
-            if feature:
-                raise RunError(f"{definition.id} is a repo-scoped workflow; it takes no feature")
-            self._check_no_repo_run(repo, repo_lock=repo_lock)
-            self._check_resumable(definition, run_engine)
-            feat = None
-            warnings: list[str] = []
+            try:
+                if feature:
+                    raise RunError(
+                        f"{definition.id} is a repo-scoped workflow; it takes no feature"
+                    )
+                self._check_no_repo_run(repo, repo_lock=repo_lock)
+                self._check_resumable(definition, run_engine)
+                feat = None
+                warnings: list[str] = []
+            except BaseException:
+                if owns_repo_lock:
+                    repo_lock.release()
+                raise
         else:
             checked = preflight.check(repo, clarity_branch=self.config.clarity.branch)
             if checked.problems:
@@ -806,36 +824,40 @@ class Runner:
             held = locks.read_lock(self.db, locks.feature_lock_key(feat.id))
             if held is not None and not locks.is_stale(held):
                 raise RunError(f"Feature {feat.name} already has an active run ({held.run_id})")
-        run = Run(
-            id=new_id("run"),
-            repo_id=repo.id,
-            feature_id=feat.id if feat else None,
-            workflow_id=definition.id,
-            workflow_version=definition.workflow.version,
-            inputs=resolved,
-            started_by=started_by or _starter(Path(repo.path)),
-            engine=run_engine,
-        )
-        files = RunFiles(self.home.run_dir(run.id))
-        files.create(loaded.path.read_text(), resolved)
-        state = RunState(workflow_dir=str(loaded.directory), workflow_source=loaded.source)
-        files.write_state(state)
-        store.insert(self.db, run)
-        if feat is None:
-            files.append_event(
-                {"type": "run_created", "run_id": run.id, "feature": None, "scope": "repo"}
+        try:
+            run = Run(
+                id=new_id("run"),
+                repo_id=repo.id,
+                feature_id=feat.id if feat else None,
+                workflow_id=definition.id,
+                workflow_version=definition.workflow.version,
+                inputs=resolved,
+                started_by=started_by or _starter(Path(repo.path)),
+                engine=run_engine,
             )
-        else:
-            files.append_event(
-                {
-                    "type": "run_created",
-                    "run_id": run.id,
-                    "feature": feat.name,
-                    "warnings": warnings,
-                }
-            )
-        self.last_warnings = warnings
-        return run
+            files = RunFiles(self.home.run_dir(run.id))
+            files.create(loaded.path.read_text(), resolved)
+            state = RunState(workflow_dir=str(loaded.directory), workflow_source=loaded.source)
+            files.write_state(state)
+            store.insert(self.db, run)
+            if feat is None:
+                files.append_event(
+                    {"type": "run_created", "run_id": run.id, "feature": None, "scope": "repo"}
+                )
+            else:
+                files.append_event(
+                    {
+                        "type": "run_created",
+                        "run_id": run.id,
+                        "feature": feat.name,
+                        "warnings": warnings,
+                    }
+                )
+            self.last_warnings = warnings
+            return run
+        finally:
+            if owns_repo_lock:
+                repo_lock.release()
 
     def _check_no_repo_run(self, repo: Repo, *, repo_lock: locks.Lock | None = None) -> None:
         """One foundation run per repo: an active repo-scoped run (paused ones included) or

@@ -320,6 +320,22 @@ async def test_busy_feature_rejected(env: Env) -> None:
             await runner.execute(run.id)
 
 
+def test_created_repo_run_blocks_competing_foundation_run(env: Env) -> None:
+    workflow = env.workflow(
+        """
+        workflow: {id: repo-run, name: Repo run, scope: repo}
+        steps: [{id: work, run: "echo ready"}]
+        """
+    )
+    runner = env.runner()
+
+    created = runner.create_run(env.repo, workflow)
+
+    assert created.status is RunStatus.CREATED
+    with pytest.raises(RunError, match="already has an active foundation run"):
+        runner.create_run(env.repo, workflow)
+
+
 def test_transitions() -> None:
     check_transition(RunStatus.CREATED, RunStatus.RUNNING)
     check_transition(RunStatus.PAUSED, RunStatus.RUNNING)

@@ -73,12 +73,12 @@ def workdir(home: Home, repo: Repo, clarity_branch: str, *, create: bool = False
 
 
 def active_run(db: Database, repo: Repo) -> Run | None:
-    """The repo's running or paused repo-scoped root run, if any."""
+    """The repo's created, running, or paused repo-scoped root run, if any."""
     rows = store.select(
         db,
         Run,
-        "repo_id = ? AND feature_id IS NULL AND parent_run_id IS NULL AND status IN (?, ?)",
-        (repo.id, RunStatus.RUNNING.value, RunStatus.PAUSED.value),
+        "repo_id = ? AND feature_id IS NULL AND parent_run_id IS NULL AND status IN (?, ?, ?)",
+        (repo.id, RunStatus.CREATED.value, RunStatus.RUNNING.value, RunStatus.PAUSED.value),
         "created_at DESC",
     )
     return rows[0] if rows else None
