@@ -212,6 +212,15 @@ def working_path(workdir: Path) -> Path:
     return workdir / (NEXT_FILE if _recorded(workdir) else DESIGN_FILE)
 
 
+def reset_working_summary(workdir: Path) -> bool:
+    """Remove an unapproved working summary, leaving an approved summary untouched."""
+    path = working_path(workdir)
+    if not path.exists() or is_approved(path):
+        return False
+    path.unlink()
+    return True
+
+
 def prepare(workdir: Path) -> Path:
     """Get the working file ready for a conversation and return it: a draft, and for a
     first brainstorm with no approval left over (``DESIGN_FILE`` isn't recorded, so an

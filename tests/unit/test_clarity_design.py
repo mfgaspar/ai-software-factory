@@ -105,6 +105,48 @@ def test_set_draft(tmp_path: Path) -> None:
     assert not design.is_approved(tmp_path / design.DESIGN_FILE)
 
 
+def test_reset_working_summary_deletes_first_draft(tmp_path: Path) -> None:
+    working = tmp_path / design.DESIGN_FILE
+    write(working, SAMPLE)
+
+    assert design.reset_working_summary(tmp_path) is True
+    assert not working.exists()
+
+
+def test_reset_working_summary_deletes_unapproved_revision(tmp_path: Path) -> None:
+    recorded = tmp_path / design.DESIGN_FILE
+    write(recorded, RECORDED)
+    recorded_before = recorded.read_bytes()
+    working = tmp_path / design.NEXT_FILE
+    write(working, SAMPLE.replace("revision: 1", "revision: 2"))
+
+    assert design.reset_working_summary(tmp_path) is True
+    assert not working.exists()
+    assert recorded.read_bytes() == recorded_before
+
+
+def test_reset_working_summary_preserves_approved_first_summary(tmp_path: Path) -> None:
+    working = tmp_path / design.DESIGN_FILE
+    write(working, APPROVED)
+    approved_before = working.read_bytes()
+
+    assert design.reset_working_summary(tmp_path) is False
+    assert working.exists()
+    assert working.read_bytes() == approved_before
+
+
+def test_reset_working_summary_preserves_approved_revision(tmp_path: Path) -> None:
+    recorded = tmp_path / design.DESIGN_FILE
+    write(recorded, RECORDED)
+    recorded_before = recorded.read_bytes()
+    working = tmp_path / design.NEXT_FILE
+    write(working, APPROVED.replace("revision: 1", "revision: 2"))
+
+    assert design.reset_working_summary(tmp_path) is False
+    assert working.exists()
+    assert recorded.read_bytes() == recorded_before
+
+
 def test_brief(tmp_path: Path) -> None:
     assert design.brief(tmp_path)["exists"] is False
     write(tmp_path / design.DESIGN_FILE, RECORDED)
