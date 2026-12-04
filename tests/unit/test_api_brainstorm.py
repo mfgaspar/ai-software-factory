@@ -14,7 +14,7 @@ from fastapi.testclient import TestClient
 
 from compose.api.app import Server, create_app
 from compose.clarity import design
-from compose.core import store
+from compose.core import locks, store
 from compose.core.config import load_config
 from compose.core.db import open_database
 from compose.core.home import Home
@@ -391,6 +391,60 @@ def test_reset_refuses_active_foundation_without_touching_summary(
     refused = client.post(f"/repos/{repo}/brainstorm/reset", json={})
     assert refused.status_code == 409
     assert working.read_bytes() == before
+
+
+def test_reset_reserves_foundation_lock_before_deleting_summary(
+    client: TestClient,
+    repo: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from compose.runner.errors import RunError
+    from compose.runner.runner import Runner
+
+    previous_id = ok(client.post(f"/repos/{repo}/brainstorm", json={}), 202)["run_id"]
+    wait_turn(client, previous_id, 1)
+    home = client.app.state.server.home  # type: ignore[attr-defined]
+    working = home.worktrees / repo / "clarity" / design.DESIGN_FILE
+    assert working.exists() and not design.is_approved(working)
+    ok(client.post(f"/runs/{previous_id}/abort"))
+    wait(client, previous_id, "aborted")
+
+    original = Runner.create_run
+    competitor_blocked: list[bool] = []
+    raced = False
+
+    def race_create_run(
+        runner: Runner,
+        target: Repo,
+        workflow: Any,
+        inputs: dict[str, Any] | None = None,
+        **kwargs: Any,
+    ) -> Run:
+        nonlocal raced
+        if not raced and workflow == "brainstorm" and (inputs or {}).get("opening") == "":
+            raced = True
+            try:
+                contender = original(
+                    runner, target, workflow, {**(inputs or {}), "opening": "concurrent"}
+                )
+            except RunError:
+                competitor_blocked.append(True)
+            else:
+                competing_lock = locks.acquire(
+                    runner.db, locks.repo_lock_key(target.id), run_id=contender.id
+                )
+                try:
+                    return original(runner, target, workflow, inputs, **kwargs)
+                finally:
+                    competing_lock.release()
+        return original(runner, target, workflow, inputs, **kwargs)
+
+    monkeypatch.setattr(Runner, "create_run", race_create_run)
+    reset = client.post(f"/repos/{repo}/brainstorm/reset", json={})
+
+    assert reset.status_code == 202
+    assert competitor_blocked == [True]
+    assert not working.exists()
 
 
 async def test_settle_stops_when_another_task_takes_the_run(home: Home, fake: FakeEngine) -> None:

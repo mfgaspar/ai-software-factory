@@ -768,6 +768,7 @@ class Runner:
         feature: str | None = None,
         started_by: str | None = None,
         engine: str | None = None,
+        repo_lock: locks.Lock | None = None,
     ) -> Run:
         """Validate inputs, pick the feature and write the run (status ``created``).
 
@@ -792,7 +793,7 @@ class Runner:
         if repo_scope:
             if feature:
                 raise RunError(f"{definition.id} is a repo-scoped workflow; it takes no feature")
-            self._check_no_repo_run(repo)
+            self._check_no_repo_run(repo, repo_lock=repo_lock)
             self._check_resumable(definition, run_engine)
             feat = None
             warnings: list[str] = []
@@ -836,13 +837,17 @@ class Runner:
         self.last_warnings = warnings
         return run
 
-    def _check_no_repo_run(self, repo: Repo) -> None:
+    def _check_no_repo_run(self, repo: Repo, *, repo_lock: locks.Lock | None = None) -> None:
         """One foundation run per repo: an active repo-scoped run (paused ones included) or
-        a failed brainstorm (:func:`compose.clarity.service.foundation_run`)."""
+        a failed brainstorm (:func:`compose.clarity.service.foundation_run`). A caller may
+        provide its own repo lock while creating the run it reserved."""
         found = clarity_service.foundation_run(self.db, repo)
         active = (found.id, found.workflow_id, found.status) if found is not None else None
         held = locks.read_lock(self.db, locks.repo_lock_key(repo.id))
-        if active is None and held is not None and not locks.is_stale(held):
+        owns_lock = (
+            held is not None and repo_lock is not None and held.owner == repo_lock.info.owner
+        )
+        if active is None and held is not None and not locks.is_stale(held) and not owns_lock:
             holder = store.get(self.db, Run, str(held.run_id))
             workflow_id = holder.workflow_id if holder else "unknown"
             active = (str(held.run_id), workflow_id, RunStatus.RUNNING)
@@ -974,7 +979,7 @@ class Runner:
         # Leaf rows already include their hooks once closed; count the rest separately.
         return float(row[0]) + float(row[1])
 
-    async def execute(self, run_id: str) -> Run:
+    async def execute(self, run_id: str, *, repo_lock: locks.Lock | None = None) -> Run:
         """Execute (or continue) a root run until it completes, pauses, fails or aborts."""
         run, files, state, definition = self._load(run_id)
         if run.parent_run_id is not None:
@@ -988,7 +993,11 @@ class Runner:
         repo_scope = definition.workflow.scope == "repo"
         if repo is None or (feature is None and not repo_scope):
             raise RunError(f"Run {run_id} has no repo or feature record")
-        lock = self._lock(run, repo, feature)
+        if repo_lock is not None and (
+            feature is not None or repo_lock.key != locks.repo_lock_key(repo.id)
+        ):
+            raise RunError(f"Run {run_id} cannot use the provided repo lock")
+        lock = repo_lock or self._lock(run, repo, feature)
         lock.keep_alive()
         try:
             if feature is not None:

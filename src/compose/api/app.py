@@ -38,7 +38,7 @@ from compose.api.deps import P, S, current_principal, speaker
 from compose.clarity import design
 from compose.clarity import service as clarity
 from compose.clarity.preflight import PreflightError
-from compose.core import store
+from compose.core import locks, store
 from compose.core.config import Config, ConfigError, load_config
 from compose.core.db import Database, open_database, utcnow
 from compose.core.home import Home, ensure_home
@@ -262,9 +262,13 @@ class Server:
     def runner(self) -> Runner:
         return Runner(self.db, self.home, engines=self.engines, config=self.config)
 
-    async def launch(self, runner: Runner, run_id: str) -> None:
-        """Execute a run in the background. Returns once it holds its feature lock."""
-        task = asyncio.create_task(self._execute(runner, run_id), name=f"run {run_id}")
+    async def launch(
+        self, runner: Runner, run_id: str, *, repo_lock: locks.Lock | None = None
+    ) -> None:
+        """Execute a run in the background. Returns once it holds its repo or feature lock."""
+        task = asyncio.create_task(
+            self._execute(runner, run_id, repo_lock=repo_lock), name=f"run {run_id}"
+        )
         self.tasks[run_id] = task
         task.add_done_callback(lambda _: self._forget(run_id, task))
         await asyncio.sleep(0)  # let it take the feature lock before we answer
@@ -293,9 +297,11 @@ class Server:
                 return
             await asyncio.wait({task}, timeout=min(SETTLE_POLL_SECONDS, left))
 
-    async def _execute(self, runner: Runner, run_id: str) -> None:
+    async def _execute(
+        self, runner: Runner, run_id: str, *, repo_lock: locks.Lock | None = None
+    ) -> None:
         try:
-            await runner.execute(run_id)
+            await runner.execute(run_id, repo_lock=repo_lock)
         except asyncio.CancelledError:
             raise
         except Exception as exc:  # the run could not start; record why
@@ -309,6 +315,8 @@ class Server:
         else:
             await self._then_clarity(run_id)
         finally:
+            if repo_lock is not None:
+                repo_lock.release()
             self.scheduler.wake()  # a slot may have freed up
 
     async def _then_clarity(self, run_id: str) -> None:
@@ -690,10 +698,12 @@ def create_app(
 
     # -------------------------------------------------------------- runs
 
-    async def started(server: Server, runner: Runner, run_id: str) -> dict[str, Any]:
+    async def started(
+        server: Server, runner: Runner, run_id: str, *, repo_lock: locks.Lock | None = None
+    ) -> dict[str, Any]:
         """Launch a created run; its brief, with the pre-run check's warnings."""
         warnings = runner.last_warnings
-        await server.launch(runner, run_id)
+        await server.launch(runner, run_id, repo_lock=repo_lock)
         current = views.get_run(server.db, run_id)
         return {
             **views.run_brief(server.db, current, server.home),
@@ -1049,30 +1059,48 @@ def create_app(
         409 while another foundation run holds the repo lock."""
         found = registry.get_repo(server.db, repo)
         require(server.db, p, Action.WORK, found)
-        held = clarity.foundation_run(server.db, found)
-        if held is not None:
-            raise HTTPException(
-                409,
-                clarity.foundation_refusal(found, held.id, held.workflow_id, held.status),
+        try:
+            reservation = locks.acquire(server.db, locks.repo_lock_key(found.id))
+        except LockHeld as exc:
+            held = clarity.foundation_run(server.db, found)
+            detail = (
+                clarity.foundation_refusal(found, held.id, held.workflow_id, held.status)
+                if held is not None
+                else f"Repo {found.name} already has an active foundation run ({exc.info.run_id})"
             )
-        workdir = clarity.workdir(server.home, found, clarity_branch(server), create=True)
-        assert workdir is not None
-        design.reset_working_summary(workdir)
-        runner = server.runner()
-        run = runner.create_run(
-            found,
-            clarity.BRAINSTORM,
-            {
-                "sources": "",
-                "opening": "",
-                "reasoning": "",
-                "then_clarity": body.then_clarity,
-                "clarity_mode": DEFAULT_CLARITY_MODE,
-            },
-            started_by=speaker(p, None),
-        )
-        done(server, p, "reset_brainstorm", found, run.id, then_clarity=body.then_clarity)
-        return await started(server, runner, run.id)
+            raise HTTPException(409, detail) from exc
+        reservation.keep_alive()
+        transferred = False
+        try:
+            held = clarity.foundation_run(server.db, found)
+            if held is not None:
+                raise HTTPException(
+                    409,
+                    clarity.foundation_refusal(found, held.id, held.workflow_id, held.status),
+                )
+            workdir = clarity.workdir(server.home, found, clarity_branch(server), create=True)
+            assert workdir is not None
+            design.reset_working_summary(workdir)
+            runner = server.runner()
+            run = runner.create_run(
+                found,
+                clarity.BRAINSTORM,
+                {
+                    "sources": "",
+                    "opening": "",
+                    "reasoning": "",
+                    "then_clarity": body.then_clarity,
+                    "clarity_mode": DEFAULT_CLARITY_MODE,
+                },
+                started_by=speaker(p, None),
+                repo_lock=reservation,
+            )
+            done(server, p, "reset_brainstorm", found, run.id, then_clarity=body.then_clarity)
+            transferred = True
+            return await started(server, runner, run.id, repo_lock=reservation)
+        finally:
+            if not transferred:
+                reservation.release()
 
     @app.get("/repos/{repo}/brainstorm", tags=["brainstorm"], dependencies=auth)
     def brainstorm_status(repo: str, server: S) -> dict[str, Any]:
