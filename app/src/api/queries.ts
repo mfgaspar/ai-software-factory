@@ -72,6 +72,7 @@ import type {
   FileContent,
   ItemFiles,
   ProjectDocuments,
+  ResetBrainstormBody,
   UploadedDocuments,
   WorkItem,
   WorkItemDetail,
@@ -648,6 +649,16 @@ export function useStartBrainstorm(repo: string) {
     errorTitle: "Couldn't start the brainstorm",
     invalidate: (s) => [qk.brainstorm(s, repo), qk.clarity(s, repo)],
   })
+}
+
+export function useResetBrainstorm(repo: string) {
+  return useApiMutation(
+    (api, body: ResetBrainstormBody) => api.post<StartedRun>(`${repoPath(repo)}/brainstorm/reset`, body),
+    {
+      errorTitle: "Couldn't reset the brainstorm",
+      invalidate: (s) => [qk.brainstorm(s, repo), qk.clarity(s, repo), qk.documents(s, repo)],
+    },
+  )
 }
 
 export function useSendBrainstormMessage(repo: string) {

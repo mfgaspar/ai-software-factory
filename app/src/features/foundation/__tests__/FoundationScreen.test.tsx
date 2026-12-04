@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { expect, it } from 'vitest'
@@ -9,11 +9,38 @@ import { renderApp } from '@/test/render'
 const REPO = 'billing-engine-v2'
 const ROUTE = `/p/${REPO}`
 const FOUNDATION = `${DEMO_URL}/repos/${REPO}/foundation`
+const BRAINSTORM = `${DEMO_URL}/repos/${REPO}/brainstorm`
+const OLD_RUN_ID = 'run_old_brainstorm'
 const brainstorm = {
   id: 'run_terminal', workflow_id: 'brainstorm', status: 'completed',
   created_at: '2026-11-28T12:00:00Z', started_at: null, verdict: null,
 }
 const clarity = { ...brainstorm, id: 'run_app', workflow_id: 'clarity', verdict: 'PASS' }
+const oldConversation = [{ turn: 1, from: 'person', text: 'Keep the existing conversation' }]
+
+function activeBrainstorm(status: string) {
+  return {
+    summary: {
+      exists: true,
+      status: 'draft',
+      revision: null,
+      approved_by: null,
+      approved_at: null,
+      recorded: false,
+      revising: false,
+      items: {},
+    },
+    active_run: {
+      id: OLD_RUN_ID,
+      workflow_id: 'brainstorm',
+      status,
+      created_at: '2026-11-28T12:00:00Z',
+    },
+    turn: 1,
+    accounted: false,
+    then_clarity: false,
+  }
+}
 
 it('opens Brainstorm again from the dashboard and keeps working and published documents separate', async () => {
   server.use(http.get(FOUNDATION, () => HttpResponse.json({
@@ -77,4 +104,117 @@ it('starts a brainstorm that runs Clarity once the summary is approved, unless s
   await user.click(within(panel).getByRole('button', { name: 'Start Brainstorming' }))
   await expect.poll(() => bodies).toHaveLength(1)
   expect(bodies[0]).toMatchObject({ message: 'Add invoicing', then_clarity: true })
+})
+
+it('does not abort or reset when the user cancels the reset confirmation', async () => {
+  let abortCalls = 0
+  let resetCalls = 0
+  server.use(
+    http.get(FOUNDATION, () => HttpResponse.json({ working: [], published: [], published_commit: null })),
+    http.get(BRAINSTORM, () => HttpResponse.json(activeBrainstorm('running'))),
+    http.get(`${BRAINSTORM}/messages`, () => HttpResponse.json(oldConversation)),
+    http.post(`${DEMO_URL}/runs/${OLD_RUN_ID}/abort`, () => {
+      abortCalls += 1
+      return HttpResponse.json({})
+    }),
+    http.post(`${BRAINSTORM}/reset`, () => {
+      resetCalls += 1
+      return HttpResponse.json({})
+    }),
+  )
+
+  const user = userEvent.setup()
+  renderApp(null, { route: `${ROUTE}/foundation` })
+  expect(await screen.findByText('Keep the existing conversation')).toBeVisible()
+  await user.click(await screen.findByRole('button', { name: 'Reset brainstorm' }))
+  await waitFor(() => expect(screen.getByRole('dialog', { name: 'Reset this brainstorm?' })).toBeVisible())
+  expect(screen.getByText(/unapproved working summary/i)).toBeVisible()
+  await user.click(screen.getByRole('button', { name: 'Cancel' }))
+
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  expect(abortCalls).toBe(0)
+  expect(resetCalls).toBe(0)
+})
+
+it('aborts the current run and waits for it to become terminal before resetting', async () => {
+  const runStatuses: string[] = []
+  const resetBodies: unknown[] = []
+  let runReads = 0
+  server.use(
+    http.get(FOUNDATION, () => HttpResponse.json({ working: [], published: [], published_commit: null })),
+    http.get(BRAINSTORM, () => HttpResponse.json(activeBrainstorm('running'))),
+    http.get(`${BRAINSTORM}/messages`, () => HttpResponse.json(oldConversation)),
+    http.post(`${DEMO_URL}/runs/${OLD_RUN_ID}/abort`, () => HttpResponse.json({ status: 'running' })),
+    http.get(`${DEMO_URL}/runs/${OLD_RUN_ID}`, () => {
+      runReads += 1
+      const status = runReads < 4 ? 'running' : 'completed'
+      runStatuses.push(status)
+      return HttpResponse.json({ id: OLD_RUN_ID, status })
+    }),
+    http.post(`${BRAINSTORM}/reset`, async ({ request }) => {
+      resetBodies.push(await request.json())
+      expect(runStatuses).toContain('running')
+      expect(runStatuses.at(-1)).toBe('completed')
+      return HttpResponse.json({ run_id: 'run_fresh', status: 'running', warnings: [] }, { status: 202 })
+    }),
+  )
+
+  const user = userEvent.setup()
+  renderApp(null, { route: `${ROUTE}/foundation` })
+  expect(await screen.findByText('Keep the existing conversation')).toBeVisible()
+  await user.click(await screen.findByRole('button', { name: 'Reset brainstorm' }))
+  await user.click(screen.getByRole('button', { name: 'Reset brainstorm now' }))
+
+  await act(async () => {
+    await expect.poll(() => resetBodies, { timeout: 8_000 }).toEqual([{ then_clarity: true }])
+  })
+}, 10_000)
+
+it('keeps the existing conversation and confirmation available after abort or reset fails', async () => {
+  let abortCalls = 0
+  let resetCalls = 0
+  server.use(
+    http.get(FOUNDATION, () => HttpResponse.json({ working: [], published: [], published_commit: null })),
+    http.get(BRAINSTORM, () => HttpResponse.json(activeBrainstorm('failed'))),
+    http.get(`${BRAINSTORM}/messages`, () => HttpResponse.json(oldConversation)),
+    http.get(`${DEMO_URL}/runs/${OLD_RUN_ID}`, () =>
+      HttpResponse.json({ id: OLD_RUN_ID, status: abortCalls >= 2 ? 'aborted' : 'failed' }),
+    ),
+    http.post(`${DEMO_URL}/runs/${OLD_RUN_ID}/abort`, () => {
+      abortCalls += 1
+      return abortCalls === 1
+        ? HttpResponse.json({ detail: 'abort failed' }, { status: 500 })
+        : HttpResponse.json({ id: OLD_RUN_ID, status: 'aborted' })
+    }),
+    http.post(`${BRAINSTORM}/reset`, () => {
+      resetCalls += 1
+      return resetCalls === 1
+        ? HttpResponse.json({ detail: 'reset failed' }, { status: 500 })
+        : HttpResponse.json({ run_id: 'run_fresh', status: 'running', warnings: [] }, { status: 202 })
+    }),
+  )
+
+  const user = userEvent.setup()
+  renderApp(null, { route: `${ROUTE}/foundation` })
+  expect(await screen.findByText('Keep the existing conversation')).toBeVisible()
+  await user.click(await screen.findByRole('button', { name: 'Reset brainstorm' }))
+
+  await user.click(screen.getByRole('button', { name: 'Reset brainstorm now' }))
+  await expect.poll(() => abortCalls).toBe(1)
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Reset brainstorm now' })).toBeEnabled())
+  expect(await screen.findByText('Keep the existing conversation')).toBeVisible()
+  expect(screen.getByRole('dialog', { name: 'Reset this brainstorm?' })).toBeVisible()
+  expect(resetCalls).toBe(0)
+
+  await user.click(screen.getByRole('button', { name: 'Reset brainstorm now' }))
+  await expect.poll(() => resetCalls).toBe(1)
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Reset brainstorm now' })).toBeEnabled())
+  expect(await screen.findByText('Keep the existing conversation')).toBeVisible()
+  expect(screen.getByRole('dialog', { name: 'Reset this brainstorm?' })).toBeVisible()
+  expect(abortCalls).toBe(2)
+  expect(resetCalls).toBe(1)
+
+  await user.click(screen.getByRole('button', { name: 'Reset brainstorm now' }))
+  await expect.poll(() => resetCalls).toBe(2)
+  expect(abortCalls).toBe(2)
 })

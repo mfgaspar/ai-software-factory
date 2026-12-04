@@ -815,6 +815,10 @@ export interface StartBrainstormBody {
   then_clarity?: boolean
 }
 
+export interface ResetBrainstormBody {
+  then_clarity: boolean
+}
+
 export interface SendBrainstormBody {
   message: string
   by: string

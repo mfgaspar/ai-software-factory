@@ -4,9 +4,13 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { useCan } from '@/api/access'
 import {
   qk,
+  LIVE_INTERVAL,
+  useAbortRun,
   useBrainstorm,
   useBrainstormMessages,
   useConn,
+  useResetBrainstorm,
+  useRun,
   useSendBrainstormMessage,
   useStartBrainstorm,
   useUploadDocuments,
@@ -14,7 +18,22 @@ import {
 import { useRunEvents } from '@/api/sse'
 import type { BrainstormMessage, BrainstormStatus, RunEvent } from '@/api/types'
 import { cn } from '@/lib/cn'
-import { Badge, Button, Field, IconButton, Panel, ScrollArea, Skeleton, StatusBadge, Textarea, Tip } from '@/ui'
+import {
+  Badge,
+  Button,
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogFooter,
+  Field,
+  IconButton,
+  Panel,
+  ScrollArea,
+  Skeleton,
+  StatusBadge,
+  Textarea,
+  Tip,
+} from '@/ui'
 import { ChipInput } from './ChipInput'
 import { ITEM_LETTERS, isRunning } from './clarity'
 
@@ -83,12 +102,17 @@ export function BrainstormPanel({
   const messages = useBrainstormMessages(repo)
   const start = useStartBrainstorm(repo)
   const send = useSendBrainstormMessage(repo)
+  const abort = useAbortRun()
+  const reset = useResetBrainstorm(repo)
   const run = status.data?.active_run ?? null
+  const runDetail = useRun(run?.id)
   const live = useRunEvents(run?.id)
   const qc = useQueryClient()
   const { conn } = useConn()
   const [draft, setDraft] = useState('')
   const [sources, setSources] = useState<string[]>([])
+  const [resetOpen, setResetOpen] = useState(false)
+  const [resetting, setResetting] = useState(false)
   /** Uploaded files (their project paths) that go with the next message. */
   const [attached, setAttached] = useState<string[]>([])
   const upload = useUploadDocuments(repo)
@@ -117,6 +141,34 @@ export function BrainstormPanel({
   const mode: 'start' | 'send' | 'busy' =
     !run || run.status === 'completed' || run.status === 'aborted' ? 'start' : run.status === 'paused' ? 'send' : run.status === 'failed' ? 'start' : 'busy'
   const pending = start.isPending || send.isPending || upload.isPending
+  const resetPending = resetting || abort.isPending || reset.isPending
+  const hasBrainstorm = !!run || !!status.data?.summary.exists || conversation.length > 0
+
+  const confirmReset = async () => {
+    if (resetPending) return
+    setResetting(true)
+    try {
+      const currentRunStatus = runDetail.data?.status ?? run?.status
+      if (run && currentRunStatus !== 'completed' && currentRunStatus !== 'aborted') {
+        await abort.mutateAsync({ runId: run.id })
+        let current = await runDetail.refetch()
+        while (current.data?.status !== 'completed' && current.data?.status !== 'aborted') {
+          if (current.isError) throw current.error
+          await new Promise((resolve) => window.setTimeout(resolve, LIVE_INTERVAL))
+          current = await runDetail.refetch()
+        }
+      }
+      await reset.mutateAsync({ then_clarity: thenClarity })
+      setDraft('')
+      setSources([])
+      setAttached([])
+      setResetOpen(false)
+    } catch {
+      // Mutation errors are reported by the shared query client; leave the conversation and dialog intact.
+    } finally {
+      setResetting(false)
+    }
+  }
 
   const attach = (list: FileList | null) => {
     const files = Array.from(list ?? [])
@@ -176,7 +228,21 @@ export function BrainstormPanel({
       aria-label="Brainstorm"
       className={cn('flex flex-col', fill ? 'min-h-[480px] desk:min-h-0' : 'min-h-[560px]', className)}
       bodyClassName="flex min-h-0 flex-1 flex-col gap-3 p-0"
-      actions={run ? <StatusBadge status={run.status} /> : <Badge variant="neutral">Not started</Badge>}
+      actions={
+        <span className="flex items-center gap-2">
+          {run ? <StatusBadge status={run.status} /> : <Badge variant="neutral">Not started</Badge>}
+          {hasBrainstorm && (
+            <Button
+              variant="tertiary"
+              size="sm"
+              disabled={!work.allowed || resetPending}
+              onClick={() => setResetOpen(true)}
+            >
+              Reset brainstorm
+            </Button>
+          )}
+        </span>
+      }
     >
       <p className="border-b border-line px-4 py-2 font-mono text-xs text-muted" aria-live="polite">
         {statusLine(status.data)}
@@ -299,6 +365,30 @@ export function BrainstormPanel({
       </div>
 
       <DesignSummaryCard status={status.data} />
+      <Dialog
+        open={resetOpen}
+        onOpenChange={(open) => {
+          if (!resetPending) setResetOpen(open)
+        }}
+      >
+        <DialogContent
+          size="sm"
+          title="Reset this brainstorm?"
+          description="This removes the current conversation and unapproved working summary. Previous runs, approved design summaries, published foundation, and project documents are preserved."
+          showClose={!resetPending}
+        >
+          <DialogFooter>
+            <DialogClose asChild>
+              <Button variant="secondary" disabled={resetPending}>
+                Cancel
+              </Button>
+            </DialogClose>
+            <Button variant="danger" disabled={resetPending} loading={resetPending} onClick={() => void confirmReset()}>
+              Reset brainstorm now
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </Panel>
   )
 }
