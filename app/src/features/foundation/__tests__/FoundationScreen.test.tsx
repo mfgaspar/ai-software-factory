@@ -1,7 +1,7 @@
 import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
-import { expect, it } from 'vitest'
+import { beforeEach, expect, it } from 'vitest'
 import { DEMO_URL } from '@/test/msw/handlers'
 import { server } from '@/test/msw/server'
 import { renderApp } from '@/test/render'
@@ -9,6 +9,7 @@ import { renderApp } from '@/test/render'
 const REPO = 'billing-engine-v2'
 const ROUTE = `/p/${REPO}`
 const FOUNDATION = `${DEMO_URL}/repos/${REPO}/foundation`
+const FOUNDATION_DOCUMENTS = `${FOUNDATION}/documents`
 const BRAINSTORM = `${DEMO_URL}/repos/${REPO}/brainstorm`
 const OLD_RUN_ID = 'run_old_brainstorm'
 const brainstorm = {
@@ -59,12 +60,31 @@ function activeBrainstorm(status: string) {
   }
 }
 
-it('opens Brainstorm again from the dashboard and keeps working and published documents separate', async () => {
-  server.use(http.get(FOUNDATION, () => HttpResponse.json({
+beforeEach(() => {
+  server.use(
+    http.get(FOUNDATION_DOCUMENTS, () => HttpResponse.json({
+      working: [],
+      published: [],
+      published_commit: null,
+    })),
+    http.get(`${FOUNDATION_DOCUMENTS}/content`, ({ request }) => {
+      const path = new URL(request.url).searchParams.get('path') ?? ''
+      return HttpResponse.json({ path, text: `# ${path}`, size: path.length + 2 })
+    }),
+  )
+})
+
+it('opens Brainstorm again from the dashboard and shows Clarity documents together without separate status tabs', async () => {
+  server.use(http.get(FOUNDATION_DOCUMENTS, () => HttpResponse.json({
     published_commit: 'e67e159bbbca',
-    published: [{ path: 'goal/rules.md', text: 'Approved rules' }],
-    working: [{ path: 'goal/rules.md', text: 'Proposed rules' }],
+    published: [{ path: 'goal/rules.md', size: 16 }],
+    working: [{ path: 'idea.md', size: 15 }],
   })))
+  server.use(http.get(`${FOUNDATION_DOCUMENTS}/content`, ({ request }) => {
+    const params = new URL(request.url).searchParams
+    const text = params.get('state') === 'published' ? '# Approved rules' : '# Proposed idea'
+    return HttpResponse.json({ path: params.get('path'), text, size: new TextEncoder().encode(text).length })
+  }))
   const user = userEvent.setup()
   renderApp(null, { route: ROUTE })
   await user.click(await screen.findByRole('link', { name: 'Brainstorm again' }))
@@ -73,11 +93,17 @@ it('opens Brainstorm again from the dashboard and keeps working and published do
   expect(screen.getByRole('heading', { level: 2, name: 'Fidelity review' })).toBeInTheDocument()
   // It opens on the brainstorm and review side by side.
   expect(screen.getByRole('region', { name: 'Brainstorm' })).toBeInTheDocument()
-  await user.click(screen.getByRole('tab', { name: 'Published' }))
-  expect(await screen.findByText('Approved rules')).toBeVisible()
-  expect(screen.queryByText('Proposed rules')).not.toBeInTheDocument()
-  await user.click(screen.getByRole('tab', { name: 'Working' }))
-  expect(await screen.findByText('Proposed rules')).toBeVisible()
+  const rail = await screen.findByRole('region', { name: 'Clarity documents' })
+  const published = within(rail).getByRole('button', { name: 'goal/rules.md' })
+  const working = within(rail).getByRole('button', { name: 'idea.md' })
+  expect(published).toBeVisible()
+  expect(working).toBeVisible()
+  expect(within(published).getByText('Published')).toBeVisible()
+  expect(within(working).getByText('Working')).toBeVisible()
+  expect(screen.queryByRole('tab', { name: 'Published' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('tab', { name: 'Working' })).not.toBeInTheDocument()
+  await user.click(within(rail).getByRole('button', { name: 'goal/rules.md' }))
+  expect(await screen.findByRole('heading', { name: 'Approved rules' })).toBeVisible()
 })
 
 it('loads the selected conversation or clarity details and handles missing artifacts', async () => {
@@ -93,8 +119,7 @@ it('loads the selected conversation or clarity details and handles missing artif
   )
   const user = userEvent.setup()
   renderApp(null, { route: `${ROUTE}/foundation` })
-  await user.click(await screen.findByRole('tab', { name: 'Published' }))
-  expect(await screen.findByText('No foundation has been published yet.')).toBeVisible()
+  expect(await screen.findByText('No Clarity documents yet.')).toBeVisible()
   await user.click(screen.getByRole('tab', { name: 'Run history' }))
   await user.click(await screen.findByRole('button', { name: /Brainstorm/ }))
   expect(await screen.findByText('CLI design decision')).toBeVisible()

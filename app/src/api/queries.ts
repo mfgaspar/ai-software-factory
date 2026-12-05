@@ -35,7 +35,8 @@ import type {
   DateWindow,
   EditWorkItemBody,
   EventsPage,
-  FoundationDocuments,
+  FoundationDocumentContent,
+  FoundationDocumentIndex,
   FoundationHistory,
   FoundationRun,
   GateBody,
@@ -150,6 +151,9 @@ export const qk = {
   documents: (s: string, repo: string) => ['srv', s, 'repo', repo, 'documents'] as const,
   foundationRuns: (s: string, repo: string) => [s, 'foundation', repo, 'runs'] as const,
   document: (s: string, repo: string, path: string) => ['srv', s, 'repo', repo, 'documents', path] as const,
+  foundationDocuments: (s: string, repo: string) => ['srv', s, 'foundation', repo, 'documents'] as const,
+  foundationDocument: (s: string, repo: string, state: string | null, path: string | null) =>
+    ['srv', s, 'foundation', repo, 'documents', 'content', state, path] as const,
   backlog: (s: string, repo: string, provider: BacklogProvider) => ['srv', s, 'repo', repo, 'backlog', provider] as const,
   backlogProviders: (s: string, repo: string) => ['srv', s, 'repo', repo, 'backlog', 'providers'] as const,
   workflows: (s: string, repo: string) => ['srv', s, 'repo', repo, 'workflows'] as const,
@@ -248,10 +252,22 @@ function useApiMutation<TVars, TData>(
 const repoPath = (repo: string) => `/repos/${enc(repo)}`
 
 export function useFoundationDocuments(repo: string) {
-  return useApiQuery<FoundationDocuments>(
-    (s) => [s, 'foundation', repo],
-    `${repoPath(repo)}/foundation`,
-    { enabled: !!repo },
+  return useApiQuery<FoundationDocumentIndex>(
+    (s) => qk.foundationDocuments(s, repo),
+    `${repoPath(repo)}/foundation/documents`,
+    { enabled: !!repo, live: true },
+  )
+}
+
+export function useFoundationDocumentContent(
+  repo: string,
+  state: 'working' | 'published' | null,
+  path: string | null,
+) {
+  return useApiQuery<FoundationDocumentContent>(
+    (s) => qk.foundationDocument(s, repo, state, path),
+    `${repoPath(repo)}/foundation/documents/content`,
+    { enabled: !!repo && !!state && !!path, query: { state, path } },
   )
 }
 

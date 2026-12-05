@@ -6,14 +6,12 @@ import {
   LIVE_INTERVAL,
   useAbortRun,
   useBrainstorm,
-  useFoundationDocuments,
   useFoundationHistory,
   useFoundationRun,
   useRestoreBrainstorm,
   useRun,
 } from '@/api/queries'
-import type { FoundationTextDocument } from '@/api/types'
-import { DocumentsPanel } from '@/features/files/DocumentsPanel'
+import { ClarityDocuments } from '@/features/foundation/ClarityDocuments'
 import { BrainstormPanel } from '@/features/project-new/BrainstormPanel'
 import { ClarityPanel } from '@/features/project-new/ClarityPanel'
 import { cn } from '@/lib/cn'
@@ -44,29 +42,6 @@ function isTerminalRunStatus(status: string | null | undefined): boolean {
 
 function ReadError({ error }: { error: unknown }) {
   return <p role="alert" className="text-sm text-critical-ink">{errorMessage(error)}</p>
-}
-
-function Documents({ documents, empty }: { documents: FoundationTextDocument[]; empty: string }) {
-  const [path, setPath] = useState('')
-  const document = documents.find((item) => item.path === path) ?? documents[0]
-  if (!document) return <p className="text-sm text-muted">{empty}</p>
-  return (
-    <div className="flex flex-col gap-3">
-      <label className="flex flex-wrap items-center gap-2 text-sm font-semibold">
-        Document
-        <select
-          value={document.path}
-          onChange={(event) => setPath(event.currentTarget.value)}
-          className="max-w-full rounded-sm border border-line bg-paper p-2 font-mono"
-        >
-          {documents.map((item) => <option key={item.path}>{item.path}</option>)}
-        </select>
-      </label>
-      <pre className="min-w-0 whitespace-pre-wrap break-words rounded-sm border border-line bg-card p-4 text-sm">
-        {document.text}
-      </pre>
-    </div>
-  )
 }
 
 function RunHistory({ repo }: { repo: string }) {
@@ -237,10 +212,8 @@ function RunHistory({ repo }: { repo: string }) {
 }
 
 function FoundationPage({ repo }: { repo: string }) {
-  const documents = useFoundationDocuments(repo)
   const brainstorm = useBrainstorm(repo)
   const [thenClarity, setThenClarity] = useState(true)
-  const pending = <p role="status">Loading foundation documents…</p>
   const running = brainstorm.data?.active_run
   const autoClarity = running ? brainstorm.data?.then_clarity : thenClarity
   const fillTab = 'desk:min-h-0 desk:flex-1 desk:max-xl:flex-none data-[state=inactive]:hidden'
@@ -269,8 +242,6 @@ function FoundationPage({ repo }: { repo: string }) {
       <Tabs defaultValue="workspace" className="flex min-w-0 flex-col desk:min-h-0 desk:flex-1 desk:max-xl:flex-none">
         <TabsList aria-label="Project foundation" className="mb-4">
           <TabsTrigger value="workspace">Brainstorm &amp; Fidelity review</TabsTrigger>
-          <TabsTrigger value="published">Published</TabsTrigger>
-          <TabsTrigger value="working">Working</TabsTrigger>
           <TabsTrigger value="history">Run history</TabsTrigger>
         </TabsList>
         <TabsContent
@@ -280,7 +251,7 @@ function FoundationPage({ repo }: { repo: string }) {
             fillTab,
           )}
         >
-          <DocumentsPanel repo={repo} className="max-h-[360px] xl:max-h-none desk:min-h-0" />
+          <ClarityDocuments repo={repo} />
           <BrainstormPanel repo={repo} thenClarity={autoClarity} fill />
           <ClarityPanel
             repo={repo}
@@ -288,23 +259,6 @@ function FoundationPage({ repo }: { repo: string }) {
             className="desk:min-h-0"
             bodyClassName="desk:min-h-0 desk:flex-1 desk:overflow-y-auto"
           />
-        </TabsContent>
-        <TabsContent value="published" className={cn('flex flex-col gap-3 pt-0 desk:overflow-y-auto', fillTab)}>
-          <p className="text-sm text-muted">The foundation on the default branch that features build on.</p>
-          {documents.isError ? <ReadError error={documents.error} /> : documents.data ? (
-            <>
-              {documents.data.published_commit && (
-                <p className="font-mono text-xs text-muted">Default branch commit: {documents.data.published_commit.slice(0, 12)}</p>
-              )}
-              <Documents documents={documents.data.published} empty="No foundation has been published yet." />
-            </>
-          ) : pending}
-        </TabsContent>
-        <TabsContent value="working" className={cn('flex flex-col gap-3 pt-0 desk:overflow-y-auto', fillTab)}>
-          <p className="text-sm text-muted">Current Brainstorm and Clarity documents. These can include changes not yet published.</p>
-          {documents.isError ? <ReadError error={documents.error} /> : documents.data ? (
-            <Documents documents={documents.data.working} empty="No working documents yet." />
-          ) : pending}
         </TabsContent>
         <TabsContent value="history" className={cn('pt-0 desk:overflow-y-auto', fillTab)}>
           <RunHistory repo={repo} />

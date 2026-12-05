@@ -43,52 +43,16 @@ describe('Changed files on a work item', () => {
   })
 })
 
-describe('Documents on Brainstorm again', () => {
-  it('lists the project’s documents by group and shows one when clicked', async () => {
-    const user = userEvent.setup()
-    renderApp(null, { route: `/p/${REPO}/foundation` })
-    const panel = await screen.findByRole('region', { name: 'Project documents' })
-    expect(within(panel).getByText('Fidelity docs')).toBeInTheDocument()
-    const project = await within(panel).findByRole('region', { name: 'Project' })
-    expect(within(project).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual([
-      'README.md',
-      'docs/brief.md',
-    ])
-    const foundation = within(panel).getByRole('region', { name: 'Foundation' })
-    expect(within(foundation).getByRole('button', { name: '.clarity/design-summary.md' })).toHaveTextContent('design-summary.md.clarity')
-    await user.click(within(project).getByRole('button', { name: 'docs/brief.md' }))
-    const sheet = await screen.findByRole('dialog', { name: 'docs/brief.md' })
-    expect(await within(sheet).findByLabelText('File content')).toHaveTextContent('# docs/brief.md')
-  })
-
-  it('marks documents that appear after the page opened', async () => {
-    let calls = 0
-    server.use(
-      http.get(`${DEMO_URL}/repos/:repo/documents`, () => {
-        calls += 1
-        const extra = calls > 1 ? [{ path: '.clarity/attachments/notes.md', group: 'attachment', size: 9, modified: null }] : []
-        return HttpResponse.json({ ...fixtures.documents, version: `v${calls}`, documents: [...fixtures.documents.documents, ...extra] })
-      }),
-      http.post(`${DEMO_URL}/repos/:repo/brainstorm`, () =>
-        HttpResponse.json({ run_id: 'run_attach', status: 'running', warnings: [] }, { status: 202 }),
-      ),
-    )
-    const user = userEvent.setup()
-    renderApp(null, { route: `/p/${REPO}/foundation` })
-    const panel = await screen.findByRole('region', { name: 'Project documents' })
-    await within(panel).findByRole('region', { name: 'Project' })
-    // Submitting the file uploads it and refreshes the list.
-    const input = screen.getByTestId('attach-input') as HTMLInputElement
-    await user.upload(input, new File(['# notes'], 'notes.md', { type: 'text/markdown' }))
-    await user.click(screen.getByRole('button', { name: 'Start Brainstorming' }))
-    const attached = await within(panel).findByRole('region', { name: 'Attached' })
-    expect(within(attached).getByText('new')).toBeInTheDocument()
-  })
-
+describe('Attachments in Brainstorm', () => {
   it('attaches uploaded files to the opening message without sending them as sources', async () => {
     const starts: Record<string, unknown>[] = []
     const uploads: number[] = []
     server.use(
+      http.get(`${DEMO_URL}/repos/${REPO}/foundation/documents`, () => HttpResponse.json({
+        working: [],
+        published: [],
+        published_commit: null,
+      })),
       http.post(`${DEMO_URL}/repos/:repo/documents`, async ({ request }) => {
         expect(request.headers.get('content-type')).toMatch(/^multipart\/form-data; boundary=/)
         uploads.push(((await request.text()).match(/name="files"/g) ?? []).length)
