@@ -16,6 +16,29 @@ from compose.repos import git, registry
 from compose.runner.state import RunFiles
 
 
+def _prepare_foundation_documents(client: TestClient, home: Home, git_repo: Path) -> str:
+    assert client.post("/repos", json={"path": str(git_repo), "name": "todo"}).status_code == 201
+    with closing(open_database(home)) as db:
+        repo = registry.get_repo(db, "todo")
+    constitution_path = git_repo / ".compose/memory/constitution.md"
+    constitution_path.parent.mkdir(parents=True, exist_ok=True)
+    constitution_path.write_text(constitution.marker("published"), encoding="utf-8")
+    published_path = git_repo / ".compose/memory/goal/rules.md"
+    published_path.parent.mkdir(parents=True, exist_ok=True)
+    published_path.write_text("# Published café", encoding="utf-8")
+    git.git(git_repo, "add", ".compose")
+    git.git(git_repo, "commit", "-m", "Publish foundation documents")
+    published_commit = git.rev_parse(git_repo, "HEAD")
+
+    clarity = branch.ensure_worktree(home, repo) / ".clarity"
+    clarity.mkdir()
+    (clarity / "idea.md").write_text("# Working café", encoding="utf-8")
+    attachment = clarity / "attachments/source.md"
+    attachment.parent.mkdir()
+    attachment.write_text("# Attachment", encoding="utf-8")
+    return published_commit
+
+
 def test_working_docs_do_not_replace_published_foundation(home: Home, git_repo: Path) -> None:
     with TestClient(create_app(home)) as client:
         assert (
@@ -118,3 +141,85 @@ def test_history_is_repo_scoped_and_reads_the_selected_run(
         assert client.post("/repos", json={"path": str(other), "name": "other"}).status_code == 201
         assert client.get("/repos/other/foundation/runs").json()["runs"] == []
         assert client.get("/repos/other/foundation/runs/run_old").status_code == 404
+
+
+def test_foundation_document_metadata_has_utf8_sizes_and_excludes_attachments(
+    home: Home, git_repo: Path
+) -> None:
+    with TestClient(create_app(home)) as client:
+        published_commit = _prepare_foundation_documents(client, home, git_repo)
+
+        response = client.get("/repos/todo/foundation/documents")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body == {
+        "working": [{"path": "idea.md", "size": len("# Working café".encode())}],
+        "published": [
+            {
+                "path": "constitution.md",
+                "size": len(constitution.marker("published").encode()),
+            },
+            {"path": "goal/rules.md", "size": len("# Published café".encode())},
+        ],
+        "published_commit": published_commit,
+    }
+    assert all(
+        "text" not in document for state in ("working", "published") for document in body[state]
+    )
+
+
+def test_foundation_document_content_reads_only_listed_documents(
+    home: Home, git_repo: Path
+) -> None:
+    with TestClient(create_app(home)) as client:
+        _prepare_foundation_documents(client, home, git_repo)
+
+        working = client.get(
+            "/repos/todo/foundation/documents/content",
+            params={"state": "working", "path": "idea.md"},
+        )
+        published = client.get(
+            "/repos/todo/foundation/documents/content",
+            params={"state": "published", "path": "goal/rules.md"},
+        )
+        attachment = client.get(
+            "/repos/todo/foundation/documents/content",
+            params={"state": "working", "path": "attachments/source.md"},
+        )
+
+    assert working.status_code == 200
+    assert working.json() == {
+        "path": "idea.md",
+        "text": "# Working café",
+        "size": len("# Working café".encode()),
+    }
+    assert published.status_code == 200
+    assert published.json() == {
+        "path": "goal/rules.md",
+        "text": "# Published café",
+        "size": len("# Published café".encode()),
+    }
+    assert attachment.status_code == 404
+
+
+def test_foundation_document_content_rejects_unknown_paths(home: Home, git_repo: Path) -> None:
+    with TestClient(create_app(home)) as client:
+        _prepare_foundation_documents(client, home, git_repo)
+
+        listed = client.get(
+            "/repos/todo/foundation/documents/content",
+            params={"state": "working", "path": "idea.md"},
+        )
+        unknown = client.get(
+            "/repos/todo/foundation/documents/content",
+            params={"state": "working", "path": "missing.md"},
+        )
+        traversal = client.get(
+            "/repos/todo/foundation/documents/content",
+            params={"state": "published", "path": "../../.compose/memory/goal/rules.md"},
+        )
+
+    assert listed.status_code == 200
+    assert unknown.status_code == 404
+    assert traversal.status_code == 404

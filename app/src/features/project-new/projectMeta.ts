@@ -3,16 +3,15 @@ import { useActiveServer } from '@/api/ServersProvider'
 import { local } from '@/platform/storage'
 
 /**
- * What the wizard keeps about a project that the server has no field for: stack tags,
- * description and whether Clarity is on. Local only, per server and repo.
+ * What the wizard keeps about a project that the server has no field for: stack tags and
+ * description. Local only, per server and repo.
  */
 export interface ProjectMeta {
   tags: string[]
   description: string
-  clarity: boolean
 }
 
-export const EMPTY_META: ProjectMeta = { tags: [], description: '', clarity: true }
+export const EMPTY_META: ProjectMeta = { tags: [], description: '' }
 
 export const metaKey = (serverId: string, repo: string) => `compose.projectMeta.${serverId}.${repo}`
 
@@ -21,7 +20,6 @@ export function loadMeta(serverId: string, repo: string): ProjectMeta {
   return {
     tags: Array.isArray(saved?.tags) ? saved.tags.filter((t) => typeof t === 'string') : [],
     description: typeof saved?.description === 'string' ? saved.description : '',
-    clarity: typeof saved?.clarity === 'boolean' ? saved.clarity : true,
   }
 }
 

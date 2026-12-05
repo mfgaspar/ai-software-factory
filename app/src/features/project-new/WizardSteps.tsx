@@ -5,9 +5,9 @@ import { cn } from '@/lib/cn'
 import { medium } from '@/lib/motion'
 import { EmptyState } from '@/ui'
 
-const STEPS = ['Project & Clarity', 'Backlog & config', 'Launch'] as const
+const STEPS = ['Project & Fidelity Foundation', 'Backlog & config', 'Launch'] as const
 
-/** The wizard's 3-step progress header: `1 Project & Clarity · 2 Backlog & config · 3 Launch`. */
+/** The wizard's 3-step progress header: `1 Project & Fidelity Foundation · 2 Backlog & config · 3 Launch`. */
 export function WizardSteps({ current }: { current: 1 | 2 | 3 }) {
   return (
     <nav aria-label="New project steps">
@@ -66,7 +66,7 @@ export function WizardOnMobile() {
     <div className="px-4 py-8">
       <EmptyState
         title="Create projects from the desktop app or a wider window"
-        description="Setting up a project (Clarity, backlog sync and configuration) needs a wider screen."
+        description="Setting up a project (Fidelity Foundation, backlog sync and configuration) needs a wider screen."
       />
     </div>
   )

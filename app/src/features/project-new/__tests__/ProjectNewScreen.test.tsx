@@ -1,8 +1,9 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BrainstormMessage, BrainstormStatus, ClarityQuestion, ClarityStatus, Repo } from '@/api/types'
+import { withAttachments } from '@/features/project-new/BrainstormPanel'
 import { DEMO_URL, fixtures } from '@/test/msw/handlers'
 import { server } from '@/test/msw/server'
 import { renderApp } from '@/test/render'
@@ -31,6 +32,20 @@ function mockViewport(mobile: boolean) {
 afterEach(() => {
   vi.restoreAllMocks()
   window.localStorage.clear()
+})
+
+beforeEach(() => {
+  server.use(
+    http.get(u('/repos/:repo/foundation/documents'), () => HttpResponse.json({
+      working: [],
+      published: [],
+      published_commit: null,
+    })),
+    http.get(u('/repos/:repo/foundation/documents/content'), ({ request }) => {
+      const path = new URL(request.url).searchParams.get('path') ?? ''
+      return HttpResponse.json({ path, text: `# ${path}`, size: path.length + 2 })
+    }),
+  )
 })
 
 const newRepo = (name: string, extra: Partial<Repo> = {}): Repo => ({
@@ -71,7 +86,7 @@ describe('New project, step 1 metadata', () => {
     renderApp(null, { route: '/new-project' })
     const steps = await screen.findByRole('navigation', { name: 'New project steps' })
     const current = within(steps).getAllByRole('listitem').find((li) => li.getAttribute('aria-current') === 'step')
-    expect(current).toHaveTextContent('Project & Clarity')
+    expect(current).toHaveTextContent('Project & Fidelity Foundation')
   })
 
   it('switches the repository target input and keeps the name', async () => {
@@ -121,6 +136,53 @@ describe('New project, step 1 metadata', () => {
     await waitFor(() => expect(bodies).toEqual([{ url: 'https://example.com/shop.git', name: 'shop' }]))
   })
 
+  it('new_projects_always_start_in_brainstorm', async () => {
+    serveCreate()
+    const user = userEvent.setup()
+    renderApp(null, { route: '/new-project' })
+    await user.type(await screen.findByLabelText(/Project Name/), 'shop')
+    await user.type(screen.getByLabelText('Path on the server'), '/srv/shop')
+    await user.click(screen.getByRole('button', { name: 'Create project' }))
+
+    expect(await screen.findByRole('region', { name: 'Brainstorm' })).toBeVisible()
+    expect(screen.queryByRole('switch', { name: 'Enable Clarity' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Skip Clarity/ })).not.toBeInTheDocument()
+  })
+
+  it('starts_clarity_after_summary_approval_in_both_entry_points', async () => {
+    const bodies: unknown[] = []
+    server.use(
+      http.post(u(`/repos/${REPO}/brainstorm`), async ({ request }) => {
+        bodies.push(await request.json())
+        return HttpResponse.json({ run_id: `run_${bodies.length}`, status: 'running', warnings: [] }, { status: 202 })
+      }),
+    )
+    const user = userEvent.setup()
+
+    for (const route of [`/new-project?repo=${REPO}`, `/p/${REPO}/foundation`]) {
+      const { unmount } = renderApp(null, { route })
+      const panel = await screen.findByRole('region', { name: 'Brainstorm' })
+      await user.type(within(panel).getByRole('textbox', { name: 'Opening message' }), 'Add invoicing')
+      await user.click(within(panel).getByRole('button', { name: 'Start Brainstorming' }))
+      await waitFor(() => expect(bodies).toHaveLength(route.startsWith('/new-project') ? 1 : 2))
+      unmount()
+    }
+
+    expect(bodies).toEqual([
+      { message: 'Add invoicing', by: 'local', then_clarity: true },
+      { message: 'Add invoicing', by: 'local', then_clarity: true },
+    ])
+  })
+
+  it('removes_manual_clarity_switches', async () => {
+    renderApp(null, { route: `/new-project?repo=${REPO}` })
+    await screen.findByRole('region', { name: 'Brainstorm' })
+    expect(screen.queryByRole('switch', { name: /Clarity/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Start Clarity$/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Skip Clarity/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Continue to Backlog Sync/ })).toBeDisabled()
+  })
+
   it('shows the server refusal inline', async () => {
     server.use(http.post(u('/repos'), () => HttpResponse.json({ detail: 'Not a git repo: /nope' }, { status: 422 })))
     const user = userEvent.setup()
@@ -135,22 +197,6 @@ describe('New project, step 1 metadata', () => {
     server.use(http.get(u('/me'), () => HttpResponse.json({ ...fixtures.me, admin: false, repos: { [REPO]: 'superuser' } })))
     renderApp(null, { route: '/new-project' })
     await waitFor(() => expect(screen.getByRole('button', { name: 'Create project' })).toBeDisabled())
-  })
-
-  it('with Clarity off, Skip Clarity & Continue is enabled once the project exists', async () => {
-    serveCreate()
-    const user = userEvent.setup()
-    const { router } = renderApp(null, { route: '/new-project' })
-    await user.click(await screen.findByRole('switch', { name: 'Enable Clarity' }))
-    expect(await screen.findByTestId('clarity-collapsed')).toBeInTheDocument()
-    const skip = screen.getByRole('button', { name: /Skip Clarity & Continue/ })
-    expect(skip).toBeDisabled()
-    await user.type(screen.getByLabelText(/Project Name/), 'shop')
-    await user.type(screen.getByLabelText('Path on the server'), '/srv/shop')
-    await user.click(screen.getByRole('button', { name: 'Create project' }))
-    await waitFor(() => expect(screen.getByRole('button', { name: /Skip Clarity & Continue/ })).toBeEnabled())
-    await user.click(screen.getByRole('button', { name: /Skip Clarity & Continue/ }))
-    await waitFor(() => expect(router.state.location.pathname).toBe('/p/shop/setup'))
   })
 
   it('Save & Exit goes home before the project exists', async () => {
@@ -198,10 +244,9 @@ describe('Clarity gate', () => {
     )
     const user = userEvent.setup()
     renderApp(null, { route: `/new-project?repo=${REPO}` })
-    expect(await screen.findByTestId('docs-counter')).toHaveTextContent('2/2 ready')
-    const cont = screen.getByRole('button', { name: /Continue to Backlog Sync/ })
+    const cont = await screen.findByRole('button', { name: /Continue to Backlog Sync/ })
     expect(cont).toBeDisabled()
-    await user.click(screen.getByRole('button', { name: 'Merge' }))
+    await user.click(await screen.findByRole('button', { name: 'Merge' }))
     await waitFor(() => expect(screen.getByRole('button', { name: /Continue to Backlog Sync/ })).toBeEnabled())
   })
 
@@ -261,11 +306,89 @@ describe('Brainstorm and clarity panels', () => {
     expect(within(convo).getByText(/ARCHITECT AGENT/)).toBeInTheDocument()
     expect(within(convo).getByText(/^YOU/)).toBeInTheDocument()
     expect(convo.querySelector('.animate-spin')).not.toBeInTheDocument()
-    expect(screen.getByText('Turn 1 · waiting for your message')).toBeInTheDocument()
+    expect(screen.getByText('Turn 1 · Your input is needed')).toBeInTheDocument()
     expect(screen.getByLabelText('Message')).toBeVisible()
     expect(within(convo).queryByRole('group', { name: 'Suggested responses' })).not.toBeInTheDocument()
     await user.type(screen.getByLabelText('Message'), 'Just the team.{Enter}')
     await waitFor(() => expect(sent).toEqual([{ message: 'Just the team.', by: 'local' }]))
+  })
+
+  it('renders_agent_messages_as_markdown', async () => {
+    serveBrainstorm(paused, [
+      conversation[0],
+      { ...conversation[1], text: 'Choose **three roles**.' },
+    ])
+    renderApp(null, { route: `/new-project?repo=${REPO}` })
+    const convo = await screen.findByRole('list', { name: 'Conversation' })
+    expect(await within(convo).findByText('three roles')).toBeInTheDocument()
+    expect(within(convo).getByText('three roles').tagName).toBe('STRONG')
+  })
+
+  it('shows_grouped_clarity_questions_in_the_transcript', async () => {
+    const question: ClarityQuestion = {
+      id: 'Q-007',
+      kind: 'gap',
+      document: 'product/prd.md',
+      question: 'How many user roles?',
+      options: [],
+      recommended: null,
+      free_text: true,
+      approver: null,
+      answer: null,
+    }
+    server.use(
+      http.get(u('/repos/:repo/clarity/questions'), () => HttpResponse.json([question])),
+      http.get(u('/repos/:repo/clarity'), () => HttpResponse.json(clarity({
+        ...fixtures.clarity,
+        started: true,
+        questions: { pending: 1, holding: 1, ids: ['Q-007'] },
+      }))),
+    )
+    serveBrainstorm()
+    renderApp(null, { route: `/new-project?repo=${REPO}` })
+    const convo = await screen.findByRole('list', { name: 'Conversation' })
+    const group = await within(convo).findByRole('group', { name: 'Question Q-007' })
+    expect(within(group).getAllByText('How many user roles?')).not.toHaveLength(0)
+    expect(screen.getAllByRole('heading', { name: 'Questions (1)' })).toHaveLength(1)
+  })
+
+  it('keeps_suggested_answers_editable_before_send', async () => {
+    const sent = serveBrainstorm(paused, [
+      conversation[0],
+      {
+        ...conversation[1],
+        text: 'Which approach works best?\n\nOptions:\n- Internal tool\n- External service',
+      },
+    ])
+    const user = userEvent.setup()
+    renderApp(null, { route: `/new-project?repo=${REPO}` })
+    const convo = await screen.findByRole('list', { name: 'Conversation' })
+    await user.click(await within(convo).findByRole('button', { name: 'Internal tool' }))
+    const message = screen.getByLabelText('Message')
+    expect(message).toHaveValue('Internal tool')
+    expect(sent).toEqual([])
+    await user.type(message, ' for staff')
+    expect(message).toHaveValue('Internal tool for staff')
+    expect(sent).toEqual([])
+  })
+
+  it('shows the automatic handoff refusal and retries Clarity in the recorded mode', async () => {
+    const bodies: unknown[] = []
+    serveBrainstorm({
+      ...paused,
+      automatic_handoff: { status: 'failed', reason: 'preflight refused', mode: 'auto' },
+    })
+    server.use(
+      http.post(u('/repos/:repo/clarity'), async ({ request }) => {
+        bodies.push(await request.json())
+        return HttpResponse.json({ ...fixtures.runGate, run_id: 'clarity-run', warnings: [] }, { status: 202 })
+      }),
+    )
+    const user = userEvent.setup()
+    renderApp(null, { route: `/new-project?repo=${REPO}` })
+    expect(await screen.findByText('Automatic Clarity start failed: preflight refused')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Retry automatic Clarity handoff' }))
+    await waitFor(() => expect(bodies).toEqual([{ mode: 'auto' }]))
   })
 
   it('shows marked brainstorm options as editable message choices', async () => {
@@ -330,15 +453,172 @@ describe('Brainstorm and clarity panels', () => {
     expect(within(convo).queryByRole('button', { name: 'Valid-looking entry' })).not.toBeInTheDocument()
   })
 
-  it('shows a spinner while the brainstorm agent is replying', async () => {
+  it('shows_send_spinner_only_while_agent_is_responding', async () => {
     serveBrainstorm({
       ...paused,
       active_run: { ...paused.active_run!, status: 'running' },
     })
     renderApp(null, { route: `/new-project?repo=${REPO}` })
     const convo = await screen.findByRole('list', { name: 'Conversation' })
-    expect(within(convo).getByText('ARCHITECT AGENT is typing…')).toBeInTheDocument()
+    expect(within(convo).getByText('Waiting for agent…')).toBeInTheDocument()
     expect(convo.querySelector('.animate-spin[aria-hidden="true"]')).toBeInTheDocument()
+  })
+
+  it('shows_waiting_for_user_without_spinner', async () => {
+    serveBrainstorm()
+    renderApp(null, { route: `/new-project?repo=${REPO}` })
+    const convo = await screen.findByRole('list', { name: 'Conversation' })
+    expect(await screen.findByText(/Your input is needed/)).toBeInTheDocument()
+    expect(convo.querySelector('.animate-spin[aria-hidden="true"]')).not.toBeInTheDocument()
+  })
+
+  it.each([
+    { status: 'running', expected: 'Waiting for agent…', spinner: true },
+    { status: 'paused', expected: 'Your input is needed', spinner: false },
+  ] as const)(
+    'shows Clarity $status state when the Brainstorm run is completed',
+    async ({ status, expected, spinner }) => {
+      serveBrainstorm({
+        ...paused,
+        active_run: { ...paused.active_run!, status: 'completed' },
+      })
+      server.use(
+        http.get(u('/repos/:repo/clarity'), () =>
+          HttpResponse.json(clarity({
+            ...fixtures.clarity,
+            started: true,
+            questions: { pending: 1, holding: 1, ids: ['Q-007'] },
+            active_run: {
+              ...fixtures.runGate,
+              id: 'clarity-run',
+              workflow_id: 'clarity',
+              status,
+            },
+          })),
+        ),
+      )
+      renderApp(null, { route: `/new-project?repo=${REPO}` })
+      const convo = await screen.findByRole('list', { name: 'Conversation' })
+      expect(
+        await screen.findByText(expected, { selector: 'p[aria-live="polite"]' }),
+      ).toBeInTheDocument()
+      if (spinner) {
+        expect(convo.querySelector('.animate-spin[aria-hidden="true"]')).toBeInTheDocument()
+      } else {
+        expect(convo.querySelector('.animate-spin[aria-hidden="true"]')).not.toBeInTheDocument()
+      }
+    },
+  )
+
+  it('stops_an_active_run_without_resetting_conversation', async () => {
+    const stopped: string[] = []
+    let resetCount = 0
+    serveBrainstorm({
+      ...paused,
+      active_run: { ...paused.active_run!, status: 'running' },
+    })
+    server.use(
+      http.post(u('/runs/:run/abort'), ({ params }) => {
+        stopped.push(String(params.run))
+        return HttpResponse.json({ ...fixtures.runGate, status: 'aborted' })
+      }),
+      http.post(u('/repos/:repo/brainstorm/reset'), () => {
+        resetCount += 1
+        return HttpResponse.json({ ...fixtures.runGate, run_id: 'new-run', warnings: [] }, { status: 202 })
+      }),
+    )
+    const user = userEvent.setup()
+    renderApp(null, { route: `/new-project?repo=${REPO}` })
+    const convo = await screen.findByRole('list', { name: 'Conversation' })
+    expect(await within(convo).findByText('Who will use it?')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Stop' }))
+    await waitFor(() => expect(stopped).toEqual(['run_bs']))
+    expect(resetCount).toBe(0)
+    expect(within(convo).getByText('Who will use it?')).toBeInTheDocument()
+  })
+
+  it('routes_clarity_composer_to_selected_free_text_question', async () => {
+    const question: ClarityQuestion = {
+      id: 'Q-007',
+      kind: 'gap',
+      document: 'product/prd.md',
+      question: 'How many user roles?',
+      options: [],
+      recommended: null,
+      free_text: true,
+      approver: null,
+      answer: null,
+    }
+    const bodies: unknown[] = []
+    server.use(
+      http.get(u('/repos/:repo/clarity/questions'), () => HttpResponse.json([question])),
+      http.get(u('/repos/:repo/clarity'), () =>
+        HttpResponse.json(clarity({
+          ...fixtures.clarity,
+          started: true,
+          questions: { pending: 1, holding: 1, ids: ['Q-007'] },
+          active_run: { ...fixtures.runGate, id: 'clarity-run', workflow_id: 'clarity', status: 'paused' },
+        })),
+      ),
+      http.post(u('/repos/:repo/clarity/answers'), async ({ request }) => {
+        bodies.push(await request.json())
+        return HttpResponse.json({ recorded: ['Q-007'], resumed_run: 'clarity-run' })
+      }),
+    )
+    serveBrainstorm()
+    const user = userEvent.setup()
+    renderApp(null, { route: `/new-project?repo=${REPO}` })
+    const convo = await screen.findByRole('list', { name: 'Conversation' })
+    expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled()
+    await user.click(await within(convo).findByRole('button', { name: 'Answer in chat: Q-007' }))
+    const composer = screen.getByLabelText('Answer to selected Clarity question')
+    await user.type(composer, 'Three roles')
+    await user.click(screen.getByRole('button', { name: 'Send' }))
+    await waitFor(() =>
+      expect(bodies).toEqual([{ answers: { 'Q-007': 'Three roles' }, by: 'local', resume: true }]),
+    )
+  })
+
+  it('keeps the selected Clarity composer disabled while the agent is working', async () => {
+    const question: ClarityQuestion = {
+      id: 'Q-007',
+      kind: 'gap',
+      document: 'product/prd.md',
+      question: 'How many user roles?',
+      options: [],
+      recommended: null,
+      free_text: true,
+      approver: null,
+      answer: null,
+    }
+    server.use(
+      http.get(u('/repos/:repo/clarity/questions'), () => HttpResponse.json([question])),
+      http.get(u('/repos/:repo/clarity'), () =>
+        HttpResponse.json(clarity({
+          ...fixtures.clarity,
+          started: true,
+          questions: { pending: 1, holding: 1, ids: ['Q-007'] },
+          active_run: { ...fixtures.runGate, id: 'clarity-run', workflow_id: 'clarity', status: 'running' },
+        })),
+      ),
+    )
+    serveBrainstorm()
+    const user = userEvent.setup()
+    renderApp(null, { route: `/new-project?repo=${REPO}` })
+    const convo = await screen.findByRole('list', { name: 'Conversation' })
+    await user.click(await within(convo).findByRole('button', { name: 'Answer in chat: Q-007' }))
+    expect(screen.getByLabelText('Answer to selected Clarity question')).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled()
+  })
+
+  it('hides_summary_approval_when_not_needed', async () => {
+    serveBrainstorm({
+      ...paused,
+      summary: { ...paused.summary, status: 'approved', recorded: true, revising: false },
+    })
+    renderApp(null, { route: `/new-project?repo=${REPO}` })
+    await screen.findByRole('region', { name: 'Design summary' })
+    expect(screen.queryByRole('button', { name: /Approve design summary/ })).not.toBeInTheDocument()
   })
 
   it('approves the design summary with the approval message', async () => {
@@ -379,9 +659,14 @@ describe('Brainstorm and clarity panels', () => {
     }
   })
 
-  it('starts a brainstorm with the opening message and sources', async () => {
+  it('uploads attachments with the opening message and never sends them as sources', async () => {
     const bodies: unknown[] = []
+    const uploads: number[] = []
     server.use(
+      http.post(u('/repos/:repo/documents'), async ({ request }) => {
+        uploads.push(((await request.text()).match(/name="files"/g) ?? []).length)
+        return HttpResponse.json({ documents: [{ path: '.clarity/attachments/brief.md', size: 5 }] }, { status: 201 })
+      }),
       http.post(u('/repos/:repo/brainstorm'), async ({ request }) => {
         bodies.push(await request.json())
         return HttpResponse.json({ ...fixtures.runGate, run_id: 'run_bs', warnings: [] }, { status: 202 })
@@ -389,10 +674,114 @@ describe('Brainstorm and clarity panels', () => {
     )
     const user = userEvent.setup()
     renderApp(null, { route: `/new-project?repo=${REPO}` })
-    await user.type(await screen.findByLabelText('Brainstorm sources (optional)'), 'docs/brief.md{Enter}')
+    await user.upload(await screen.findByLabelText('Choose files'), new File(['brief'], 'brief.md', { type: 'text/markdown' }))
+    expect(uploads).toEqual([])
     await user.type(screen.getByLabelText('Opening message'), 'A wishlist')
     await user.click(screen.getByRole('button', { name: 'Start Brainstorming' }))
-    await waitFor(() => expect(bodies).toEqual([{ message: 'A wishlist', sources: ['docs/brief.md'], by: 'local' }]))
+    await waitFor(() => expect(bodies).toHaveLength(1))
+    expect(uploads).toEqual([1])
+    expect(bodies[0]).toEqual({
+      message: withAttachments('A wishlist', ['.clarity/attachments/brief.md']),
+      by: 'local',
+      then_clarity: true,
+    })
+    expect(bodies[0]).not.toHaveProperty('sources')
+  })
+
+  it('retries_a_failed_message_without_reuploading_attachments', async () => {
+    serveBrainstorm()
+    const uploads: number[] = []
+    const messages: Record<string, unknown>[] = []
+    server.use(
+      http.post(u('/repos/:repo/documents'), async ({ request }) => {
+        uploads.push(((await request.text()).match(/name="files"/g) ?? []).length)
+        return HttpResponse.json({ documents: [{ path: '.clarity/attachments/spec.md', size: 6 }] }, { status: 201 })
+      }),
+      http.post(u('/repos/:repo/brainstorm/messages'), async ({ request }) => {
+        messages.push((await request.json()) as Record<string, unknown>)
+        if (messages.length === 1) return HttpResponse.json({ detail: 'temporary failure' }, { status: 500 })
+        return HttpResponse.json({ run_id: 'run_bs', turn: 2 }, { status: 202 })
+      }),
+    )
+    const user = userEvent.setup()
+    renderApp(null, { route: `/new-project?repo=${REPO}` })
+    const folderFile = new File(['spec'], 'spec.md', { type: 'text/markdown' })
+    Object.defineProperty(folderFile, 'webkitRelativePath', { value: 'research/spec.md' })
+    await user.upload(await screen.findByLabelText('Choose folder'), folderFile)
+    await user.type(screen.getByLabelText('Message'), 'Please review')
+    await user.click(screen.getByRole('button', { name: 'Send' }))
+
+    await waitFor(() => expect(messages).toHaveLength(1))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled())
+    expect(uploads).toEqual([1])
+    const attachedFiles = screen.getByRole('list', { name: 'Attached files' })
+    expect(within(attachedFiles).getByText('.clarity/attachments/spec.md')).toBeInTheDocument()
+    expect(within(attachedFiles).queryByText('research/spec.md')).not.toBeInTheDocument()
+    expect(messages[0]).toEqual({
+      message: withAttachments('Please review', ['.clarity/attachments/spec.md']),
+      by: 'local',
+    })
+    expect(messages[0]).not.toHaveProperty('sources')
+
+    await user.click(screen.getByRole('button', { name: 'Send' }))
+    await waitFor(() => expect(messages).toHaveLength(2))
+    expect(uploads).toEqual([1])
+    expect(messages[1]).toEqual(messages[0])
+  })
+
+  it('lets_a_failed_message_remove_and_replace_uploaded_attachments_before_retry', async () => {
+    serveBrainstorm()
+    const uploads: number[] = []
+    const messages: Record<string, unknown>[] = []
+    server.use(
+      http.post(u('/repos/:repo/documents'), async ({ request }) => {
+        const count = ((await request.text()).match(/name="files"/g) ?? []).length
+        uploads.push(count)
+        const paths = uploads.length === 1
+          ? ['.clarity/attachments/remove.md', '.clarity/attachments/keep.md']
+          : ['.clarity/attachments/replacement.md']
+        return HttpResponse.json({
+          documents: paths.map((path) => ({ path, size: 6 })),
+        }, { status: 201 })
+      }),
+      http.post(u('/repos/:repo/brainstorm/messages'), async ({ request }) => {
+        messages.push((await request.json()) as Record<string, unknown>)
+        if (messages.length === 1) return HttpResponse.json({ detail: 'temporary failure' }, { status: 500 })
+        return HttpResponse.json({ run_id: 'run_bs', turn: 2 }, { status: 202 })
+      }),
+    )
+    const user = userEvent.setup()
+    renderApp(null, { route: `/new-project?repo=${REPO}` })
+    await user.upload(await screen.findByLabelText('Choose files'), [
+      new File(['remove'], 'remove.md', { type: 'text/markdown' }),
+      new File(['keep'], 'keep.md', { type: 'text/markdown' }),
+    ])
+    await user.type(screen.getByLabelText('Message'), 'Please review')
+    await user.click(screen.getByRole('button', { name: 'Send' }))
+
+    await waitFor(() => expect(messages).toHaveLength(1))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled())
+    await user.click(screen.getByRole('button', { name: 'Remove .clarity/attachments/remove.md' }))
+    await user.upload(
+      screen.getByLabelText('Choose files'),
+      new File(['replacement'], 'replacement.md', { type: 'text/markdown' }),
+    )
+
+    const attachedFiles = screen.getByRole('list', { name: 'Attached files' })
+    expect(within(attachedFiles).queryByText('.clarity/attachments/remove.md')).not.toBeInTheDocument()
+    expect(within(attachedFiles).getByText('.clarity/attachments/keep.md')).toBeInTheDocument()
+    expect(within(attachedFiles).getByText('replacement.md')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Send' }))
+    await waitFor(() => expect(messages).toHaveLength(2))
+    expect(uploads).toEqual([2, 1])
+    expect(messages[1]).toEqual({
+      message: withAttachments('Please review', [
+        '.clarity/attachments/keep.md',
+        '.clarity/attachments/replacement.md',
+      ]),
+      by: 'local',
+    })
   })
 
   it('answers clarity questions with the selected options', async () => {

@@ -43,55 +43,20 @@ describe('Changed files on a work item', () => {
   })
 })
 
-describe('Documents on Brainstorm again', () => {
-  it('lists the project’s documents by group and shows one when clicked', async () => {
-    const user = userEvent.setup()
-    renderApp(null, { route: `/p/${REPO}/foundation` })
-    const panel = await screen.findByRole('region', { name: 'Project documents' })
-    expect(within(panel).getByText('Fidelity docs')).toBeInTheDocument()
-    const project = await within(panel).findByRole('region', { name: 'Project' })
-    expect(within(project).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual([
-      'README.md',
-      'docs/brief.md',
-    ])
-    const foundation = within(panel).getByRole('region', { name: 'Foundation' })
-    expect(within(foundation).getByRole('button', { name: '.clarity/design-summary.md' })).toHaveTextContent('design-summary.md.clarity')
-    await user.click(within(project).getByRole('button', { name: 'docs/brief.md' }))
-    const sheet = await screen.findByRole('dialog', { name: 'docs/brief.md' })
-    expect(await within(sheet).findByLabelText('File content')).toHaveTextContent('# docs/brief.md')
-  })
-
-  it('marks documents that appear after the page opened', async () => {
-    let calls = 0
-    server.use(
-      http.get(`${DEMO_URL}/repos/:repo/documents`, () => {
-        calls += 1
-        const extra = calls > 1 ? [{ path: '.clarity/attachments/notes.md', group: 'attachment', size: 9, modified: null }] : []
-        return HttpResponse.json({ ...fixtures.documents, version: `v${calls}`, documents: [...fixtures.documents.documents, ...extra] })
-      }),
-    )
-    const user = userEvent.setup()
-    renderApp(null, { route: `/p/${REPO}/foundation` })
-    const panel = await screen.findByRole('region', { name: 'Project documents' })
-    await within(panel).findByRole('region', { name: 'Project' })
-    // Attaching a file refreshes the list.
-    const input = screen.getByTestId('attach-input') as HTMLInputElement
-    await user.upload(input, new File(['# notes'], 'notes.md', { type: 'text/markdown' }))
-    const attached = await within(panel).findByRole('region', { name: 'Attached' })
-    expect(within(attached).getByText('new')).toBeInTheDocument()
-  })
-
-  it('attaches uploaded files to the opening message and the brainstorm sources', async () => {
+describe('Attachments in Brainstorm', () => {
+  it('attaches uploaded files to the opening message without sending them as sources', async () => {
     const starts: Record<string, unknown>[] = []
     const uploads: number[] = []
     server.use(
+      http.get(`${DEMO_URL}/repos/${REPO}/foundation/documents`, () => HttpResponse.json({
+        working: [],
+        published: [],
+        published_commit: null,
+      })),
       http.post(`${DEMO_URL}/repos/:repo/documents`, async ({ request }) => {
         expect(request.headers.get('content-type')).toMatch(/^multipart\/form-data; boundary=/)
         uploads.push(((await request.text()).match(/name="files"/g) ?? []).length)
-        const documents = [
-          { path: '.clarity/attachments/spec.md', size: 6 },
-          { path: '.clarity/attachments/contract.pdf', size: 4 },
-        ]
+        const documents = [{ path: '.clarity/attachments/spec.md', size: 6 }]
         return HttpResponse.json({ documents }, { status: 201 })
       }),
       http.post(`${DEMO_URL}/repos/:repo/brainstorm`, async ({ request }) => {
@@ -108,13 +73,14 @@ describe('Documents on Brainstorm again', () => {
       new File(['%PDF'], 'contract.pdf', { type: 'application/pdf' }),
     ])
     const chips = await screen.findByRole('list', { name: 'Attached files' })
-    expect(uploads).toEqual([2]) // one multipart request, one part per file
+    expect(uploads).toEqual([]) // files are uploaded only when the message is submitted
     expect(within(chips).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['spec.md', 'contract.pdf'])
-    await user.click(within(chips).getByRole('button', { name: 'Remove .clarity/attachments/contract.pdf' }))
+    await user.click(within(chips).getByRole('button', { name: 'Remove contract.pdf' }))
     await user.type(screen.getByLabelText('Opening message'), 'A shop')
     await user.click(screen.getByRole('button', { name: 'Start Brainstorming' }))
     await waitFor(() => expect(starts).toHaveLength(1))
-    expect(starts[0].sources).toEqual(['.clarity/attachments/spec.md'])
+    expect(uploads).toEqual([1]) // only the remaining file is uploaded
+    expect(starts[0]).not.toHaveProperty('sources')
     expect(starts[0].message).toBe(withAttachments('A shop', ['.clarity/attachments/spec.md']))
   })
 })

@@ -1,0 +1,95 @@
+import { CopyIcon } from '@radix-ui/react-icons'
+import type { ReactElement, ReactNode } from 'react'
+import ReactMarkdown, { type Components } from 'react-markdown'
+import remarkGfm from 'remark-gfm'
+import { cn } from '@/lib/cn'
+import { Button } from './Button'
+import { toast } from './Toast'
+
+interface MarkdownContentProps {
+  text: string
+  className?: string
+}
+
+function CodeBlock({ children }: { children?: ReactNode }) {
+  const codeElement = children as ReactElement<{ children?: ReactNode }> | undefined
+  const code = String(codeElement?.props?.children ?? '').replace(/\n$/, '')
+
+  async function copyCode() {
+    try {
+      await navigator.clipboard.writeText(code)
+    } catch {
+      toast({
+        title: "Couldn't copy",
+        description: 'The clipboard is not available here.',
+        variant: 'error',
+      })
+    }
+  }
+
+  return (
+    <div className="relative">
+      <pre className="overflow-x-auto rounded-sm bg-ink px-4 py-3 text-inverse">
+        {children}
+      </pre>
+      <Button
+        aria-label="Copy code"
+        className="absolute top-2 right-2"
+        size="sm"
+        variant="ghost"
+        onClick={copyCode}
+      >
+        <CopyIcon aria-hidden="true" />
+      </Button>
+    </div>
+  )
+}
+
+const components: Components = {
+  h1: ({ className, ...props }) => (
+    <h1 className={cn('text-2xl font-bold leading-tight', className)} {...props} />
+  ),
+  h2: ({ className, ...props }) => (
+    <h2 className={cn('text-xl font-bold leading-tight', className)} {...props} />
+  ),
+  h3: ({ className, ...props }) => (
+    <h3 className={cn('text-lg font-bold leading-tight', className)} {...props} />
+  ),
+  p: ({ className, ...props }) => <p className={cn('leading-6', className)} {...props} />,
+  ul: ({ className, ...props }) => <ul className={cn('list-disc space-y-1 pl-6', className)} {...props} />,
+  ol: ({ className, ...props }) => <ol className={cn('list-decimal space-y-1 pl-6', className)} {...props} />,
+  blockquote: ({ className, ...props }) => (
+    <blockquote className={cn('border-l-2 border-line-strong pl-4 text-muted', className)} {...props} />
+  ),
+  a: ({ className, ...props }) => (
+    <a className={cn('text-link underline underline-offset-2', className)} {...props} />
+  ),
+  pre: ({ children }) => <CodeBlock>{children}</CodeBlock>,
+  code: ({ className, ...props }) => (
+    <code className={cn('font-mono text-[0.9em]', className)} {...props} />
+  ),
+  table: ({ className, ...props }) => (
+    <div className="overflow-x-auto">
+      <table className={cn('w-full border-collapse text-left', className)} {...props} />
+    </div>
+  ),
+  th: ({ className, ...props }) => (
+    <th className={cn('border-b border-line-strong px-3 py-2 font-bold', className)} {...props} />
+  ),
+  td: ({ className, ...props }) => <td className={cn('border-b border-line px-3 py-2', className)} {...props} />,
+}
+
+export function MarkdownContent({ text, className }: MarkdownContentProps) {
+  return (
+    <div
+      className={cn(
+        'space-y-4 break-words text-sm text-ink [&_li]:leading-6 [&_pre]:my-0 [&_strong]:font-bold',
+        className,
+      )}
+    >
+      <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>
+        {text}
+      </ReactMarkdown>
+    </div>
+  )
+}

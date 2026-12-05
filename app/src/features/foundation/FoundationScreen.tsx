@@ -6,29 +6,22 @@ import {
   LIVE_INTERVAL,
   useAbortRun,
   useBrainstorm,
-  useFoundationDocuments,
   useFoundationHistory,
   useFoundationRun,
   useRestoreBrainstorm,
   useRun,
 } from '@/api/queries'
-import type { FoundationDocument } from '@/api/types'
-import { DocumentsPanel } from '@/features/files/DocumentsPanel'
-import { BrainstormPanel } from '@/features/project-new/BrainstormPanel'
-import { ClarityPanel } from '@/features/project-new/ClarityPanel'
+import { FidelityFoundationWorkspace } from '@/features/foundation/FidelityFoundationWorkspace'
 import { cn } from '@/lib/cn'
 import { Breadcrumb } from '@/shell/Breadcrumb'
 import { Page } from '@/shell/Page'
 import {
-  Badge,
   Button,
   Dialog,
   DialogClose,
   DialogContent,
   DialogFooter,
   Eyebrow,
-  Field,
-  Switch,
   Tabs,
   TabsContent,
   TabsList,
@@ -36,7 +29,11 @@ import {
 } from '@/ui'
 
 const workflowLabel = (workflow: string) =>
-  workflow === 'brainstorm' ? 'Brainstorm' : workflow === 'clarity-validate' ? 'Clarity validation' : 'Clarity'
+  workflow === 'brainstorm'
+    ? 'Brainstorm'
+    : workflow === 'clarity-validate'
+      ? 'Fidelity Foundation validation'
+      : 'Fidelity Foundation'
 
 function isTerminalRunStatus(status: string | null | undefined): boolean {
   return status === 'completed' || status === 'failed' || status === 'aborted'
@@ -44,29 +41,6 @@ function isTerminalRunStatus(status: string | null | undefined): boolean {
 
 function ReadError({ error }: { error: unknown }) {
   return <p role="alert" className="text-sm text-critical-ink">{errorMessage(error)}</p>
-}
-
-function Documents({ documents, empty }: { documents: FoundationDocument[]; empty: string }) {
-  const [path, setPath] = useState('')
-  const document = documents.find((item) => item.path === path) ?? documents[0]
-  if (!document) return <p className="text-sm text-muted">{empty}</p>
-  return (
-    <div className="flex flex-col gap-3">
-      <label className="flex flex-wrap items-center gap-2 text-sm font-semibold">
-        Document
-        <select
-          value={document.path}
-          onChange={(event) => setPath(event.currentTarget.value)}
-          className="max-w-full rounded-sm border border-line bg-paper p-2 font-mono"
-        >
-          {documents.map((item) => <option key={item.path}>{item.path}</option>)}
-        </select>
-      </label>
-      <pre className="min-w-0 whitespace-pre-wrap break-words rounded-sm border border-line bg-card p-4 text-sm">
-        {document.text}
-      </pre>
-    </div>
-  )
 }
 
 function RunHistory({ repo }: { repo: string }) {
@@ -237,74 +211,30 @@ function RunHistory({ repo }: { repo: string }) {
 }
 
 function FoundationPage({ repo }: { repo: string }) {
-  const documents = useFoundationDocuments(repo)
-  const brainstorm = useBrainstorm(repo)
-  const [thenClarity, setThenClarity] = useState(true)
-  const pending = <p role="status">Loading foundation documents…</p>
-  const running = brainstorm.data?.active_run
-  const autoClarity = running ? brainstorm.data?.then_clarity : thenClarity
   const fillTab = 'desk:min-h-0 desk:flex-1 desk:max-xl:flex-none data-[state=inactive]:hidden'
   return (
     <Page fill className="flex min-w-0 flex-col gap-5 desk:overflow-y-auto">
       <Breadcrumb repo={repo} trail={[{ label: 'Brainstorm again' }]} />
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div className="flex min-w-0 flex-col gap-1">
-          <Eyebrow>Foundation</Eyebrow>
+          <Eyebrow>Fidelity Foundation</Eyebrow>
           <h1 className="text-display font-semibold">Brainstorm again</h1>
           <p className="max-w-3xl text-sm text-muted">
-            Talk the design through with the architect agent. Approve the design summary and Clarity refreshes the
-            project’s foundation from it.
+            Talk the design through with the architect agent. Approving the design summary automatically starts the
+            Fidelity Foundation refresh.
           </p>
         </div>
-        {running ? (
-          <Badge variant={autoClarity ? 'info' : 'neutral'} className="max-w-full whitespace-normal">
-            {autoClarity ? 'Fidelity review starts when the summary is approved' : 'Clarity is started by hand'}
-          </Badge>
-        ) : (
-          <Field label="Run Clarity when the summary is approved" inline>
-            <Switch checked={thenClarity} onCheckedChange={setThenClarity} />
-          </Field>
-        )}
       </header>
       <Tabs defaultValue="workspace" className="flex min-w-0 flex-col desk:min-h-0 desk:flex-1 desk:max-xl:flex-none">
         <TabsList aria-label="Project foundation" className="mb-4">
-          <TabsTrigger value="workspace">Brainstorm &amp; Fidelity review</TabsTrigger>
-          <TabsTrigger value="published">Published</TabsTrigger>
-          <TabsTrigger value="working">Working</TabsTrigger>
+          <TabsTrigger value="workspace">Fidelity Foundation</TabsTrigger>
           <TabsTrigger value="history">Run history</TabsTrigger>
         </TabsList>
         <TabsContent
           value="workspace"
-          className={cn(
-            'grid grid-cols-[minmax(0,1fr)] gap-4 pt-0 xl:grid-cols-[260px_minmax(0,1fr)_minmax(0,1fr)] 2xl:grid-cols-[300px_minmax(0,1fr)_minmax(0,1fr)] desk:xl:grid-rows-[minmax(0,1fr)]',
-            fillTab,
-          )}
+          className={cn('pt-0', fillTab)}
         >
-          <DocumentsPanel repo={repo} className="max-h-[360px] xl:max-h-none desk:min-h-0" />
-          <BrainstormPanel repo={repo} thenClarity={autoClarity} fill />
-          <ClarityPanel
-            repo={repo}
-            title="Fidelity review"
-            className="desk:min-h-0"
-            bodyClassName="desk:min-h-0 desk:flex-1 desk:overflow-y-auto"
-          />
-        </TabsContent>
-        <TabsContent value="published" className={cn('flex flex-col gap-3 pt-0 desk:overflow-y-auto', fillTab)}>
-          <p className="text-sm text-muted">The foundation on the default branch that features build on.</p>
-          {documents.isError ? <ReadError error={documents.error} /> : documents.data ? (
-            <>
-              {documents.data.published_commit && (
-                <p className="font-mono text-xs text-muted">Default branch commit: {documents.data.published_commit.slice(0, 12)}</p>
-              )}
-              <Documents documents={documents.data.published} empty="No foundation has been published yet." />
-            </>
-          ) : pending}
-        </TabsContent>
-        <TabsContent value="working" className={cn('flex flex-col gap-3 pt-0 desk:overflow-y-auto', fillTab)}>
-          <p className="text-sm text-muted">Current Brainstorm and Clarity documents. These can include changes not yet published.</p>
-          {documents.isError ? <ReadError error={documents.error} /> : documents.data ? (
-            <Documents documents={documents.data.working} empty="No working documents yet." />
-          ) : pending}
+          <FidelityFoundationWorkspace repo={repo} />
         </TabsContent>
         <TabsContent value="history" className={cn('pt-0 desk:overflow-y-auto', fillTab)}>
           <RunHistory repo={repo} />

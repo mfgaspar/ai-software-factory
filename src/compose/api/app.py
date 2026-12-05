@@ -893,11 +893,15 @@ def create_app(
         return clarity.status(server.db, server.home, found, clarity_branch(server))
 
     @app.get("/repos/{repo}/clarity/questions", tags=["clarity"], dependencies=auth)
-    def clarity_questions(repo: str, server: S) -> list[dict[str, Any]]:
-        """The repo's pending questions, in the order they're asked."""
+    def clarity_questions(
+        repo: str, server: S, include_answered: bool = False
+    ) -> list[dict[str, Any]]:
+        """The repo's questions, pending only unless answered history is requested."""
         found = registry.get_repo(server.db, repo)
-        pending = clarity.pending(server.home, found, clarity_branch(server))
-        return [q.model_dump(mode="json") for q in pending]
+        listed = clarity.question_list(
+            server.home, found, clarity_branch(server), include_answered=include_answered
+        )
+        return [q.model_dump(mode="json") for q in listed]
 
     @app.post("/repos/{repo}/clarity/answers", tags=["clarity"], dependencies=auth)
     async def clarity_answers(repo: str, body: Answers, server: S, p: P) -> dict[str, Any]:
@@ -1241,7 +1245,8 @@ def create_app(
     @app.get("/repos/{repo}/brainstorm", tags=["brainstorm"], dependencies=auth)
     def brainstorm_status(repo: str, server: S) -> dict[str, Any]:
         """The design summary, the brainstorm in progress (and its turn) and whether clarity
-        accounts for the summary. No model call."""
+        accounts for the summary. A refused approved-summary Clarity handoff includes its
+        reason and mode for a client retry. No model call."""
         found = registry.get_repo(server.db, repo)
         return clarity.brainstorm_status(server.db, server.home, found, clarity_branch(server))
 

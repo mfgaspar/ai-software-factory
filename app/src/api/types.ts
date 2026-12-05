@@ -419,12 +419,27 @@ export interface RunListItem extends RunBrief {
 
 export interface FoundationDocument {
   path: string
+  size: number
+}
+
+export interface FoundationDocumentContent extends FoundationDocument {
   text: string
 }
 
-export interface FoundationDocuments {
+export interface FoundationTextDocument {
+  path: string
+  text: string
+}
+
+export interface FoundationDocumentIndex {
   working: FoundationDocument[]
   published: FoundationDocument[]
+  published_commit: string | null
+}
+
+export interface FoundationDocuments {
+  working: FoundationTextDocument[]
+  published: FoundationTextDocument[]
   published_commit: string | null
 }
 
@@ -801,6 +816,8 @@ export interface BrainstormStatus {
   accounted: boolean
   /** The brainstorm in progress starts Clarity when its summary is approved (older servers omit it). */
   then_clarity?: boolean
+  /** A refused approved-summary auto-handoff; null when absent or a later Clarity run starts. */
+  automatic_handoff?: { status: 'failed'; reason: string; mode: 'mixed' | 'auto' } | null
 }
 
 export interface BrainstormMessage {

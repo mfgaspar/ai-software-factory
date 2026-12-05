@@ -38,9 +38,9 @@ describe('AppShell (desktop)', () => {
     expect(docs).toHaveAttribute('aria-current', 'page')
     expect(await screen.findByRole('heading', { level: 1, name: 'Documentation' })).toBeInTheDocument()
     const topics = screen.getByRole('navigation', { name: 'Documentation topics' })
-    expect(within(topics).getByRole('link', { name: 'Getting started' })).toHaveAttribute('aria-current', 'page')
-    expect(within(topics).getByRole('link', { name: 'Project Foundation' })).toBeInTheDocument()
-    expect(within(topics).getByRole('link', { name: 'Troubleshooting and current limits' })).toBeInTheDocument()
+    expect(within(topics).getByRole('link', { name: /Getting started/ })).toHaveAttribute('aria-current', 'page')
+    expect(within(topics).getByRole('link', { name: /Fidelity Foundation/ })).toBeInTheDocument()
+    expect(within(topics).getByRole('link', { name: /Troubleshooting and current limits/ })).toBeInTheDocument()
   })
 
   it('shows Advisory Tour, Documentation and Advanced in order, and no total spend', async () => {
