@@ -30,6 +30,7 @@ import {
   Panel,
   ScrollArea,
   Skeleton,
+  Spinner,
   StatusBadge,
   Textarea,
   Tip,
@@ -58,6 +59,22 @@ type ChatEvent = Extract<RunEvent, { turn: number; text: string }>
 
 function isChatEvent(e: RunEvent): e is ChatEvent {
   return e.type === 'person_message' || e.type === 'agent_reply'
+}
+
+function parseBrainstormOptions(text: string): { body: string; options: string[] } {
+  const match = /(?:^|\r?\n)Options:\r?\n((?:- [^\r\n]*(?:\r?\n|$))+)$/.exec(text)
+  if (!match) return { body: text, options: [] }
+
+  const options = match[1]
+    .split(/\r?\n/)
+    .filter(Boolean)
+    .map((line) => line.slice(2))
+  if (!options.length || options.some((option) => !option.trim())) return { body: text, options: [] }
+
+  return {
+    body: text.slice(0, match.index).replace(/(?:\r?\n)+$/, ''),
+    options,
+  }
 }
 
 /** The fetched conversation plus live events it doesn't have yet (by turn and side). */
@@ -265,10 +282,11 @@ export function BrainstormPanel({
             </li>
           )}
           {conversation.map((m, i) => (
-            <MessageBubble key={`${m.turn}-${m.from}-${i}`} message={m} />
+            <MessageBubble key={`${m.turn}-${m.from}-${i}`} message={m} onSelectOption={setDraft} />
           ))}
           {isRunning(run?.status) && (
-            <li className="font-mono text-xs text-muted" aria-live="polite">
+            <li className="flex items-center gap-2 font-mono text-xs text-muted" aria-live="polite">
+              <Spinner />
               ARCHITECT AGENT is typing…
             </li>
           )}
@@ -397,7 +415,13 @@ export function BrainstormPanel({
   )
 }
 
-function MessageBubble({ message }: { message: BrainstormMessage }) {
+function MessageBubble({
+  message,
+  onSelectOption,
+}: {
+  message: BrainstormMessage
+  onSelectOption: (option: string) => void
+}) {
   if (message.from === 'compose') {
     return (
       <li className="rounded-sm border border-dashed border-line-strong px-3 py-2 font-mono text-xs text-muted">
@@ -406,6 +430,7 @@ function MessageBubble({ message }: { message: BrainstormMessage }) {
     )
   }
   const mine = message.from === 'person'
+  const { body, options } = message.from === 'agent' ? parseBrainstormOptions(message.text) : { body: message.text, options: [] }
   return (
     <li className={cn('flex flex-col gap-1', mine ? 'items-end' : 'items-start')}>
       <span className="font-mono text-caption font-semibold tracking-wider text-muted uppercase">
@@ -418,8 +443,17 @@ function MessageBubble({ message }: { message: BrainstormMessage }) {
           mine ? 'bg-ink text-inverse' : 'border border-line bg-paper text-ink',
         )}
       >
-        {message.text}
+        {body}
       </p>
+      {options.length > 0 && (
+        <div role="group" aria-label="Suggested responses" className="flex max-w-[85%] flex-wrap gap-2">
+          {options.map((option, index) => (
+            <Button key={`${index}-${option}`} variant="secondary" size="sm" onClick={() => onSelectOption(option)}>
+              {option}
+            </Button>
+          ))}
+        </div>
+      )}
     </li>
   )
 }
