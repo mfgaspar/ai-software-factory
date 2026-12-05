@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { useCan } from '@/api/access'
 import {
   usePauseWorkItem,
+  useRemoveWorkItemFromQueue,
   useResumeWorkItem,
   useRetryWorkItem,
   useSetWorkItemArchived,
@@ -49,6 +50,7 @@ export function ItemActions({
   const resume = useResumeWorkItem(repo)
   const retry = useRetryWorkItem(repo)
   const archive = useSetWorkItemArchived(repo)
+  const removeFromQueue = useRemoveWorkItemFromQueue(repo)
   const disabled = !work.allowed
   const tip = work.reason ?? undefined
 
@@ -109,7 +111,22 @@ export function ItemActions({
           </Button>
         </Tip>
       )}
-      {(item.archived || item.status === 'pending' || item.status === 'stopped') && (
+      {item.status === 'queued' && !item.archived && (
+        <Tip content={tip}>
+          <Button
+            size={size}
+            variant="secondary"
+            disabled={disabled}
+            loading={removeFromQueue.isPending}
+            onClick={() => removeFromQueue.mutate(item.key, {
+              onSuccess: () => toast({ title: 'Removed from queue', description: item.key, variant: 'success' }),
+            })}
+          >
+            Remove from Queue
+          </Button>
+        </Tip>
+      )}
+      {(item.archived || item.status === 'pending' || item.status === 'queued' || item.status === 'stopped') && (
         <Tip content={tip}>
           <Button
             size={size}

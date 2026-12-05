@@ -14,7 +14,7 @@ export type Engine = 'auto' | 'claude' | 'copilot'
 export type Priority = 'P0' | 'P1' | 'P2'
 export type StartMode = 'manual' | 'auto'
 export type WorkItemType = 'feature' | 'bug'
-export type WorkItemStatus = 'pending' | 'started' | 'stopped' | 'needs_attention' | 'completed' | 'buggy'
+export type WorkItemStatus = 'pending' | 'queued' | 'started' | 'stopped' | 'needs_attention' | 'completed' | 'buggy'
 export type RunStatus = 'created' | 'running' | 'paused' | 'completed' | 'failed' | 'aborted'
 export type ExecStatus = 'pending' | 'running' | 'completed' | 'failed' | 'skipped' | 'paused' | 'aborted'
 export type BacklogProvider = string
@@ -186,6 +186,7 @@ export interface WorkItem {
   spec: string
   priority: Priority
   start_mode: StartMode
+  queued: boolean
   engine: Engine
   inputs: WorkItemInputs
   source: 'manual' | 'jira' | 'azure_devops' | 'github' | 'rest'
@@ -239,6 +240,7 @@ export interface NewWorkItemBody {
   spec: string
   priority?: Priority
   start_mode?: StartMode
+  queued?: boolean
   engine?: Engine
   /** Default: the type's (`automated` for a feature, `bugfix` for a bug). */
   workflow?: string

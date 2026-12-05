@@ -33,6 +33,9 @@ class NewWorkItem(BaseModel):
     spec: str = Field(description="What to build, or the bug report.")
     priority: Priority = "P2"
     start_mode: StartMode = Field("manual", description="`auto` lets the scheduler start it.")
+    queued: bool | None = Field(
+        None, description="Join the queue; defaults to true for auto items."
+    )
     engine: EngineName = "auto"
     workflow: str | None = Field(
         None,
@@ -159,7 +162,8 @@ async def create_item(repo: str, body: NewWorkItem, server: S, p: P) -> dict[str
     try:
         item = service.create(
             server.db, found, by=_by(p), type=body.type, title=body.title, spec=body.spec,
-            priority=body.priority, start_mode=body.start_mode, engine=body.engine,
+            priority=body.priority, start_mode=body.start_mode, queued=body.queued,
+            engine=body.engine,
             workflow=body.workflow, inputs=body.inputs,
         )  # fmt: skip
     except ValueError as exc:
@@ -259,6 +263,16 @@ async def unarchive_item(repo: str, item: str, server: S, p: P) -> dict[str, Any
     service.unarchive(server.db, shown)
     _audit(server, p, "unarchive", found, shown, shown.latest_run_id)
     server.scheduler.wake()
+    return _view(server, shown.id)
+
+
+@router.post("/{item}/remove-from-queue")
+async def remove_from_queue(repo: str, item: str, server: S, p: P) -> dict[str, Any]:
+    """Take a queued, unstarted item out of the queue without deleting it."""
+    found = _repo(server, p, repo, Action.WORK)
+    shown = _item(server, found, item)
+    service.remove_from_queue(server.db, shown)
+    _audit(server, p, "remove_from_queue", found, shown)
     return _view(server, shown.id)
 
 

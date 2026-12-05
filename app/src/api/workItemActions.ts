@@ -65,7 +65,7 @@ function latestStatus(item: ActionItem, run: ActionRun | null | undefined): RunB
 
 /** No run yet: pending, or an auto start the server refused (`start_error`). */
 export function notStarted(item: ActionItem): boolean {
-  return !item.run_id && (item.status === 'pending' || item.status === 'needs_attention')
+  return !item.run_id && (item.status === 'pending' || item.status === 'queued' || item.status === 'needs_attention')
 }
 
 /**
@@ -116,6 +116,7 @@ export function primaryAction(
 ): PrimaryAction {
   switch (item.status) {
     case 'pending':
+    case 'queued':
       return { kind: 'start', label: 'Start', needs: 'work' }
     case 'started':
       return { kind: 'pause', label: mobile ? 'Pause Run' : 'Pause', needs: 'work' }

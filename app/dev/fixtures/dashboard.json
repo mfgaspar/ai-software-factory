@@ -1,9 +1,14 @@
 {
   "counts": {
     "pending": {
-      "total": 7,
-      "features": 4,
-      "bugs": 3
+      "total": 5,
+      "features": 3,
+      "bugs": 2
+    },
+    "queued": {
+      "total": 2,
+      "features": 1,
+      "bugs": 1
     },
     "started": {
       "total": 2,

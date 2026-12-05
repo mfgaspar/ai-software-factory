@@ -41,6 +41,7 @@ from demo.base import BILLING, PAYMENTS
 from demo.engine import registry
 from demo.repos import BILLING_FILES, PAYMENTS_FILES, make_repo, write_config
 from demo.seed import seed_safely
+from demo.webhook_fixture import DEMO_WEBHOOK_HOST, DEMO_WEBHOOK_PORT, create_fixture_server
 
 from compose.api.app import create_app
 from compose.core.home import HOME_ENV, ensure_home
@@ -125,10 +126,31 @@ def main() -> None:
     else:
         print(f"Serving {root} as it is (already set up). Ctrl-C stops.")
     try:
+        fixture_server = None
+        fixture_thread = None
+        if not args.seed_only:
+            try:
+                fixture_server = create_fixture_server()
+            except OSError as exc:
+                parser.error(
+                    f"Cannot start demo webhook fixture at "
+                    f"http://{DEMO_WEBHOOK_HOST}:{DEMO_WEBHOOK_PORT}: {exc}"
+                )
+            fixture_thread = threading.Thread(
+                target=fixture_server.serve_forever,
+                daemon=True,
+            )
+            fixture_thread.start()
         server.run()
     except KeyboardInterrupt:
         pass
     finally:
+        if fixture_server is not None:
+            if fixture_thread is not None and fixture_thread.is_alive():
+                fixture_server.shutdown()
+            fixture_server.server_close()
+            if fixture_thread is not None:
+                fixture_thread.join(timeout=3)
         if temp:
             shutil.rmtree(root, ignore_errors=True)
         print("stopped")

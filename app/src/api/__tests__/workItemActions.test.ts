@@ -31,6 +31,7 @@ type Row = [name: string, item: Partial<ActionItem>, run: ActionRun | null, prim
 // Each row mirrors a precondition of src/compose/workitems/service.py.
 const TABLE: Row[] = [
   ['pending', { status: 'pending' }, null, ['start', 'Start'], ['start', 'edit', 'delete']],
+  ['queued', { status: 'queued' }, null, ['start', 'Start'], ['start', 'edit', 'delete']],
   ['started', { status: 'started', run_id: RUN }, run('running'), ['pause', 'Pause'], ['pause', 'abort']],
   ['started, run not loaded', { status: 'started', run_id: RUN }, null, ['pause', 'Pause'], ['pause', 'abort']],
   ['gate', { status: 'needs_attention', run_id: RUN, waiting_for: gate }, run('paused'), ['review', 'Review Plan'], ['abort']],

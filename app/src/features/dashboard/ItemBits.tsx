@@ -26,7 +26,7 @@ export const typeLabel = (t: WorkItem['type']) => (t === 'bug' ? 'Bug' : 'Featur
 /** Current step (mono) and the `n/N` bar. */
 export function StageCell({ item, className }: { item: WorkItem; className?: string }) {
   const p = item.progress
-  const step = item.current_step ?? (item.status === 'completed' ? 'done' : item.status === 'pending' ? 'queued' : '—')
+  const step = item.current_step ?? (item.status === 'completed' ? 'done' : item.status === 'queued' ? 'queued' : '—')
   return (
     <div className={cn('flex min-w-0 flex-col gap-1', className)}>
       <div className="flex items-baseline justify-between gap-2 font-mono text-xs">

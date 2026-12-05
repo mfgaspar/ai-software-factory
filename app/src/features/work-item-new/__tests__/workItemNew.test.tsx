@@ -144,7 +144,8 @@ describe('Create tab', () => {
         title: 'Wishlist',
         spec: 'Customers can save products',
         priority: 'P1',
-        start_mode: 'manual',
+        start_mode: 'auto',
+        queued: true,
         engine: 'auto',
         inputs: { with_checklist: true },
         start: false,
@@ -158,10 +159,20 @@ describe('Create tab', () => {
     const bodies = capture('post', '/repos/:repo/work-items', (b) => created(b))
     const { router } = renderApp(null, { route: NEW })
     await fillForm(user)
-    await user.click(screen.getByRole('radio', { name: /Start automatically/ }))
     await user.click(screen.getByRole('button', { name: 'Create & Start Run' }))
     await waitFor(() => expect(router.state.location.pathname).toBe(`/p/${REPO}/items/CB-42`))
-    expect(bodies[0]).toMatchObject({ start: true, start_mode: 'auto', type: 'feature' })
+    expect(bodies[0]).toMatchObject({ start: true, queued: false, start_mode: 'manual', type: 'feature' })
+  })
+
+  it('Just Create saves a pending item outside the queue', async () => {
+    const user = userEvent.setup()
+    const bodies = capture('post', '/repos/:repo/work-items', (b) => created(b))
+    const { router } = renderApp(null, { route: NEW })
+    await fillForm(user)
+    expect(screen.queryByText('Start mode')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Just Create' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/p/${REPO}`))
+    expect(bodies[0]).toMatchObject({ start: false, queued: false, start_mode: 'manual' })
   })
 
   it('a refused start toasts start_error and opens the item', async () => {
@@ -189,6 +200,7 @@ describe('Create tab', () => {
     expect(within(note).getByRole('link', { name: 'Repo settings' })).toHaveAttribute('href', `/p/${REPO}/settings`)
     expect(screen.getByRole('button', { name: 'Create & Start Run' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Create & Queue' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Just Create' })).toBeEnabled()
   })
 
   it('without the Member role the actions are disabled', async () => {
@@ -197,6 +209,7 @@ describe('Create tab', () => {
     renderApp(null, { route: NEW })
     await waitFor(() => expect(screen.getByRole('button', { name: 'Create & Queue' })).toBeDisabled())
     expect(screen.getByRole('button', { name: 'Create & Start Run' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Just Create' })).toBeDisabled()
   })
 })
 

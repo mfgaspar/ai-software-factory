@@ -2,7 +2,8 @@
 
 | Status            | When                                                                |
 |-------------------|---------------------------------------------------------------------|
-| ``pending``         | not started                                                       |
+| ``pending``         | not started, outside the queue                                    |
+| ``queued``          | not started, in the queue                                         |
 | ``started``         | run created or running                                            |
 | ``needs_attention`` | run waits for a person (gate, question, message), failed for any  |
 |                   | reason but unconverged (a restart included), or an auto start was |
@@ -27,9 +28,12 @@ from compose.tracking import views
 from compose.workflows.verification import verification_report
 from compose.workitems.models import WorkItem
 
-StatusName = Literal["pending", "started", "stopped", "needs_attention", "completed", "buggy"]
+StatusName = Literal[
+    "pending", "queued", "started", "stopped", "needs_attention", "completed", "buggy"
+]
 STATUSES: tuple[StatusName, ...] = (
     "pending",
+    "queued",
     "started",
     "stopped",
     "needs_attention",
@@ -58,7 +62,7 @@ def derive(db: Database, home: Home, item: WorkItem) -> Status:
     if run is None:
         if item.start_error:
             return Status("needs_attention", item.start_error)
-        return Status("pending")
+        return Status("queued" if item.queued else "pending")
     if run.status in (RunStatus.CREATED, RunStatus.RUNNING):
         return Status("started", run=run)
     if run.status is RunStatus.COMPLETED:

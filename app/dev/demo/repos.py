@@ -10,7 +10,8 @@ from pathlib import Path
 
 import yaml
 
-from demo.base import CORS
+from .base import CORS
+from .webhook_fixture import DEMO_WEBHOOK_HOST, DEMO_WEBHOOK_PORT
 
 CONSTITUTION = """\
 # Billing Engine Constitution
@@ -274,7 +275,24 @@ def make_repo(root: Path, commits: list[tuple[str, dict[str, str]]]) -> Path:
 def write_config(home: Path) -> None:
     config = {
         "defaults": {"engine": "fake"},
-        "server": {"name": "compose demo", "cors_origins": CORS},
+        "server": {
+            "name": "compose demo",
+            "cors_origins": CORS,
+            "backlog_hooks": [
+                {
+                    "id": "planning",
+                    "name": "Planning API",
+                    "url": f"http://{DEMO_WEBHOOK_HOST}:{DEMO_WEBHOOK_PORT}/api/issues",
+                    "items_path": "issues",
+                    "fields": {
+                        "source_key": "key",
+                        "title": "summary",
+                        "type": "kind",
+                        "spec": "description",
+                    },
+                }
+            ],
+        },
         "notifications": {"enabled": False},
     }
     (home / "config.yml").write_text(yaml.safe_dump(config, sort_keys=False))

@@ -8,7 +8,6 @@ import type {
   Engine,
   NewWorkItemBody,
   Priority,
-  StartMode,
   WorkflowSummary,
   WorkItem,
   WorkItemInputs,
@@ -21,8 +20,6 @@ import {
   Field,
   Input,
   Panel,
-  RadioGroup,
-  RadioGroupItem,
   Select,
   SelectContent,
   SelectItem,
@@ -40,7 +37,6 @@ import {
   NO_TEST_COMMAND,
   PIPELINE_INPUTS,
   PRIORITIES,
-  START_MODES,
   TYPE_META,
   type PipelineInput,
 } from './meta'
@@ -73,7 +69,6 @@ export function WorkItemForm({ repo, item }: WorkItemFormProps) {
   const [spec, setSpec] = useState(item?.spec ?? '')
   const [engine, setEngine] = useState<Engine>(item?.engine ?? 'auto')
   const [priority, setPriority] = useState<Priority>(item?.priority ?? 'P2')
-  const [startMode, setStartMode] = useState<StartMode>(item?.start_mode ?? 'manual')
   const [inputs, setInputs] = useState<WorkItemInputs>(item?.inputs ?? {})
   /** The project's workflow for a type (Project settings), else the built-in default. */
   const defaultFor = (t: WorkItemType) =>
@@ -82,7 +77,7 @@ export function WorkItemForm({ repo, item }: WorkItemFormProps) {
   const [chosen, setPicked] = useState<string | null | undefined>(item ? undefined : null)
   const picked = chosen !== undefined ? chosen : item && item.workflow !== defaultFor(item.type) ? item.workflow : null
   const [errors, setErrors] = useState<Errors>({})
-  const [pending, setPending] = useState<'queue' | 'start' | 'save' | null>(null)
+  const [pending, setPending] = useState<'create' | 'queue' | 'start' | 'save' | null>(null)
 
   const meta = TYPE_META[type]
   const typeDefault = defaultFor(type)
@@ -120,7 +115,7 @@ export function WorkItemForm({ repo, item }: WorkItemFormProps) {
       title: title.trim(),
       spec,
       priority,
-      start_mode: startMode,
+      ...(item ? { start_mode: item.start_mode } : {}),
       engine,
       ...(workflow !== typeDefault || item ? { workflow } : {}),
       ...(declared.length ? { inputs: sent } : {}),
@@ -129,18 +124,23 @@ export function WorkItemForm({ repo, item }: WorkItemFormProps) {
 
   const itemPath = (key: string) => projectPath(repo, `items/${encodeURIComponent(key)}`)
 
-  async function submit(start: boolean) {
+  async function submit(action: 'create' | 'queue' | 'start') {
     if (!validate()) return
-    setPending(start ? 'start' : 'queue')
+    setPending(action)
     try {
-      const created = await create.mutateAsync({ ...body(), start })
+      const created = await create.mutateAsync({
+        ...body(),
+        queued: action === 'queue',
+        start_mode: action === 'queue' ? 'auto' : 'manual',
+        start: action === 'start',
+      })
       if (created.start_error) {
         toast({ variant: 'error', title: `${created.key} created, but it didn't start`, description: created.start_error })
         navigate(itemPath(created.key))
         return
       }
       toast({ variant: 'success', title: `${created.key} created` })
-      navigate(start ? itemPath(created.key) : projectPath(repo) + range.search)
+      navigate(action === 'start' ? itemPath(created.key) : projectPath(repo) + range.search)
     } catch {
       // The mutation cache toasts the server's detail.
     } finally {
@@ -165,7 +165,7 @@ export function WorkItemForm({ repo, item }: WorkItemFormProps) {
   function onSubmit(e: FormEvent) {
     e.preventDefault()
     if (editing) void save()
-    else if (!startBlocked) void submit(true)
+    else if (!startBlocked) void submit('start')
   }
 
   const uid = useId()
@@ -278,21 +278,6 @@ export function WorkItemForm({ repo, item }: WorkItemFormProps) {
             </Select>
           </Field>
 
-          <fieldset className="flex flex-col gap-2">
-            <legend id={`start-${uid}`} className="mb-2 font-mono text-xs font-semibold text-ink">
-              Start mode
-            </legend>
-            <RadioGroup
-              aria-labelledby={`start-${uid}`}
-              value={startMode}
-              onValueChange={(v) => setStartMode(v as StartMode)}
-            >
-              {START_MODES.map((m) => (
-                <RadioGroupItem key={m.value} value={m.value} label={m.label} description={m.description} />
-              ))}
-            </RadioGroup>
-          </fieldset>
-
           <fieldset className="flex flex-col gap-3 border-t border-line pt-4">
             <legend className="sr-only">Pipeline inputs</legend>
             <p aria-hidden className="font-mono text-xs font-semibold text-ink">
@@ -328,9 +313,19 @@ export function WorkItemForm({ repo, item }: WorkItemFormProps) {
             <Tip content={access.allowed ? undefined : (access.reason ?? undefined)}>
               <Button
                 variant="secondary"
+                loading={pending === 'create'}
+                disabled={!access.allowed || busy}
+                onClick={() => void submit('create')}
+              >
+                Just Create
+              </Button>
+            </Tip>
+            <Tip content={access.allowed ? undefined : (access.reason ?? undefined)}>
+              <Button
+                variant="secondary"
                 loading={pending === 'queue'}
                 disabled={!access.allowed || busy}
-                onClick={() => void submit(false)}
+                onClick={() => void submit('queue')}
               >
                 Create &amp; Queue
               </Button>

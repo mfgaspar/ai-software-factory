@@ -1,14 +1,14 @@
 from __future__ import annotations
 
-from contextlib import contextmanager
 from collections.abc import Iterator
+from contextlib import contextmanager
+from http.server import ThreadingHTTPServer
 from pathlib import Path
 from threading import Thread
 
 import httpx
 import pytest
 import yaml
-from http.server import ThreadingHTTPServer
 
 from app.dev.demo.repos import write_config
 from app.dev.demo.webhook_fixture import create_fixture_server

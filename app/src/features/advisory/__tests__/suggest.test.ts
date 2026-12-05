@@ -198,8 +198,8 @@ const TABLE: Row[] = [
     4,
   ],
   [
-    'pending auto',
-    { status: 'pending', start_mode: 'auto' },
+    'queued auto',
+    { status: 'queued', start_mode: 'auto' },
     member,
     'queued',
     false,

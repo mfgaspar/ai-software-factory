@@ -53,10 +53,10 @@ export function pausedHeadline(item: WorkItem): string {
 /** Name the situation, or null when nobody needs to act. Order matters: first match wins. */
 function shapeOf(item: WorkItem): Shape | null {
   if (notStarted(item)) {
-    if (item.status === 'pending')
-      return item.start_mode === 'auto'
-        ? { situation: 'queued', headline: "Queued: starts when there's capacity", tour: null, rank: 4 }
-        : { situation: 'pending', headline: 'Not started yet. Start it', tour: 'pending', rank: 4 }
+    if (item.status === 'queued' && item.start_mode === 'auto')
+      return { situation: 'queued', headline: "Queued: starts when there's capacity", tour: null, rank: 4 }
+    if (item.status === 'pending' || item.status === 'queued')
+      return { situation: 'pending', headline: 'Not started yet. Start it', tour: 'pending', rank: 4 }
     return {
       situation: 'refused',
       headline: `It couldn't start: ${startError(item)}. Start it again`,

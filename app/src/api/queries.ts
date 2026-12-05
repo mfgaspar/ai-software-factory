@@ -418,6 +418,13 @@ export function useSetWorkItemArchived(repo: string) {
   )
 }
 
+export function useRemoveWorkItemFromQueue(repo: string) {
+  return useApiMutation((api, key: string) => api.post<WorkItem>(`${itemPath(repo, key)}/remove-from-queue`), {
+    errorTitle: "Couldn't remove it from the queue",
+    invalidate: (s, key) => itemKeys(s, repo, key),
+  })
+}
+
 export function useAbortWorkItem(repo: string) {
   return useApiMutation(
     (api, v: { key: string } & AbortBody) => api.post<WorkItem>(`${itemPath(repo, v.key)}/abort`, { reason: v.reason }),

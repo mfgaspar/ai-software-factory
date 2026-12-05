@@ -14,7 +14,7 @@ type SortKey = 'title' | 'type' | 'status' | 'stage' | 'cost' | 'diff'
 type SortState = { key: SortKey; direction: 'asc' | 'desc' }
 
 const stageLabel = (item: WorkItem) =>
-  item.current_step ?? (item.status === 'completed' ? 'done' : item.status === 'pending' ? 'queued' : '—')
+  item.current_step ?? (item.status === 'completed' ? 'done' : item.status === 'queued' ? 'queued' : '—')
 
 function compareItems(a: WorkItem, b: WorkItem, key: SortKey) {
   switch (key) {
@@ -70,11 +70,16 @@ export function QueueTable({
     )
   }
   const sortableHeader = (key: SortKey, label: string, className?: string) => (
-    <Th aria-sort={sort?.key === key ? (sort.direction === 'asc' ? 'ascending' : 'descending') : undefined} className={className}>
+    <Th
+      aria-sort={sort?.key === key ? (sort.direction === 'asc' ? 'ascending' : 'descending') : undefined}
+      className={`p-0 ${className ?? ''}`}
+    >
       <button
         type="button"
         onClick={() => changeSort(key)}
-        className="inline-flex items-center gap-1 text-left hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+        className={`flex w-full items-center gap-1 px-3 py-2.5 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink ${
+          key === 'cost' ? 'justify-end text-right' : 'text-left'
+        }`}
       >
         {label}
         {sort?.key === key && <span aria-hidden="true">{sort.direction === 'asc' ? '↑' : '↓'}</span>}
@@ -94,7 +99,7 @@ export function QueueTable({
           {sortableHeader('type', 'Type', 'hidden 2xl:table-cell')}
           {sortableHeader('status', 'Status')}
           {sortableHeader('stage', 'Workflow Stage', 'w-44')}
-          {sortableHeader('cost', 'Est. Cost', 'text-right [&>button]:ml-auto')}
+          {sortableHeader('cost', 'Est. Cost', 'text-right')}
           {sortableHeader('diff', 'Diff', 'hidden 2xl:table-cell')}
           <Th className="text-right">Action</Th>
         </tr>

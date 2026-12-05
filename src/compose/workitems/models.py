@@ -35,6 +35,7 @@ class WorkItem(Record):
     spec: str
     priority: Priority = "P2"
     start_mode: StartMode = "manual"
+    queued: bool = False
     engine: EngineName = "auto"
     workflow: str = ""  # the workflow it runs; blank: its type's default
     inputs: dict[str, bool] = Field(default_factory=dict)

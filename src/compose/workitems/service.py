@@ -155,6 +155,7 @@ def create(
     spec: str,
     priority: str = "P2",
     start_mode: str = "manual",
+    queued: bool | None = None,
     engine: str = "auto",
     workflow: str | None = None,
     inputs: dict[str, Any] | None = None,
@@ -172,6 +173,7 @@ def create(
         "spec": spec,
         "priority": priority,
         "start_mode": start_mode,
+        "queued": start_mode == "auto" if queued is None else queued,
         "engine": engine,
         "workflow": workflow or default_workflow(db, repo.id, type),
         "inputs": dict(inputs or {}),
@@ -202,9 +204,11 @@ def archive(db: Database, home: Home, item: WorkItem) -> WorkItem:
         raise WorkItemError(f"{item.id} was deleted")
     if current.archived:
         raise WorkItemError(f"{item.id} is already archived")
-    if status.derive(db, home, current).status not in ("pending", "stopped"):
+    if status.derive(db, home, current).status not in ("pending", "queued", "stopped"):
         raise WorkItemError(f"{item.id} must be pending or stopped to archive")
-    if not _write(db, item.id, {"archived": 1, "updated_at": format_ts(utcnow())}, run_ids=current.run_ids):
+    if not _write(
+        db, item.id, {"archived": 1, "updated_at": format_ts(utcnow())}, run_ids=current.run_ids
+    ):
         raise WorkItemError(f"{item.id} changed while archiving")
     current.archived = True
     return current
@@ -216,9 +220,31 @@ def unarchive(db: Database, item: WorkItem) -> WorkItem:
         raise WorkItemError(f"{item.id} was deleted")
     if not current.archived:
         raise WorkItemError(f"{item.id} is not archived")
-    if not _write(db, item.id, {"archived": 0, "updated_at": format_ts(utcnow())}, run_ids=current.run_ids):
+    if not _write(
+        db, item.id, {"archived": 0, "updated_at": format_ts(utcnow())}, run_ids=current.run_ids
+    ):
         raise WorkItemError(f"{item.id} changed while unarchiving")
     current.archived = False
+    return current
+
+
+def remove_from_queue(db: Database, item: WorkItem) -> WorkItem:
+    """Keep an unstarted queued item, but prevent its automatic start."""
+    current = get(db, item.id)
+    if current is None:
+        raise WorkItemError(f"{item.id} was deleted")
+    if current.archived or not current.queued or current.run_ids or current.start_error:
+        raise WorkItemError(f"{item.id} is not an active queued item")
+    changed = db.execute(
+        f"UPDATE {WorkItem.TABLE} SET queued = 0, start_mode = 'manual', updated_at = ? "
+        "WHERE id = ? AND queued = 1 AND archived = 0 AND run_ids_json = '[]' "
+        "AND start_error IS NULL",
+        (format_ts(utcnow()), item.id),
+    )
+    if changed.rowcount != 1:
+        raise WorkItemError(f"{item.id} changed while removing it from the queue")
+    current.queued = False
+    current.start_mode = "manual"
     return current
 
 

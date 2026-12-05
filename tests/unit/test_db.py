@@ -36,16 +36,39 @@ def _tables(db: Database) -> set[str]:
 
 def test_migrate_creates_schema(db: Database) -> None:
     assert _tables(db) == EXPECTED_TABLES
-    assert db.schema_version() == 11
+    assert db.schema_version() == 12
 
 
 def test_migrate_is_idempotent(db: Database, home: Home) -> None:
-    assert db.migrate() == 11
+    assert db.migrate() == 12
     again = open_database(home)
-    assert again.migrate() == 11
+    assert again.migrate() == 12
     count = again.execute("SELECT COUNT(*) FROM schema_migrations").fetchone()[0]
-    assert count == 11
+    assert count == 12
     again.close()
+
+
+def test_migration_keeps_existing_unstarted_items_queued(tmp_path: Path) -> None:
+    db = SqliteDatabase(tmp_path / "old.db")
+    db.schema_version()
+    for version, name, sql in db._migrations():
+        if version == 12:
+            break
+        for statement in _statements(sql):
+            db.execute(statement)
+        db.execute(
+            "INSERT INTO schema_migrations (version, name, applied_at) VALUES (?, ?, 'now')",
+            (version, name),
+        )
+    db.execute("INSERT INTO repos (id, name, path, created_at) VALUES ('r', 'r', '/r', 'now')")
+    db.execute(
+        "INSERT INTO work_items "
+        "(id, number, repo_id, type, title, spec, created_by, created_at, updated_at) "
+        "VALUES ('CB-1', 1, 'r', 'feature', 'Old item', 'Build it', 'Ana', 'now', 'now')"
+    )
+    assert db.migrate() == 12
+    assert db.execute("SELECT queued FROM work_items WHERE id = 'CB-1'").fetchone()[0] == 1
+    db.close()
 
 
 def test_run_restored_from_lineage_round_trips(db: Database) -> None:

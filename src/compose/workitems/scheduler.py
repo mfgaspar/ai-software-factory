@@ -100,12 +100,22 @@ def slot_holders(db: Database, *statuses: RunStatus) -> list[Run]:
 
 def _waiting(item: WorkItem) -> bool:
     """Whether the scheduler may start the item: auto, never started, no refused start."""
-    return item.start_mode == "auto" and not item.archived and not item.run_ids and item.start_error is None
+    return (
+        item.start_mode == "auto"
+        and item.queued
+        and not item.archived
+        and not item.run_ids
+        and item.start_error is None
+    )
 
 
 def candidates(db: Database) -> list[WorkItem]:
     """Items the scheduler may start, in the order it starts them: priority, then age."""
-    found = store.select(db, WorkItem, "start_mode = ? AND start_error IS NULL AND archived = 0", ("auto",))
+    found = store.select(
+        db, WorkItem,
+        "start_mode = ? AND queued = 1 AND start_error IS NULL AND archived = 0",
+        ("auto",),
+    )
     return sorted(
         (item for item in found if _waiting(item)),
         key=lambda item: (item.priority, item.created_at, item.number),

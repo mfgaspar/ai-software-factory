@@ -32,7 +32,8 @@ it prints a table of keys and states, then `Ready`.
 ## What it sets up
 
 - `config.yml`: `defaults.engine: fake`, `server.cors_origins` for `http://localhost:5173`,
-  `http://127.0.0.1:5173` and `http://localhost:4173` (Vite dev and preview), notifications off.
+  `http://127.0.0.1:5173` and `http://localhost:4173` (Vite dev and preview), notifications off,
+  and the local Planning API REST webhook.
   No `auth.issuer`, so there is no sign-in: every request acts as `local`, an Admin
   (`GET /server` says `auth.enabled: false`).
 - Two git repos in `<home>/demo-repos/`, registered as projects:
@@ -47,6 +48,12 @@ it prints a table of keys and states, then `Ready`.
   `ana.silva@example.com` (Tech lead) and `rui.costa@example.com` (Member);
   `ana.silva@example.com` is Superuser of `payments-api`.
 - The fake engine is registered as `fake`, `claude` and `copilot`.
+
+The `Planning API` webhook is a deterministic local fixture at
+`http://127.0.0.1:8766/api/issues`. The demo server starts it alongside the Compose API; it
+returns `PLN-1` (feature) and `PLN-2` (bug) for the import flow. `--seed-only` creates the
+provider configuration but does not start the fixture. The fixture port must be available when
+running the server.
 
 ## Seeded work items
 

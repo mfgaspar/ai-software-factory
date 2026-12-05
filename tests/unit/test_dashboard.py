@@ -11,13 +11,13 @@ import pytest
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
+from app.dev.demo.webhook_fixture import create_fixture_server
 from compose.access import audit
 from compose.core import store
 from compose.core.config import SAMPLE_DATA_ENV, BacklogHook
 from compose.core.db import utcnow
 from compose.core.models import Run, StepExec
-from compose.workitems import backlog_hooks, samples
-from app.dev.demo.webhook_fixture import create_fixture_server
+from compose.workitems import samples
 from tests.unit.oidc_helpers import FakeIssuer
 from tests.unit.test_api_access import db_of, grant, ok, uid
 from tests.unit.test_api_work_items import (  # noqa: F401  (fixtures)
@@ -33,7 +33,9 @@ from tests.unit.test_api_work_items import (  # noqa: F401  (fixtures)
     status_of,
 )
 
-STATUS_NAMES = {"pending", "started", "stopped", "needs_attention", "completed", "buggy", "archived"}
+STATUS_NAMES = {
+    "pending", "queued", "started", "stopped", "needs_attention", "completed", "buggy", "archived",
+}
 
 
 def test_backlog_web_hook_allows_http_only_for_loopback() -> None:
@@ -219,7 +221,7 @@ def test_rest_web_hook_lists_fetches_and_imports_features_and_bugs(
                 headers=admin,
             ),
             201,
-        ),
+        )
         assert [(item["source"], item["source_key"], item["type"]) for item in made] == [
             ("rest", "PLN-1", "feature"),
             ("rest", "PLN-2", "bug"),

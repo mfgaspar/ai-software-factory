@@ -233,10 +233,13 @@ describe('DashboardScreen (desktop)', () => {
     expect(all).toHaveAttribute('aria-pressed', 'false')
     await waitFor(() => expect(all).toHaveTextContent(String(fixtures.workItems.length)))
 
+    await user.click(statusButton('Archived'))
+    expect(new URLSearchParams(router.state.location.search).get('archived')).toBe('1')
     await user.click(all)
     expect(all).toHaveAttribute('aria-pressed', 'true')
     expect(new URLSearchParams(router.state.location.search).getAll('status')).toEqual([
       'pending',
+      'queued',
       'started',
       'stopped',
       'needs_attention',
@@ -244,6 +247,12 @@ describe('DashboardScreen (desktop)', () => {
       'buggy',
     ])
 
+    await user.click(all)
+    expect(all).toHaveAttribute('aria-pressed', 'false')
+    expect(new URLSearchParams(router.state.location.search).getAll('status')).toEqual(['none'])
+    expect(new URLSearchParams(router.state.location.search).get('archived')).toBe('1')
+
+    await user.click(all)
     await user.click(statusButton('Pending'))
     expect(statusButton('All')).toHaveAttribute('aria-pressed', 'false')
     expect(new URLSearchParams(router.state.location.search).getAll('status')).not.toContain('pending')
@@ -313,6 +322,10 @@ describe('DashboardScreen (desktop)', () => {
     await user.click(statusButton('Completed'))
     const rowKeys = () => within(t).getAllByRole('row').slice(1).map((row) => row.getAttribute('data-key'))
     const column = (name: string) => within(t).getByRole('columnheader', { name, hidden: true })
+    const typeHeader = column('Type')
+    const typeSortButton = within(typeHeader).getByRole('button', { name: 'Type', hidden: true })
+    expect(typeHeader).toHaveClass('p-0')
+    expect(typeSortButton).toHaveClass('w-full', 'px-3', 'py-2.5')
     const sortBy = async (name: string) => user.click(within(column(name)).getByRole('button', { name, hidden: true }))
 
     expect(rowKeys()).toEqual(['CB-22', 'CB-21', 'CB-20', 'CB-19'])
@@ -329,9 +342,8 @@ describe('DashboardScreen (desktop)', () => {
     expect(column('Type')).not.toHaveAttribute('aria-sort')
 
     await sortBy('Workflow Stage')
-    expect(rowKeys()).toEqual(['CB-20', 'CB-19', 'CB-22', 'CB-21'])
+    expect(rowKeys()).toEqual(['CB-22', 'CB-20', 'CB-19', 'CB-21'])
     expect(column('Workflow Stage')).toHaveAttribute('aria-sort', 'ascending')
-    expect(within(t).getByText('queued')).toBeInTheDocument()
     expect(within(t).getByText('done')).toBeInTheDocument()
 
     await sortBy('Est. Cost')
@@ -367,6 +379,21 @@ describe('DashboardScreen (desktop)', () => {
     await user.click(await within(await table()).findByRole('button', { name: 'Start CB-22' }))
     await waitFor(() => expect(calls).toContainEqual(expect.objectContaining({ path: 'CB-22/start' })))
     expect(await screen.findByText('CB-22 started')).toBeInTheDocument()
+  })
+
+  it('removes a queued item without deleting or starting it', async () => {
+    const queued = { ...fixtures.workItems.find((item) => item.key === 'CB-22')!, status: 'queued', queued: true }
+    server.use(
+      http.get(`${DEMO_URL}/repos/:repo/work-items`, () => HttpResponse.json([queued])),
+    )
+    const calls = capturePosts()
+    const user = userEvent.setup()
+    render()
+    const t = await table()
+    await user.click(await within(t).findByRole('button', { name: 'More actions for CB-22' }))
+    await user.click(screen.getByRole('menuitem', { name: 'Remove from Queue' }))
+    await waitFor(() => expect(calls).toContainEqual({ path: 'CB-22/remove-from-queue', body: {} }))
+    expect(await screen.findByText('CB-22 removed from queue')).toBeInTheDocument()
   })
 
   it('Review Plan opens the gate modal and Approve sends the choice and note', async () => {
@@ -555,7 +582,7 @@ describe('DashboardScreen (mobile)', () => {
     const user = userEvent.setup()
     const { router } = render()
     const strip = await kpis()
-    expect(within(strip).getAllByRole('button')).toHaveLength(7)
+    expect(within(strip).getAllByRole('button')).toHaveLength(8)
     const all = statusButton('All')
     expect(all).toHaveAttribute('aria-pressed', 'false')
     const needsAttention = within(strip).getByRole('button', { name: /^Needs Attention/ })

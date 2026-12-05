@@ -4,6 +4,7 @@ import { StatusBadge, WORK_ITEM_STATUSES, statusLabel } from '../StatusBadge'
 describe('StatusBadge', () => {
   it.each([
     ['pending', 'Pending'],
+    ['queued', 'Queued'],
     ['started', 'Started'],
     ['stopped', 'Stopped'],
     ['needs_attention', 'Needs Attention'],
@@ -14,9 +15,10 @@ describe('StatusBadge', () => {
     expect(screen.getByText(label)).toBeInTheDocument()
   })
 
-  it('lists the six statuses in dashboard order', () => {
+  it('lists the seven statuses in dashboard order', () => {
     expect(WORK_ITEM_STATUSES.map(statusLabel)).toEqual([
       'Pending',
+      'Queued',
       'Started',
       'Stopped',
       'Needs Attention',

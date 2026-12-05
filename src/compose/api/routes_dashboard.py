@@ -146,7 +146,7 @@ def import_items(repo: str, body: Import, server: S, p: P) -> list[dict[str, Any
         service.create(
             server.db, found, by=p.name, type=available[k]["type"], title=available[k]["title"],
             spec=available[k]["spec"], engine=available[k]["engine"],
-            start_mode=body.start_mode,
+            start_mode=body.start_mode, queued=True,
             source=body.provider if _sample_provider(body.provider) is not None else "rest",
             source_key=k,
         )

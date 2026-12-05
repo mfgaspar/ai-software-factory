@@ -268,8 +268,9 @@ export const DOC_TOPICS: DocumentationTopic[] = [
             <li>From a project dashboard, choose New / Import and select Create.</li>
             <li>Choose Feature or Bug, then enter a title and a specification or acceptance criteria. These two fields are required.</li>
             <li>Review the selected workflow. It defaults to the project's workflow for that item type.</li>
-            <li>Choose an engine, priority, start mode, and any inputs offered by the workflow.</li>
-            <li>Choose Create &amp; Queue to leave the item pending, or Create &amp; Start Run to start it immediately.</li>
+            <li>Choose an engine, priority, and any inputs offered by the workflow.</li>
+            <li>Choose Just Create to save it as Pending without queuing or running it, Create &amp; Queue to schedule it when capacity is free, or Create &amp; Start Run to start it immediately.</li>
+            <li>Use Remove from Queue on a queued item to keep it Pending without scheduling it.</li>
           </Steps>
         </Section>
         <Section title="Import backlog issues">

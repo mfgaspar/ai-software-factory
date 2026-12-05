@@ -177,6 +177,33 @@ def test_filter_by_status(client: TestClient, repo: str, admin: dict[str, str]) 
     assert client.get(BASE, params={"status": "bogus"}, headers=admin).status_code == 422
 
 
+def test_queue_and_remove_preserves_item_and_blocks_auto_start(
+    client: TestClient, repo: str, admin: dict[str, str]
+) -> None:
+    pending = ok(client.post(BASE, json={**NEW, "queued": False}, headers=admin), 201)
+    queued = ok(client.post(BASE, json={**NEW, "queued": True}, headers=admin), 201)
+    assert (pending["status"], queued["status"]) == ("pending", "queued")
+    queued_items = ok(client.get(BASE, params={"status": "queued"}, headers=admin))
+    assert [i["key"] for i in queued_items] == ["CB-2"]
+    removed = ok(client.post(f"{BASE}/CB-2/remove-from-queue", headers=admin))
+    assert removed["status"] == "pending" and removed["queued"] is False
+    assert removed["start_mode"] == "manual" and removed["run_ids"] == []
+    assert client.post(f"{BASE}/CB-2/remove-from-queue", headers=admin).status_code == 409
+    assert ok(client.get(f"{BASE}/CB-2", headers=admin))["title"] == NEW["title"]
+    actions = audit.query(db_of(client), repo_ids=None, action="work_item_remove_from_queue")
+    assert actions[0].work_item_id == "CB-2"
+
+
+def test_remove_from_queue_refuses_started_and_archived(
+    client: TestClient, repo: str, admin: dict[str, str]
+) -> None:
+    ok(client.post(BASE, json={**NEW, "queued": True}, headers=admin), 201)
+    ok(client.post(f"{BASE}/CB-1/archive", headers=admin))
+    assert client.post(f"{BASE}/CB-1/remove-from-queue", headers=admin).status_code == 409
+    ok(client.post(BASE, json={**NEW, "queued": True, "start": True}, headers=admin), 201)
+    assert client.post(f"{BASE}/CB-2/remove-from-queue", headers=admin).status_code == 409
+
+
 def test_archive_pending_preserves_status_and_blocks_work_until_unarchived(
     client: TestClient, repo: str, admin: dict[str, str]
 ) -> None:
@@ -191,7 +218,8 @@ def test_archive_pending_preserves_status_and_blocks_work_until_unarchived(
     restored = ok(client.post(f"{BASE}/CB-1/unarchive", headers=admin))
     assert restored["archived"] is False and restored["status"] == "pending"
     assert client.post(f"{BASE}/CB-1/unarchive", headers=admin).status_code == 409
-    assert [r.action for r in audit.query(db_of(client), repo_ids=None, work_item_id="CB-1")][:2] == [
+    actions = audit.query(db_of(client), repo_ids=None, work_item_id="CB-1")
+    assert [r.action for r in actions][:2] == [
         "work_item_unarchive", "work_item_archive",
     ]
 
@@ -396,7 +424,7 @@ def test_item_changes_run_on_the_event_loop() -> None:
         r for r in routes_work_items.router.routes
         if isinstance(r, APIRoute) and r.methods - {"GET"}
     ]  # fmt: skip
-    assert len(changing) == 11
+    assert len(changing) == 12
     assert [r.name for r in changing if not inspect.iscoroutinefunction(r.endpoint)] == []
 
 

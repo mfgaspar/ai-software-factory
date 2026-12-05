@@ -5,6 +5,7 @@ import type { Access } from '@/api/access'
 import { useCan } from '@/api/access'
 import {
   usePauseWorkItem,
+  useRemoveWorkItemFromQueue,
   useResumeWorkItem,
   useRetryWorkItem,
   useSetWorkItemArchived,
@@ -42,6 +43,8 @@ interface ActionsContextValue {
   pending(key: string): WorkItemVerb | null
   setArchived(item: WorkItem, archived: boolean): void
   archiving(key: string): boolean
+  removeFromQueue(item: WorkItem): void
+  removing(key: string): boolean
   open(kind: 'gate' | 'abort' | 'delete', item: WorkItem, from?: HTMLElement | null): void
 }
 
@@ -61,6 +64,7 @@ export function ItemActionsProvider({ repo, children }: { repo: string; children
   const pause = usePauseWorkItem(repo)
   const resume = useResumeWorkItem(repo)
   const retry = useRetryWorkItem(repo)
+  const { mutate: mutateRemove, isPending: removePending, variables: removeVariables } = useRemoveWorkItemFromQueue(repo)
   const { mutate: mutateArchive, isPending: archivePending, variables: archiveVariables } = useSetWorkItemArchived(repo)
   const [dialog, setDialog] = useState<Dialogs>(null)
   const returnFocus = useRef<HTMLElement | null>(null)
@@ -99,6 +103,13 @@ export function ItemActionsProvider({ repo, children }: { repo: string; children
     (key: string) => archivePending && archiveVariables?.key === key,
     [archivePending, archiveVariables],
   )
+  const removeFromQueue = useCallback(
+    (item: WorkItem) => mutateRemove(item.key, {
+      onSuccess: () => toast({ title: `${item.key} removed from queue`, variant: 'success' }),
+    }),
+    [mutateRemove],
+  )
+  const removing = useCallback((key: string) => removePending && removeVariables === key, [removePending, removeVariables])
 
   const open = useCallback((kind: 'gate' | 'abort' | 'delete', item: WorkItem, from?: HTMLElement | null) => {
     returnFocus.current = from ?? null
@@ -123,9 +134,11 @@ export function ItemActionsProvider({ repo, children }: { repo: string; children
       pending,
       setArchived,
       archiving,
+      removeFromQueue,
+      removing,
       open,
     }),
-    [repo, can, range.search, run, pending, setArchived, archiving, open],
+    [repo, can, range.search, run, pending, setArchived, archiving, removeFromQueue, removing, open],
   )
 
   return (
@@ -221,7 +234,7 @@ export function PrimaryActionButton({
 
 /** "More actions for CB-n": Inspect; Edit and Delete before it has a run; Abort… while it can stop. */
 export function RowMenu({ item }: { item: WorkItem }) {
-  const { work, itemHref, setArchived, open } = useActions()
+  const { work, itemHref, setArchived, removeFromQueue, removing, open } = useActions()
   const navigate = useNavigate()
   const trigger = useRef<HTMLButtonElement>(null)
   const actions = itemActions(item)
@@ -242,6 +255,11 @@ export function RowMenu({ item }: { item: WorkItem }) {
             Edit
           </DropdownMenuItem>
         )}
+        {item.status === 'queued' && !item.archived && (
+          <DropdownMenuItem disabled={gated || removing(item.key)} onSelect={() => removeFromQueue(item)}>
+            Remove from Queue
+          </DropdownMenuItem>
+        )}
         {(editable || abortable) && <DropdownMenuSeparator />}
         {actions.delete && (
           <DropdownMenuItem variant="danger" disabled={gated} onSelect={() => open('delete', item, trigger.current)}>
@@ -253,7 +271,7 @@ export function RowMenu({ item }: { item: WorkItem }) {
             Abort…
           </DropdownMenuItem>
         )}
-        {!item.archived && (item.status === 'pending' || item.status === 'stopped') && (
+        {!item.archived && (item.status === 'pending' || item.status === 'queued' || item.status === 'stopped') && (
           <DropdownMenuItem disabled={gated} onSelect={() => setArchived(item, true)}>
             Archive
           </DropdownMenuItem>

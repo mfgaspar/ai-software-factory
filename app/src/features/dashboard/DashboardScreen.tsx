@@ -65,6 +65,7 @@ export function DashboardScreen() {
       enabled,
       enabled ? advisory.lists.forYou.map((row) => row.item.status) : [],
     )
+  const toggleAllStatuses = () => filters.setStatuses(allStatusesSelected ? [] : WORK_ITEM_STATUSES)
   const actionNeededLabel = `Action needed (${advisory.loading ? '…' : advisory.lists.forYou.length})`
 
   const empty =
@@ -139,7 +140,7 @@ export function DashboardScreen() {
             <AllStatusToggle
               count={allCount}
               active={allStatusesSelected}
-              onClick={() => filters.setStatuses(WORK_ITEM_STATUSES)}
+              onClick={toggleAllStatuses}
             />
             <KpiStrip
               counts={counts}
@@ -168,7 +169,7 @@ export function DashboardScreen() {
                     <AllStatusToggle
                       count={allCount}
                       active={allStatusesSelected}
-                      onClick={() => filters.setStatuses(WORK_ITEM_STATUSES)}
+                      onClick={toggleAllStatuses}
                     />
                     <ToggleGroupPrimitive.Root
                       type="multiple"

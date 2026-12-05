@@ -189,7 +189,7 @@ def test_create_rejects_blank_spec(env: Env) -> None:
 def test_status_pending_before_start(env: Env) -> None:
     item = _item(env, start_mode="auto")
     got = _status(env, item)
-    assert (got.status, got.reason, got.waiting_for, got.run) == ("pending", None, None, None)
+    assert (got.status, got.reason, got.waiting_for, got.run) == ("queued", None, None, None)
 
 
 def test_status_needs_attention_after_refused_auto_start(env: Env) -> None:

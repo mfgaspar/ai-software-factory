@@ -66,7 +66,7 @@ const failed = (key: string, updated_at: string) =>
 const paused = (key: string, updated_at: string) =>
   makeItem({ key, updated_at, status: 'stopped', run_id: 'r', run_status: 'paused', reason: 'paused by ana' })
 const pending = (key: string) => makeItem({ key, status: 'pending', start_mode: 'manual' })
-const queued = (key: string) => makeItem({ key, status: 'pending', start_mode: 'auto' })
+const queued = (key: string) => makeItem({ key, status: 'queued', queued: true, start_mode: 'auto' })
 
 describe('groupSuggestions', () => {
   it('orders Action needed rows by rank, then the longest wait first', () => {

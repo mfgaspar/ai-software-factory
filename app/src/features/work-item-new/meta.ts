@@ -19,7 +19,7 @@ export const PRIORITIES: { value: Priority; label: string }[] = [
 ]
 
 export const START_MODES: { value: StartMode; label: string; description: string }[] = [
-  { value: 'manual', label: 'Manual', description: 'Stays Pending until someone starts it.' },
+  { value: 'manual', label: 'Manual', description: 'Waits for a person to start it.' },
   {
     value: 'auto',
     label: 'Start automatically when capacity frees up',

@@ -97,7 +97,7 @@ async def test_tick_starts_auto_items_up_to_capacity(env: Env, server: Server) -
     started = await sched.tick()
     assert started == [items[0].id, items[1].id]
     assert scheduling.slots_in_use(env.db) == 2
-    assert [_status(env, i.id) for i in items] == ["started", "started", "pending"]
+    assert [_status(env, i.id) for i in items] == ["started", "started", "queued"]
     assert await sched.tick() == []  # full
 
     entries = audit.query(env.db, repo_ids=None, action="work_item_start", limit=10)
@@ -123,6 +123,14 @@ async def test_manual_items_not_started(env: Env, server: Server) -> None:
     assert await Scheduler(server).tick() == []
     assert _fresh(env, manual.id).run_ids == []
     assert _status(env, manual.id) == "pending"
+
+
+async def test_unqueued_auto_item_never_starts(env: Env, server: Server) -> None:
+    _install(env, QUICK)
+    item = _item(env, queued=False)
+    assert scheduling.candidates(env.db) == []
+    assert await Scheduler(server).tick() == []
+    assert _status(env, item.id) == "pending"
 
 
 async def test_archived_auto_pending_waits_until_unarchived(env: Env, server: Server) -> None:
@@ -207,7 +215,7 @@ async def test_refused_start_marks_needs_attention_and_skips(env: Env, server: S
     assert await sched.tick() == []  # not tried again until a person acts
 
     service.edit(env.db, refused, title="Crash on save")  # editing clears the refusal
-    assert _status(env, bug.id) == "pending"
+    assert _status(env, bug.id) == "queued"
 
 
 async def test_wake_ticks_and_a_run_ending_wakes_it(env: Env, server: Server) -> None:

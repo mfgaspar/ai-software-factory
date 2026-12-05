@@ -165,7 +165,7 @@ item's key, and the run's id when there is one.
 | method and path | body | what it does |
 |---|---|---|
 | `GET ""?status=&type=&q=` | | items, newest first; `q` matches the key or the title (any case) |
-| `POST ""` | `{type, title, spec, priority?, start_mode?, engine?, workflow?, inputs?, start?}` | create (201); `start: true` also starts it |
+| `POST ""` | `{type, title, spec, priority?, start_mode?, queued?, engine?, workflow?, inputs?, start?}` | create (201); `queued: true` adds it to the queue; `start: true` also starts it |
 | `GET /{item}` | | the item plus `audit`, its audit entries newest first |
 | `PATCH /{item}` | any of the create fields | edit a pending item |
 | `DELETE /{item}` | | delete a pending item |
@@ -173,13 +173,15 @@ item's key, and the run's id when there is one.
 | `POST /{item}/pause` · `/resume` | | pause at the end of the current step · continue a run a person paused |
 | `POST /{item}/retry` | | buggy: a new run on the item's feature of `<workflow>-retry` when the repo has that workflow (`automated-retry`, `bugfix-retry`), else of the item's workflow again; failed otherwise (a restart included): resume from the failed step |
 | `POST /{item}/abort` | `{reason}` | abort; a blank reason is 422 |
-| `POST /{item}/archive` · `/unarchive` | | archive a pending or stopped item · restore its original status; archived items must be unarchived before editing, deleting, starting or resuming |
+| `POST /{item}/archive` · `/unarchive` | | archive a pending, queued or stopped item · restore its original status; archived items must be unarchived before editing, deleting, starting or resuming |
+| `POST /{item}/remove-from-queue` | | take an unstarted queued item out of the queue, leaving it pending and manually startable; 409 if no longer queued |
 | `POST /{item}/gate` | `{choice, note?}` | answer the gate its run waits at; `note` goes in the audit detail |
 | `GET /{item}/files` | | the files the item changed: `{branch, base, source, files: [{path, old_path, status, added, removed}], totals}`. Its branch against where the branch started (the oldest entry of its reflog, else its merge base with the default branch), read from its worktree while it has one (`source: "worktree"`, uncommitted edits and new files included), else from the branch's last commit (`"branch"`); `status` is git's letter (`A`, `M`, `D`, `R`…), `added`/`removed` null for a binary file; no files and `source: null` before the first run |
 | `GET /{item}/files/content?path=` | | one of those files: `{path, source, size, binary, truncated, text}`, UTF-8 text cut at 512 KB (`truncated`), no text for a binary file; a deleted file as it was at the base (`source: "base"`). 422 for a path outside the project or in `.git`, 404 for no such file |
 
 Fields: `priority` is `P0`, `P1` or `P2` (default `P2`); `start_mode` is `manual` (default) or
-`auto`; `engine` is `auto` (default), `claude` or `copilot`; `workflow` is the workflow the
+`auto`; `queued` is independent of start mode (defaults to true for `auto`, false for `manual`).
+Only queued `auto` items start when capacity permits; `engine` is `auto` (default), `claude` or `copilot`; `workflow` is the workflow the
 item runs, one with `work_item: true` in `GET /repos/{repo}/workflows` (422 for any other),
 by default the repo's `feature_workflow` or `bug_workflow` setting (out of the box `automated`
 and `bugfix`; changing a pending item's `type` moves it to the new type's default unless it had
@@ -188,7 +190,7 @@ goes in the workflow's first required string input (`spec`, or `report` for `bug
 `inputs` holds the boolean `with_checklist`, passed when the workflow declares it (the
 `automated` workflow's `with_constitution` and `skip_clarify` are for `compose run`; switches
 stored on older items other than `with_checklist` are ignored). An item's body adds `key`,
-`label`, `status`, `archived` (a reversible visibility flag), `reason`, `waiting_for` (`{kind, step_id, role}`), `run_id` (the latest
+`label`, `status`, `queued`, `archived` (a reversible visibility flag), `reason`, `waiting_for` (`{kind, step_id, role}`), `run_id` (the latest
 run), `run_status` (that run's status: `created`, `running`, `paused`, `failed`, `completed` or
 `aborted`; null before the first run), `branch`, `current_step`, `progress` (`{step, of}`), `cost_usd` and `diff`
 (`{files, added, removed}`).
@@ -199,7 +201,8 @@ test command), the item stays pending and the 201 body carries `"start_error": "
 
 | status | when |
 |---|---|
-| `pending` | not started |
+| `pending` | not started and not queued |
+| `queued` | not started and queued |
 | `started` | its run is created or running |
 | `needs_attention` | the run waits at a gate, a question or a message; failed for any reason but unconverged (a server restart included: `reason` is "interrupted by a server restart"); or an automatic start was refused |
 | `stopped` | paused by a person, or aborted (`reason` says who and why) |
@@ -214,7 +217,7 @@ items by default and offers an Archived filter for finding and unarchiving them.
 Capacity (`GET`/`PUT /server/settings`; until an Admin sets it, `server.capacity` in
 `config.yml`, default 3) caps how many work item runs may be
 `created` or `running` at once; those are the slots in use. Paused runs (at a gate, a question
-or by a person) don't hold a slot. The scheduler starts unarchived `auto` items that are `pending`, by
+or by a person) don't hold a slot. The scheduler starts unarchived `auto` items that are `queued`, by
 priority (`P0` first) and then age, while a slot is free. It looks every 30 seconds, and at once
 when a run ends, an item is created, edited, unarchived, started or retried by hand, or capacity changes.
 Its starts are audited as `work_item_start` by `scheduler`, with detail `{"auto": true}`, and
@@ -241,13 +244,13 @@ curl -s -X POST $API/repos/shop/work-items/CB-1/gate -H 'content-type: applicati
 ending now. Viewing needs no role.
 
 ```json
-{"counts": {"pending": {"total": 2, "features": 1, "bugs": 1}, "started": {...}, "stopped": {...},
+{"counts": {"pending": {"total": 2, "features": 1, "bugs": 1}, "queued": {...}, "started": {...}, "stopped": {...},
             "needs_attention": {...}, "completed": {...}, "buggy": {...}, "archived": {...}},
  "spend_usd": 1.25,
  "attention": [{"key": "CB-4", "status": "needs_attention", "waiting_for": {"kind": "gate", "role": "tech_lead"}, "...": "..."}]}
 ```
 
-`counts` has all six derived statuses plus an `archived` bucket (zero when empty). Archived
+`counts` has all seven derived statuses plus an `archived` bucket (zero when empty). Archived
 items count only in that bucket and do not appear in `attention`. `spend_usd` is the cost of work done in
 the window on those repos. `attention` lists the `needs_attention` items the caller can act on:
 those waiting for a role they hold (a gate needs Tech lead, a question or message needs
