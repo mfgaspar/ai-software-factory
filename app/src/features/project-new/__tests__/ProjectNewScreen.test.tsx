@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BrainstormMessage, BrainstormStatus, ClarityQuestion, ClarityStatus, Repo } from '@/api/types'
 import { withAttachments } from '@/features/project-new/BrainstormPanel'
 import { DEMO_URL, fixtures } from '@/test/msw/handlers'
@@ -32,6 +32,20 @@ function mockViewport(mobile: boolean) {
 afterEach(() => {
   vi.restoreAllMocks()
   window.localStorage.clear()
+})
+
+beforeEach(() => {
+  server.use(
+    http.get(u('/repos/:repo/foundation/documents'), () => HttpResponse.json({
+      working: [],
+      published: [],
+      published_commit: null,
+    })),
+    http.get(u('/repos/:repo/foundation/documents/content'), ({ request }) => {
+      const path = new URL(request.url).searchParams.get('path') ?? ''
+      return HttpResponse.json({ path, text: `# ${path}`, size: path.length + 2 })
+    }),
+  )
 })
 
 const newRepo = (name: string, extra: Partial<Repo> = {}): Repo => ({
@@ -72,7 +86,7 @@ describe('New project, step 1 metadata', () => {
     renderApp(null, { route: '/new-project' })
     const steps = await screen.findByRole('navigation', { name: 'New project steps' })
     const current = within(steps).getAllByRole('listitem').find((li) => li.getAttribute('aria-current') === 'step')
-    expect(current).toHaveTextContent('Project & Clarity')
+    expect(current).toHaveTextContent('Project & Fidelity Foundation')
   })
 
   it('switches the repository target input and keeps the name', async () => {
@@ -122,6 +136,53 @@ describe('New project, step 1 metadata', () => {
     await waitFor(() => expect(bodies).toEqual([{ url: 'https://example.com/shop.git', name: 'shop' }]))
   })
 
+  it('new_projects_always_start_in_brainstorm', async () => {
+    serveCreate()
+    const user = userEvent.setup()
+    renderApp(null, { route: '/new-project' })
+    await user.type(await screen.findByLabelText(/Project Name/), 'shop')
+    await user.type(screen.getByLabelText('Path on the server'), '/srv/shop')
+    await user.click(screen.getByRole('button', { name: 'Create project' }))
+
+    expect(await screen.findByRole('region', { name: 'Brainstorm' })).toBeVisible()
+    expect(screen.queryByRole('switch', { name: 'Enable Clarity' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Skip Clarity/ })).not.toBeInTheDocument()
+  })
+
+  it('starts_clarity_after_summary_approval_in_both_entry_points', async () => {
+    const bodies: unknown[] = []
+    server.use(
+      http.post(u(`/repos/${REPO}/brainstorm`), async ({ request }) => {
+        bodies.push(await request.json())
+        return HttpResponse.json({ run_id: `run_${bodies.length}`, status: 'running', warnings: [] }, { status: 202 })
+      }),
+    )
+    const user = userEvent.setup()
+
+    for (const route of [`/new-project?repo=${REPO}`, `/p/${REPO}/foundation`]) {
+      const { unmount } = renderApp(null, { route })
+      const panel = await screen.findByRole('region', { name: 'Brainstorm' })
+      await user.type(within(panel).getByRole('textbox', { name: 'Opening message' }), 'Add invoicing')
+      await user.click(within(panel).getByRole('button', { name: 'Start Brainstorming' }))
+      await waitFor(() => expect(bodies).toHaveLength(route.startsWith('/new-project') ? 1 : 2))
+      unmount()
+    }
+
+    expect(bodies).toEqual([
+      { message: 'Add invoicing', by: 'local', then_clarity: true },
+      { message: 'Add invoicing', by: 'local', then_clarity: true },
+    ])
+  })
+
+  it('removes_manual_clarity_switches', async () => {
+    renderApp(null, { route: `/new-project?repo=${REPO}` })
+    await screen.findByRole('region', { name: 'Brainstorm' })
+    expect(screen.queryByRole('switch', { name: /Clarity/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Start Clarity$/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Skip Clarity/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Continue to Backlog Sync/ })).toBeDisabled()
+  })
+
   it('shows the server refusal inline', async () => {
     server.use(http.post(u('/repos'), () => HttpResponse.json({ detail: 'Not a git repo: /nope' }, { status: 422 })))
     const user = userEvent.setup()
@@ -136,22 +197,6 @@ describe('New project, step 1 metadata', () => {
     server.use(http.get(u('/me'), () => HttpResponse.json({ ...fixtures.me, admin: false, repos: { [REPO]: 'superuser' } })))
     renderApp(null, { route: '/new-project' })
     await waitFor(() => expect(screen.getByRole('button', { name: 'Create project' })).toBeDisabled())
-  })
-
-  it('with Clarity off, Skip Clarity & Continue is enabled once the project exists', async () => {
-    serveCreate()
-    const user = userEvent.setup()
-    const { router } = renderApp(null, { route: '/new-project' })
-    await user.click(await screen.findByRole('switch', { name: 'Enable Clarity' }))
-    expect(await screen.findByTestId('clarity-collapsed')).toBeInTheDocument()
-    const skip = screen.getByRole('button', { name: /Skip Clarity & Continue/ })
-    expect(skip).toBeDisabled()
-    await user.type(screen.getByLabelText(/Project Name/), 'shop')
-    await user.type(screen.getByLabelText('Path on the server'), '/srv/shop')
-    await user.click(screen.getByRole('button', { name: 'Create project' }))
-    await waitFor(() => expect(screen.getByRole('button', { name: /Skip Clarity & Continue/ })).toBeEnabled())
-    await user.click(screen.getByRole('button', { name: /Skip Clarity & Continue/ }))
-    await waitFor(() => expect(router.state.location.pathname).toBe('/p/shop/setup'))
   })
 
   it('Save & Exit goes home before the project exists', async () => {
@@ -199,10 +244,9 @@ describe('Clarity gate', () => {
     )
     const user = userEvent.setup()
     renderApp(null, { route: `/new-project?repo=${REPO}` })
-    expect(await screen.findByTestId('docs-counter')).toHaveTextContent('2/2 ready')
-    const cont = screen.getByRole('button', { name: /Continue to Backlog Sync/ })
+    const cont = await screen.findByRole('button', { name: /Continue to Backlog Sync/ })
     expect(cont).toBeDisabled()
-    await user.click(screen.getByRole('button', { name: 'Merge' }))
+    await user.click(await screen.findByRole('button', { name: 'Merge' }))
     await waitFor(() => expect(screen.getByRole('button', { name: /Continue to Backlog Sync/ })).toBeEnabled())
   })
 

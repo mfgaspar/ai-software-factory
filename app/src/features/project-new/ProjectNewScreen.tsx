@@ -1,38 +1,33 @@
 import { ArrowRightIcon } from '@radix-ui/react-icons'
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { useState, type FormEvent } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useCan } from '@/api/access'
 import { errorMessage } from '@/api/client'
 import { useAddRepo, useClarity, useRepo } from '@/api/queries'
 import type { AddRepoBody } from '@/api/types'
-import { medium } from '@/lib/motion'
+import { FidelityFoundationWorkspace } from '@/features/foundation/FidelityFoundationWorkspace'
 import { projectPath } from '@/shell/format'
 import { Page } from '@/shell/Page'
 import { useIsMobile } from '@/shell/useIsMobile'
 import {
-  Badge,
   Button,
   Eyebrow,
   Field,
   Input,
-  Switch,
   Textarea,
   Tip,
   ToggleGroup,
   ToggleGroupItem,
   toast,
 } from '@/ui'
-import { BrainstormPanel } from './BrainstormPanel'
 import { ChipInput } from './ChipInput'
-import { ClarityPanel } from './ClarityPanel'
 import { clarityGate } from './clarity'
 import { useProjectMeta } from './projectMeta'
 import { StepTransition, WizardOnMobile, WizardSteps } from './WizardSteps'
 
 type Target = 'path' | 'url'
 
-/** Screen 1: new project, metadata and Clarity (/new-project, `?repo=` resumes one). */
+/** Screen 1: new project, metadata and Fidelity Foundation (/new-project, `?repo=` resumes one). */
 export function ProjectNewScreen() {
   const mobile = useIsMobile()
   if (mobile) return <WizardOnMobile />
@@ -49,7 +44,6 @@ function ProjectNew() {
   const { meta, update, adopt } = useProjectMeta(repoName)
   const addRepo = useAddRepo()
   const clarity = useClarity(exists ? repoName : undefined)
-  const reduce = useReducedMotion()
 
   const [name, setName] = useState('')
   const [target, setTarget] = useState<Target>('path')
@@ -79,10 +73,9 @@ function ProjectNew() {
     })
   }
 
-  const forwardLabel = meta.clarity ? 'Continue to Backlog Sync' : 'Skip Clarity & Continue'
   const forwardReason = !exists
     ? 'Create the project first'
-    : meta.clarity && !gate.open
+    : !gate.open
       ? (gate.missing ?? undefined)
       : undefined
   const forwardDisabled = !!forwardReason
@@ -103,8 +96,8 @@ function ProjectNew() {
                 {exists ? repo.data?.name : 'Set up a project.'}
               </h1>
               <p className="max-w-2xl text-muted">
-                A project is a repo on the compose server. Register it, then build its clarity foundation with the
-                architect agent before syncing the backlog.
+                A project is a repo on the compose server. Register it, then discuss its design in Brainstorm and
+                automatically build the Fidelity Foundation before syncing the backlog.
               </p>
             </div>
           </header>
@@ -187,59 +180,13 @@ function ProjectNew() {
                   )}
                 </div>
               )}
-
-              <div className="flex flex-col gap-2 rounded-sm border border-line bg-card p-4">
-                <Field label="Enable Clarity" inline>
-                  <Switch checked={meta.clarity} onCheckedChange={(clarity) => update({ clarity })} />
-                </Field>
-                <p className="text-xs text-muted">
-                  Brainstorm the design and build a validated clarity foundation (compose’s documents) before any
-                  feature work. Off: features build on a guessed constitution.
-                </p>
-              </div>
             </form>
 
-            {/* Clarity workspace */}
-            <AnimatePresence mode="wait" initial={false}>
-              {meta.clarity ? (
-                <motion.div
-                  key="on"
-                  initial={reduce ? { opacity: 0 } : { opacity: 0, height: 0 }}
-                  animate={{ opacity: 1, height: 'auto' }}
-                  exit={reduce ? { opacity: 0 } : { opacity: 0, height: 0 }}
-                  transition={reduce ? { duration: 0 } : medium}
-                  className="min-w-0 overflow-hidden"
-                  data-testid="clarity-workspace"
-                >
-                  {exists && repoName ? (
-                    <div className="grid gap-4 xl:grid-cols-2">
-                      <BrainstormPanel repo={repoName} />
-                      <ClarityPanel repo={repoName} />
-                    </div>
-                  ) : (
-                    <div className="grid h-full min-h-[320px] gap-4 opacity-60 xl:grid-cols-2" aria-label="Clarity workspace (after the project exists)">
-                      <Placeholder title="Brainstorm" text="Create the project to talk to the architect agent." />
-                      <Placeholder title="Clarity" text="Documents, verdict and questions appear once the project exists." />
-                    </div>
-                  )}
-                </motion.div>
-              ) : (
-                <motion.div
-                  key="off"
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 0.6 }}
-                  exit={{ opacity: 0 }}
-                  transition={reduce ? { duration: 0 } : medium}
-                  className="flex min-h-24 items-center self-start rounded-sm border border-dashed border-line-strong bg-paper-2 px-6 py-5"
-                  data-testid="clarity-collapsed"
-                >
-                  <p className="text-sm text-muted">
-                    <Badge variant="neutral" className="mr-2">Clarity off</Badge>
-                    The project continues with its metadata alone. You can run Clarity later from the CLI or here.
-                  </p>
-                </motion.div>
-              )}
-            </AnimatePresence>
+            {exists && repoName ? (
+              <FidelityFoundationWorkspace repo={repoName} />
+            ) : (
+              <Placeholder title="Brainstorm" text="Create the project to start its Fidelity Foundation workspace." />
+            )}
           </div>
 
           <footer className="flex flex-wrap items-center justify-end gap-3 border-t border-line pt-5">
@@ -252,7 +199,7 @@ function ProjectNew() {
                 disabled={forwardDisabled}
                 onClick={() => repoName && navigate(projectPath(repoName, 'setup'))}
               >
-                {forwardLabel} <ArrowRightIcon />
+                Continue to Backlog Sync <ArrowRightIcon />
               </Button>
             </Tip>
           </footer>

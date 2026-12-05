@@ -112,18 +112,16 @@ function statusLine(
 }
 
 /**
- * The conversation with the brainstorm agent and the design summary (step 1 of a new project, and
- * Brainstorm again). `thenClarity`: a brainstorm started here starts Clarity once approved.
- * `fill`: take the height it is given (the conversation scrolls) instead of a fixed one.
+ * The conversation with the brainstorm agent and design summary (project setup and Brainstorm
+ * again). New brainstorms automatically start Clarity after summary approval. `fill`: take the
+ * height it is given (the conversation scrolls) instead of a fixed one.
  */
 export function BrainstormPanel({
   repo,
-  thenClarity = true,
   fill = false,
   className,
 }: {
   repo: string
-  thenClarity?: boolean
   fill?: boolean
   className?: string
 }) {
@@ -207,7 +205,7 @@ export function BrainstormPanel({
           current = await runDetail.refetch()
         }
       }
-      await reset.mutateAsync({ then_clarity: thenClarity })
+      await reset.mutateAsync({ then_clarity: true })
       setDraft('')
       setAttachmentFiles([])
       setUploadedPaths([])
@@ -265,7 +263,7 @@ export function BrainstormPanel({
         await start.mutateAsync({
           message: attachedMessage || undefined,
           by: by || undefined,
-          ...(thenClarity ? { then_clarity: true } : {}),
+          then_clarity: true,
         })
         sent()
       }

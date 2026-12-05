@@ -11,22 +11,17 @@ import {
   useRestoreBrainstorm,
   useRun,
 } from '@/api/queries'
-import { ClarityDocuments } from '@/features/foundation/ClarityDocuments'
-import { BrainstormPanel } from '@/features/project-new/BrainstormPanel'
-import { ClarityPanel } from '@/features/project-new/ClarityPanel'
+import { FidelityFoundationWorkspace } from '@/features/foundation/FidelityFoundationWorkspace'
 import { cn } from '@/lib/cn'
 import { Breadcrumb } from '@/shell/Breadcrumb'
 import { Page } from '@/shell/Page'
 import {
-  Badge,
   Button,
   Dialog,
   DialogClose,
   DialogContent,
   DialogFooter,
   Eyebrow,
-  Field,
-  Switch,
   Tabs,
   TabsContent,
   TabsList,
@@ -34,7 +29,11 @@ import {
 } from '@/ui'
 
 const workflowLabel = (workflow: string) =>
-  workflow === 'brainstorm' ? 'Brainstorm' : workflow === 'clarity-validate' ? 'Clarity validation' : 'Clarity'
+  workflow === 'brainstorm'
+    ? 'Brainstorm'
+    : workflow === 'clarity-validate'
+      ? 'Fidelity Foundation validation'
+      : 'Fidelity Foundation'
 
 function isTerminalRunStatus(status: string | null | undefined): boolean {
   return status === 'completed' || status === 'failed' || status === 'aborted'
@@ -212,53 +211,30 @@ function RunHistory({ repo }: { repo: string }) {
 }
 
 function FoundationPage({ repo }: { repo: string }) {
-  const brainstorm = useBrainstorm(repo)
-  const [thenClarity, setThenClarity] = useState(true)
-  const running = brainstorm.data?.active_run
-  const autoClarity = running ? brainstorm.data?.then_clarity : thenClarity
   const fillTab = 'desk:min-h-0 desk:flex-1 desk:max-xl:flex-none data-[state=inactive]:hidden'
   return (
     <Page fill className="flex min-w-0 flex-col gap-5 desk:overflow-y-auto">
       <Breadcrumb repo={repo} trail={[{ label: 'Brainstorm again' }]} />
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div className="flex min-w-0 flex-col gap-1">
-          <Eyebrow>Foundation</Eyebrow>
+          <Eyebrow>Fidelity Foundation</Eyebrow>
           <h1 className="text-display font-semibold">Brainstorm again</h1>
           <p className="max-w-3xl text-sm text-muted">
-            Talk the design through with the architect agent. Approve the design summary and Clarity refreshes the
-            project’s foundation from it.
+            Talk the design through with the architect agent. Approving the design summary automatically starts the
+            Fidelity Foundation refresh.
           </p>
         </div>
-        {running ? (
-          <Badge variant={autoClarity ? 'info' : 'neutral'} className="max-w-full whitespace-normal">
-            {autoClarity ? 'Fidelity review starts when the summary is approved' : 'Clarity is started by hand'}
-          </Badge>
-        ) : (
-          <Field label="Run Clarity when the summary is approved" inline>
-            <Switch checked={thenClarity} onCheckedChange={setThenClarity} />
-          </Field>
-        )}
       </header>
       <Tabs defaultValue="workspace" className="flex min-w-0 flex-col desk:min-h-0 desk:flex-1 desk:max-xl:flex-none">
         <TabsList aria-label="Project foundation" className="mb-4">
-          <TabsTrigger value="workspace">Brainstorm &amp; Fidelity review</TabsTrigger>
+          <TabsTrigger value="workspace">Fidelity Foundation</TabsTrigger>
           <TabsTrigger value="history">Run history</TabsTrigger>
         </TabsList>
         <TabsContent
           value="workspace"
-          className={cn(
-            'grid grid-cols-[minmax(0,1fr)] gap-4 pt-0 xl:grid-cols-[260px_minmax(0,1fr)_minmax(0,1fr)] 2xl:grid-cols-[300px_minmax(0,1fr)_minmax(0,1fr)] desk:xl:grid-rows-[minmax(0,1fr)]',
-            fillTab,
-          )}
+          className={cn('pt-0', fillTab)}
         >
-          <ClarityDocuments repo={repo} />
-          <BrainstormPanel repo={repo} thenClarity={autoClarity} fill />
-          <ClarityPanel
-            repo={repo}
-            title="Fidelity review"
-            className="desk:min-h-0"
-            bodyClassName="desk:min-h-0 desk:flex-1 desk:overflow-y-auto"
-          />
+          <FidelityFoundationWorkspace repo={repo} />
         </TabsContent>
         <TabsContent value="history" className={cn('pt-0 desk:overflow-y-auto', fillTab)}>
           <RunHistory repo={repo} />

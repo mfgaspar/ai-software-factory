@@ -18,15 +18,17 @@ import {
 } from '@/ui'
 import { clarityGate, docMeta, isRunning } from './clarity'
 
-/** Right half of step 1: the clarity foundation's documents, verdict and merge controls. */
+/** Clarity's verdict and permission-gated validation and merge controls. */
 export function ClarityPanel({
   repo,
   title = 'Clarity',
+  showDocuments = true,
   className,
   bodyClassName,
 }: {
   repo: string
   title?: string
+  showDocuments?: boolean
   className?: string
   bodyClassName?: string
 }) {
@@ -67,7 +69,7 @@ export function ClarityPanel({
               The brainstorm is in progress. Clarity can start once it ends (approve the design summary, or abort it).
             </p>
           )}
-          <Documents status={s} />
+          {showDocuments && <Documents status={s} />}
           <Verdict status={s} />
           <div className="flex flex-col gap-2 border-t border-line pt-4">
             <div className="flex flex-wrap items-center gap-2">

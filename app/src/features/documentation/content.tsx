@@ -157,7 +157,7 @@ export const DOC_TOPICS: DocumentationTopic[] = [
             <li>Choose New project. You need the Admin role to register a project.</li>
             <li>Enter a project name and choose an existing repository path on the server or a Git URL for the server to clone.</li>
             <li>Add optional stack tags and a description. These details are stored on this device, not on the Compose server.</li>
-            <li>Continue through the Foundation and backlog setup steps, or skip Clarity if you are not ready to build the foundation.</li>
+            <li>Start Brainstorm to discuss the design. Approving its summary automatically hands the project to the Fidelity Foundation before backlog setup can continue.</li>
           </Steps>
         </Section>
         <Note title="Repository paths">
@@ -170,11 +170,11 @@ export const DOC_TOPICS: DocumentationTopic[] = [
   {
     id: 'foundation',
     category: 'Project setup',
-    title: 'Project Foundation',
+    title: 'Fidelity Foundation',
     summary: 'Create or update the project guidance used by future work.',
     content: (
       <>
-        <Section title="Create the project Foundation">
+        <Section title="Create the Fidelity Foundation">
           <p>
             During project setup, Brainstorm lets you discuss the project with the architect agent.
             Describe what you want to build, answer follow-up questions, and attach files from your
@@ -182,28 +182,30 @@ export const DOC_TOPICS: DocumentationTopic[] = [
             review.
           </p>
           <p>
-            Approve the summary to continue to Clarity. Clarity drafts project documents and raises
-            questions; answer them, run Validate, and review the verdict. Merging requires an
-            eligible approval role and a current PASS verdict. If you do not want to run Clarity
-            yet, use the setup flow's skip option.
+            Approving the summary automatically hands it to the Fidelity Foundation. Clarity drafts
+            project documents and groups any questions in the Brainstorm conversation; answer them
+            there, then explicitly run Validate and review the verdict. Merging requires an eligible
+            approval role and a current PASS verdict.
           </p>
         </Section>
-        <Section title="Review or update the Foundation">
+        <Section title="Review or update Fidelity Foundation">
           <p>
-            From a project dashboard, choose Brainstorm again to open the Foundation workspace.
-            Its tabs show the Brainstorm and Clarity workspace, Published documents, Working
-            documents, and Run history. Published documents reflect the default branch; Working
-            documents can contain newer changes not yet published.
+            From a project dashboard, choose Brainstorm again to open the Fidelity Foundation
+            workspace. Brainstorm and Clarity share one conversation; Run history remains separate.
+            The document rail shows Clarity documents only, grouped into Published and Working
+            files. Published documents reflect the default branch; Working documents can contain
+            newer changes not yet published.
           </p>
           <p>
-            Use Brainstorm to revisit design decisions and Clarity to refresh the project's
-            foundation. The document views let you inspect the generated files; they are not a
-            general-purpose document editor.
+            Use Brainstorm to revisit design decisions; approving the summary automatically starts
+            the Fidelity Foundation refresh. The document rail lets you inspect generated files;
+            it is not a general-purpose document editor. Validate and merge remain explicit
+            actions.
           </p>
         </Section>
-        <Note title="Clarity modes">
-          Mixed mode asks you to answer questions it raises. Auto mode drafts without asking.
-          Optional Clarity sources can point the run at relevant project material.
+        <Note title="Clarity questions">
+          The grouped questions appear in the shared conversation. Select an unanswered free-text
+          question to answer it there; the Fidelity Foundation resumes when you send the answer.
         </Note>
       </>
     ),
@@ -422,7 +424,7 @@ export const DOC_TOPICS: DocumentationTopic[] = [
       <>
         <Section title="Project roles">
           <Bullets>
-            <li><strong>Member:</strong> start, resume, and abort runs; start Clarity and builds; answer Clarity questions; and send Brainstorm messages.</li>
+            <li><strong>Member:</strong> start, resume, and abort runs; start builds; answer Clarity questions; and send Brainstorm messages.</li>
             <li><strong>Tech lead:</strong> Member actions plus approvals, including gate decisions and Clarity approval or merge.</li>
             <li><strong>Superuser:</strong> Tech lead permissions plus project settings, member management, and project audit visibility.</li>
             <li><strong>Admin:</strong> server-wide access, including registering projects and assigning Superusers.</li>
