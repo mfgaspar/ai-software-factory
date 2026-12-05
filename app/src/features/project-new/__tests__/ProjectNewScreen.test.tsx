@@ -425,13 +425,18 @@ describe('Brainstorm and clarity panels', () => {
     )
     const user = userEvent.setup()
     renderApp(null, { route: `/new-project?repo=${REPO}` })
-    await user.upload(await screen.findByLabelText('Choose files'), new File(['spec'], 'spec.md', { type: 'text/markdown' }))
+    const folderFile = new File(['spec'], 'spec.md', { type: 'text/markdown' })
+    Object.defineProperty(folderFile, 'webkitRelativePath', { value: 'research/spec.md' })
+    await user.upload(await screen.findByLabelText('Choose folder'), folderFile)
     await user.type(screen.getByLabelText('Message'), 'Please review')
     await user.click(screen.getByRole('button', { name: 'Send' }))
 
     await waitFor(() => expect(messages).toHaveLength(1))
     await waitFor(() => expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled())
     expect(uploads).toEqual([1])
+    const attachedFiles = screen.getByRole('list', { name: 'Attached files' })
+    expect(within(attachedFiles).getByText('.clarity/attachments/spec.md')).toBeInTheDocument()
+    expect(within(attachedFiles).queryByText('research/spec.md')).not.toBeInTheDocument()
     expect(messages[0]).toEqual({
       message: withAttachments('Please review', ['.clarity/attachments/spec.md']),
       by: 'local',

@@ -314,6 +314,7 @@ export function BrainstormPanel({
           files={attachmentFiles}
           onChange={setAttachmentFiles}
           disabled={!work.allowed || mode === 'busy' || pending || uploadedPaths.length > 0}
+          storedPaths={uploadedPaths}
         />
         {uploadedPaths.length > 0 && (
           <p className="font-mono text-xs text-muted" aria-live="polite">

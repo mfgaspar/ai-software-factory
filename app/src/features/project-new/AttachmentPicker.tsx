@@ -13,11 +13,12 @@ export interface AttachmentPickerProps {
   files: File[]
   onChange: (files: File[]) => void
   disabled?: boolean
+  storedPaths?: string[]
 }
 
 const accept = ACCEPTED_ATTACHMENT_EXTENSIONS.join(',')
 
-export function AttachmentPicker({ files, onChange, disabled = false }: AttachmentPickerProps) {
+export function AttachmentPicker({ files, onChange, disabled = false, storedPaths = [] }: AttachmentPickerProps) {
   const fileInput = useRef<HTMLInputElement>(null)
   const folderInput = useRef<HTMLInputElement>(null)
   const assessment = assessAttachments(files)
@@ -104,7 +105,7 @@ export function AttachmentPicker({ files, onChange, disabled = false }: Attachme
       {files.length > 0 && (
         <ul aria-label="Attached files" className="flex flex-wrap gap-1.5">
           {files.map((file, index) => {
-            const name = attachmentDisplayName(file)
+            const name = storedPaths[index] ?? attachmentDisplayName(file)
             return (
               <li
                 key={`${name}:${file.size}:${file.lastModified}:${index}`}
