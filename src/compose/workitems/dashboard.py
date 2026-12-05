@@ -39,16 +39,16 @@ def summary(
 ) -> dict[str, Any]:
     """Counts per status (all six, zero-filled, split by type), spend in ``[since, until)``
     and the items waiting for ``principal``."""
-    counts = {s: {"total": 0, "features": 0, "bugs": 0} for s in STATUSES}
+    counts = {s: {"total": 0, "features": 0, "bugs": 0} for s in (*STATUSES, "archived")}
     attention: list[dict[str, Any]] = []
     spend = 0.0
     for repo in repos:
         spend += aggregate.grand_total(db, repo_id=repo.id, since=since, until=until).cost_usd
         for item in service.items(db, repo.id):
             shown = service.view(db, home, item)
-            bucket = counts[shown["status"]]
+            bucket = counts["archived" if item.archived else shown["status"]]
             bucket["total"] += 1
             bucket["features" if item.type == "feature" else "bugs"] += 1
-            if shown["status"] == "needs_attention" and _may_act(db, principal, repo, shown):
+            if not item.archived and shown["status"] == "needs_attention" and _may_act(db, principal, repo, shown):
                 attention.append(shown)
     return {"counts": counts, "spend_usd": float(spend), "attention": attention}

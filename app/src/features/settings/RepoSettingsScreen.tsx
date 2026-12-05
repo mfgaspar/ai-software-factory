@@ -20,7 +20,7 @@ export function RepoSettingsScreen() {
   const role = me?.repos[repo]
 
   return (
-    <Page className="flex flex-col gap-4">
+    <Page fill className="flex flex-col gap-4 desk:overflow-y-auto">
       <Breadcrumb repo={repo} trail={[{ label: 'Settings' }]} />
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div className="flex min-w-0 flex-col gap-1.5">

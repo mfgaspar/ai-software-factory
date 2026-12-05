@@ -2,10 +2,11 @@ import { useMemo, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { Link } from 'react-router-dom'
 import type { WorkItem } from '@/api/types'
+import type { AdvisoryRow } from '@/features/advisory/lists'
 import { fast } from '@/lib/motion'
 import { useDateRange } from '@/shell/dateRange'
 import { projectPath } from '@/shell/format'
-import { Skeleton, STATUS_META, StatusBadge, Table, TBody, Td, Th, THead, Tr } from '@/ui'
+import { Button, Skeleton, STATUS_META, StatusBadge, Table, TBody, Td, Th, THead, Tr, statusLabel } from '@/ui'
 import { PrimaryActionButton, RowMenu } from './ItemActions'
 import { CostText, DiffText, LabelChip, PriorityBadge, ReasonLine, StageCell, typeLabel } from './ItemBits'
 
@@ -33,9 +34,22 @@ function compareItems(a: WorkItem, b: WorkItem, key: SortKey) {
 }
 
 /** Screen 3's queue: one row per work item with its state-specific action and a row menu. */
-export function QueueTable({ repo, items, loading }: { repo: string; items: WorkItem[] | undefined; loading: boolean }) {
+export function QueueTable({
+  repo,
+  items,
+  actionableRows,
+  onShowMe,
+  loading,
+}: {
+  repo: string
+  items: WorkItem[] | undefined
+  actionableRows: AdvisoryRow[]
+  onShowMe: (row: AdvisoryRow) => void
+  loading: boolean
+}) {
   const [sort, setSort] = useState<SortState | null>(null)
   const range = useDateRange()
+  const tourRows = new Map(actionableRows.filter((row) => row.suggestion.tour).map((row) => [row.item.key, row]))
   const sortedItems = useMemo(() => {
     if (!items || !sort) return items
     return items
@@ -97,56 +111,70 @@ export function QueueTable({ repo, items, loading }: { repo: string; items: Work
             </Tr>
           ))}
         <AnimatePresence initial={false}>
-          {sortedItems?.map((item) => (
-            <motion.tr
-              key={item.key}
-              layout="position"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={fast}
-              className="border-b border-line transition-tone hover:bg-paper"
-              data-key={item.key}
-            >
-              <Td>
-                <div className="flex min-w-0 flex-col gap-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-mono text-xs font-semibold text-muted">{item.key}</span>
-                    <LabelChip label={item.label} />
-                    <PriorityBadge priority={item.priority} />
+          {sortedItems?.map((item) => {
+            const tourRow = tourRows.get(item.key)
+            return (
+              <motion.tr
+                key={item.key}
+                layout="position"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={fast}
+                className="border-b border-line transition-tone hover:bg-paper"
+                data-key={item.key}
+              >
+                <Td>
+                  <div className="flex min-w-0 flex-col gap-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-mono text-xs font-semibold text-muted">{item.key}</span>
+                      <LabelChip label={item.label} />
+                      <PriorityBadge priority={item.priority} />
+                    </div>
+                    <Link
+                      to={projectPath(repo, `items/${encodeURIComponent(item.key)}`) + range.search}
+                      className="font-medium text-ink hover:underline hover:underline-offset-4"
+                    >
+                      {item.title}
+                    </Link>
                   </div>
-                  <Link
-                    to={projectPath(repo, `items/${encodeURIComponent(item.key)}`) + range.search}
-                    className="font-medium text-ink hover:underline hover:underline-offset-4"
-                  >
-                    {item.title}
-                  </Link>
-                </div>
-              </Td>
-              <Td className="hidden font-mono text-xs 2xl:table-cell">{typeLabel(item.type)}</Td>
-              <Td>
-                <div className="flex flex-col items-start gap-1">
-                  <StatusBadge status={item.status} />
-                  <ReasonLine item={item} />
-                </div>
-              </Td>
-              <Td>
-                <StageCell item={item} className="w-40" />
-              </Td>
-              <Td className="text-right">
-                <CostText value={item.cost_usd} />
-              </Td>
-              <Td className="hidden 2xl:table-cell">
-                <DiffText diff={item.diff} />
-              </Td>
-              <Td>
-                <div className="flex items-center justify-end gap-1">
-                  <PrimaryActionButton item={item} />
-                  <RowMenu item={item} />
-                </div>
-              </Td>
-            </motion.tr>
-          ))}
+                </Td>
+                <Td className="hidden font-mono text-xs 2xl:table-cell">{typeLabel(item.type)}</Td>
+                <Td>
+                  <div className="flex flex-col items-start gap-1">
+                    <StatusBadge status={item.archived ? 'archived' : item.status} />
+                    {item.archived && <span className="text-xs text-muted">Was {statusLabel(item.status)}</span>}
+                    <ReasonLine item={item} />
+                  </div>
+                </Td>
+                <Td>
+                  <StageCell item={item} className="w-40" />
+                </Td>
+                <Td className="text-right">
+                  <CostText value={item.cost_usd} />
+                </Td>
+                <Td className="hidden 2xl:table-cell">
+                  <DiffText diff={item.diff} />
+                </Td>
+                <Td>
+                  <div className="flex items-center justify-end gap-1">
+                    {tourRow && (
+                      <Button
+                        size="sm"
+                        variant="tertiary"
+                        aria-label={`Guide me ${item.key}`}
+                        onClick={() => onShowMe(tourRow)}
+                      >
+                        Guide me
+                      </Button>
+                    )}
+                    <PrimaryActionButton item={item} />
+                    <RowMenu item={item} />
+                  </div>
+                </Td>
+              </motion.tr>
+            )
+          })}
         </AnimatePresence>
       </TBody>
     </Table>

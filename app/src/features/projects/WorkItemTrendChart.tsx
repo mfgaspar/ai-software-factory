@@ -91,25 +91,27 @@ export function WorkItemTrendChart({
                 )
               })}
             </div>
-            <table className="sr-only">
-              <caption>Features and bugs created over time</caption>
-              <thead>
-                <tr>
-                  <th scope="col">Date range</th>
-                  <th scope="col">Features</th>
-                  <th scope="col">Bugs</th>
-                </tr>
-              </thead>
-              <tbody>
-                {trend.buckets.map((bucket) => (
-                  <tr key={bucket.date}>
-                    <th scope="row">{bucket.label}</th>
-                    <td>{bucket.features}</td>
-                    <td>{bucket.bugs}</td>
+            <div className="sr-only">
+              <table>
+                <caption>Features and bugs created over time</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Date range</th>
+                    <th scope="col">Features</th>
+                    <th scope="col">Bugs</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {trend.buckets.map((bucket) => (
+                    <tr key={bucket.date}>
+                      <th scope="row">{bucket.label}</th>
+                      <td>{bucket.features}</td>
+                      <td>{bucket.bugs}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </>
         )}
       </dd>

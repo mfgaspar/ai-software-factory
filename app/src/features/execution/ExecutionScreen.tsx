@@ -11,7 +11,7 @@ import { Page, Pane, ScreenSkeleton } from '@/shell/Page'
 import { useIsMobile } from '@/shell/useIsMobile'
 import { useItemFiles } from '@/api/queries'
 import { ChangedFiles } from '@/features/files/ChangedFiles'
-import { Badge, Button, EmptyState, Panel, StatusBadge } from '@/ui'
+import { Badge, Button, EmptyState, Panel, StatusBadge, statusLabel } from '@/ui'
 import { tourTarget } from '@/features/advisory/tour/target'
 import { Activity } from './Activity'
 import { BranchChip, DiffValue, Metric, ReasonCallout } from './parts'
@@ -70,7 +70,8 @@ function Header({
         <div className="flex min-w-0 flex-1 flex-col gap-2">
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-mono text-sm font-bold">{item.key}</span>
-            <StatusBadge status={item.status} />
+            <StatusBadge status={item.archived ? 'archived' : item.status} />
+            {item.archived && <span className="text-xs text-muted">Was {statusLabel(item.status)}</span>}
             {passed && <Badge variant="positive">HITL Gate Passed</Badge>}
             <BranchChip item={item} />
           </div>

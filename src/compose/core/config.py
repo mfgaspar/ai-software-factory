@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ipaddress
 import os
 from pathlib import Path
 from typing import Any
@@ -52,10 +53,16 @@ class BacklogHook(_Section):
     @field_validator("url")
     @classmethod
     def secure_url(cls, value: AnyHttpUrl) -> AnyHttpUrl:
-        if value.scheme != "https":
-            raise ValueError("backlog hook URLs must use HTTPS")
         if value.username or value.password or value.fragment:
             raise ValueError("backlog hook URLs cannot contain credentials or fragments")
+        if value.scheme != "https":
+            host = value.host.strip("[]").lower()
+            try:
+                loopback = ipaddress.ip_address(host).is_loopback
+            except ValueError:
+                loopback = host == "localhost"
+            if value.scheme != "http" or not loopback:
+                raise ValueError("backlog hook URLs must use HTTPS, except for loopback HTTP URLs")
         return value
 
     @model_validator(mode="after")

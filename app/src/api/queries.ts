@@ -405,6 +405,17 @@ export const usePauseWorkItem = (repo: string) => useWorkItemAction(repo, 'pause
 export const useResumeWorkItem = (repo: string) => useWorkItemAction(repo, 'resume')
 export const useRetryWorkItem = (repo: string) => useWorkItemAction(repo, 'retry')
 
+export function useSetWorkItemArchived(repo: string) {
+  return useApiMutation(
+    (api, v: { key: string; archived: boolean }) =>
+      api.post<WorkItem>(`${itemPath(repo, v.key)}/${v.archived ? 'archive' : 'unarchive'}`),
+    {
+      errorTitle: "Couldn't change the archive state",
+      invalidate: (s, v) => itemKeys(s, repo, v.key),
+    },
+  )
+}
+
 export function useAbortWorkItem(repo: string) {
   return useApiMutation(
     (api, v: { key: string } & AbortBody) => api.post<WorkItem>(`${itemPath(repo, v.key)}/abort`, { reason: v.reason }),

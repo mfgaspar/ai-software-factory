@@ -120,9 +120,9 @@ function FoundationPage({ repo }: { repo: string }) {
   const pending = <p role="status">Loading foundation documents…</p>
   const running = brainstorm.data?.active_run
   const autoClarity = running ? brainstorm.data?.then_clarity : thenClarity
-  const fillTab = 'desk:min-h-0 desk:flex-1 data-[state=inactive]:hidden'
+  const fillTab = 'desk:min-h-0 desk:flex-1 desk:max-xl:flex-none data-[state=inactive]:hidden'
   return (
-    <Page fill className="flex min-w-0 flex-col gap-5">
+    <Page fill className="flex min-w-0 flex-col gap-5 desk:overflow-y-auto">
       <Breadcrumb repo={repo} trail={[{ label: 'Brainstorm again' }]} />
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div className="flex min-w-0 flex-col gap-1">
@@ -134,7 +134,7 @@ function FoundationPage({ repo }: { repo: string }) {
           </p>
         </div>
         {running ? (
-          <Badge variant={autoClarity ? 'info' : 'neutral'}>
+          <Badge variant={autoClarity ? 'info' : 'neutral'} className="max-w-full whitespace-normal">
             {autoClarity ? 'Fidelity review starts when the summary is approved' : 'Clarity is started by hand'}
           </Badge>
         ) : (
@@ -143,7 +143,7 @@ function FoundationPage({ repo }: { repo: string }) {
           </Field>
         )}
       </header>
-      <Tabs defaultValue="workspace" className="flex min-w-0 flex-col desk:min-h-0 desk:flex-1">
+      <Tabs defaultValue="workspace" className="flex min-w-0 flex-col desk:min-h-0 desk:flex-1 desk:max-xl:flex-none">
         <TabsList aria-label="Project foundation" className="mb-4">
           <TabsTrigger value="workspace">Brainstorm &amp; Fidelity review</TabsTrigger>
           <TabsTrigger value="published">Published</TabsTrigger>
@@ -153,7 +153,7 @@ function FoundationPage({ repo }: { repo: string }) {
         <TabsContent
           value="workspace"
           className={cn(
-            'grid gap-4 pt-0 xl:grid-cols-[260px_minmax(0,1fr)_minmax(0,1fr)] 2xl:grid-cols-[300px_minmax(0,1fr)_minmax(0,1fr)] desk:xl:grid-rows-[minmax(0,1fr)]',
+            'grid grid-cols-[minmax(0,1fr)] gap-4 pt-0 xl:grid-cols-[260px_minmax(0,1fr)_minmax(0,1fr)] 2xl:grid-cols-[300px_minmax(0,1fr)_minmax(0,1fr)] desk:xl:grid-rows-[minmax(0,1fr)]',
             fillTab,
           )}
         >

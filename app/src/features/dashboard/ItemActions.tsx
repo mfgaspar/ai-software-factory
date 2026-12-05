@@ -7,6 +7,7 @@ import {
   usePauseWorkItem,
   useResumeWorkItem,
   useRetryWorkItem,
+  useSetWorkItemArchived,
   useStartWorkItem,
   type WorkItemVerb,
 } from '@/api/queries'
@@ -39,6 +40,8 @@ interface ActionsContextValue {
   run(verb: WorkItemVerb, item: WorkItem): void
   /** The verb pending for this key, if any. */
   pending(key: string): WorkItemVerb | null
+  setArchived(item: WorkItem, archived: boolean): void
+  archiving(key: string): boolean
   open(kind: 'gate' | 'abort' | 'delete', item: WorkItem, from?: HTMLElement | null): void
 }
 
@@ -58,6 +61,7 @@ export function ItemActionsProvider({ repo, children }: { repo: string; children
   const pause = usePauseWorkItem(repo)
   const resume = useResumeWorkItem(repo)
   const retry = useRetryWorkItem(repo)
+  const { mutate: mutateArchive, isPending: archivePending, variables: archiveVariables } = useSetWorkItemArchived(repo)
   const [dialog, setDialog] = useState<Dialogs>(null)
   const returnFocus = useRef<HTMLElement | null>(null)
 
@@ -82,6 +86,19 @@ export function ItemActionsProvider({ repo, children }: { repo: string; children
     },
     [mutations],
   )
+  const setArchived = useCallback(
+    (item: WorkItem, archived: boolean) => {
+      mutateArchive(
+        { key: item.key, archived },
+        { onSuccess: () => toast({ title: `${item.key} ${archived ? 'archived' : 'unarchived'}`, variant: 'success' }) },
+      )
+    },
+    [mutateArchive],
+  )
+  const archiving = useCallback(
+    (key: string) => archivePending && archiveVariables?.key === key,
+    [archivePending, archiveVariables],
+  )
 
   const open = useCallback((kind: 'gate' | 'abort' | 'delete', item: WorkItem, from?: HTMLElement | null) => {
     returnFocus.current = from ?? null
@@ -104,9 +121,11 @@ export function ItemActionsProvider({ repo, children }: { repo: string; children
       itemHref: (key, sub = '') => projectPath(repo, `items/${encodeURIComponent(key)}${sub}`) + range.search,
       run,
       pending,
+      setArchived,
+      archiving,
       open,
     }),
-    [repo, can, range.search, run, pending, open],
+    [repo, can, range.search, run, pending, setArchived, archiving, open],
   )
 
   return (
@@ -135,7 +154,22 @@ export function PrimaryActionButton({
   mobile?: boolean
   fullWidth?: boolean
 }) {
-  const { work, itemHref, run, pending, open } = useActions()
+  const { work, itemHref, run, pending, setArchived, archiving, open } = useActions()
+  if (item.archived) {
+    return (
+      <Button
+        size={mobile ? 'md' : 'sm'}
+        variant="secondary"
+        fullWidth={fullWidth}
+        aria-label={`Unarchive ${item.key}`}
+        disabled={!work.allowed}
+        loading={archiving(item.key)}
+        onClick={() => setArchived(item, false)}
+      >
+        Unarchive
+      </Button>
+    )
+  }
   const action = itemActions(item, { mobile }).primary
   const label = `${action.label} ${item.key}`
   const size = mobile ? 'md' : 'sm'
@@ -187,7 +221,7 @@ export function PrimaryActionButton({
 
 /** "More actions for CB-n": Inspect; Edit and Delete before it has a run; Abort… while it can stop. */
 export function RowMenu({ item }: { item: WorkItem }) {
-  const { work, itemHref, open } = useActions()
+  const { work, itemHref, setArchived, open } = useActions()
   const navigate = useNavigate()
   const trigger = useRef<HTMLButtonElement>(null)
   const actions = itemActions(item)
@@ -217,6 +251,11 @@ export function RowMenu({ item }: { item: WorkItem }) {
         {abortable && (
           <DropdownMenuItem variant="danger" disabled={gated} onSelect={() => open('abort', item, trigger.current)}>
             Abort…
+          </DropdownMenuItem>
+        )}
+        {!item.archived && (item.status === 'pending' || item.status === 'stopped') && (
+          <DropdownMenuItem disabled={gated} onSelect={() => setArchived(item, true)}>
+            Archive
           </DropdownMenuItem>
         )}
         {gated && (editable || abortable) && work.reason && (

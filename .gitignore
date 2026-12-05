@@ -22,3 +22,4 @@ deploy/docker-compose/.env
 skills-lock.json
 /docs/superpowers
 /docs/superpowers
+/.superpowers/brainstorm

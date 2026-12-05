@@ -5,6 +5,7 @@ import {
   usePauseWorkItem,
   useResumeWorkItem,
   useRetryWorkItem,
+  useSetWorkItemArchived,
   useStartWorkItem,
 } from '@/api/queries'
 import type { RunDetail, WorkItem } from '@/api/types'
@@ -47,11 +48,17 @@ export function ItemActions({
   const pause = usePauseWorkItem(repo)
   const resume = useResumeWorkItem(repo)
   const retry = useRetryWorkItem(repo)
+  const archive = useSetWorkItemArchived(repo)
   const disabled = !work.allowed
   const tip = work.reason ?? undefined
 
   const act = (m: typeof start, done: string) =>
     m.mutate(item.key, { onSuccess: () => toast({ title: done, description: item.key, variant: 'success' }) })
+  const setArchived = (archived: boolean) =>
+    archive.mutate(
+      { key: item.key, archived },
+      { onSuccess: () => toast({ title: archived ? 'Archived' : 'Unarchived', description: item.key, variant: 'success' }) },
+    )
 
   return (
     <div className="flex flex-wrap items-center gap-2">
@@ -99,6 +106,19 @@ export function ItemActions({
             onClick={() => navigate(projectPath(repo, `items/${encodeURIComponent(item.key)}/edit`))}
           >
             Edit
+          </Button>
+        </Tip>
+      )}
+      {(item.archived || item.status === 'pending' || item.status === 'stopped') && (
+        <Tip content={tip}>
+          <Button
+            size={size}
+            variant="secondary"
+            disabled={disabled}
+            loading={archive.isPending}
+            onClick={() => setArchived(!item.archived)}
+          >
+            {item.archived ? 'Unarchive' : 'Archive'}
           </Button>
         </Tip>
       )}

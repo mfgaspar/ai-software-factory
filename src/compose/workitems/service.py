@@ -189,8 +189,37 @@ def create(
 
 
 def _check_not_started(item: WorkItem, action: str) -> None:
+    if item.archived:
+        raise WorkItemError(f"{item.id} is archived; unarchive it before it can be {action}")
     if item.run_ids:
         raise WorkItemError(f"{item.id} has started; only a pending item can be {action}")
+
+
+def archive(db: Database, home: Home, item: WorkItem) -> WorkItem:
+    """Set aside a pending or stopped item without changing its run or derived status."""
+    current = get(db, item.id)
+    if current is None:
+        raise WorkItemError(f"{item.id} was deleted")
+    if current.archived:
+        raise WorkItemError(f"{item.id} is already archived")
+    if status.derive(db, home, current).status not in ("pending", "stopped"):
+        raise WorkItemError(f"{item.id} must be pending or stopped to archive")
+    if not _write(db, item.id, {"archived": 1, "updated_at": format_ts(utcnow())}, run_ids=current.run_ids):
+        raise WorkItemError(f"{item.id} changed while archiving")
+    current.archived = True
+    return current
+
+
+def unarchive(db: Database, item: WorkItem) -> WorkItem:
+    current = get(db, item.id)
+    if current is None:
+        raise WorkItemError(f"{item.id} was deleted")
+    if not current.archived:
+        raise WorkItemError(f"{item.id} is not archived")
+    if not _write(db, item.id, {"archived": 0, "updated_at": format_ts(utcnow())}, run_ids=current.run_ids):
+        raise WorkItemError(f"{item.id} changed while unarchiving")
+    current.archived = False
+    return current
 
 
 def _write(
@@ -338,6 +367,8 @@ async def start(server: Host, item: WorkItem, *, by: str) -> WorkItem:
     """Start the item's workflow (by default ``automated`` for a feature, ``bugfix`` for a
     bug) on a new feature. A refusal (``PreflightError``, ``RunError``, ``WorkItemError``)
     changes nothing."""
+    if item.archived:
+        raise WorkItemError(f"{item.id} is archived; unarchive it before starting")
     if item.run_ids:
         raise WorkItemError(f"{item.id} has already started")
     db = server.db
@@ -373,6 +404,8 @@ def pause(server: Host, item: WorkItem, by: str) -> WorkItem:
 
 async def resume(server: Host, item: WorkItem, by: str) -> WorkItem:
     """Continue a run a person paused, from its next step."""
+    if item.archived:
+        raise WorkItemError(f"{item.id} is archived; unarchive it before resuming")
     run = _latest(server.db, item)
     if run.status is not RunStatus.PAUSED or status.paused_by(server.home, run) is None:
         raise WorkItemError(f"{item.id} isn't paused by a person; only a paused item resumes")

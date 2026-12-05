@@ -159,7 +159,7 @@ function EditView({ repo, itemKey, queue }: { repo: string; itemKey: string; que
   }
 
   return (
-    <Page>
+    <Page fill className="desk:overflow-y-auto">
       {header}
       {item.data.status === 'pending' ? (
         <WorkItemForm key={item.data.key} repo={repo} item={item.data} />

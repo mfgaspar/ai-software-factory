@@ -7,7 +7,7 @@ import { ChangedFiles } from '@/features/files/ChangedFiles'
 import { cn } from '@/lib/cn'
 import { medium } from '@/lib/motion'
 import { formatUsd, projectPath } from '@/shell/format'
-import { Badge, Eyebrow, Field, Panel, STATUS_META, StatusBadge, Textarea } from '@/ui'
+import { Badge, Eyebrow, Field, Panel, STATUS_META, StatusBadge, Textarea, statusLabel } from '@/ui'
 import { Activity } from './Activity'
 import { Evidence } from './Evidence'
 import { DiffValue, ReasonCallout } from './parts'
@@ -40,7 +40,8 @@ export function MobileExecution({ repo, x }: { repo: string; x: Execution }) {
         >
           <ArrowLeftIcon /> {item.key}
         </Link>
-        <StatusBadge status={item.status} />
+        <StatusBadge status={item.archived ? 'archived' : item.status} />
+        {item.archived && <span className="text-xs text-muted">Was {statusLabel(item.status)}</span>}
       </header>
       <h1 className="text-heading font-semibold break-words">{item.title}</h1>
       <dl className="grid grid-cols-3 gap-3 font-mono text-xs">

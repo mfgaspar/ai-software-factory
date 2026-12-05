@@ -3,9 +3,10 @@ import { Badge, type BadgeVariant } from './Badge'
 
 /** Work item statuses, exactly as the server names them. */
 export type WorkItemStatus = 'pending' | 'started' | 'stopped' | 'needs_attention' | 'completed' | 'buggy'
+export type QueueStatus = WorkItemStatus | 'archived'
 /** Run states (a run's own status). */
 export type RunState = 'created' | 'running' | 'paused' | 'needs_attention' | 'completed' | 'failed' | 'aborted' | 'skipped'
-export type Status = WorkItemStatus | RunState
+export type Status = QueueStatus | RunState
 
 interface StatusMeta {
   label: string
@@ -43,6 +44,7 @@ export const STATUS_META: Record<Status, StatusMeta> = {
     progress: 'critical',
     marker: 'bg-critical',
   },
+  archived: { label: 'Archived', variant: 'neutral', progress: 'ink', marker: 'bg-line-strong' },
   created: { label: 'Created', variant: 'neutral', progress: 'ink', marker: 'bg-line-strong' },
   running: { label: 'Running', variant: 'info', live: true, progress: 'ink', marker: 'bg-line-strong' },
   paused: { label: 'Paused', variant: 'neutral', progress: 'ink', marker: 'bg-line-strong' },
@@ -60,6 +62,7 @@ export const WORK_ITEM_STATUSES: WorkItemStatus[] = [
   'completed',
   'buggy',
 ]
+export const QUEUE_STATUSES: QueueStatus[] = [...WORK_ITEM_STATUSES, 'archived']
 
 export function statusLabel(status: string): string {
   return STATUS_META[status as Status]?.label ?? status

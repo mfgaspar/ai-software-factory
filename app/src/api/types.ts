@@ -198,6 +198,7 @@ export interface WorkItem {
   start_error: string | null
   abort_reason: string | null
   aborted_by: string | null
+  archived: boolean
   /** `feat/` or `fix/`. */
   label: string
   /** The workflow the item runs: the type's default (`automated` / `bugfix`) or one picked for it. */
@@ -271,7 +272,7 @@ export interface StatusCount {
 }
 
 export interface Dashboard {
-  counts: Record<WorkItemStatus, StatusCount>
+  counts: Record<WorkItemStatus | 'archived', StatusCount>
   spend_usd: number
   attention: WorkItem[]
 }

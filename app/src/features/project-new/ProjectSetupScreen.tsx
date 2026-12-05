@@ -169,7 +169,7 @@ function ProjectSetup() {
   const launchReason = selected.length && !work.allowed ? work.reason : undefined
 
   return (
-    <Page>
+    <Page fill className="desk:overflow-y-auto">
       <StepTransition step="2">
         <div className="flex flex-col gap-8">
           <header className="flex flex-col gap-4">

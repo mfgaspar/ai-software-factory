@@ -1,12 +1,12 @@
 import * as ToggleGroupPrimitive from '@radix-ui/react-toggle-group'
 import type { Dashboard } from '@/api/types'
 import { cn } from '@/lib/cn'
-import { Skeleton, STATUS_META, WORK_ITEM_STATUSES, type WorkItemStatus } from '@/ui'
+import { QUEUE_STATUSES, Skeleton, STATUS_META, type QueueStatus } from '@/ui'
 
 export interface KpiStripProps {
   counts: Dashboard['counts'] | undefined
-  active: WorkItemStatus[]
-  onSelect(statuses: WorkItemStatus[]): void
+  active: QueueStatus[]
+  onSelect(statuses: QueueStatus[]): void
   /** Compact 3 × 2 grid (mobile): smaller numbers, `nF · nB` counts. */
   compact?: boolean
 }
@@ -14,7 +14,7 @@ export interface KpiStripProps {
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
 
 /**
- * Six status cards on a multi-select toggle group; 3 × 2 below 1280 px so labels never truncate.
+ * Status cards on a multi-select toggle group; three columns on mobile.
  */
 export function KpiStrip({ counts, active, onSelect, compact = false }: KpiStripProps) {
   return (
@@ -22,10 +22,10 @@ export function KpiStrip({ counts, active, onSelect, compact = false }: KpiStrip
       type="multiple"
       aria-label="Filter work items by status"
       value={active}
-      onValueChange={(values) => onSelect(values as WorkItemStatus[])}
+      onValueChange={(values) => onSelect(values as QueueStatus[])}
       className={cn('grid gap-2', compact ? 'grid-cols-3' : 'grid-cols-3 gap-3 xl:grid-cols-6')}
     >
-      {WORK_ITEM_STATUSES.map((status) => {
+      {QUEUE_STATUSES.map((status) => {
         const c = counts?.[status]
         const pressed = active.includes(status)
         const label = STATUS_META[status].label

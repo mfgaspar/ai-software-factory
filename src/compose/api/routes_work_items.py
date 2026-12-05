@@ -241,6 +241,27 @@ async def delete_item(repo: str, item: str, server: S, p: P) -> dict[str, Any]:
     return {"deleted": shown.id}
 
 
+@router.post("/{item}/archive")
+async def archive_item(repo: str, item: str, server: S, p: P) -> dict[str, Any]:
+    """Hide a pending or stopped item without changing its underlying status."""
+    found = _repo(server, p, repo, Action.WORK)
+    shown = _item(server, found, item)
+    service.archive(server.db, server.home, shown)
+    _audit(server, p, "archive", found, shown, shown.latest_run_id)
+    return _view(server, shown.id)
+
+
+@router.post("/{item}/unarchive")
+async def unarchive_item(repo: str, item: str, server: S, p: P) -> dict[str, Any]:
+    """Return an archived item to its original workflow state."""
+    found = _repo(server, p, repo, Action.WORK)
+    shown = _item(server, found, item)
+    service.unarchive(server.db, shown)
+    _audit(server, p, "unarchive", found, shown, shown.latest_run_id)
+    server.scheduler.wake()
+    return _view(server, shown.id)
+
+
 @router.post("/{item}/start")
 async def start_item(repo: str, item: str, server: S, p: P) -> dict[str, Any]:
     """Start a pending item's workflow. 409 when refused (already started, preflight)."""

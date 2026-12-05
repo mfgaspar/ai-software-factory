@@ -40,6 +40,7 @@ export function groupSuggestions(
   for (const { repo, items } of entries) {
     let count = 0
     for (const item of items) {
+      if (item.archived) continue
       const suggestion = suggestFor(item, { repo, me })
       if (!suggestion) continue
       if (suggestion.situation === 'pending') {

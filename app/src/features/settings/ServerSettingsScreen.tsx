@@ -50,7 +50,7 @@ function ServerPanel() {
                 <span>client id {i.auth.client_id}</span>
               </span>
             ) : (
-              <Badge>off — every request acts as local</Badge>
+              <Badge className="max-w-full whitespace-normal">off — every request acts as local</Badge>
             )}
           </Row>
           <Row label="health">{health.data?.status ?? '…'}</Row>
@@ -206,7 +206,7 @@ function IdentityPanel() {
 /** Screen 7: server settings (/settings). */
 export function ServerSettingsScreen() {
   return (
-    <Page className="flex flex-col gap-4">
+    <Page fill className="flex flex-col gap-4 desk:overflow-y-auto">
       <header className="flex flex-col gap-1.5">
         <Eyebrow>Settings</Eyebrow>
         <h1 className="text-heading font-semibold">Server settings</h1>

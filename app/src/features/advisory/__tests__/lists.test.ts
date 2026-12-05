@@ -25,6 +25,7 @@ const makeItem = (over: Partial<WorkItem>): WorkItem =>
     start_error: null,
     abort_reason: null,
     aborted_by: null,
+    archived: false,
     label: 'feat/',
     workflow: 'automated',
     status: 'pending',
@@ -117,4 +118,13 @@ describe('groupSuggestions', () => {
 
   it('is empty for no entries', () =>
     expect(groupSuggestions([], admin)).toEqual({ forYou: [], others: [], pending: [], badge: 0 }))
+
+  it('omits archived pending and stopped items from advice', () => {
+    const lists = groupSuggestions(
+      [{ repo: 'app', items: [pending('P'), { ...pending('H'), archived: true }, { ...paused('S', '2026-12-03T08:00:00Z'), archived: true }] }],
+      admin,
+    )
+    expect(lists.pending).toEqual([{ repo: 'app', count: 1 }])
+    expect(lists.forYou).toEqual([])
+  })
 })

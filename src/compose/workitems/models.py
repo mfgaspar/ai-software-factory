@@ -48,6 +48,7 @@ class WorkItem(Record):
     start_error: str | None = None  # why an automatic start was refused
     abort_reason: str | None = None
     aborted_by: str | None = None
+    archived: bool = False
 
     @field_validator("inputs")
     @classmethod

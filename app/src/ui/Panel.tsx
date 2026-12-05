@@ -20,7 +20,7 @@ export const Panel = forwardRef<HTMLElement, PanelProps>(function Panel(
   return (
     <section ref={ref} className={cn('rounded-sm border border-line bg-card', className)} {...props}>
       {(title || actions) && (
-        <header className="flex min-h-12 items-center justify-between gap-3 border-b border-line px-4 py-2">
+        <header className="flex min-h-12 flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-2">
           {title ? <Eyebrow as="h2">{title}</Eyebrow> : <span />}
           {actions && <div className="flex items-center gap-2">{actions}</div>}
         </header>

@@ -177,6 +177,67 @@ def test_filter_by_status(client: TestClient, repo: str, admin: dict[str, str]) 
     assert client.get(BASE, params={"status": "bogus"}, headers=admin).status_code == 422
 
 
+def test_archive_pending_preserves_status_and_blocks_work_until_unarchived(
+    client: TestClient, repo: str, admin: dict[str, str]
+) -> None:
+    ok(client.post(BASE, json=NEW, headers=admin), 201)
+    archived = ok(client.post(f"{BASE}/CB-1/archive", headers=admin))
+    assert archived["archived"] is True and archived["status"] == "pending"
+    assert ok(client.get(f"{BASE}/CB-1", headers=admin))["archived"] is True
+    assert client.post(f"{BASE}/CB-1/archive", headers=admin).status_code == 409
+    assert client.post(f"{BASE}/CB-1/start", headers=admin).status_code == 409
+    assert client.patch(f"{BASE}/CB-1", json={"title": "Changed"}, headers=admin).status_code == 409
+    assert client.delete(f"{BASE}/CB-1", headers=admin).status_code == 409
+    restored = ok(client.post(f"{BASE}/CB-1/unarchive", headers=admin))
+    assert restored["archived"] is False and restored["status"] == "pending"
+    assert client.post(f"{BASE}/CB-1/unarchive", headers=admin).status_code == 409
+    assert [r.action for r in audit.query(db_of(client), repo_ids=None, work_item_id="CB-1")][:2] == [
+        "work_item_unarchive", "work_item_archive",
+    ]
+
+
+def test_only_pending_or_stopped_can_be_archived(
+    client: TestClient, repo: str, admin: dict[str, str], install: Callable[[str], None]
+) -> None:
+    ok(client.post(BASE, json={**NEW, "start": True}, headers=admin), 201)
+    status_of(client, admin, "CB-1", "completed")
+    assert client.post(f"{BASE}/CB-1/archive", headers=admin).status_code == 409
+    install(SLOW)
+    ok(client.post(BASE, json={**NEW, "start": True}, headers=admin), 201)
+    ok(client.post(f"{BASE}/CB-2/abort", json={"reason": "not needed"}, headers=admin))
+    status_of(client, admin, "CB-2", "stopped")
+    stopped = ok(client.post(f"{BASE}/CB-2/archive", headers=admin))
+    assert stopped["status"] == "stopped" and stopped["archived"] is True
+    assert ok(client.post(f"{BASE}/CB-2/unarchive", headers=admin))["status"] == "stopped"
+
+
+def test_archived_paused_item_must_be_unarchived_before_resuming(
+    client: TestClient, repo: str, admin: dict[str, str], install: Callable[[str], None]
+) -> None:
+    install(SLOW.replace("sleep 30", "sleep 0.6"))
+    ok(client.post(BASE, json={**NEW, "start": True}, headers=admin), 201)
+    ok(client.post(f"{BASE}/CB-1/pause", headers=admin))
+    status_of(client, admin, "CB-1", "stopped")
+    archived = ok(client.post(f"{BASE}/CB-1/archive", headers=admin))
+    assert archived["run_status"] == "paused"
+    assert client.post(f"{BASE}/CB-1/resume", headers=admin).status_code == 409
+    ok(client.post(f"{BASE}/CB-1/unarchive", headers=admin))
+    ok(client.post(f"{BASE}/CB-1/resume", headers=admin))
+    status_of(client, admin, "CB-1", "completed")
+
+
+def test_archived_count_is_separate_from_pending(
+    client: TestClient, repo: str, admin: dict[str, str]
+) -> None:
+    ok(client.post(BASE, json=NEW, headers=admin), 201)
+    ok(client.post(f"{BASE}/CB-1/archive", headers=admin))
+    counts = ok(client.get("/repos/app/dashboard", headers=admin))["counts"]
+    assert counts["archived"]["total"] == 1 and counts["pending"]["total"] == 0
+    ok(client.post(f"{BASE}/CB-1/unarchive", headers=admin))
+    counts = ok(client.get("/repos/app/dashboard", headers=admin))["counts"]
+    assert counts["archived"]["total"] == 0 and counts["pending"]["total"] == 1
+
+
 def test_member_can_start(
     client: TestClient, repo: str, issuer: FakeIssuer, admin: dict[str, str]
 ) -> None:
@@ -335,7 +396,7 @@ def test_item_changes_run_on_the_event_loop() -> None:
         r for r in routes_work_items.router.routes
         if isinstance(r, APIRoute) and r.methods - {"GET"}
     ]  # fmt: skip
-    assert len(changing) == 9
+    assert len(changing) == 11
     assert [r.name for r in changing if not inspect.iscoroutinefunction(r.endpoint)] == []
 
 

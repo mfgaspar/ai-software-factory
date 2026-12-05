@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import type { WorkItemType } from '@/api/types'
-import { WORK_ITEM_STATUSES, type WorkItemStatus } from '@/ui'
+import { WORK_ITEM_STATUSES, type QueueStatus, type WorkItemStatus } from '@/ui'
 
 export const SEARCH_DEBOUNCE_MS = 250
 export const DEFAULT_QUEUE_STATUSES = WORK_ITEM_STATUSES.filter((status) => status !== 'completed')
@@ -43,6 +43,7 @@ export function useQueueFilters() {
   const statuses = selectedStatuses(params)
   const type = asType(params.get('type'))
   const forYou = params.get('forYou') === '1'
+  const archived = params.get('archived') === '1'
   const [search, setSearch] = useState('')
   const [q, setQ] = useState('')
 
@@ -77,6 +78,20 @@ export function useQueueFilters() {
       ),
     [setParams],
   )
+  const setQueueStatuses = useCallback(
+    (selected: QueueStatus[]) =>
+      setParams(
+        (prev) => {
+          const next = new URLSearchParams(prev)
+          writeStatuses(next, selected.filter((status): status is WorkItemStatus => status !== 'archived'))
+          if (selected.includes('archived')) next.set('archived', '1')
+          else next.delete('archived')
+          return next
+        },
+        { replace: true },
+      ),
+    [setParams],
+  )
   const setType = useCallback((t: WorkItemType | undefined) => setParam('type', t), [setParam])
   const setForYou = useCallback(
     (enabled: boolean, includeStatuses: WorkItemStatus[] = []) =>
@@ -102,11 +117,12 @@ export function useQueueFilters() {
         next.delete('status')
         next.delete('type')
         next.delete('forYou')
+        next.delete('archived')
         return next
       },
       { replace: true },
     )
   }, [setParams])
 
-  return { statuses, type, forYou, search, setSearch, q, setStatuses, setType, setForYou, clear }
+  return { statuses, archived, type, forYou, search, setSearch, q, setStatuses, setQueueStatuses, setType, setForYou, clear }
 }

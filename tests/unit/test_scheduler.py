@@ -125,6 +125,19 @@ async def test_manual_items_not_started(env: Env, server: Server) -> None:
     assert _status(env, manual.id) == "pending"
 
 
+async def test_archived_auto_pending_waits_until_unarchived(env: Env, server: Server) -> None:
+    _install(env, QUICK)
+    item = _item(env)
+    service.archive(env.db, env.home, item)
+    sched = Scheduler(server)
+    assert scheduling.candidates(env.db) == []
+    assert await sched.tick() == []
+    assert _fresh(env, item.id).run_ids == []
+    service.unarchive(env.db, _fresh(env, item.id))
+    assert await sched.tick() == [item.id]
+    await _drain(server)
+
+
 async def test_priority_then_age_order(env: Env, server: Server) -> None:
     _install(env, QUICK)
     oldest_p2 = _item(env, title="old P2")

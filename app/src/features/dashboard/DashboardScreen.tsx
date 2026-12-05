@@ -19,11 +19,11 @@ import {
   Switch,
   ToggleGroup,
   ToggleGroupItem,
+  QUEUE_STATUSES,
   WORK_ITEM_STATUSES,
-  type WorkItemStatus,
+  type QueueStatus,
 } from '@/ui'
-import { AdvisoryLists } from '@/features/advisory/AdvisoryLists'
-import { useShowMe } from '@/features/advisory/toTourStart'
+import { useStartTour } from '@/features/advisory/toTourStart'
 import { useAdvisory } from '@/features/advisory/useAdvisory'
 import { ItemActionsProvider } from './ItemActions'
 import { KpiStrip } from './KpiStrip'
@@ -37,17 +37,17 @@ export function DashboardScreen() {
   const repo = useParams().repo ?? ''
   const range = useDateRange()
   const mobile = useIsMobile()
-  const showMe = useShowMe([repo])
   const filters = useQueueFilters()
   const dashboard = useRepoDashboard(repo, range.window)
   const items = useWorkItems(repo, { type: filters.type, q: filters.q || undefined })
   const advisory = useAdvisory([repo])
+  const showMe = useStartTour(advisory.lists)
   // Keep the previous rows on screen while a new filter loads (no skeleton flash).
   const rows = useLatest(items.data) ?? undefined
   const forYouKeys = new Set(advisory.lists.forYou.map((row) => row.item.key))
   const matchingRows = rows?.filter(
     (item) =>
-      filters.statuses.includes(item.status) &&
+      (item.archived ? filters.archived : filters.statuses.includes(item.status)) &&
       (!filters.forYou || forYouKeys.has(item.key)),
   )
   const visibleRows = filters.forYou && advisory.loading ? undefined : matchingRows
@@ -57,7 +57,7 @@ export function DashboardScreen() {
   const defaultStatusesSelected =
     filters.statuses.length === DEFAULT_QUEUE_STATUSES.length &&
     DEFAULT_QUEUE_STATUSES.every((status) => filters.statuses.includes(status))
-  const filtered = !defaultStatusesSelected || !!(filters.type || filters.forYou || filters.q)
+  const filtered = !defaultStatusesSelected || !!(filters.type || filters.forYou || filters.archived || filters.q)
   const newHref = projectPath(repo, 'new') + range.search
   const clearFilters = filters.clear
   const actionNeededFilter = (enabled: boolean) =>
@@ -141,8 +141,12 @@ export function DashboardScreen() {
               active={allStatusesSelected}
               onClick={() => filters.setStatuses(WORK_ITEM_STATUSES)}
             />
-            <KpiStrip counts={counts} active={filters.statuses} onSelect={filters.setStatuses} compact />
-            <AdvisoryLists repos={[repo]} showRepo={false} />
+            <KpiStrip
+              counts={counts}
+              active={[...filters.statuses, ...(filters.archived ? ['archived' as const] : [])]}
+              onSelect={filters.setQueueStatuses}
+              compact
+            />
             <section aria-label="Queue" className="flex flex-col gap-3">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <Eyebrow as="h2">{filters.forYou ? 'Action needed' : 'Work items'}</Eyebrow>
@@ -156,8 +160,8 @@ export function DashboardScreen() {
             </section>
           </>
         ) : (
-          <div className="grid gap-5 desk:min-h-0 desk:flex-1 desk:grid-rows-[auto_minmax(0,1fr)] xl:grid-cols-[minmax(0,1fr)_minmax(300px,380px)] xl:desk:grid-rows-[minmax(0,1fr)]">
-            <section aria-label="Queue" className="order-2 flex min-w-0 flex-col rounded-sm border border-line bg-card desk:min-h-0 xl:order-1">
+          <div className="flex min-w-0 flex-col desk:min-h-0 desk:flex-1">
+            <section aria-label="Queue" className="flex min-w-0 flex-col rounded-sm border border-line bg-card desk:min-h-0 desk:flex-1">
               <div className="flex flex-col desk:min-h-0 desk:flex-1">
                 <div className="border-b border-line px-4 pt-2">
                   <div className="flex flex-wrap items-center gap-1">
@@ -169,18 +173,18 @@ export function DashboardScreen() {
                     <ToggleGroupPrimitive.Root
                       type="multiple"
                       aria-label="Filter by status"
-                      value={filters.statuses}
-                      onValueChange={(values) => filters.setStatuses(values as WorkItemStatus[])}
+                      value={[...filters.statuses, ...(filters.archived ? ['archived'] : [])]}
+                      onValueChange={(values) => filters.setQueueStatuses(values as QueueStatus[])}
                       className="flex flex-wrap gap-1"
                     >
-                      {WORK_ITEM_STATUSES.map((s) => (
+                      {QUEUE_STATUSES.map((s) => (
                         <ToggleGroupPrimitive.Item
                           key={s}
                           value={s}
                           className="relative inline-flex min-h-9 items-center gap-2 rounded-sm px-3 font-mono text-xs font-bold text-muted transition-tone hover:text-ink data-[state=on]:text-info-ink pointer-coarse:min-h-11"
                         >
-                          {STATUS_META[s].label} <Count n={counts?.[s].total} />
-                          {filters.statuses.includes(s) && (
+                          {STATUS_META[s].label} <Count n={counts?.[s]?.total} />
+                          {(s === 'archived' ? filters.archived : filters.statuses.includes(s)) && (
                             <span aria-hidden className="absolute inset-x-2 bottom-0 h-0.5 bg-info-ink" />
                           )}
                         </ToggleGroupPrimitive.Item>
@@ -218,14 +222,13 @@ export function DashboardScreen() {
                   <QueueTable
                     repo={repo}
                     items={visibleRows}
+                    actionableRows={advisory.lists.forYou}
+                    onShowMe={showMe}
                     loading={(items.isFetching && !items.data) || (filters.forYou && advisory.loading)}
                   />
                 )}
               </div>
             </section>
-            <div className="order-1 min-w-0 overflow-y-auto pr-3 desk:max-h-[30vh] xl:order-2 xl:desk:max-h-none">
-              <AdvisoryLists repos={[repo]} showRepo={false} onShowMe={showMe} />
-            </div>
           </div>
         )}
       </Page>

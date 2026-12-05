@@ -36,7 +36,7 @@ export interface PrimaryAction {
 }
 
 export type ActionItem = Pick<WorkItem, 'status' | 'reason' | 'waiting_for' | 'abort_reason' | 'run_id'> &
-  Partial<Pick<WorkItem, 'run_status'>>
+  Partial<Pick<WorkItem, 'run_status' | 'archived'>>
 /** The item's latest run, when loaded (more exact than the item alone). */
 export type ActionRun = Pick<RunBrief, 'id' | 'status' | 'paused_by'>
 
@@ -148,6 +148,13 @@ export function itemActions(
   item: ActionItem,
   { mobile = false, run }: { mobile?: boolean; run?: ActionRun | null } = {},
 ): ItemActionSet {
+  if (item.archived) {
+    return {
+      primary: { kind: 'view', label: 'View', needs: null },
+      start: false, pause: false, resume: false, retry: false,
+      retryLabel: 'Retry', abort: false, edit: false, delete: false,
+    }
+  }
   const fresh = notStarted(item)
   return {
     primary: primaryAction(item, { mobile, run }),

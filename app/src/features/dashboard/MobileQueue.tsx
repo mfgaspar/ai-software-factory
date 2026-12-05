@@ -4,8 +4,8 @@ import type { WorkItem } from '@/api/types'
 import { fast } from '@/lib/motion'
 import { useDateRange } from '@/shell/dateRange'
 import { projectPath } from '@/shell/format'
-import { Skeleton, StatusBadge } from '@/ui'
-import { PrimaryActionButton } from './ItemActions'
+import { Skeleton, StatusBadge, statusLabel } from '@/ui'
+import { PrimaryActionButton, RowMenu } from './ItemActions'
 import { CostText, DiffText, ReasonLine, StageCell, typeLabel } from './ItemBits'
 
 /** Mobile companion (FR-09.1): one card per work item with its primary action. No table. */
@@ -46,7 +46,10 @@ export function MobileQueue({ repo, items }: { repo: string; items: WorkItem[] |
                   {item.title}
                 </Link>
               </div>
-              <StatusBadge status={item.status} />
+              <div className="flex flex-col items-end gap-1">
+                <StatusBadge status={item.archived ? 'archived' : item.status} />
+                {item.archived && <span className="text-xs text-muted">Was {statusLabel(item.status)}</span>}
+              </div>
             </div>
             <ReasonLine item={item} className="max-w-none" />
             <StageCell item={item} />
@@ -54,7 +57,10 @@ export function MobileQueue({ repo, items }: { repo: string; items: WorkItem[] |
               <CostText value={item.cost_usd} />
               <DiffText diff={item.diff} />
             </div>
-            <PrimaryActionButton item={item} mobile fullWidth />
+            <div className="flex items-center gap-2">
+              <PrimaryActionButton item={item} mobile fullWidth />
+              <RowMenu item={item} />
+            </div>
           </motion.li>
         ))}
       </AnimatePresence>

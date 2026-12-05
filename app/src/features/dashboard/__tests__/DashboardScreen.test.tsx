@@ -49,7 +49,7 @@ const kpis = () => screen.findByRole('toolbar', { name: 'Filter work items by st
 afterEach(() => vi.restoreAllMocks())
 
 describe('DashboardScreen (desktop)', () => {
-  it('renders status counts, spend and what needs you from the fixtures', async () => {
+  it('renders status counts and spend without a separate Action needed panel', async () => {
     render()
     const visibleCount = fixtures.workItems.filter((item) => item.status !== 'completed').length
     expect(await screen.findByRole('heading', { level: 1, name: 'billing-engine-v2' })).toBeInTheDocument()
@@ -60,15 +60,38 @@ describe('DashboardScreen (desktop)', () => {
     expect(statusButton('Pending')).toHaveAttribute('aria-pressed', 'true')
     expect(statusButton('Completed')).toHaveAttribute('aria-pressed', 'false')
 
-    const forYou = await screen.findByRole('region', { name: 'Action needed' })
-    expect(within(forYou).getByRole('button', { name: 'Review Plan CB-6' })).toBeInTheDocument()
-    expect(within(forYou).getByRole('button', { name: 'Retry CB-8' })).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Action needed' })).not.toBeInTheDocument()
     expect(screen.queryByRole('region', { name: 'Needs your attention' })).not.toBeInTheDocument()
 
     const rows = within(await table()).getAllByRole('row')
     await waitFor(() =>
       expect(within(rows[0].closest('table')!).getAllByRole('row')).toHaveLength(visibleCount + 1),
     )
+    expect(within(await table()).getByRole('button', { name: 'Review Plan CB-6' })).toBeInTheDocument()
+  })
+
+  it('guides only tour-eligible rows from the table using the existing item tour', async () => {
+    server.use(
+      http.get(`${DEMO_URL}/repos/:repo/work-items`, () =>
+        HttpResponse.json(
+          fixtures.workItems.map((item) =>
+            item.key === 'CB-6'
+              ? { ...item, waiting_for: { kind: 'questions', step_id: 'clarify', role: 'member' } }
+              : item,
+          ),
+        ),
+      ),
+    )
+    const user = userEvent.setup()
+    const { router } = render()
+    const queue = await table()
+    expect(await within(queue).findByRole('button', { name: 'Guide me CB-7' })).toBeInTheDocument()
+    expect(within(queue).queryByRole('button', { name: 'Guide me CB-6' })).not.toBeInTheDocument()
+    expect(within(queue).queryByRole('button', { name: 'Guide me CB-22' })).not.toBeInTheDocument()
+    expect(within(queue).getByRole('button', { name: 'Review Plan CB-7' })).toBeInTheDocument()
+
+    await user.click(within(queue).getByRole('button', { name: 'Guide me CB-7' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe(`${ROUTE}/items/CB-7`))
   })
 
   it('toggles statuses independently and keeps the date range in the URL', async () => {
@@ -153,6 +176,54 @@ describe('DashboardScreen (desktop)', () => {
 
     await user.click(toggle)
     await waitFor(() => expect(within(t).queryByText(completed.title)).not.toBeInTheDocument())
+  })
+
+  it('archives a pending item, hides it by default, and restores it from the Archived filter', async () => {
+    let archived = false
+    server.use(
+      http.get(`${DEMO_URL}/repos/:repo/dashboard`, () =>
+        HttpResponse.json({
+          ...fixtures.repoDashboard,
+          counts: {
+            ...fixtures.repoDashboard.counts,
+            pending: {
+              ...fixtures.repoDashboard.counts.pending,
+              total: fixtures.repoDashboard.counts.pending.total - Number(archived),
+              bugs: fixtures.repoDashboard.counts.pending.bugs - Number(archived),
+            },
+            archived: { total: Number(archived), features: 0, bugs: Number(archived) },
+          },
+        }),
+      ),
+      http.get(`${DEMO_URL}/repos/:repo/work-items`, () =>
+        HttpResponse.json(
+          fixtures.workItems.map((item) => item.key === 'CB-22' ? { ...item, archived } : item),
+        ),
+      ),
+      http.post(`${DEMO_URL}/repos/:repo/work-items/CB-22/archive`, () => {
+        archived = true
+        return HttpResponse.json({ ...fixtures.workItems.find((item) => item.key === 'CB-22'), archived })
+      }),
+      http.post(`${DEMO_URL}/repos/:repo/work-items/CB-22/unarchive`, () => {
+        archived = false
+        return HttpResponse.json({ ...fixtures.workItems.find((item) => item.key === 'CB-22'), archived })
+      }),
+    )
+    const user = userEvent.setup()
+    const { router } = render()
+    const queue = await table()
+    await user.click(await within(queue).findByRole('button', { name: 'More actions for CB-22' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Archive' }))
+    await waitFor(() => expect(within(queue).queryByText('Duplicate emails on retry')).not.toBeInTheDocument())
+    const archivedToggle = screen.getByRole('button', { name: /^Archived/ })
+    await waitFor(() => expect(archivedToggle).toHaveTextContent('1'))
+    expect(archivedToggle).toHaveAttribute('aria-pressed', 'false')
+    await user.click(archivedToggle)
+    expect(router.state.location.search).toContain('archived=1')
+    expect(await within(queue).findByRole('button', { name: 'Unarchive CB-22' })).toBeInTheDocument()
+    await user.click(within(queue).getByRole('button', { name: 'Unarchive CB-22' }))
+    await waitFor(() => expect(within(queue).queryByRole('button', { name: 'Unarchive CB-22' })).not.toBeInTheDocument())
+    expect(within(queue).getByText('Duplicate emails on retry')).toBeInTheDocument()
   })
 
   it('selects all statuses and clears All when one status is unchecked', async () => {
@@ -442,6 +513,23 @@ describe('DashboardScreen (desktop)', () => {
 })
 
 describe('DashboardScreen (mobile)', () => {
+  it('shows archived cards only when selected and offers Unarchive', async () => {
+    mockViewport(true)
+    server.use(
+      http.get(`${DEMO_URL}/repos/:repo/work-items`, () =>
+        HttpResponse.json(
+          fixtures.workItems.map((item) => item.key === 'CB-22' ? { ...item, archived: true } : item),
+        ),
+      ),
+    )
+    render()
+    const cards = await screen.findByRole('list', { name: 'Work items' })
+    expect(within(cards).queryByText('Duplicate emails on retry')).not.toBeInTheDocument()
+    await userEvent.setup().click(screen.getByRole('button', { name: /^Archived/ }))
+    expect(await within(cards).findByRole('button', { name: 'Unarchive CB-22' })).toBeInTheDocument()
+    expect(within(cards).getByText('Was Pending')).toBeInTheDocument()
+  })
+
   it('toggles completed work item cards independently from other statuses', async () => {
     mockViewport(true)
     const user = userEvent.setup()
@@ -462,12 +550,12 @@ describe('DashboardScreen (mobile)', () => {
     expect(within(cards).getByText(completed.title)).toBeInTheDocument()
   })
 
-  it('renders the 2×3 status grid and work item cards, no table', async () => {
+  it('renders the status grid and work item cards, no table', async () => {
     mockViewport(true)
     const user = userEvent.setup()
     const { router } = render()
     const strip = await kpis()
-    expect(within(strip).getAllByRole('button')).toHaveLength(6)
+    expect(within(strip).getAllByRole('button')).toHaveLength(7)
     const all = statusButton('All')
     expect(all).toHaveAttribute('aria-pressed', 'false')
     const needsAttention = within(strip).getByRole('button', { name: /^Needs Attention/ })
@@ -475,6 +563,7 @@ describe('DashboardScreen (mobile)', () => {
     expect(needsAttention).toHaveClass('border-attention-ink')
     expect(await within(needsAttention).findByTestId('kpi-needs_attention')).toHaveClass('text-attention-ink')
     const cards = await screen.findByRole('list', { name: 'Work items' })
+    expect(screen.queryByRole('heading', { name: 'Action needed' })).not.toBeInTheDocument()
     expect(await within(cards).findByRole('button', { name: 'Pause Run CB-4' })).toBeInTheDocument()
     expect(within(cards).getByRole('link', { name: 'Review Clarifications CB-7' })).toHaveAttribute(
       'href',
