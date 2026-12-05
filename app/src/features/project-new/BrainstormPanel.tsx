@@ -1,4 +1,4 @@
-import { CheckCircledIcon, Cross2Icon, FilePlusIcon, PaperPlaneIcon } from '@radix-ui/react-icons'
+import { CheckCircledIcon, PaperPlaneIcon } from '@radix-ui/react-icons'
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { useCan } from '@/api/access'
@@ -26,7 +26,6 @@ import {
   DialogContent,
   DialogFooter,
   Field,
-  IconButton,
   Panel,
   ScrollArea,
   Skeleton,
@@ -35,13 +34,11 @@ import {
   Textarea,
   Tip,
 } from '@/ui'
-import { ChipInput } from './ChipInput'
+import { AttachmentPicker } from './AttachmentPicker'
+import { assessAttachments } from './attachments'
 import { ITEM_LETTERS, isRunning } from './clarity'
 
 export const APPROVE_MESSAGE = 'I approve the design summary.'
-
-/** What the upload accepts (the server's document types). */
-const ATTACH_ACCEPT = '.md,.markdown,.txt,.rst,.adoc,.pdf,.docx,.csv,.json,.yaml,.yml,.png,.jpg,.jpeg,.gif,.svg,.webp'
 
 function isTerminalRunStatus(status: string | null | undefined): boolean {
   return status === 'completed' || status === 'aborted'
@@ -131,14 +128,14 @@ export function BrainstormPanel({
   const qc = useQueryClient()
   const { conn } = useConn()
   const [draft, setDraft] = useState('')
-  const [sources, setSources] = useState<string[]>([])
+  const [attachmentFiles, setAttachmentFiles] = useState<File[]>([])
+  const [uploadedPaths, setUploadedPaths] = useState<string[]>([])
   const [resetOpen, setResetOpen] = useState(false)
   const [resetting, setResetting] = useState(false)
-  /** Uploaded files (their project paths) that go with the next message. */
-  const [attached, setAttached] = useState<string[]>([])
+  const uploadedPathsRef = useRef<string[]>([])
   const upload = useUploadDocuments(repo)
-  const fileInput = useRef<HTMLInputElement>(null)
   const viewportRef = useRef<HTMLDivElement>(null)
+  const attachmentAssessment = useMemo(() => assessAttachments(attachmentFiles), [attachmentFiles])
 
   // A finished turn (reply, pause, end) changes the status and the stored conversation.
   const settled = live.events.filter((e) => e.type === 'agent_reply' || e.type === 'run_paused' || e.type === 'run_finished').length
@@ -162,6 +159,7 @@ export function BrainstormPanel({
   const mode: 'start' | 'send' | 'busy' =
     !run || isTerminalRunStatus(run.status) ? 'start' : run.status === 'paused' ? 'send' : run.status === 'failed' ? 'start' : 'busy'
   const pending = start.isPending || send.isPending || upload.isPending
+  const attachmentsValid = attachmentFiles.length === 0 || attachmentAssessment.canUpload
   const resetPending = resetting || abort.isPending || reset.isPending
   const hasBrainstorm = !!run || !!status.data?.summary.exists || conversation.length > 0
 
@@ -181,8 +179,9 @@ export function BrainstormPanel({
       }
       await reset.mutateAsync({ then_clarity: thenClarity })
       setDraft('')
-      setSources([])
-      setAttached([])
+      setAttachmentFiles([])
+      setUploadedPaths([])
+      uploadedPathsRef.current = []
       setResetOpen(false)
     } catch {
       // Mutation errors are reported by the shared query client; leave the conversation and dialog intact.
@@ -191,36 +190,43 @@ export function BrainstormPanel({
     }
   }
 
-  const attach = (list: FileList | null) => {
-    const files = Array.from(list ?? [])
-    if (!files.length) return
-    upload.mutate(files, {
-      onSuccess: (r) => setAttached((prev) => [...prev, ...r.documents.map((d) => d.path).filter((p) => !prev.includes(p))]),
-    })
-  }
   const sent = () => {
     setDraft('')
-    setAttached([])
+    setAttachmentFiles([])
+    setUploadedPaths([])
+    uploadedPathsRef.current = []
     live.reconnect()
   }
 
-  const submit = (text = draft) => {
+  const submit = async (text = draft) => {
     const message = text.trim()
-    if (!work.allowed || pending) return
-    if (mode === 'send') {
-      if (!message && !attached.length) return
-      send.mutate({ message: withAttachments(message, attached), by }, { onSuccess: sent })
-    } else if (mode === 'start') {
-      const from = [...sources, ...attached.filter((p) => !sources.includes(p))]
-      start.mutate(
-        {
-          message: (attached.length ? withAttachments(message, attached) : message) || undefined,
-          sources: from.length ? from : undefined,
+    if (!work.allowed || pending || mode === 'busy') return
+    if (attachmentFiles.length && !attachmentAssessment.canUpload) return
+    if (mode === 'send' && !message && !attachmentFiles.length && !uploadedPathsRef.current.length) return
+
+    try {
+      let paths = uploadedPathsRef.current
+      if (!paths.length && attachmentFiles.length) {
+        const result = await upload.mutateAsync(attachmentAssessment.supportedFiles)
+        paths = result.documents.map((document) => document.path)
+        uploadedPathsRef.current = paths
+        setUploadedPaths(paths)
+      }
+      const attachedMessage = paths.length ? withAttachments(message, paths) : message
+
+      if (mode === 'send') {
+        await send.mutateAsync({ message: attachedMessage, by })
+        sent()
+      } else if (mode === 'start') {
+        await start.mutateAsync({
+          message: attachedMessage || undefined,
           by: by || undefined,
           ...(thenClarity ? { then_clarity: true } : {}),
-        },
-        { onSuccess: sent },
-      )
+        })
+        sent()
+      }
+    } catch {
+      // Keep the draft and selection so a failed submission can be retried.
     }
   }
 
@@ -294,11 +300,6 @@ export function BrainstormPanel({
       </ScrollArea>
 
       <div className="flex flex-col gap-3 border-t border-line p-4">
-        {mode === 'start' && (
-          <Field label="Brainstorm sources (optional)" hint="Paths in the repo the agent should read, e.g. docs/brief.md">
-            <ChipInput value={sources} onChange={setSources} placeholder="docs/…" noun="source" disabled={!work.allowed} />
-          </Field>
-        )}
         <Field label={mode === 'start' ? 'Opening message' : 'Message'}>
           <Textarea
             rows={3}
@@ -309,52 +310,18 @@ export function BrainstormPanel({
             placeholder={mode === 'busy' ? 'The agent is replying…' : 'Enter sends, Shift+Enter adds a line'}
           />
         </Field>
-        {(attached.length > 0 || upload.isPending) && (
-          <ul aria-label="Attached files" className="flex flex-wrap gap-1.5">
-            {attached.map((p) => (
-              <li key={p}>
-                <Badge variant="outline" className="gap-1 pr-1 font-normal">
-                  {p.split('/').pop()}
-                  <button
-                    type="button"
-                    aria-label={`Remove ${p}`}
-                    onClick={() => setAttached((prev) => prev.filter((x) => x !== p))}
-                    className="inline-flex size-4 items-center justify-center rounded-sm text-muted hover:text-ink"
-                  >
-                    <Cross2Icon aria-hidden className="size-3" />
-                  </button>
-                </Badge>
-              </li>
-            ))}
-            {upload.isPending && <li className="font-mono text-xs text-muted">Uploading…</li>}
-          </ul>
+        <AttachmentPicker
+          files={attachmentFiles}
+          onChange={setAttachmentFiles}
+          disabled={!work.allowed || mode === 'busy' || pending || uploadedPaths.length > 0}
+        />
+        {uploadedPaths.length > 0 && (
+          <p className="font-mono text-xs text-muted" aria-live="polite">
+            Uploaded attachments will be reused if this message needs to be retried.
+          </p>
         )}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="flex items-center gap-2">
-          <input
-            ref={fileInput}
-            type="file"
-            multiple
-            accept={ATTACH_ACCEPT}
-            className="sr-only"
-            tabIndex={-1}
-            aria-hidden
-            data-testid="attach-input"
-            onChange={(e) => {
-              attach(e.target.files)
-              e.target.value = '' // the same file can be picked again
-            }}
-          />
-          <Tip content={work.allowed ? 'Attach files: saved in the project for the agent to read' : work.reason}>
-            <IconButton
-              aria-label="Attach files"
-              size="sm"
-              disabled={!work.allowed || mode === 'busy' || upload.isPending}
-              onClick={() => fileInput.current?.click()}
-            >
-              <FilePlusIcon />
-            </IconButton>
-          </Tip>
           <Tip content={approveReason}>
             <Button
               variant="tertiary"
@@ -368,16 +335,27 @@ export function BrainstormPanel({
           </span>
           <Tip content={work.allowed ? undefined : work.reason}>
             {mode === 'start' ? (
-              <Button variant="primary" size="sm" loading={start.isPending} disabled={!work.allowed} onClick={() => submit()}>
+              <Button
+                variant="primary"
+                size="sm"
+                loading={pending}
+                disabled={!work.allowed || !attachmentsValid}
+                onClick={() => void submit()}
+              >
                 {run?.status === 'failed' ? 'Retry the turn' : 'Start Brainstorming'}
               </Button>
             ) : (
               <Button
                 variant="primary"
                 size="sm"
-                loading={send.isPending}
-                disabled={!work.allowed || mode === 'busy' || (!draft.trim() && !attached.length)}
-                onClick={() => submit()}
+                loading={pending}
+                disabled={
+                  !work.allowed ||
+                  mode === 'busy' ||
+                  !attachmentsValid ||
+                  (!draft.trim() && !attachmentFiles.length && !uploadedPaths.length)
+                }
+                onClick={() => void submit()}
               >
                 <PaperPlaneIcon /> Send
               </Button>

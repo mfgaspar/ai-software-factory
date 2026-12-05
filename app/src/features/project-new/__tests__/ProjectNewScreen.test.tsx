@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { BrainstormMessage, BrainstormStatus, ClarityQuestion, ClarityStatus, Repo } from '@/api/types'
+import { withAttachments } from '@/features/project-new/BrainstormPanel'
 import { DEMO_URL, fixtures } from '@/test/msw/handlers'
 import { server } from '@/test/msw/server'
 import { renderApp } from '@/test/render'
@@ -379,9 +380,14 @@ describe('Brainstorm and clarity panels', () => {
     }
   })
 
-  it('starts a brainstorm with the opening message and sources', async () => {
+  it('uploads attachments with the opening message and never sends them as sources', async () => {
     const bodies: unknown[] = []
+    const uploads: number[] = []
     server.use(
+      http.post(u('/repos/:repo/documents'), async ({ request }) => {
+        uploads.push(((await request.text()).match(/name="files"/g) ?? []).length)
+        return HttpResponse.json({ documents: [{ path: '.clarity/attachments/brief.md', size: 5 }] }, { status: 201 })
+      }),
       http.post(u('/repos/:repo/brainstorm'), async ({ request }) => {
         bodies.push(await request.json())
         return HttpResponse.json({ ...fixtures.runGate, run_id: 'run_bs', warnings: [] }, { status: 202 })
@@ -389,10 +395,53 @@ describe('Brainstorm and clarity panels', () => {
     )
     const user = userEvent.setup()
     renderApp(null, { route: `/new-project?repo=${REPO}` })
-    await user.type(await screen.findByLabelText('Brainstorm sources (optional)'), 'docs/brief.md{Enter}')
+    await user.upload(await screen.findByLabelText('Choose files'), new File(['brief'], 'brief.md', { type: 'text/markdown' }))
+    expect(uploads).toEqual([])
     await user.type(screen.getByLabelText('Opening message'), 'A wishlist')
     await user.click(screen.getByRole('button', { name: 'Start Brainstorming' }))
-    await waitFor(() => expect(bodies).toEqual([{ message: 'A wishlist', sources: ['docs/brief.md'], by: 'local' }]))
+    await waitFor(() => expect(bodies).toHaveLength(1))
+    expect(uploads).toEqual([1])
+    expect(bodies[0]).toEqual({
+      message: withAttachments('A wishlist', ['.clarity/attachments/brief.md']),
+      by: 'local',
+    })
+    expect(bodies[0]).not.toHaveProperty('sources')
+  })
+
+  it('retries_a_failed_message_without_reuploading_attachments', async () => {
+    serveBrainstorm()
+    const uploads: number[] = []
+    const messages: Record<string, unknown>[] = []
+    server.use(
+      http.post(u('/repos/:repo/documents'), async ({ request }) => {
+        uploads.push(((await request.text()).match(/name="files"/g) ?? []).length)
+        return HttpResponse.json({ documents: [{ path: '.clarity/attachments/spec.md', size: 6 }] }, { status: 201 })
+      }),
+      http.post(u('/repos/:repo/brainstorm/messages'), async ({ request }) => {
+        messages.push((await request.json()) as Record<string, unknown>)
+        if (messages.length === 1) return HttpResponse.json({ detail: 'temporary failure' }, { status: 500 })
+        return HttpResponse.json({ run_id: 'run_bs', turn: 2 }, { status: 202 })
+      }),
+    )
+    const user = userEvent.setup()
+    renderApp(null, { route: `/new-project?repo=${REPO}` })
+    await user.upload(await screen.findByLabelText('Choose files'), new File(['spec'], 'spec.md', { type: 'text/markdown' }))
+    await user.type(screen.getByLabelText('Message'), 'Please review')
+    await user.click(screen.getByRole('button', { name: 'Send' }))
+
+    await waitFor(() => expect(messages).toHaveLength(1))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled())
+    expect(uploads).toEqual([1])
+    expect(messages[0]).toEqual({
+      message: withAttachments('Please review', ['.clarity/attachments/spec.md']),
+      by: 'local',
+    })
+    expect(messages[0]).not.toHaveProperty('sources')
+
+    await user.click(screen.getByRole('button', { name: 'Send' }))
+    await waitFor(() => expect(messages).toHaveLength(2))
+    expect(uploads).toEqual([1])
+    expect(messages[1]).toEqual(messages[0])
   })
 
   it('answers clarity questions with the selected options', async () => {

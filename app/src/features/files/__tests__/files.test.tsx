@@ -69,29 +69,30 @@ describe('Documents on Brainstorm again', () => {
         const extra = calls > 1 ? [{ path: '.clarity/attachments/notes.md', group: 'attachment', size: 9, modified: null }] : []
         return HttpResponse.json({ ...fixtures.documents, version: `v${calls}`, documents: [...fixtures.documents.documents, ...extra] })
       }),
+      http.post(`${DEMO_URL}/repos/:repo/brainstorm`, () =>
+        HttpResponse.json({ run_id: 'run_attach', status: 'running', warnings: [] }, { status: 202 }),
+      ),
     )
     const user = userEvent.setup()
     renderApp(null, { route: `/p/${REPO}/foundation` })
     const panel = await screen.findByRole('region', { name: 'Project documents' })
     await within(panel).findByRole('region', { name: 'Project' })
-    // Attaching a file refreshes the list.
+    // Submitting the file uploads it and refreshes the list.
     const input = screen.getByTestId('attach-input') as HTMLInputElement
     await user.upload(input, new File(['# notes'], 'notes.md', { type: 'text/markdown' }))
+    await user.click(screen.getByRole('button', { name: 'Start Brainstorming' }))
     const attached = await within(panel).findByRole('region', { name: 'Attached' })
     expect(within(attached).getByText('new')).toBeInTheDocument()
   })
 
-  it('attaches uploaded files to the opening message and the brainstorm sources', async () => {
+  it('attaches uploaded files to the opening message without sending them as sources', async () => {
     const starts: Record<string, unknown>[] = []
     const uploads: number[] = []
     server.use(
       http.post(`${DEMO_URL}/repos/:repo/documents`, async ({ request }) => {
         expect(request.headers.get('content-type')).toMatch(/^multipart\/form-data; boundary=/)
         uploads.push(((await request.text()).match(/name="files"/g) ?? []).length)
-        const documents = [
-          { path: '.clarity/attachments/spec.md', size: 6 },
-          { path: '.clarity/attachments/contract.pdf', size: 4 },
-        ]
+        const documents = [{ path: '.clarity/attachments/spec.md', size: 6 }]
         return HttpResponse.json({ documents }, { status: 201 })
       }),
       http.post(`${DEMO_URL}/repos/:repo/brainstorm`, async ({ request }) => {
@@ -108,13 +109,14 @@ describe('Documents on Brainstorm again', () => {
       new File(['%PDF'], 'contract.pdf', { type: 'application/pdf' }),
     ])
     const chips = await screen.findByRole('list', { name: 'Attached files' })
-    expect(uploads).toEqual([2]) // one multipart request, one part per file
+    expect(uploads).toEqual([]) // files are uploaded only when the message is submitted
     expect(within(chips).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['spec.md', 'contract.pdf'])
-    await user.click(within(chips).getByRole('button', { name: 'Remove .clarity/attachments/contract.pdf' }))
+    await user.click(within(chips).getByRole('button', { name: 'Remove contract.pdf' }))
     await user.type(screen.getByLabelText('Opening message'), 'A shop')
     await user.click(screen.getByRole('button', { name: 'Start Brainstorming' }))
     await waitFor(() => expect(starts).toHaveLength(1))
-    expect(starts[0].sources).toEqual(['.clarity/attachments/spec.md'])
+    expect(uploads).toEqual([1]) // only the remaining file is uploaded
+    expect(starts[0]).not.toHaveProperty('sources')
     expect(starts[0].message).toBe(withAttachments('A shop', ['.clarity/attachments/spec.md']))
   })
 })
