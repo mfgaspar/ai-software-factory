@@ -108,6 +108,51 @@ async def test_failure_stops_run(env: Env) -> None:
     assert env.exec_of(run, "never") == []
 
 
+async def test_brainstorm_continuation_copies_only_saved_conversation_state(env: Env) -> None:
+    runner = env.runner()
+    source = runner.create_run(
+        env.repo,
+        "brainstorm",
+        {
+            "sources": "docs/idea.md",
+            "opening": "A word counter",
+            "reasoning": "",
+            "then_clarity": True,
+            "clarity_mode": "auto",
+        },
+    )
+    source_state = env.files(source).read_state()
+    source_state.conversations["talk"] = {
+        "session_id": "provider-session",
+        "turn": 4,
+        "reply": "Consider storage.",
+        "fixes": 1,
+        "file": ".clarity/design-summary.md",
+    }
+    source_state.completed["unrelated"] = {
+        "exec_id": "exec_old",
+        "step_id": "build",
+        "status": "completed",
+        "result": {},
+    }
+    env.files(source).write_state(source_state)
+    source.status = RunStatus.ABORTED
+    store.update(env.db, source)
+
+    continuation, warnings = runner.create_brainstorm_continuation(env.repo, source)
+
+    assert continuation.restored_from_run_id == source.id
+    assert continuation.inputs == source.inputs
+    assert continuation.inputs["then_clarity"] is True
+    assert warnings == []
+    continuation_state = env.files(continuation).read_state()
+    assert {
+        **continuation_state.conversations["talk"],
+        "file": ".clarity/design-summary.md",
+    } == source_state.conversations["talk"]
+    assert continuation_state.completed == {}
+
+
 async def test_continue_on_error_and_branch_on_exit_code(env: Env) -> None:
     wf = env.workflow(
         """

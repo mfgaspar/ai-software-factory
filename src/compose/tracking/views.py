@@ -248,6 +248,23 @@ def conversation(home: Home, run: Run) -> list[dict[str, Any]]:
     return said
 
 
+def conversation_lineage(db: Database, home: Home, run: Run) -> list[dict[str, Any]]:
+    """The selected run's ancestry followed by its own conversation."""
+    lineage: list[Run] = []
+    seen: set[str] = set()
+    current: Run | None = run
+    while current is not None and current.id not in seen:
+        seen.add(current.id)
+        lineage.append(current)
+        parent = (
+            store.get(db, Run, current.restored_from_run_id)
+            if current.restored_from_run_id is not None
+            else None
+        )
+        current = parent if parent is not None and parent.repo_id == run.repo_id else None
+    return [message for item in reversed(lineage) for message in conversation(home, item)]
+
+
 def run_brief(db: Database, run: Run, home: Home | None = None) -> dict[str, Any]:
     """A run in brief. ``paused_by`` (who paused it, when a person did) is read from the
     run's state, so it needs ``home``; without it, it is None."""
@@ -261,6 +278,7 @@ def run_brief(db: Database, run: Run, home: Home | None = None) -> dict[str, Any
         "feature": feature,
         "current_step_id": run.current_step_id,
         "parent_run_id": run.parent_run_id,
+        "restored_from_run_id": run.restored_from_run_id,
         "engine": run.engine,
         "paused_by": _paused_by(home, run) if home is not None else None,
         "created_at": run.created_at,
@@ -295,8 +313,11 @@ def run_detail(db: Database, home: Home, run_id: str) -> dict[str, Any]:
 
 def _legacy_verification(run: Run, steps: list[StepExec]) -> dict[str, Any] | None:
     check = next(
-        (s for s in reversed(steps) if s.run_id == run.id and s.parent_exec_id is None
-         and s.step_id == "converged-check"),
+        (
+            s
+            for s in reversed(steps)
+            if s.run_id == run.id and s.parent_exec_id is None and s.step_id == "converged-check"
+        ),
         None,
     )
     if check is None or check.status.value != "failed":
@@ -315,11 +336,16 @@ def _legacy_verification(run: Run, steps: list[StepExec]) -> dict[str, Any] | No
     )
     tasks = (
         open_tasks(str((scan.output or {}).get("stdout", "")))
-        if scan and code == "open_tasks" else []
+        if scan and code == "open_tasks"
+        else []
     )
     return {
-        "outcome": "buggy", "code": code, "reason": reason, "next_action": action,
-        "tasks": tasks, "legacy": True,
+        "outcome": "buggy",
+        "code": code,
+        "reason": reason,
+        "next_action": action,
+        "tasks": tasks,
+        "legacy": True,
     }
 
 

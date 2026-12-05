@@ -152,7 +152,7 @@ def run_history(repo: str, run_id: str, server: S, p: P) -> dict[str, Any]:
     brainstorm = run.workflow_id == BRAINSTORM
     return {
         **_run_brief(server, run),
-        "messages": views.conversation(server.home, run) if brainstorm else [],
+        "messages": views.conversation_lineage(server.db, server.home, run) if brainstorm else [],
         "steps": []
         if brainstorm
         else [views.step_summary(step) for step in views.step_execs(server.db, run.id)],

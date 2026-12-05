@@ -120,6 +120,7 @@ async def execute(rc: RunContext, step: ConversationStep, row: StepExec, scope: 
     turn = conv["turn"] + 1
     first = conv["turn"] == 0
     fixing = False
+    transcript_message: str | None = None
     can_approve = True  # turn 1 and fix turns have no say of their own
     if first:
         settings = rc.engine_settings(step, scope)
@@ -165,9 +166,16 @@ async def execute(rc: RunContext, step: ConversationStep, row: StepExec, scope: 
                 )
                 raise RunPaused(step.id, "waiting for your message")
             text, by = message["text"], message["by"]
+            transcript_message = text
             can_approve = bool(message.get("can_approve", True))
             conv["can_approve"] = can_approve
             _log_said(rc, conv, row, turn, by, text)
+            transcript = conv.get("restore_transcript")
+            if transcript:
+                text = (
+                    "Continue this brainstorm using the saved conversation transcript as "
+                    f"context:\n{transcript}\n\nNew message from {by}:\n{text}"
+                )
         rc.save_state()
         task = EngineTask.prompt(text)
 
@@ -191,7 +199,18 @@ async def execute(rc: RunContext, step: ConversationStep, row: StepExec, scope: 
         return Outcome.failed(result.error or "failed", session_id=result.session_id)
 
     rc.state.messages.pop(key, None)
-    conv["session_id"] = result.session_id or conv["session_id"]
+    if conv.get("sessionless_transcript") and conv.get("restore_transcript"):
+        transcript = str(conv["restore_transcript"])
+        if transcript_message:
+            transcript += f"\nPerson: {transcript_message}"
+        if reply := result.final_text:
+            transcript += f"\nAssistant: {reply}"
+        conv["restore_transcript"] = transcript
+        conv["session_id"] = None
+    else:
+        conv["session_id"] = result.session_id or conv["session_id"]
+        conv.pop("restore_transcript", None)
+        conv.pop("sessionless_transcript", None)
     conv["turn"] = turn
     reply = result.final_text or ""
     conv["reply"] = reply
