@@ -36,15 +36,15 @@ def _tables(db: Database) -> set[str]:
 
 def test_migrate_creates_schema(db: Database) -> None:
     assert _tables(db) == EXPECTED_TABLES
-    assert db.schema_version() == 10
+    assert db.schema_version() == 11
 
 
 def test_migrate_is_idempotent(db: Database, home: Home) -> None:
-    assert db.migrate() == 10
+    assert db.migrate() == 11
     again = open_database(home)
-    assert again.migrate() == 10
+    assert again.migrate() == 11
     count = again.execute("SELECT COUNT(*) FROM schema_migrations").fetchone()[0]
-    assert count == 10
+    assert count == 11
     again.close()
 
 
