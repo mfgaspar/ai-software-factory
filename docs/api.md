@@ -476,6 +476,8 @@ These read-only endpoints use the same project and store as the CLI:
 | Method and path | Response |
 |---|---|
 | `GET /repos/{repo}/foundation` | `working` and `published` lists of `{path, text}`, plus `published_commit` (the default-branch commit read, or `null` if unpublished) |
+| `GET /repos/{repo}/foundation/documents` | `{working, published, published_commit}`; each document entry is `{path, size}` with `size` in UTF-8 bytes; working `.clarity/attachments/` files are excluded |
+| `GET /repos/{repo}/foundation/documents/content?state=working\|published&path=` | `{path, text, size}` for a document listed in the selected state; 404 for an unknown or unlisted path |
 | `GET /repos/{repo}/foundation/runs?limit=25&offset=0` | `{runs, has_more}`: the project's root Brainstorm, Clarity, and Clarity validation runs with their recorded verdicts, newest first; not feature runs |
 | `GET /repos/{repo}/foundation/runs/{run_id}` | the run brief (including `restored_from_run_id`) plus its recorded `verdict` (or `null`), saved Brainstorm `messages` including restored ancestors, and recorded Clarity `steps`; 404 if the run isn't a foundation run in this project |
 

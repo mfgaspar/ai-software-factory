@@ -1,7 +1,7 @@
 """Read a project's current foundation and its repo-scoped runs."""
 
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, HTTPException, Query
 
@@ -97,6 +97,69 @@ def documents(repo: str, server: S, p: P) -> dict[str, Any]:
         "published": _committed_docs(
             root, published, memory.MEMORY_DIR, (".md", ".yaml", ".yml", ".json")
         ),
+    }
+
+
+@router.get("/documents")
+def document_metadata(repo: str, server: S, p: P) -> dict[str, Any]:
+    found = _project(server, p, repo)
+    root = Path(found.path)
+    base = _ref(root, branch.default_branch(found))
+    published = base if base and constitution.read_ref(root, base) else None
+    working_docs = [
+        document
+        for document in _working_docs(server, found, root, base)
+        if not document["path"].startswith("attachments/")
+    ]
+    published_docs = _committed_docs(
+        root, published, memory.MEMORY_DIR, (".md", ".yaml", ".yml", ".json")
+    )
+    return {
+        "working": [
+            {"path": document["path"], "size": len(document["text"].encode("utf-8"))}
+            for document in working_docs
+        ],
+        "published": [
+            {"path": document["path"], "size": len(document["text"].encode("utf-8"))}
+            for document in published_docs
+        ],
+        "published_commit": published,
+    }
+
+
+@router.get("/documents/content")
+def document_content(
+    repo: str,
+    server: S,
+    p: P,
+    state: Literal["working", "published"],
+    path: str,
+) -> dict[str, Any]:
+    found = _project(server, p, repo)
+    root = Path(found.path)
+    base = _ref(root, branch.default_branch(found))
+    published = base if base and constitution.read_ref(root, base) else None
+
+    documents = (
+        _working_docs(server, found, root, base)
+        if state == "working"
+        else _committed_docs(root, published, memory.MEMORY_DIR, (".md", ".yaml", ".yml", ".json"))
+    )
+    document = next(
+        (
+            item
+            for item in documents
+            if item["path"] == path
+            and (state != "working" or not item["path"].startswith("attachments/"))
+        ),
+        None,
+    )
+    if document is None:
+        raise HTTPException(404, "No such foundation document in this state")
+    return {
+        "path": document["path"],
+        "text": document["text"],
+        "size": len(document["text"].encode("utf-8")),
     }
 
 

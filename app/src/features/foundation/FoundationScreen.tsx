@@ -12,7 +12,7 @@ import {
   useRestoreBrainstorm,
   useRun,
 } from '@/api/queries'
-import type { FoundationDocument } from '@/api/types'
+import type { FoundationTextDocument } from '@/api/types'
 import { DocumentsPanel } from '@/features/files/DocumentsPanel'
 import { BrainstormPanel } from '@/features/project-new/BrainstormPanel'
 import { ClarityPanel } from '@/features/project-new/ClarityPanel'
@@ -46,7 +46,7 @@ function ReadError({ error }: { error: unknown }) {
   return <p role="alert" className="text-sm text-critical-ink">{errorMessage(error)}</p>
 }
 
-function Documents({ documents, empty }: { documents: FoundationDocument[]; empty: string }) {
+function Documents({ documents, empty }: { documents: FoundationTextDocument[]; empty: string }) {
   const [path, setPath] = useState('')
   const document = documents.find((item) => item.path === path) ?? documents[0]
   if (!document) return <p className="text-sm text-muted">{empty}</p>

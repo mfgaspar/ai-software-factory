@@ -417,12 +417,27 @@ export interface RunListItem extends RunBrief {
 
 export interface FoundationDocument {
   path: string
+  size: number
+}
+
+export interface FoundationDocumentContent extends FoundationDocument {
   text: string
 }
 
-export interface FoundationDocuments {
+export interface FoundationTextDocument {
+  path: string
+  text: string
+}
+
+export interface FoundationDocumentIndex {
   working: FoundationDocument[]
   published: FoundationDocument[]
+  published_commit: string | null
+}
+
+export interface FoundationDocuments {
+  working: FoundationTextDocument[]
+  published: FoundationTextDocument[]
   published_commit: string | null
 }
 
