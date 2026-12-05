@@ -47,11 +47,7 @@ def root(tmp_path: Path) -> Path:
 def test_copies_bodies_unchanged_and_stamps_the_index(root: Path) -> None:
     result = memory.publish(root, FP)
     copy = published(root, "goal/requirements.md")
-    header, body = copy.split("\n", 1)
-    assert header == (
-        "<!-- generated from .clarity/goal/requirements.md (complete) by compose; do not edit -->"
-    )
-    assert body == REQUIREMENTS  # the hashed body, byte for byte
+    assert copy == REQUIREMENTS  # the hashed body, byte for byte
     index = published(root, memory.INDEX_NAME)
     assert constitution.read_text(index) == FP
     assert "# Project memory" in index and "always at" in index
@@ -155,7 +151,7 @@ def test_feature_ideas_come_from_notes(root: Path) -> None:
     write(root, "notes.md", "# Notes\n\n## Feature ideas\n\n- Export to CSV\n\n## Progress\n\nx\n")
     memory.publish(root, FP)
     ideas = published(root, memory.FEATURE_IDEAS)
-    assert "- Export to CSV" in ideas and "Progress" not in ideas
+    assert ideas == "# Feature ideas\n\n- Export to CSV\n"
     assert rows(root)[memory.FEATURE_IDEAS][1:] == ["always at: specify", "ideas"]
 
 

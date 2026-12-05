@@ -75,10 +75,6 @@ def _body(text: str) -> str:
     return "" if after == -1 else text[after + 1 :]
 
 
-def _header(source: str, status: str) -> str:
-    return f"<!-- generated from {CLARITY_DIR}/{source} ({status}) by compose; do not edit -->\n"
-
-
 def _first_heading(body: str) -> str:
     for line in body.splitlines():
         if line.startswith("# "):
@@ -228,7 +224,7 @@ def publish(root: Path, fingerprint: str) -> PublishResult:
         elif status not in ("complete", "draft"):
             continue
         body = _body(path.read_text(encoding="utf-8"))
-        files[relative] = _header(relative, status) + body
+        files[relative] = body
 
         where = f"{CLARITY_DIR}/{_CONFIG} documents.{relative}"
         if is_adr:
@@ -262,7 +258,7 @@ def publish(root: Path, fingerprint: str) -> PublishResult:
     ideas = _feature_ideas(notes.read_text(encoding="utf-8")) if notes.is_file() else ""
     if ideas:
         summary, read_at, read_when = _meta(extras.get("feature_ideas"), "manifest memory")
-        files[FEATURE_IDEAS] = _header("notes.md", "ideas") + "\n" + ideas
+        files[FEATURE_IDEAS] = ideas
         ordered.append(
             _Row(FEATURE_IDEAS, summary or "Feature ideas.", _read(read_at, read_when), "ideas")
         )
