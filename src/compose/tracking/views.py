@@ -248,8 +248,8 @@ def conversation(home: Home, run: Run) -> list[dict[str, Any]]:
     return said
 
 
-def conversation_lineage(db: Database, home: Home, run: Run) -> list[dict[str, Any]]:
-    """The selected run's ancestry followed by its own conversation."""
+def conversation_lineage_runs(db: Database, run: Run) -> list[Run]:
+    """Return a run's valid restored ancestry, oldest first."""
     lineage: list[Run] = []
     seen: set[str] = set()
     current: Run | None = run
@@ -262,7 +262,16 @@ def conversation_lineage(db: Database, home: Home, run: Run) -> list[dict[str, A
             else None
         )
         current = parent if parent is not None and parent.repo_id == run.repo_id else None
-    return [message for item in reversed(lineage) for message in conversation(home, item)]
+    return list(reversed(lineage))
+
+
+def conversation_lineage(db: Database, home: Home, run: Run) -> list[dict[str, Any]]:
+    """The selected run's ancestry followed by its own conversation."""
+    return [
+        message
+        for item in conversation_lineage_runs(db, run)
+        for message in conversation(home, item)
+    ]
 
 
 def run_brief(db: Database, run: Run, home: Home | None = None) -> dict[str, Any]:

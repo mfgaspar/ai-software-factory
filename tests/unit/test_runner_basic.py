@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from compose.core import store
-from compose.core.models import ExecStatus, Feature, RunStatus
+from compose.core.models import ExecStatus, Feature, Repo, Run, RunStatus
 from compose.engines.base import Usage
 from compose.engines.fake import Act, Script, edit
 from compose.runner.errors import InputError, RunError
@@ -16,6 +16,7 @@ from compose.runner.state import (
     atomic_write,
     check_transition,
 )
+from compose.tracking import views
 from tests.unit.runner_helpers import Env, interaction
 
 LINEAR = """
@@ -151,6 +152,54 @@ async def test_brainstorm_continuation_copies_only_saved_conversation_state(env:
         "file": ".clarity/design-summary.md",
     } == source_state.conversations["talk"]
     assert continuation_state.completed == {}
+
+
+async def test_brainstorm_transcript_and_history_share_cycle_safe_repo_lineage(env: Env) -> None:
+    runner = env.runner()
+    inputs = {
+        "sources": "",
+        "opening": "A word counter",
+        "reasoning": "",
+        "then_clarity": False,
+        "clarity_mode": "auto",
+    }
+    ancestor = runner.create_run(env.repo, "brainstorm", inputs)
+    ancestor.status = RunStatus.ABORTED
+    store.update(env.db, ancestor)
+    selected = runner.create_run(env.repo, "brainstorm", inputs)
+    ancestor.restored_from_run_id = selected.id
+    selected.restored_from_run_id = ancestor.id
+    store.update(env.db, ancestor)
+    store.update(env.db, selected)
+    env.files(ancestor).append_event({"type": "person_message", "text": "Earlier context"})
+    env.files(selected).append_event({"type": "agent_reply", "text": "Latest context"})
+
+    lineage = views.conversation_lineage_runs(env.db, selected)
+    assert [run.id for run in lineage] == [ancestor.id, selected.id]
+    messages = views.conversation_lineage(env.db, env.home, selected)
+    assert [message["text"] for message in messages] == ["Earlier context", "Latest context"]
+    assert runner._brainstorm_transcript(selected.id) == (
+        "Person: Earlier context\nAssistant: Latest context"
+    )
+
+    foreign_repo = Repo(id="repo_foreign", name="foreign", path=str(env.home.root / "foreign"))
+    store.insert(env.db, foreign_repo)
+    foreign = Run(
+        id="run_foreign",
+        repo_id=foreign_repo.id,
+        workflow_id="brainstorm",
+        workflow_version="1",
+        status=RunStatus.ABORTED,
+    )
+    store.insert(env.db, foreign)
+    ancestor.restored_from_run_id = foreign.id
+    store.update(env.db, ancestor)
+
+    lineage = views.conversation_lineage_runs(env.db, selected)
+    assert [run.id for run in lineage] == [ancestor.id, selected.id]
+    assert runner._brainstorm_transcript(selected.id) == (
+        "Person: Earlier context\nAssistant: Latest context"
+    )
 
 
 async def test_continue_on_error_and_branch_on_exit_code(env: Env) -> None:

@@ -98,9 +98,13 @@ function RunHistory({ repo }: { repo: string }) {
     setRestoring(true)
     setRestoreError(null)
     try {
-      if (activeRun && activeRun.status !== 'completed' && activeRun.status !== 'aborted') {
-        await abort.mutateAsync({ runId: activeRun.id })
+      if (activeRun) {
         let current = await activeRunDetail.refetch()
+        if (current.isError) throw current.error
+        if (current.data?.status !== 'completed' && current.data?.status !== 'aborted') {
+          await abort.mutateAsync({ runId: activeRun.id })
+          current = await activeRunDetail.refetch()
+        }
         while (!isTerminalRunStatus(current.data?.status)) {
           if (current.isError) throw current.error
           await new Promise((resolve) => window.setTimeout(resolve, LIVE_INTERVAL))

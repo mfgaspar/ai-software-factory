@@ -947,17 +947,13 @@ class Runner:
 
     def _brainstorm_transcript(self, run_id: str) -> str:
         """Render the saved lineage for engines that cannot resume sessions."""
-        lineage: list[Run] = []
-        seen: set[str] = set()
         current = store.get(self.db, Run, run_id)
-        while current is not None and current.id not in seen:
-            seen.add(current.id)
-            lineage.append(current)
-            parent_id = current.restored_from_run_id
-            parent = store.get(self.db, Run, parent_id) if parent_id else None
-            current = parent if parent is not None and parent.repo_id == current.repo_id else None
+        if current is None:
+            return ""
+        from compose.tracking.views import conversation_lineage_runs
+
         transcript: list[str] = []
-        for item in reversed(lineage):
+        for item in conversation_lineage_runs(self.db, current):
             events = RunFiles(self.home.run_dir(item.id)).read_events()
             for event in events:
                 kind = event.get("type")

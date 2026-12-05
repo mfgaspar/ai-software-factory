@@ -419,6 +419,9 @@ it('retains the current conversation and allows retry after a restore error', as
       ...savedRun, steps: [], messages: [],
     })),
     http.get(BRAINSTORM, () => HttpResponse.json(activeBrainstorm('completed'))),
+    http.get(`${DEMO_URL}/runs/${OLD_RUN_ID}`, () => HttpResponse.json({
+      id: OLD_RUN_ID, status: 'completed',
+    })),
     http.get(`${BRAINSTORM}/messages`, () => HttpResponse.json(oldConversation)),
     http.post(`${BRAINSTORM}/restore`, () => {
       restoreCalls += 1
@@ -443,4 +446,44 @@ it('retains the current conversation and allows retry after a restore error', as
 
   await user.click(screen.getByRole('tab', { name: 'Brainstorm & Fidelity review' }))
   expect(await screen.findByText('Keep the existing conversation')).toBeVisible()
+})
+
+it('does not abort the current run again when retrying after restore fails post-abort', async () => {
+  let abortCalls = 0
+  let restoreCalls = 0
+  server.use(
+    http.get(FOUNDATION, () => HttpResponse.json({ working: [], published: [], published_commit: null })),
+    http.get(`${FOUNDATION}/runs`, () => HttpResponse.json({ runs: [savedRun], has_more: false })),
+    http.get(`${FOUNDATION}/runs/${savedRun.id}`, () => HttpResponse.json({
+      ...savedRun, steps: [], messages: [],
+    })),
+    http.get(BRAINSTORM, () => HttpResponse.json(activeBrainstorm('running'))),
+    http.get(`${DEMO_URL}/runs/${OLD_RUN_ID}`, () => HttpResponse.json({
+      id: OLD_RUN_ID,
+      status: abortCalls > 0 ? 'aborted' : 'running',
+    })),
+    http.post(`${DEMO_URL}/runs/${OLD_RUN_ID}/abort`, () => {
+      abortCalls += 1
+      return HttpResponse.json({ id: OLD_RUN_ID, status: 'aborted' })
+    }),
+    http.post(`${BRAINSTORM}/restore`, () => {
+      restoreCalls += 1
+      return restoreCalls === 1
+        ? HttpResponse.json({ detail: 'restore failed' }, { status: 500 })
+        : HttpResponse.json({ run_id: 'run_restored', status: 'running', warnings: [] }, { status: 202 })
+    }),
+  )
+
+  const user = userEvent.setup()
+  renderApp(null, { route: `${ROUTE}/foundation` })
+  await user.click(await openHistory())
+  await selectHistoryRun(user)
+  await user.click(await screen.findByRole('button', { name: 'Restore this brainstorm' }))
+  await user.click(screen.getByRole('button', { name: 'Restore selected run' }))
+
+  expect(await screen.findByRole('alert')).toHaveTextContent('restore failed')
+  await user.click(screen.getByRole('button', { name: 'Restore selected run' }))
+  await waitFor(() => expect(restoreCalls).toBe(2))
+  expect(abortCalls).toBe(1)
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
 })
