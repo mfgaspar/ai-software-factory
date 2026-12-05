@@ -21,7 +21,7 @@ import { clarityGate, docMeta, isRunning } from './clarity'
 /** Clarity's verdict and permission-gated validation and merge controls. */
 export function ClarityPanel({
   repo,
-  title = 'Clarity',
+  title = 'Fidelity',
   showDocuments = true,
   className,
   bodyClassName,
@@ -55,25 +55,31 @@ export function ClarityPanel({
       {status.isPending ? (
         <Skeleton className="h-40" />
       ) : !s ? (
-        <p className="font-mono text-sm text-critical-ink">Can’t load the clarity status.</p>
+        <p className="font-mono text-sm text-critical-ink">Can’t load the Fidelity status.</p>
       ) : (
         <>
           {run && (
             <p className="flex flex-wrap items-center gap-2 font-mono text-xs text-muted">
-              Run <span className="text-ink">{run.id}</span> · {run.workflow_id}
+              Run <span className="text-ink">{run.id}</span> · {
+                run.workflow_id === 'clarity-validate'
+                  ? 'Fidelity validation'
+                  : run.workflow_id === 'clarity'
+                    ? 'Fidelity'
+                    : run.workflow_id
+              }
               {run.current_step_id ? ` · at ${run.current_step_id}` : ''}
             </p>
           )}
           {run?.workflow_id === 'brainstorm' && run.status !== 'completed' && run.status !== 'aborted' && (
             <p className="rounded-sm border border-line bg-paper p-3 text-sm text-muted">
-              The brainstorm is in progress. Clarity can start once it ends (approve the design summary, or abort it).
+              The brainstorm is in progress. Fidelity can start once it ends (approve the design summary, or abort it).
             </p>
           )}
           {showDocuments && <Documents status={s} />}
           <Verdict status={s} />
           <div className="flex flex-col gap-2 border-t border-line pt-4">
             <div className="flex flex-wrap items-center gap-2">
-              <Tip content={work.allowed ? (runActive ? 'A clarity run is in progress' : undefined) : work.reason}>
+              <Tip content={work.allowed ? (runActive ? 'A Fidelity run is in progress' : undefined) : work.reason}>
                 <Button
                   size="sm"
                   variant="secondary"
@@ -131,7 +137,7 @@ function Documents({ status }: { status: ClarityStatus }) {
         </span>
       </div>
       {docs.length === 0 ? (
-        <p className="text-sm text-muted">No documents yet: Clarity drafts them when it runs.</p>
+        <p className="text-sm text-muted">No documents yet: Fidelity drafts them when it runs.</p>
       ) : (
         <ul className="flex flex-col divide-y divide-line rounded-sm border border-line">
           {docs.map(([path, st]) => {

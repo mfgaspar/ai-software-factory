@@ -11,7 +11,10 @@ import {
   useRestoreBrainstorm,
   useRun,
 } from '@/api/queries'
-import { FidelityFoundationWorkspace } from '@/features/foundation/FidelityFoundationWorkspace'
+import {
+  FidelityFoundationActivity,
+  FidelityFoundationWorkspace,
+} from '@/features/foundation/FidelityFoundationWorkspace'
 import { cn } from '@/lib/cn'
 import { Breadcrumb } from '@/shell/Breadcrumb'
 import { Page } from '@/shell/Page'
@@ -215,7 +218,7 @@ function FoundationPage({ repo }: { repo: string }) {
   return (
     <Page fill className="flex min-w-0 flex-col gap-5 desk:overflow-y-auto">
       <Breadcrumb repo={repo} trail={[{ label: 'Brainstorm again' }]} />
-      <header className="flex flex-wrap items-end justify-between gap-4">
+      <header className="flex flex-col gap-3">
         <div className="flex min-w-0 flex-col gap-1">
           <Eyebrow>Fidelity Foundation</Eyebrow>
           <h1 className="text-display font-semibold">Brainstorm again</h1>
@@ -224,6 +227,7 @@ function FoundationPage({ repo }: { repo: string }) {
             Fidelity Foundation refresh.
           </p>
         </div>
+        <FidelityFoundationActivity repo={repo} variant="header" />
       </header>
       <Tabs defaultValue="workspace" className="flex min-w-0 flex-col desk:min-h-0 desk:flex-1 desk:max-xl:flex-none">
         <TabsList aria-label="Project foundation" className="mb-4">
@@ -234,7 +238,7 @@ function FoundationPage({ repo }: { repo: string }) {
           value="workspace"
           className={cn('pt-0', fillTab)}
         >
-          <FidelityFoundationWorkspace repo={repo} />
+          <FidelityFoundationWorkspace repo={repo} showActivity={false} />
         </TabsContent>
         <TabsContent value="history" className={cn('pt-0 desk:overflow-y-auto', fillTab)}>
           <RunHistory repo={repo} />

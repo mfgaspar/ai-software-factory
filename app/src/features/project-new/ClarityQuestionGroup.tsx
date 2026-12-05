@@ -42,7 +42,7 @@ export function ClarityQuestionGroup({
 
   if (query.isPending) return <Skeleton className="h-24" />
   if (query.isError) {
-    return <p role="alert" className="font-mono text-sm text-critical-ink">Can’t load Clarity questions.</p>
+    return <p role="alert" className="font-mono text-sm text-critical-ink">Can’t load Fidelity questions.</p>
   }
   if (!pending.length && !answered.length) return null
 

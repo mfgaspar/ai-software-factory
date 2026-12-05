@@ -47,6 +47,15 @@ function renderGroup(
 }
 
 describe('ClarityQuestionGroup', () => {
+  it('shows_fidelity_question_error_copy', async () => {
+    server.use(http.get(questionsUrl, () => HttpResponse.json({ detail: 'unavailable' }, { status: 500 })))
+    renderApp(
+      <ClarityQuestionGroup repo={REPO} onSelectFreeTextQuestion={vi.fn()} />,
+      { path: '*', route: '/' },
+    )
+    expect(await screen.findByRole('alert')).toHaveTextContent('Can’t load Fidelity questions.')
+  })
+
   it('renders_pending_questions_as_markdown_cards', async () => {
     const onSelect = vi.fn()
     renderGroup(

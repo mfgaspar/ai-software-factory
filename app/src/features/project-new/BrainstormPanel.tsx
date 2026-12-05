@@ -365,7 +365,7 @@ export function BrainstormPanel({
           )}
           {!messages.isPending && conversation.length === 0 && (
             <li className="py-8 text-center text-sm text-muted">
-              Describe what you want to build. The architect agent asks questions and writes a design summary for Clarity.
+              Describe what you want to build. The architect agent asks questions and writes a design summary for Fidelity.
             </li>
           )}
           {conversation.map((m, i) => (
@@ -376,7 +376,7 @@ export function BrainstormPanel({
               role="alert"
               className="flex flex-col items-start gap-2 rounded-sm border border-critical bg-paper p-3 text-sm text-critical-ink"
             >
-              <p>Automatic Clarity start failed: {automaticHandoff.reason}</p>
+              <p>Automatic Fidelity start failed: {automaticHandoff.reason}</p>
               <Button
                 size="sm"
                 variant="secondary"
@@ -388,7 +388,7 @@ export function BrainstormPanel({
                 }
                 onClick={() => startClarity.mutate({ mode: automaticHandoff.mode })}
               >
-                Retry automatic Clarity handoff
+                Retry automatic Fidelity handoff
               </Button>
             </li>
           )}
@@ -408,7 +408,7 @@ export function BrainstormPanel({
         <Field
           label={
             clarityConversation
-              ? 'Answer to selected Clarity question'
+              ? 'Answer to selected Fidelity question'
               : mode === 'start'
                 ? 'Opening message'
                 : 'Message'

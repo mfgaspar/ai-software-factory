@@ -74,7 +74,7 @@ beforeEach(() => {
   )
 })
 
-it('opens Brainstorm again from the dashboard and shows Clarity documents together without separate status tabs', async () => {
+it('opens Brainstorm again from the dashboard and shows Fidelity documents together without separate status tabs', async () => {
   server.use(http.get(FOUNDATION_DOCUMENTS, () => HttpResponse.json({
     published_commit: 'e67e159bbbca',
     published: [{ path: 'goal/rules.md', size: 16 }],
@@ -90,10 +90,10 @@ it('opens Brainstorm again from the dashboard and shows Clarity documents togeth
   await user.click(await screen.findByRole('link', { name: 'Brainstorm again' }))
   expect(await screen.findByRole('heading', { level: 1, name: 'Brainstorm again' })).toBeInTheDocument()
   expect(screen.getByRole('tab', { name: 'Fidelity Foundation' })).toBeInTheDocument()
-  expect(screen.getByRole('heading', { level: 2, name: 'Fidelity Foundation' })).toBeInTheDocument()
+  expect(screen.queryByRole('region', { name: 'Fidelity Foundation' })).not.toBeInTheDocument()
   // It opens on the brainstorm and review side by side.
   expect(screen.getByRole('region', { name: 'Brainstorm' })).toBeInTheDocument()
-  const rail = await screen.findByRole('region', { name: 'Clarity documents' })
+  const rail = await screen.findByRole('region', { name: 'Fidelity documents' })
   const published = within(rail).getByRole('button', { name: 'goal/rules.md' })
   const working = within(rail).getByRole('button', { name: 'idea.md' })
   expect(published).toBeVisible()
@@ -119,7 +119,7 @@ it('loads the selected conversation or clarity details and handles missing artif
   )
   const user = userEvent.setup()
   renderApp(null, { route: `${ROUTE}/foundation` })
-  expect(await screen.findByText('No Clarity documents yet.')).toBeVisible()
+  expect(await screen.findByText('No Fidelity documents yet.')).toBeVisible()
   await user.click(screen.getByRole('tab', { name: 'Run history' }))
   await user.click(await screen.findByRole('button', { name: /Brainstorm/ }))
   expect(await screen.findByText('CLI design decision')).toBeVisible()
@@ -139,7 +139,7 @@ it('starts a brainstorm that runs Clarity once the summary is approved', async (
   )
   const user = userEvent.setup()
   renderApp(null, { route: `${ROUTE}/foundation` })
-  expect(await screen.findByRole('heading', { level: 2, name: 'Fidelity Foundation' })).toBeVisible()
+  expect(await screen.findByRole('tab', { name: 'Fidelity Foundation' })).toBeVisible()
   expect(screen.queryByRole('switch', { name: /Clarity/ })).not.toBeInTheDocument()
   const panel = screen.getByRole('region', { name: 'Brainstorm' })
   await user.type(within(panel).getByRole('textbox', { name: /Opening message/ }), 'Add invoicing')
@@ -164,6 +164,13 @@ it('prominently_announces_fidelity_foundation_work', async () => {
   const banner = await screen.findByRole('region', { name: 'Fidelity Foundation' })
   expect(await within(banner).findByText('Drafting project documents')).toBeVisible()
   expect(banner.querySelector('.animate-spin')).toBeInTheDocument()
+  const header = screen.getByRole('heading', { level: 1, name: 'Brainstorm again' }).closest('header')
+  expect(header).not.toBeNull()
+  expect(header).toContainElement(banner)
+  expect(screen.getAllByRole('region', { name: 'Fidelity Foundation' })).toHaveLength(1)
+  expect(screen.getByText((_, element) =>
+    element?.tagName === 'P' && element.textContent?.includes('run_clarity') && element.textContent.includes('Fidelity'),
+  )).toBeVisible()
 })
 
 it('keeps_phase_visible_while_waiting_for_answers', async () => {
@@ -183,6 +190,31 @@ it('keeps_phase_visible_while_waiting_for_answers', async () => {
   expect(await within(banner).findByText('Your input is needed')).toBeVisible()
   expect(within(banner).getByText(/answer the grouped questions/i)).toBeVisible()
   expect(banner.querySelector('.animate-spin')).not.toBeInTheDocument()
+  expect(screen.getByRole('heading', { level: 1, name: 'Brainstorm again' }).closest('header')).toContainElement(banner)
+})
+
+it('hides_idle_fidelity_status_without_a_run', async () => {
+  const reads = { brainstorm: 0, clarity: 0 }
+  const completedBrainstorm = activeBrainstorm('completed')
+  const idle = {
+    ...completedBrainstorm,
+    active_run: null,
+    summary: { ...completedBrainstorm.summary, status: 'approved' },
+  }
+  server.use(
+    http.get(BRAINSTORM, () => {
+      reads.brainstorm += 1
+      return HttpResponse.json(idle)
+    }),
+    http.get(`${DEMO_URL}/repos/${REPO}/clarity`, () => {
+      reads.clarity += 1
+      return HttpResponse.json({ ...fixtures.clarity, started: true, active_run: null })
+    }),
+  )
+  renderApp(null, { route: `${ROUTE}/foundation` })
+  await waitFor(() => expect(reads.brainstorm).toBeGreaterThan(0))
+  await waitFor(() => expect(reads.clarity).toBeGreaterThan(0))
+  expect(screen.queryByRole('region', { name: 'Fidelity Foundation' })).not.toBeInTheDocument()
 })
 
 it('does not abort or reset when the user cancels the reset confirmation', async () => {

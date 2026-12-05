@@ -297,6 +297,34 @@ describe('Brainstorm and clarity panels', () => {
     return sent
   }
 
+  it('renders_fidelity_terms_in_empty_brainstorm_prompt', async () => {
+    serveBrainstorm(paused, [])
+    renderApp(null, { route: `/new-project?repo=${REPO}` })
+    expect(await screen.findByText(/design summary for Fidelity/)).toBeInTheDocument()
+  })
+
+  it('keeps_fidelity_status_in_new_project_workspace', async () => {
+    serveBrainstorm()
+    server.use(
+      http.get(u('/repos/:repo/clarity'), () => HttpResponse.json(clarity({
+        ...fixtures.clarity,
+        started: true,
+        active_run: {
+          ...fixtures.runGate,
+          id: 'run_clarity',
+          workflow_id: 'clarity',
+          status: 'running',
+        },
+      }))),
+    )
+    renderApp(null, { route: `/new-project?repo=${REPO}` })
+    const status = await screen.findByRole('region', { name: 'Fidelity Foundation' })
+    const pageHeader = screen.getByRole('heading', { name: REPO }).closest('header')
+    expect(pageHeader).not.toBeNull()
+    expect(pageHeader).not.toContainElement(status)
+    expect(within(status).getByRole('heading', { name: 'Fidelity Foundation' })).toBeVisible()
+  })
+
   it('shows the conversation and sends a message with Enter as {message, by}', async () => {
     const sent = serveBrainstorm()
     const user = userEvent.setup()
@@ -386,8 +414,8 @@ describe('Brainstorm and clarity panels', () => {
     )
     const user = userEvent.setup()
     renderApp(null, { route: `/new-project?repo=${REPO}` })
-    expect(await screen.findByText('Automatic Clarity start failed: preflight refused')).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Retry automatic Clarity handoff' }))
+    expect(await screen.findByText('Automatic Fidelity start failed: preflight refused')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Retry automatic Fidelity handoff' }))
     await waitFor(() => expect(bodies).toEqual([{ mode: 'auto' }]))
   })
 
@@ -571,7 +599,7 @@ describe('Brainstorm and clarity panels', () => {
     const convo = await screen.findByRole('list', { name: 'Conversation' })
     expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled()
     await user.click(await within(convo).findByRole('button', { name: 'Answer in chat: Q-007' }))
-    const composer = screen.getByLabelText('Answer to selected Clarity question')
+    const composer = screen.getByLabelText('Answer to selected Fidelity question')
     await user.type(composer, 'Three roles')
     await user.click(screen.getByRole('button', { name: 'Send' }))
     await waitFor(() =>
@@ -607,7 +635,7 @@ describe('Brainstorm and clarity panels', () => {
     renderApp(null, { route: `/new-project?repo=${REPO}` })
     const convo = await screen.findByRole('list', { name: 'Conversation' })
     await user.click(await within(convo).findByRole('button', { name: 'Answer in chat: Q-007' }))
-    expect(screen.getByLabelText('Answer to selected Clarity question')).toBeDisabled()
+    expect(screen.getByLabelText('Answer to selected Fidelity question')).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled()
   })
 

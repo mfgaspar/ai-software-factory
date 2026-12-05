@@ -23,12 +23,21 @@ function stepActivity(stepId: string | null | undefined): string | null {
   return readable ? `Working on ${readable}` : null
 }
 
-function FoundationActivity({ repo }: { repo: string }) {
+export function FidelityFoundationActivity({
+  repo,
+  variant,
+}: {
+  repo: string
+  variant: 'header' | 'workspace'
+}) {
   const brainstorm = useBrainstorm(repo)
   const clarity = useClarity(repo)
   const run = clarity.data?.active_run
   const fidelityRun = run && (run.workflow_id === 'clarity' || run.workflow_id === 'clarity-validate') ? run : null
   const handoff = brainstorm.data?.automatic_handoff
+  const handoffFailed = handoff?.status === 'failed'
+  if (!fidelityRun && !handoffFailed) return null
+
   let message: string
   let detail: string | null = null
   let busy = false
@@ -51,15 +60,29 @@ function FoundationActivity({ repo }: { repo: string }) {
     detail = fidelityRun.error || null
   } else if (fidelityRun?.status === 'aborted') {
     message = 'The Fidelity Foundation run was stopped.'
-  } else if (handoff?.status === 'failed') {
+  } else if (handoffFailed) {
     message = 'The Fidelity Foundation could not start automatically.'
-    detail = handoff.reason
-  } else if (brainstorm.data?.summary.status === 'approved') {
-    message = 'Your approved design summary is ready; the Fidelity Foundation starts automatically.'
-  } else if (brainstorm.data?.summary.exists) {
-    message = 'Approve the design summary in the conversation to start the Fidelity Foundation.'
+    detail = handoff?.reason
   } else {
-    message = 'Discuss the design with the architect; the Fidelity Foundation starts automatically after summary approval.'
+    return null
+  }
+
+  const status = (
+    <div role="status" aria-live="polite" aria-atomic="true" className="flex items-start gap-2">
+      {busy && <span aria-hidden="true" className="mt-0.5"><Spinner /></span>}
+      <div className="flex flex-col gap-1">
+        <p className="font-medium">{message}</p>
+        {detail && <p className="text-sm text-muted">{detail}</p>}
+      </div>
+    </div>
+  )
+
+  if (variant === 'header') {
+    return (
+      <section aria-label="Fidelity Foundation" className="flex flex-col gap-2">
+        {status}
+      </section>
+    )
   }
 
   return (
@@ -68,22 +91,22 @@ function FoundationActivity({ repo }: { repo: string }) {
       className="flex flex-col gap-2 rounded-sm border border-line-strong bg-paper p-4"
     >
       <h2 className="text-heading font-semibold">Fidelity Foundation</h2>
-      <div role="status" aria-live="polite" aria-atomic="true" className="flex items-start gap-2">
-        {busy && <span aria-hidden="true" className="mt-0.5"><Spinner /></span>}
-        <div className="flex flex-col gap-1">
-          <p className="font-medium">{message}</p>
-          {detail && <p className="text-sm text-muted">{detail}</p>}
-        </div>
-      </div>
+      {status}
     </section>
   )
 }
 
-export function FidelityFoundationWorkspace({ repo }: { repo: string }) {
+export function FidelityFoundationWorkspace({
+  repo,
+  showActivity = true,
+}: {
+  repo: string
+  showActivity?: boolean
+}) {
   return (
     <div className="grid min-w-0 gap-4 xl:grid-cols-[minmax(0,1fr)_260px]">
       <div className="flex min-w-0 flex-col gap-4">
-        <FoundationActivity repo={repo} />
+        {showActivity && <FidelityFoundationActivity repo={repo} variant="workspace" />}
         <BrainstormPanel repo={repo} fill />
         <ClarityPanel
           repo={repo}

@@ -42,8 +42,8 @@ export function ClarityDocuments({ repo }: { repo: string }) {
   return (
     <>
       <Panel
-        title="Clarity documents"
-        aria-label="Clarity documents"
+        title="Fidelity documents"
+        aria-label="Fidelity documents"
         className="flex min-w-0 max-h-[360px] flex-col xl:max-h-none desk:min-h-0"
         bodyClassName="min-h-0 flex-1 overflow-y-auto p-0"
         actions={documents.data ? (
@@ -55,19 +55,19 @@ export function ClarityDocuments({ repo }: { repo: string }) {
             {errorMessage(documents.error)}
           </p>
         ) : !documents.data ? (
-          <div className="flex flex-col gap-2 p-4" role="status" aria-label="Loading Clarity documents">
+          <div className="flex flex-col gap-2 p-4" role="status" aria-label="Loading Fidelity documents">
             <Skeleton className="h-4 w-3/4" />
             <Skeleton className="h-4 w-2/3" />
             <Skeleton className="h-4 w-1/2" />
           </div>
         ) : allDocuments.length === 0 ? (
-          <p className="px-4 py-3 text-sm text-muted">No Clarity documents yet.</p>
+          <p className="px-4 py-3 text-sm text-muted">No Fidelity documents yet.</p>
         ) : (
           STATES.map(({ state, label }) => {
             const rows = allDocuments.filter((document) => document.state === state)
             if (!rows.length) return null
             return (
-              <section key={state} aria-label={`${label} Clarity documents`}>
+              <section key={state} aria-label={`${label} Fidelity documents`}>
                 <h3 className="bg-paper px-4 py-1.5 font-mono text-caption font-semibold tracking-wider text-muted uppercase">
                   {label}
                 </h3>

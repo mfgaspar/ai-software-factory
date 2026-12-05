@@ -39,12 +39,27 @@ function serveDocuments(documents = index) {
   )
 }
 
+it('shows_fidelity_names_in_document_rail', async () => {
+  server.use(
+    http.get(INDEX_URL, async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      return HttpResponse.json(index)
+    }),
+  )
+  renderRail()
+  expect(screen.getByRole('status', { name: 'Loading Fidelity documents' })).toBeInTheDocument()
+
+  const rail = await screen.findByRole('region', { name: 'Fidelity documents' })
+  expect(await within(rail).findByRole('region', { name: 'Published Fidelity documents' })).toBeInTheDocument()
+  expect(await within(rail).findByRole('region', { name: 'Working Fidelity documents' })).toBeInTheDocument()
+})
+
 it('shows_published_and_working_clarity_docs_together_without_tabs', async () => {
   serveDocuments()
   const user = userEvent.setup()
   renderRail()
 
-  const rail = await screen.findByRole('region', { name: 'Clarity documents' })
+  const rail = await screen.findByRole('region', { name: 'Fidelity documents' })
   const working = await within(rail).findByRole('button', { name: 'idea.md' })
   const published = within(rail).getByRole('button', { name: 'goal/rules.md' })
   expect(working).toBeVisible()
@@ -74,7 +89,7 @@ it('excludes_attachments_and_project_documents', async () => {
   )
   renderRail()
 
-  const rail = await screen.findByRole('region', { name: 'Clarity documents' })
+  const rail = await screen.findByRole('region', { name: 'Fidelity documents' })
   await waitFor(() => expect(within(rail).getByRole('button', { name: 'idea.md' })).toBeVisible())
   expect(within(rail).queryByRole('button', { name: 'attachments/source.md' })).not.toBeInTheDocument()
   expect(within(rail).queryByText('README.md')).not.toBeInTheDocument()
@@ -95,7 +110,7 @@ it('switches_between_read_only_markdown_and_code', async () => {
   const user = userEvent.setup()
   renderRail()
 
-  const rail = await screen.findByRole('region', { name: 'Clarity documents' })
+  const rail = await screen.findByRole('region', { name: 'Fidelity documents' })
   await user.click(await within(rail).findByRole('button', { name: 'idea.md' }))
   expect(await screen.findByRole('heading', { name: 'Working café' })).toBeVisible()
   expect(contentRequests).toEqual(['working:idea.md'])
