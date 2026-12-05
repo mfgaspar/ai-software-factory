@@ -427,7 +427,7 @@ function MessageBubble({ message }: { message: BrainstormMessage }) {
 function DesignSummaryCard({ status }: { status: BrainstormStatus | undefined }) {
   const s = status?.summary
   return (
-    <section aria-label="Design summary" className="flex flex-col gap-2 border-t border-line bg-paper px-4 py-3">
+    <section aria-label="Design summary" className="flex flex-col gap-1.5 border-t border-line bg-paper px-3 py-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="font-mono text-xs font-semibold tracking-wider uppercase">Design summary</h3>
         {!s?.exists ? (
@@ -442,25 +442,27 @@ function DesignSummaryCard({ status }: { status: BrainstormStatus | undefined })
           </span>
         )}
       </div>
-      {s?.exists && s.approved_by && (
-        <p className="font-mono text-xs text-muted">Approved by {s.approved_by}</p>
-      )}
-      <ul aria-label="Design summary items" className="flex flex-wrap gap-1.5">
-        {ITEM_LETTERS.map((l) => (
-          <li key={l.key}>
-            <Tip content={l.tip}>
-              <span
-                tabIndex={0}
-                aria-label={`${l.name}: ${s?.items?.[l.key] ?? 0}`}
-                className="inline-flex items-center gap-1 rounded-sm border border-line bg-card px-2 py-0.5 font-mono text-xs"
-              >
-                <span className="font-bold">{l.key}</span>
-                <span className="tabular-nums text-muted">{s?.items?.[l.key] ?? 0}</span>
-              </span>
-            </Tip>
-          </li>
-        ))}
-      </ul>
+      <div className="flex flex-wrap items-center gap-1.5">
+        {s?.exists && s.approved_by && (
+          <p className="font-mono text-xs text-muted">Approved by {s.approved_by}</p>
+        )}
+        <ul aria-label="Design summary items" className="flex flex-wrap gap-1">
+          {ITEM_LETTERS.map((l) => (
+            <li key={l.key}>
+              <Tip content={l.tip}>
+                <span
+                  tabIndex={0}
+                  aria-label={`${l.name}: ${s?.items?.[l.key] ?? 0}`}
+                  className="inline-flex items-center gap-1 rounded-sm border border-line bg-card px-1.5 py-0.5 font-mono text-xs"
+                >
+                  <span className="font-bold">{l.key}</span>
+                  <span className="tabular-nums text-muted">{s?.items?.[l.key] ?? 0}</span>
+                </span>
+              </Tip>
+            </li>
+          ))}
+        </ul>
+      </div>
     </section>
   )
 }

@@ -236,10 +236,10 @@ describe('Brainstorm and clarity panels', () => {
     { turn: 1, from: 'agent', text: 'Who will use it?', at: '2026-11-27T10:00:05Z' },
   ]
 
-  function serveBrainstorm() {
+  function serveBrainstorm(status: BrainstormStatus = paused) {
     const sent: unknown[] = []
     server.use(
-      http.get(u('/repos/:repo/brainstorm'), () => HttpResponse.json(paused)),
+      http.get(u('/repos/:repo/brainstorm'), () => HttpResponse.json(status)),
       http.get(u('/repos/:repo/brainstorm/messages'), () => HttpResponse.json(conversation)),
       http.get(u('/runs/:run/events'), () =>
         new HttpResponse('event: end\ndata: {"status":"paused"}\n\n', { headers: { 'Content-Type': 'text/event-stream' } }),
@@ -272,8 +272,35 @@ describe('Brainstorm and clarity panels', () => {
     const card = await screen.findByRole('region', { name: 'Design summary' })
     expect(within(card).getByText('Draft')).toBeInTheDocument()
     expect(within(card).getByLabelText('Goals: 2')).toBeInTheDocument()
+    expect(within(card).queryByText(/Approved by/)).not.toBeInTheDocument()
+    expect(within(card).getByLabelText('Anti-goals: 0')).toBeInTheDocument()
     await user.click(await screen.findByRole('button', { name: /Approve design summary/ }))
     await waitFor(() => expect(sent).toEqual([{ message: 'I approve the design summary.', by: 'local' }]))
+  })
+
+  it('renders approved summary metadata in a compact wrapping row', async () => {
+    serveBrainstorm({
+      ...paused,
+      summary: {
+        ...paused.summary,
+        status: 'approved',
+        recorded: true,
+        revision: 1,
+        approved_by: 'local',
+        items: { G: 2, N: 0, A: 0, C: 1, D: 2, O: 1 },
+      },
+    })
+    renderApp(null, { route: `/new-project?repo=${REPO}` })
+    const card = await screen.findByRole('region', { name: 'Design summary' })
+    expect(within(card).getByText('Approved')).toBeInTheDocument()
+    expect(within(card).getByText('rev 1')).toBeInTheDocument()
+    const approver = within(card).getByText('Approved by local')
+    const items = within(card).getByRole('list', { name: 'Design summary items' })
+    expect(items.parentElement).toHaveClass('flex-wrap')
+    expect(items.parentElement).toContainElement(approver)
+    for (const count of ['Goals: 2', 'Non-goals: 0', 'Anti-goals: 0', 'Constraints: 1', 'Decisions: 2', 'Open points: 1']) {
+      expect(within(card).getByLabelText(count)).toBeInTheDocument()
+    }
   })
 
   it('starts a brainstorm with the opening message and sources', async () => {
