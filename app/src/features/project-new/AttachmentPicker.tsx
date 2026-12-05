@@ -13,7 +13,7 @@ export interface AttachmentPickerProps {
   files: File[]
   onChange: (files: File[]) => void
   disabled?: boolean
-  storedPaths?: string[]
+  storedPaths?: Array<string | undefined>
 }
 
 const accept = ACCEPTED_ATTACHMENT_EXTENSIONS.join(',')

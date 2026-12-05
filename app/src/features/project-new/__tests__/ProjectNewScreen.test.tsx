@@ -729,6 +729,61 @@ describe('Brainstorm and clarity panels', () => {
     expect(messages[1]).toEqual(messages[0])
   })
 
+  it('lets_a_failed_message_remove_and_replace_uploaded_attachments_before_retry', async () => {
+    serveBrainstorm()
+    const uploads: number[] = []
+    const messages: Record<string, unknown>[] = []
+    server.use(
+      http.post(u('/repos/:repo/documents'), async ({ request }) => {
+        const count = ((await request.text()).match(/name="files"/g) ?? []).length
+        uploads.push(count)
+        const paths = uploads.length === 1
+          ? ['.clarity/attachments/remove.md', '.clarity/attachments/keep.md']
+          : ['.clarity/attachments/replacement.md']
+        return HttpResponse.json({
+          documents: paths.map((path) => ({ path, size: 6 })),
+        }, { status: 201 })
+      }),
+      http.post(u('/repos/:repo/brainstorm/messages'), async ({ request }) => {
+        messages.push((await request.json()) as Record<string, unknown>)
+        if (messages.length === 1) return HttpResponse.json({ detail: 'temporary failure' }, { status: 500 })
+        return HttpResponse.json({ run_id: 'run_bs', turn: 2 }, { status: 202 })
+      }),
+    )
+    const user = userEvent.setup()
+    renderApp(null, { route: `/new-project?repo=${REPO}` })
+    await user.upload(await screen.findByLabelText('Choose files'), [
+      new File(['remove'], 'remove.md', { type: 'text/markdown' }),
+      new File(['keep'], 'keep.md', { type: 'text/markdown' }),
+    ])
+    await user.type(screen.getByLabelText('Message'), 'Please review')
+    await user.click(screen.getByRole('button', { name: 'Send' }))
+
+    await waitFor(() => expect(messages).toHaveLength(1))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled())
+    await user.click(screen.getByRole('button', { name: 'Remove .clarity/attachments/remove.md' }))
+    await user.upload(
+      screen.getByLabelText('Choose files'),
+      new File(['replacement'], 'replacement.md', { type: 'text/markdown' }),
+    )
+
+    const attachedFiles = screen.getByRole('list', { name: 'Attached files' })
+    expect(within(attachedFiles).queryByText('.clarity/attachments/remove.md')).not.toBeInTheDocument()
+    expect(within(attachedFiles).getByText('.clarity/attachments/keep.md')).toBeInTheDocument()
+    expect(within(attachedFiles).getByText('replacement.md')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Send' }))
+    await waitFor(() => expect(messages).toHaveLength(2))
+    expect(uploads).toEqual([2, 1])
+    expect(messages[1]).toEqual({
+      message: withAttachments('Please review', [
+        '.clarity/attachments/keep.md',
+        '.clarity/attachments/replacement.md',
+      ]),
+      by: 'local',
+    })
+  })
+
   it('answers clarity questions with the selected options', async () => {
     const questions: ClarityQuestion[] = [
       {

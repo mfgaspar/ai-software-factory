@@ -142,11 +142,11 @@ export function BrainstormPanel({
   const { conn } = useConn()
   const [draft, setDraft] = useState('')
   const [attachmentFiles, setAttachmentFiles] = useState<File[]>([])
-  const [uploadedPaths, setUploadedPaths] = useState<string[]>([])
+  const [uploadedPaths, setUploadedPaths] = useState<Array<string | undefined>>([])
   const [resetOpen, setResetOpen] = useState(false)
   const [resetting, setResetting] = useState(false)
   const [selectedQuestion, setSelectedQuestion] = useState<ClarityQuestion | null>(null)
-  const uploadedPathsRef = useRef<string[]>([])
+  const uploadedPathsRef = useRef<Array<string | undefined>>([])
   const upload = useUploadDocuments(repo)
   const viewportRef = useRef<HTMLDivElement>(null)
   const attachmentAssessment = useMemo(() => assessAttachments(attachmentFiles), [attachmentFiles])
@@ -226,6 +226,16 @@ export function BrainstormPanel({
     live.reconnect()
   }
 
+  const changeAttachmentFiles = (files: File[]) => {
+    const paths = files.map((file) => {
+      const previousIndex = attachmentFiles.indexOf(file)
+      return previousIndex < 0 ? undefined : uploadedPathsRef.current[previousIndex]
+    })
+    uploadedPathsRef.current = paths
+    setUploadedPaths(paths)
+    setAttachmentFiles(files)
+  }
+
   const submit = async (text = draft) => {
     const message = text.trim()
     if (!work.allowed || pending || composerBusy) return
@@ -248,13 +258,17 @@ export function BrainstormPanel({
 
     try {
       let paths = uploadedPathsRef.current
-      if (!paths.length && attachmentFiles.length) {
-        const result = await upload.mutateAsync(attachmentAssessment.supportedFiles)
-        paths = result.documents.map((document) => document.path)
+      const filesToUpload = attachmentFiles.filter((_, index) => !paths[index])
+      if (filesToUpload.length) {
+        const result = await upload.mutateAsync(filesToUpload)
+        let nextDocument = 0
+        paths = attachmentFiles.map((_, index) => paths[index] ?? result.documents[nextDocument++].path)
         uploadedPathsRef.current = paths
         setUploadedPaths(paths)
       }
-      const attachedMessage = paths.length ? withAttachments(message, paths) : message
+      const attachedMessage = paths.length
+        ? withAttachments(message, paths.filter((path): path is string => path !== undefined))
+        : message
 
       if (mode === 'send') {
         await send.mutateAsync({ message: attachedMessage, by })
@@ -423,8 +437,8 @@ export function BrainstormPanel({
         {!clarityConversation && (
           <AttachmentPicker
             files={attachmentFiles}
-            onChange={setAttachmentFiles}
-            disabled={!work.allowed || mode === 'busy' || pending || uploadedPaths.length > 0}
+            onChange={changeAttachmentFiles}
+            disabled={!work.allowed || mode === 'busy' || pending}
             storedPaths={uploadedPaths}
           />
         )}
