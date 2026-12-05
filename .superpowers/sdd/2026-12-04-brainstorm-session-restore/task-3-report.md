@@ -64,3 +64,25 @@ were changed.
 ## Commit
 
 `Add brainstorm restore history UI`
+
+## Round 1 Review Fix
+
+- **[P2] Failed runs can block restoration indefinitely:** restore orchestration now treats
+  `failed` as terminal alongside `completed` and `aborted`, matching the shared run-status
+  contract. Added `restores the selected run when abort leaves the current run failed`, which
+  verifies the exact selected run is restored after the post-abort run detail remains failed.
+- **[P3] Confirmation copy omitted the effect of restoring:** the dialog now explicitly says
+  that the current session will be saved to history and the selected conversation will become
+  active. The cancellation test asserts both statements.
+
+### Round 1 Verification
+
+- Covering regression test:
+  `npm test -- src/features/foundation/__tests__/FoundationScreen.test.tsx -t 'restores the selected run when abort leaves the current run failed' --reporter=dot`
+  — **1 passed, 11 skipped (12)**.
+- Full focused suite:
+  `npm test -- src/features/foundation/__tests__/FoundationScreen.test.tsx`
+  — **12 passed**.
+- `npm run typecheck` — passed.
+- `npx eslint src/features/foundation/FoundationScreen.tsx src/features/foundation/__tests__/FoundationScreen.test.tsx`
+  — passed.

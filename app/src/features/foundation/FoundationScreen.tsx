@@ -38,6 +38,10 @@ import {
 const workflowLabel = (workflow: string) =>
   workflow === 'brainstorm' ? 'Brainstorm' : workflow === 'clarity-validate' ? 'Clarity validation' : 'Clarity'
 
+function isTerminalRunStatus(status: string | null | undefined): boolean {
+  return status === 'completed' || status === 'failed' || status === 'aborted'
+}
+
 function ReadError({ error }: { error: unknown }) {
   return <p role="alert" className="text-sm text-critical-ink">{errorMessage(error)}</p>
 }
@@ -97,7 +101,7 @@ function RunHistory({ repo }: { repo: string }) {
       if (activeRun && activeRun.status !== 'completed' && activeRun.status !== 'aborted') {
         await abort.mutateAsync({ runId: activeRun.id })
         let current = await activeRunDetail.refetch()
-        while (current.data?.status !== 'completed' && current.data?.status !== 'aborted') {
+        while (!isTerminalRunStatus(current.data?.status)) {
           if (current.isError) throw current.error
           await new Promise((resolve) => window.setTimeout(resolve, LIVE_INTERVAL))
           current = await activeRunDetail.refetch()
@@ -205,7 +209,7 @@ function RunHistory({ repo }: { repo: string }) {
         <DialogContent
           size="sm"
           title="Restore this brainstorm?"
-          description="The current brainstorm will be archived before this saved branch is restored. The selected run and its history will remain available."
+          description="The current session will be saved to history, and the selected conversation will become active. The selected run and its history will remain available."
           showClose={!restoring}
         >
           {restoreError && <p role="alert" className="text-sm text-critical-ink">{restoreError}</p>}

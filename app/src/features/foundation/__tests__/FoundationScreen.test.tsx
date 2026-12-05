@@ -300,6 +300,9 @@ it('does not call abort or restore when restore confirmation is canceled', async
   await user.click(await openHistory())
   await selectHistoryRun(user)
   await user.click(await screen.findByRole('button', { name: 'Restore this brainstorm' }))
+  const dialog = await screen.findByRole('dialog', { name: 'Restore this brainstorm?' })
+  expect(dialog).toHaveTextContent('The current session will be saved to history')
+  expect(dialog).toHaveTextContent('the selected conversation will become active')
   await user.click(screen.getByRole('button', { name: 'Cancel' }))
 
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
@@ -349,6 +352,39 @@ it('aborts even a failed current run and waits for it to become terminal before 
   expect(observedStatuses).toContain('running')
   expect(observedStatuses.at(-1)).toBe('aborted')
 }, 20_000)
+
+it('restores the selected run when abort leaves the current run failed', async () => {
+  const restoreBodies: unknown[] = []
+  let abortCalls = 0
+  server.use(
+    http.get(FOUNDATION, () => HttpResponse.json({ working: [], published: [], published_commit: null })),
+    http.get(`${FOUNDATION}/runs`, () => HttpResponse.json({ runs: [savedRun], has_more: false })),
+    http.get(`${FOUNDATION}/runs/${savedRun.id}`, () => HttpResponse.json({
+      ...savedRun, steps: [], messages: [],
+    })),
+    http.get(BRAINSTORM, () => HttpResponse.json(activeBrainstorm('failed'))),
+    http.post(`${DEMO_URL}/runs/${OLD_RUN_ID}/abort`, () => {
+      abortCalls += 1
+      return HttpResponse.json({ id: OLD_RUN_ID, status: 'failed' })
+    }),
+    http.get(`${DEMO_URL}/runs/${OLD_RUN_ID}`, () => HttpResponse.json({ id: OLD_RUN_ID, status: 'failed' })),
+    http.post(`${BRAINSTORM}/restore`, async ({ request }) => {
+      restoreBodies.push(await request.json())
+      return HttpResponse.json({ run_id: 'run_restored', status: 'running', warnings: [] }, { status: 202 })
+    }),
+  )
+
+  const user = userEvent.setup()
+  renderApp(null, { route: `${ROUTE}/foundation` })
+  await user.click(await openHistory())
+  await selectHistoryRun(user)
+  await user.click(await screen.findByRole('button', { name: 'Restore this brainstorm' }))
+  const dialog = await screen.findByRole('dialog', { name: 'Restore this brainstorm?' })
+  await user.click(within(dialog).getByRole('button', { name: 'Restore selected run' }))
+
+  await waitFor(() => expect(restoreBodies).toEqual([{ run_id: savedRun.id }]), { timeout: 2_000 })
+  expect(abortCalls).toBe(1)
+}, 4_000)
 
 it('shows restore warnings for legacy snapshots returned by the server', async () => {
   server.use(
