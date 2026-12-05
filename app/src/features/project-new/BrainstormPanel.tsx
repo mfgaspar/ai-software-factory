@@ -30,6 +30,7 @@ import {
   Panel,
   ScrollArea,
   Skeleton,
+  Spinner,
   StatusBadge,
   Textarea,
   Tip,
@@ -268,7 +269,8 @@ export function BrainstormPanel({
             <MessageBubble key={`${m.turn}-${m.from}-${i}`} message={m} />
           ))}
           {isRunning(run?.status) && (
-            <li className="font-mono text-xs text-muted" aria-live="polite">
+            <li className="flex items-center gap-2 font-mono text-xs text-muted" aria-live="polite">
+              <Spinner />
               ARCHITECT AGENT is typing…
             </li>
           )}

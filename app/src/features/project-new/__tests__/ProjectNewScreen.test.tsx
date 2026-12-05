@@ -236,10 +236,10 @@ describe('Brainstorm and clarity panels', () => {
     { turn: 1, from: 'agent', text: 'Who will use it?', at: '2026-11-27T10:00:05Z' },
   ]
 
-  function serveBrainstorm() {
+  function serveBrainstorm(status: BrainstormStatus = paused) {
     const sent: unknown[] = []
     server.use(
-      http.get(u('/repos/:repo/brainstorm'), () => HttpResponse.json(paused)),
+      http.get(u('/repos/:repo/brainstorm'), () => HttpResponse.json(status)),
       http.get(u('/repos/:repo/brainstorm/messages'), () => HttpResponse.json(conversation)),
       http.get(u('/runs/:run/events'), () =>
         new HttpResponse('event: end\ndata: {"status":"paused"}\n\n', { headers: { 'Content-Type': 'text/event-stream' } }),
@@ -260,9 +260,21 @@ describe('Brainstorm and clarity panels', () => {
     expect(await within(convo).findByText('Who will use it?')).toBeInTheDocument()
     expect(within(convo).getByText(/ARCHITECT AGENT/)).toBeInTheDocument()
     expect(within(convo).getByText(/^YOU/)).toBeInTheDocument()
+    expect(convo.querySelector('.animate-spin')).not.toBeInTheDocument()
     expect(screen.getByText('Turn 1 · waiting for your message')).toBeInTheDocument()
     await user.type(screen.getByLabelText('Message'), 'Just the team.{Enter}')
     await waitFor(() => expect(sent).toEqual([{ message: 'Just the team.', by: 'local' }]))
+  })
+
+  it('shows a spinner while the brainstorm agent is replying', async () => {
+    serveBrainstorm({
+      ...paused,
+      active_run: { ...paused.active_run!, status: 'running' },
+    })
+    renderApp(null, { route: `/new-project?repo=${REPO}` })
+    const convo = await screen.findByRole('list', { name: 'Conversation' })
+    expect(within(convo).getByText('ARCHITECT AGENT is typing…')).toBeInTheDocument()
+    expect(convo.querySelector('.animate-spin[aria-hidden="true"]')).toBeInTheDocument()
   })
 
   it('approves the design summary with the approval message', async () => {
