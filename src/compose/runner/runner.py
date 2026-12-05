@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import copy
 import getpass
 import json
 import os
@@ -769,6 +770,7 @@ class Runner:
         started_by: str | None = None,
         engine: str | None = None,
         repo_lock: locks.Lock | None = None,
+        allow_nonresumable_conversation: bool = False,
     ) -> Run:
         """Validate inputs, pick the feature and write the run (status ``created``).
 
@@ -808,7 +810,8 @@ class Runner:
                         f"{definition.id} is a repo-scoped workflow; it takes no feature"
                     )
                 self._check_no_repo_run(repo, repo_lock=repo_lock)
-                self._check_resumable(definition, run_engine)
+                if not allow_nonresumable_conversation:
+                    self._check_resumable(definition, run_engine)
                 feat = None
                 warnings: list[str] = []
             except BaseException:
@@ -858,6 +861,114 @@ class Runner:
         finally:
             if owns_repo_lock:
                 repo_lock.release()
+
+    def create_brainstorm_continuation(
+        self,
+        repo: Repo,
+        source_run: Run,
+        *,
+        repo_lock: locks.Lock | None = None,
+    ) -> tuple[Run, list[str]]:
+        """Create a new root run linked to a terminal brainstorm and seed its conversation."""
+        source_state = RunFiles(self.home.run_dir(source_run.id)).read_state()
+        conversation = source_state.conversations.get("talk")
+        warnings: list[str] = []
+        conversation_execs = store.select(
+            self.db,
+            StepExec,
+            "run_id = ? AND step_id = ?",
+            (source_run.id, "talk"),
+            "started_at DESC, id DESC",
+        )
+        engine_name = (
+            conversation_execs[0].engine
+            if conversation_execs and conversation_execs[0].engine
+            else source_run.engine or self.config.defaults.engine
+        )
+        try:
+            resumes_sessions = self.engines.get(engine_name).resumes_sessions
+        except EngineError:
+            resumes_sessions = False
+        transcript = self._brainstorm_transcript(source_run.id)
+        can_resume = bool(conversation and conversation.get("session_id") and resumes_sessions)
+        allow_nonresumable = bool(conversation and not resumes_sessions and transcript)
+        continuation = self.create_run(
+            repo,
+            clarity_service.BRAINSTORM,
+            copy.deepcopy(source_run.inputs),
+            started_by=source_run.started_by,
+            repo_lock=repo_lock,
+            allow_nonresumable_conversation=allow_nonresumable,
+        )
+        try:
+            continuation.restored_from_run_id = source_run.id
+            store.update(self.db, continuation)
+
+            files = RunFiles(self.home.run_dir(continuation.id))
+            state = files.read_state()
+            if conversation is not None:
+                continued = copy.deepcopy(conversation)
+                continued["file"] = None
+                if not can_resume:
+                    continued["session_id"] = None
+                    if transcript:
+                        continued["restore_transcript"] = transcript
+                        continued["sessionless_transcript"] = not resumes_sessions
+                        warnings.append(
+                            "The provider session could not be resumed; a fresh conversation "
+                            "will continue from the saved transcript."
+                        )
+                    else:
+                        warnings.append(
+                            "The provider session could not be resumed and no saved transcript "
+                            "was available; the conversation will start fresh."
+                        )
+                state.conversations["talk"] = continued
+            state.messages.clear()
+            state.queued_message = None
+            state.completed.clear()
+            state.execs.clear()
+            state.attempts.clear()
+            state.children.clear()
+            state.gate_choices.clear()
+            state.paused_at = None
+            state.paused_by = None
+            state.error = None
+            files.write_state(state)
+        except BaseException:
+            latest = store.get(self.db, Run, continuation.id)
+            if latest is not None and latest.status is RunStatus.CREATED:
+                latest.status = RunStatus.ABORTED
+                latest.error = "restore failed before the continuation started"
+                latest.ended_at = utcnow()
+                store.update(self.db, latest)
+            raise
+        return continuation, warnings
+
+    def _brainstorm_transcript(self, run_id: str) -> str:
+        """Render the saved lineage for engines that cannot resume sessions."""
+        current = store.get(self.db, Run, run_id)
+        if current is None:
+            return ""
+        from compose.tracking.views import conversation_lineage_runs
+
+        transcript: list[str] = []
+        for item in conversation_lineage_runs(self.db, current):
+            events = RunFiles(self.home.run_dir(item.id)).read_events()
+            for event in events:
+                kind = event.get("type")
+                if kind == "person_message":
+                    speaker = str(event.get("by") or "Person")
+                elif kind == "agent_reply":
+                    speaker = "Assistant"
+                elif kind == "fix_message":
+                    speaker = "Compose"
+                else:
+                    continue
+                text = str(event.get("text") or "").strip()
+                if text:
+                    transcript.append(f"{speaker}: {text}")
+        return "\n".join(transcript)
 
     def _check_no_repo_run(self, repo: Repo, *, repo_lock: locks.Lock | None = None) -> None:
         """One foundation run per repo: an active repo-scoped run (paused ones included) or

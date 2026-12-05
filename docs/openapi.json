@@ -510,6 +510,22 @@
         "title": "ResetBrainstorm",
         "type": "object"
       },
+      "RestoreBrainstorm": {
+        "additionalProperties": false,
+        "properties": {
+          "run_id": {
+            "description": "Terminal brainstorm run to continue from.",
+            "minLength": 1,
+            "title": "Run Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id"
+        ],
+        "title": "RestoreBrainstorm",
+        "type": "object"
+      },
       "ResumeRun": {
         "properties": {
           "choice": {
@@ -2011,6 +2027,80 @@
           }
         },
         "summary": "Reset Brainstorm",
+        "tags": [
+          "brainstorm"
+        ]
+      }
+    },
+    "/repos/{repo}/brainstorm/restore": {
+      "post": {
+        "description": "Create a linked continuation from a completed or aborted brainstorm.",
+        "operationId": "restore_brainstorm_repos__repo__brainstorm_restore_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "repo",
+            "required": true,
+            "schema": {
+              "title": "Repo",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RestoreBrainstorm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Restore Brainstorm Repos  Repo  Brainstorm Restore Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "409": {
+            "description": "Another foundation run is active for this repo."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Restore Brainstorm",
         "tags": [
           "brainstorm"
         ]

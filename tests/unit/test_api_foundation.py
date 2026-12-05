@@ -82,6 +82,7 @@ def test_history_is_repo_scoped_and_reads_the_selected_run(
                         workflow_version="1",
                         created_at=datetime(2026, 11, day, tzinfo=UTC),
                         status=RunStatus.COMPLETED,
+                        restored_from_run_id="run_old" if run_id == "run_new" else None,
                     ),
                 )
         for run_id, event in [
@@ -104,6 +105,12 @@ def test_history_is_repo_scoped_and_reads_the_selected_run(
             "run_old"
         ]
         assert client.get(f"{url}/run_old").json()["messages"][0]["text"] == "Earlier decision"
+        detail = client.get(f"{url}/run_new").json()
+        assert detail["restored_from_run_id"] == "run_old"
+        assert [message["text"] for message in detail["messages"]] == [
+            "Earlier decision",
+            "Later decision",
+        ]
         assert client.get(f"{url}/run_check").json()["verdict"] == "FAIL"
         assert client.get(f"{url}/run_build").status_code == 404
         other = tmp_path / "other"
