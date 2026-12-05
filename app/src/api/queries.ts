@@ -73,6 +73,7 @@ import type {
   ItemFiles,
   ProjectDocuments,
   ResetBrainstormBody,
+  RestoreBrainstormBody,
   UploadedDocuments,
   WorkItem,
   WorkItemDetail,
@@ -147,6 +148,7 @@ export const qk = {
   itemFile: (s: string, repo: string, key: string, path: string) =>
     ['srv', s, 'repo', repo, 'item', key, 'files', path] as const,
   documents: (s: string, repo: string) => ['srv', s, 'repo', repo, 'documents'] as const,
+  foundationRuns: (s: string, repo: string) => [s, 'foundation', repo, 'runs'] as const,
   document: (s: string, repo: string, path: string) => ['srv', s, 'repo', repo, 'documents', path] as const,
   backlog: (s: string, repo: string, provider: BacklogProvider) => ['srv', s, 'repo', repo, 'backlog', provider] as const,
   backlogProviders: (s: string, repo: string) => ['srv', s, 'repo', repo, 'backlog', 'providers'] as const,
@@ -256,7 +258,7 @@ export const FOUNDATION_PAGE_SIZE = 25
 
 export function useFoundationHistory(repo: string, offset: number) {
   return useApiQuery<FoundationHistory>(
-    (s) => [s, 'foundation', repo, 'runs', offset],
+    (s) => [...qk.foundationRuns(s, repo), offset],
     `${repoPath(repo)}/foundation/runs`,
     { enabled: !!repo, query: { offset, limit: FOUNDATION_PAGE_SIZE } },
   )
@@ -657,6 +659,23 @@ export function useResetBrainstorm(repo: string) {
     {
       errorTitle: "Couldn't reset the brainstorm",
       invalidate: (s) => [qk.brainstorm(s, repo), qk.clarity(s, repo), qk.documents(s, repo)],
+    },
+  )
+}
+
+export function useRestoreBrainstorm(repo: string) {
+  return useApiMutation(
+    (api, body: RestoreBrainstormBody) =>
+      api.post<StartedRun>(`${repoPath(repo)}/brainstorm/restore`, body),
+    {
+      errorTitle: "Couldn't restore the brainstorm",
+      silent: true,
+      invalidate: (s) => [
+        qk.brainstorm(s, repo),
+        qk.clarity(s, repo),
+        qk.documents(s, repo),
+        qk.foundationRuns(s, repo),
+      ],
     },
   )
 }

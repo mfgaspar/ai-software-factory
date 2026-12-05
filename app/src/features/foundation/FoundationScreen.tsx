@@ -3,10 +3,14 @@ import { useParams } from 'react-router-dom'
 import { errorMessage } from '@/api/client'
 import {
   FOUNDATION_PAGE_SIZE,
+  LIVE_INTERVAL,
+  useAbortRun,
   useBrainstorm,
   useFoundationDocuments,
   useFoundationHistory,
   useFoundationRun,
+  useRestoreBrainstorm,
+  useRun,
 } from '@/api/queries'
 import type { FoundationDocument } from '@/api/types'
 import { DocumentsPanel } from '@/features/files/DocumentsPanel'
@@ -15,7 +19,21 @@ import { ClarityPanel } from '@/features/project-new/ClarityPanel'
 import { cn } from '@/lib/cn'
 import { Breadcrumb } from '@/shell/Breadcrumb'
 import { Page } from '@/shell/Page'
-import { Badge, Button, Eyebrow, Field, Switch, Tabs, TabsContent, TabsList, TabsTrigger } from '@/ui'
+import {
+  Badge,
+  Button,
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogFooter,
+  Eyebrow,
+  Field,
+  Switch,
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+} from '@/ui'
 
 const workflowLabel = (workflow: string) =>
   workflow === 'brainstorm' ? 'Brainstorm' : workflow === 'clarity-validate' ? 'Clarity validation' : 'Clarity'
@@ -50,11 +68,49 @@ function Documents({ documents, empty }: { documents: FoundationDocument[]; empt
 function RunHistory({ repo }: { repo: string }) {
   const [offset, setOffset] = useState(0)
   const [runId, setRunId] = useState<string | null>(null)
+  const [restoreOpen, setRestoreOpen] = useState(false)
+  const [restoring, setRestoring] = useState(false)
+  const [restoreError, setRestoreError] = useState<string | null>(null)
+  const [restoreWarnings, setRestoreWarnings] = useState<string[]>([])
   const history = useFoundationHistory(repo, offset)
   const run = useFoundationRun(repo, runId)
+  const brainstorm = useBrainstorm(repo)
+  const activeRun = brainstorm.data?.active_run
+  const activeRunDetail = useRun(activeRun?.id)
+  const abort = useAbortRun()
+  const restore = useRestoreBrainstorm(repo)
+  const canRestore = run.data?.workflow_id === 'brainstorm'
+    && (run.data.status === 'completed' || run.data.status === 'aborted')
+    && run.data.id !== activeRun?.id
   const move = (next: number) => {
     setRunId(null)
     setOffset(next)
+    setRestoreError(null)
+    setRestoreWarnings([])
+  }
+  const restoreSelected = async () => {
+    const selected = run.data
+    if (!selected || !canRestore || restoring) return
+    setRestoring(true)
+    setRestoreError(null)
+    try {
+      if (activeRun && activeRun.status !== 'completed' && activeRun.status !== 'aborted') {
+        await abort.mutateAsync({ runId: activeRun.id })
+        let current = await activeRunDetail.refetch()
+        while (current.data?.status !== 'completed' && current.data?.status !== 'aborted') {
+          if (current.isError) throw current.error
+          await new Promise((resolve) => window.setTimeout(resolve, LIVE_INTERVAL))
+          current = await activeRunDetail.refetch()
+        }
+      }
+      const result = await restore.mutateAsync({ run_id: selected.id })
+      setRestoreWarnings(result.warnings ?? [])
+      setRestoreOpen(false)
+    } catch (error) {
+      setRestoreError(errorMessage(error))
+    } finally {
+      setRestoring(false)
+    }
   }
   if (history.isError) return <ReadError error={history.error} />
   if (!history.data) return <p role="status">Loading run history…</p>
@@ -66,7 +122,16 @@ function RunHistory({ repo }: { repo: string }) {
           const date = item.started_at ?? item.created_at
           return (
             <li key={item.id}>
-              <Button size="sm" variant="secondary" aria-pressed={runId === item.id} onClick={() => setRunId(item.id)}>
+              <Button
+                size="sm"
+                variant="secondary"
+                aria-pressed={runId === item.id}
+                onClick={() => {
+                  setRunId(item.id)
+                  setRestoreError(null)
+                  setRestoreWarnings([])
+                }}
+              >
                 {workflowLabel(item.workflow_id)} · {item.status}{item.verdict && ` · ${item.verdict}`}
                 {' · '}<time dateTime={date}>{new Date(date).toLocaleString()}</time>
               </Button>
@@ -82,10 +147,18 @@ function RunHistory({ repo }: { repo: string }) {
       )}
       {run.isError && <ReadError error={run.error} />}
       {runId && run.isPending && <p role="status">Loading run details…</p>}
+      {restoreWarnings.length > 0 && (
+        <ul role="status" aria-label="Restore warnings" className="flex flex-col gap-1 text-sm text-muted">
+          {restoreWarnings.map((warning, index) => <li key={`${index}-${warning}`}>{warning}</li>)}
+        </ul>
+      )}
       {run.data && (
         <section className="flex min-w-0 flex-col gap-3 rounded-sm border border-line bg-card p-4">
           <h2 className="text-heading font-semibold">{workflowLabel(run.data.workflow_id)} details</h2>
           <p className="break-all font-mono text-xs text-muted">{run.data.id}</p>
+          {run.data.restored_from_run_id && (
+            <p className="break-all text-sm text-muted">Restored from {run.data.restored_from_run_id}</p>
+          )}
           {run.data.verdict && <p className="text-sm font-semibold">Verdict: {run.data.verdict}</p>}
           {run.data.workflow_id === 'brainstorm' ? (
             run.data.messages.length === 0 ? <p>No saved conversation for this run.</p> : (
@@ -107,8 +180,50 @@ function RunHistory({ repo }: { repo: string }) {
               ))}
             </ol>
           )}
+          {canRestore && (
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={restoring}
+              onClick={() => {
+                setRestoreError(null)
+                setRestoreWarnings([])
+                setRestoreOpen(true)
+              }}
+            >
+              Restore this brainstorm
+            </Button>
+          )}
         </section>
       )}
+      <Dialog
+        open={restoreOpen}
+        onOpenChange={(open) => {
+          if (!restoring) setRestoreOpen(open)
+        }}
+      >
+        <DialogContent
+          size="sm"
+          title="Restore this brainstorm?"
+          description="The current brainstorm will be archived before this saved branch is restored. The selected run and its history will remain available."
+          showClose={!restoring}
+        >
+          {restoreError && <p role="alert" className="text-sm text-critical-ink">{restoreError}</p>}
+          <DialogFooter>
+            <DialogClose asChild>
+              <Button variant="secondary" disabled={restoring}>Cancel</Button>
+            </DialogClose>
+            <Button
+              variant="primary"
+              disabled={restoring}
+              loading={restoring}
+              onClick={() => void restoreSelected()}
+            >
+              Restore selected run
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

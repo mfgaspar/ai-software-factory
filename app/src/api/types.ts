@@ -432,6 +432,7 @@ export interface FoundationHistory {
 
 export interface FoundationRunBrief extends RunBrief {
   verdict: 'PASS' | 'FAIL' | null
+  restored_from_run_id: string | null
 }
 
 export interface FoundationRun extends FoundationRunBrief {
@@ -817,6 +818,10 @@ export interface StartBrainstormBody {
 
 export interface ResetBrainstormBody {
   then_clarity: boolean
+}
+
+export interface RestoreBrainstormBody {
+  run_id: string
 }
 
 export interface SendBrainstormBody {
