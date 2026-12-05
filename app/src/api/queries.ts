@@ -161,7 +161,8 @@ export const qk = {
   brainstorm: (s: string, repo: string) => ['srv', s, 'repo', repo, 'brainstorm'] as const,
   brainstormMessages: (s: string, repo: string) => ['srv', s, 'repo', repo, 'brainstorm', 'messages'] as const,
   clarity: (s: string, repo: string) => ['srv', s, 'repo', repo, 'clarity'] as const,
-  clarityQuestions: (s: string, repo: string) => ['srv', s, 'repo', repo, 'clarity', 'questions'] as const,
+  clarityQuestions: (s: string, repo: string, includeAnswered = false) =>
+    [...qk.clarity(s, repo), 'questions', ...(includeAnswered ? ['history'] : [])] as const,
   runs: (s: string) => ['srv', s, 'runs'] as const,
   runList: (s: string, f: RunFilters = {}) => ['srv', s, 'runs', f] as const,
   run: (s: string, id: string) => ['srv', s, 'run', id] as const,
@@ -701,12 +702,22 @@ export function useSendBrainstormMessage(repo: string) {
 export const useClarity = (repo: string | undefined) =>
   useApiQuery<ClarityStatus>((s) => qk.clarity(s, repo ?? ''), `${repoPath(repo ?? '')}/clarity`, { enabled: !!repo })
 
-export const useClarityQuestions = (repo: string | undefined) =>
-  useApiQuery<ClarityQuestion[]>((s) => qk.clarityQuestions(s, repo ?? ''), `${repoPath(repo ?? '')}/clarity/questions`, {
-    enabled: !!repo,
-  })
+export const useClarityQuestions = (
+  repo: string | undefined,
+  { includeAnswered = false }: { includeAnswered?: boolean } = {},
+) =>
+  useApiQuery<ClarityQuestion[]>(
+    (s) => qk.clarityQuestions(s, repo ?? '', includeAnswered),
+    `${repoPath(repo ?? '')}/clarity/questions${includeAnswered ? '?include_answered=true' : ''}`,
+    { enabled: !!repo },
+  )
 
-const clarityKeys = (s: string, repo: string) => [qk.clarity(s, repo), qk.brainstorm(s, repo)]
+const clarityKeys = (s: string, repo: string) => [
+  qk.clarity(s, repo),
+  qk.brainstorm(s, repo),
+  qk.clarityQuestions(s, repo),
+  qk.clarityQuestions(s, repo, true),
+]
 
 export function useStartClarity(repo: string) {
   return useApiMutation((api, body: StartClarityBody) => api.post<StartedRun>(`${repoPath(repo)}/clarity`, body), {

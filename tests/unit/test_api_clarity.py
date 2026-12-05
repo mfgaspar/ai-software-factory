@@ -8,13 +8,15 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import yaml
 from fastapi.testclient import TestClient
 
 from compose.api.app import create_app
+from compose.clarity import service as clarity
 from compose.core.home import Home
 from compose.engines.fake import FakeEngine
 from compose.engines.registry import EngineRegistry
-from compose.repos import git
+from compose.repos import git, registry
 from tests.unit.clarity_helpers import foundation, skills
 
 FEATURE = """
@@ -137,6 +139,38 @@ def test_the_answers_endpoint_validates(client: TestClient, repo: str) -> None:
     )
     assert kept == {"recorded": ["Q-001"], "resumed_run": None}
     assert ok(client.get(f"/runs/{run_id}"))["status"] == "paused"
+
+
+def test_clarity_questions_can_include_answered_history(
+    client: TestClient, repo: str
+) -> None:
+    run_id = ok(client.post(f"/repos/{repo}/clarity", json={}), 202)["run_id"]
+    wait(client, run_id, "paused")
+    assert [q["id"] for q in ok(client.get(f"/repos/{repo}/clarity/questions"))] == ["Q-001"]
+
+    ok(
+        client.post(
+            f"/repos/{repo}/clarity/answers",
+            json={"answers": {"Q-001": "3"}, "by": "pat", "resume": False},
+        )
+    )
+    assert ok(client.get(f"/repos/{repo}/clarity/questions")) == []
+
+    server = client.app.state.server
+    found = registry.get_repo(server.db, repo)
+    where = clarity.workdir(server.home, found, server.config.clarity.branch)
+    assert where is not None
+    path = where / clarity.QUESTIONS_PATH
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    data["questions"].append(
+        {"id": "Q-003", "kind": "gap", "question": "This question is obsolete", "obsolete": True}
+    )
+    path.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
+
+    assert ok(client.get(f"/repos/{repo}/clarity/questions")) == []
+    history = ok(client.get(f"/repos/{repo}/clarity/questions?include_answered=true"))
+    assert [q["id"] for q in history] == ["Q-001"]
+    assert history[0]["answer"] == "3"
 
 
 def test_interactive_gives_422(client: TestClient, repo: str) -> None:

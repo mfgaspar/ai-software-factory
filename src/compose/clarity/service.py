@@ -125,6 +125,19 @@ def pending(home: Home, repo: Repo, clarity_branch: str) -> list[questions.Quest
     return questions.pending(questions.load(where / QUESTIONS_PATH))
 
 
+def question_list(
+    home: Home, repo: Repo, clarity_branch: str, *, include_answered: bool = False
+) -> list[questions.Question]:
+    """List pending questions by default, or all non-obsolete questions for history."""
+    where = workdir(home, repo, clarity_branch)
+    if where is None:
+        return []
+    loaded = questions.load(where / QUESTIONS_PATH)
+    if include_answered:
+        return [question for question in loaded if not question.obsolete]
+    return questions.pending(loaded)
+
+
 def answer(
     db: Database,
     home: Home,

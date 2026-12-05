@@ -425,7 +425,7 @@ person in a Claude Code session, so the API offers `mixed` and `auto` only.
 |---|---|---|
 | `POST /repos/{repo}/clarity` | `{sources?: [str], mode?: "mixed" \| "auto"}` (default `mixed`) | 202, the run brief with `run_id` and `warnings` (the draft design summary warning, when the summary isn't recorded). A recorded design summary is passed first. 409 while another foundation run is active (a clarity run running or paused, or a brainstorm running, paused or failed); 422 for `interactive` |
 | `GET /repos/{repo}/clarity` | — | the clarity status, as `compose clarity status --json` (below). No model call |
-| `GET /repos/{repo}/clarity/questions` | — | the pending questions, in the order they're asked: a list of question objects (the fields of [the questions file](clarity.md#the-questions-file)) |
+| `GET /repos/{repo}/clarity/questions?include_answered=true` | — | the pending questions by default; with `include_answered=true`, all non-obsolete questions in the order they're asked, including recorded answers: a list of question objects (the fields of [the questions file](clarity.md#the-questions-file)) |
 | `POST /repos/{repo}/clarity/answers` | `{answers: {id: answer}, by: str, resume?: bool = true}` | `{recorded: [id], resumed_run: id \| null}`. All or nothing: any invalid answer (unknown or answered question, not one of the options, an approval from someone other than its approver) gives 422 and records nothing. With `resume`, the paused clarity run is resumed when nothing it asked is still pending (approvals aside) |
 | `POST /repos/{repo}/clarity/validate` | — | 202, the brief of a `clarity-validate` run |
 | `POST /repos/{repo}/clarity/merge` | — | `{merged: true}`, or 409 `{detail, merged: false, pending_reason}` |
