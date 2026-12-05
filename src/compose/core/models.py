@@ -133,6 +133,7 @@ class Run(Record):
     workflow_version: str
     status: RunStatus = RunStatus.CREATED
     parent_run_id: str | None = None
+    restored_from_run_id: str | None = None
     parent_exec_id: str | None = None
     started_by: str | None = None
     current_step_id: str | None = None

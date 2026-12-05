@@ -9,6 +9,8 @@ import pytest
 
 from compose.core.db import Database, SqliteDatabase, _statements, format_ts, open_database
 from compose.core.home import Home
+from compose.core.models import Repo, Run
+from compose.core.store import get, insert
 
 EXPECTED_TABLES = {
     "repos",
@@ -34,16 +36,37 @@ def _tables(db: Database) -> set[str]:
 
 def test_migrate_creates_schema(db: Database) -> None:
     assert _tables(db) == EXPECTED_TABLES
-    assert db.schema_version() == 9
+    assert db.schema_version() == 10
 
 
 def test_migrate_is_idempotent(db: Database, home: Home) -> None:
-    assert db.migrate() == 9
+    assert db.migrate() == 10
     again = open_database(home)
-    assert again.migrate() == 9
+    assert again.migrate() == 10
     count = again.execute("SELECT COUNT(*) FROM schema_migrations").fetchone()[0]
-    assert count == 9
+    assert count == 10
     again.close()
+
+
+def test_run_restored_from_lineage_round_trips(db: Database) -> None:
+    insert(db, Repo(id="repo", name="repo", path="/repo"))
+    insert(db, Run(id="source", repo_id="repo", workflow_id="brainstorm", workflow_version="1"))
+    insert(
+        db,
+        Run(
+            id="continuation",
+            repo_id="repo",
+            workflow_id="brainstorm",
+            workflow_version="1",
+            restored_from_run_id="source",
+        ),
+    )
+
+    restored = get(db, Run, "continuation")
+
+    assert restored is not None
+    assert restored.restored_from_run_id == "source"
+    assert restored.parent_run_id is None
 
 
 def test_pragmas(db: Database) -> None:
