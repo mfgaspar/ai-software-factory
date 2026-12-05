@@ -1245,7 +1245,8 @@ def create_app(
     @app.get("/repos/{repo}/brainstorm", tags=["brainstorm"], dependencies=auth)
     def brainstorm_status(repo: str, server: S) -> dict[str, Any]:
         """The design summary, the brainstorm in progress (and its turn) and whether clarity
-        accounts for the summary. No model call."""
+        accounts for the summary. A refused approved-summary Clarity handoff includes its
+        reason and mode for a client retry. No model call."""
         found = registry.get_repo(server.db, repo)
         return clarity.brainstorm_status(server.db, server.home, found, clarity_branch(server))
 

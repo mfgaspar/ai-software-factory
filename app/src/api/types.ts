@@ -814,6 +814,8 @@ export interface BrainstormStatus {
   accounted: boolean
   /** The brainstorm in progress starts Clarity when its summary is approved (older servers omit it). */
   then_clarity?: boolean
+  /** A refused approved-summary auto-handoff; null when absent or a later Clarity run starts. */
+  automatic_handoff?: { status: 'failed'; reason: string; mode: 'mixed' | 'auto' } | null
 }
 
 export interface BrainstormMessage {

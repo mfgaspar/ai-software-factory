@@ -11,9 +11,12 @@ import pytest
 import yaml
 from fastapi.testclient import TestClient
 
+from compose.access import audit
 from compose.api.app import create_app
 from compose.clarity import service as clarity
+from compose.core import store
 from compose.core.home import Home
+from compose.core.models import Run, RunStatus
 from compose.engines.fake import FakeEngine
 from compose.engines.registry import EngineRegistry
 from compose.repos import git, registry
@@ -228,7 +231,54 @@ def test_status_without_brainstorm(client: TestClient, repo: str) -> None:
         "active_run": None,
         "turn": None,
         "then_clarity": False,
+        "automatic_handoff": None,
     }
+
+
+def test_brainstorm_status_reports_failed_automatic_clarity_handoff(
+    client: TestClient, repo: str
+) -> None:
+    reason = "Repo app already has an active foundation run"
+    server = client.app.state.server
+    found = registry.get_repo(server.db, repo)
+    run_id = "run_handoff"
+    store.insert(
+        server.db,
+        Run(
+            id=run_id,
+            repo_id=found.id,
+            workflow_id="brainstorm",
+            workflow_version="1.0.0",
+            status=RunStatus.COMPLETED,
+            inputs={"then_clarity": True, "clarity_mode": "mixed"},
+        ),
+    )
+    audit.record(
+        server.db,
+        actor_id="local",
+        actor_name="Rui",
+        action="start_clarity_refused",
+        repo_id=found.id,
+        run_id=run_id,
+        detail={"mode": "mixed", "after_brainstorm": run_id, "error": reason},
+    )
+    status = ok(client.get(f"/repos/{repo}/clarity"))["brainstorm"]
+    assert status["automatic_handoff"] == {
+        "status": "failed",
+        "reason": reason,
+        "mode": "mixed",
+    }
+    store.insert(
+        server.db,
+        Run(
+            id="run_clarity_retry",
+            repo_id=found.id,
+            workflow_id="clarity",
+            workflow_version="1.0.0",
+            status=RunStatus.RUNNING,
+        ),
+    )
+    assert ok(client.get(f"/repos/{repo}/clarity"))["brainstorm"]["automatic_handoff"] is None
 
 
 def test_status_reports_brainstorm(client: TestClient, repo: str, git_repo: Path) -> None:

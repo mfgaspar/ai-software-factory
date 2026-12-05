@@ -1,23 +1,27 @@
 import { CheckCircledIcon, PaperPlaneIcon } from '@radix-ui/react-icons'
 import { useQueryClient } from '@tanstack/react-query'
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { useCan } from '@/api/access'
 import {
   qk,
   LIVE_INTERVAL,
   useAbortRun,
+  useAnswerClarity,
   useBrainstorm,
   useBrainstormMessages,
+  useClarity,
   useConn,
   useResetBrainstorm,
   useRun,
   useSendBrainstormMessage,
   useStartBrainstorm,
+  useStartClarity,
   useUploadDocuments,
 } from '@/api/queries'
 import { useRunEvents } from '@/api/sse'
-import type { BrainstormMessage, BrainstormStatus, RunEvent } from '@/api/types'
+import type { BrainstormMessage, BrainstormStatus, ClarityQuestion, RunEvent } from '@/api/types'
 import { cn } from '@/lib/cn'
+import { MarkdownContent } from '@/ui/MarkdownContent'
 import {
   Badge,
   Button,
@@ -36,6 +40,7 @@ import {
 } from '@/ui'
 import { AttachmentPicker } from './AttachmentPicker'
 import { assessAttachments } from './attachments'
+import { ClarityQuestionGroup } from './ClarityQuestionGroup'
 import { ITEM_LETTERS, isRunning } from './clarity'
 
 export const APPROVE_MESSAGE = 'I approve the design summary.'
@@ -89,12 +94,15 @@ export function mergeConversation(messages: BrainstormMessage[], events: RunEven
   return [...messages, ...extra]
 }
 
-function statusLine(status: BrainstormStatus | undefined): string {
-  const run = status?.active_run
+function statusLine(
+  status: BrainstormStatus | undefined,
+  clarityRun: BrainstormStatus['active_run'] = null,
+): string {
+  const run = status?.active_run ?? clarityRun
   if (!run) return status?.summary.exists ? 'No brainstorm running' : 'No brainstorm yet'
   const turn = status?.turn != null ? `Turn ${status.turn}` : 'Turn —'
-  if (run.status === 'paused') return `${turn} · waiting for your message`
-  if (isRunning(run.status)) return `${turn} · the agent is replying…`
+  if (run.status === 'paused') return `${turn} · Your input is needed`
+  if (isRunning(run.status)) return `${turn} · Waiting for agent…`
   if (run.status === 'failed') return `${turn} · the last turn failed: send a message to retry it`
   return `${turn} · ${run.status}`
 }
@@ -106,7 +114,7 @@ function statusLine(status: BrainstormStatus | undefined): string {
  */
 export function BrainstormPanel({
   repo,
-  thenClarity = false,
+  thenClarity = true,
   fill = false,
   className,
 }: {
@@ -118,8 +126,11 @@ export function BrainstormPanel({
   const { can, me } = useCan()
   const status = useBrainstorm(repo)
   const messages = useBrainstormMessages(repo)
+  const clarity = useClarity(repo)
   const start = useStartBrainstorm(repo)
   const send = useSendBrainstormMessage(repo)
+  const startClarity = useStartClarity(repo)
+  const answerClarity = useAnswerClarity(repo)
   const abort = useAbortRun()
   const reset = useResetBrainstorm(repo)
   const run = status.data?.active_run ?? null
@@ -132,10 +143,14 @@ export function BrainstormPanel({
   const [uploadedPaths, setUploadedPaths] = useState<string[]>([])
   const [resetOpen, setResetOpen] = useState(false)
   const [resetting, setResetting] = useState(false)
+  const [selectedQuestion, setSelectedQuestion] = useState<ClarityQuestion | null>(null)
   const uploadedPathsRef = useRef<string[]>([])
   const upload = useUploadDocuments(repo)
   const viewportRef = useRef<HTMLDivElement>(null)
   const attachmentAssessment = useMemo(() => assessAttachments(attachmentFiles), [attachmentFiles])
+  const selectFreeTextQuestion = useCallback((question: ClarityQuestion | null) => {
+    setSelectedQuestion(question)
+  }, [])
 
   // A finished turn (reply, pause, end) changes the status and the stored conversation.
   const settled = live.events.filter((e) => e.type === 'agent_reply' || e.type === 'run_paused' || e.type === 'run_finished').length
@@ -156,12 +171,23 @@ export function BrainstormPanel({
   const work = can('work', repo)
   const approve = can('approve', repo)
   const by = me?.name ?? ''
+  const clarityRun = clarity.data?.active_run ?? null
+  const clarityWorking = isRunning(clarityRun?.status)
+  const activeAgentWork = isRunning(run?.status) || clarityWorking
+  const stoppableRun = [run, clarityRun].find(
+    (candidate) => candidate && (isRunning(candidate.status) || candidate.status === 'paused'),
+  )
+  const clarityConversation =
+    (clarityRun?.workflow_id === 'clarity' && !isTerminalRunStatus(clarityRun.status)) ||
+    (!run && (clarity.data?.questions.pending ?? 0) > 0)
   const mode: 'start' | 'send' | 'busy' =
     !run || isTerminalRunStatus(run.status) ? 'start' : run.status === 'paused' ? 'send' : run.status === 'failed' ? 'start' : 'busy'
-  const pending = start.isPending || send.isPending || upload.isPending
+  const pending = start.isPending || send.isPending || upload.isPending || answerClarity.isPending
   const attachmentsValid = attachmentFiles.length === 0 || attachmentAssessment.canUpload
   const resetPending = resetting || abort.isPending || reset.isPending
   const hasBrainstorm = !!run || !!status.data?.summary.exists || conversation.length > 0
+  const composerBusy = mode === 'busy' || (clarityConversation && clarityWorking)
+  const selectedQuestionIsEligible = !!selectedQuestion?.free_text && selectedQuestion.answer == null
 
   const confirmReset = async () => {
     if (resetPending) return
@@ -200,7 +226,21 @@ export function BrainstormPanel({
 
   const submit = async (text = draft) => {
     const message = text.trim()
-    if (!work.allowed || pending || mode === 'busy') return
+    if (!work.allowed || pending || composerBusy) return
+    if (clarityConversation) {
+      if (!selectedQuestion || !selectedQuestionIsEligible || !message) return
+      try {
+        await answerClarity.mutateAsync({
+          answers: { [selectedQuestion.id]: message },
+          by,
+          resume: true,
+        })
+        setDraft('')
+      } catch {
+        // Keep the draft so the selected question can be answered again.
+      }
+      return
+    }
     if (attachmentFiles.length && !attachmentAssessment.canUpload) return
     if (mode === 'send' && !message && !attachmentFiles.length && !uploadedPathsRef.current.length) return
 
@@ -238,7 +278,10 @@ export function BrainstormPanel({
   }
 
   const summary = status.data?.summary
-  const canApproveNow = mode === 'send' && !!summary?.exists && summary.status !== 'approved'
+  const canApproveNow =
+    mode === 'send' &&
+    !!summary?.exists &&
+    (summary.status !== 'approved' || summary.revising)
   const approveReason = !approve.allowed
     ? approve.reason
     : !summary?.exists
@@ -248,6 +291,7 @@ export function BrainstormPanel({
         : mode !== 'send'
           ? 'Wait for the agent’s reply'
           : undefined
+  const automaticHandoff = status.data?.automatic_handoff
 
   return (
     <Panel
@@ -258,6 +302,27 @@ export function BrainstormPanel({
       actions={
         <span className="flex items-center gap-2">
           {run ? <StatusBadge status={run.status} /> : <Badge variant="neutral">Not started</Badge>}
+          {stoppableRun && (
+            <Button
+              variant="tertiary"
+              size="sm"
+              disabled={!work.allowed || abort.isPending}
+              loading={abort.isPending}
+              onClick={() =>
+                abort.mutate(
+                  { runId: stoppableRun.id },
+                  {
+                    onSuccess: () => {
+                      if (conn) void qc.invalidateQueries({ queryKey: qk.brainstorm(conn.serverId, repo) })
+                      if (conn) void qc.invalidateQueries({ queryKey: qk.clarity(conn.serverId, repo) })
+                    },
+                  },
+                )
+              }
+            >
+              Stop
+            </Button>
+          )}
           {hasBrainstorm && (
             <Button
               variant="tertiary"
@@ -272,7 +337,7 @@ export function BrainstormPanel({
       }
     >
       <p className="border-b border-line px-4 py-2 font-mono text-xs text-muted" aria-live="polite">
-        {statusLine(status.data)}
+        {statusLine(status.data, clarityRun)}
       </p>
 
       <ScrollArea className={cn('flex-1 px-4', fill ? 'min-h-[200px] desk:min-h-0' : 'h-[340px]')} viewportRef={viewportRef}>
@@ -290,52 +355,114 @@ export function BrainstormPanel({
           {conversation.map((m, i) => (
             <MessageBubble key={`${m.turn}-${m.from}-${i}`} message={m} onSelectOption={setDraft} />
           ))}
-          {isRunning(run?.status) && (
+          {automaticHandoff?.status === 'failed' && (
+            <li
+              role="alert"
+              className="flex flex-col items-start gap-2 rounded-sm border border-critical bg-paper p-3 text-sm text-critical-ink"
+            >
+              <p>Automatic Clarity start failed: {automaticHandoff.reason}</p>
+              <Button
+                size="sm"
+                variant="secondary"
+                loading={startClarity.isPending}
+                disabled={
+                  !work.allowed ||
+                  startClarity.isPending ||
+                  (!!clarityRun && !isTerminalRunStatus(clarityRun.status))
+                }
+                onClick={() => startClarity.mutate({ mode: automaticHandoff.mode })}
+              >
+                Retry automatic Clarity handoff
+              </Button>
+            </li>
+          )}
+          <li className="contents">
+            <ClarityQuestionGroup repo={repo} onSelectFreeTextQuestion={selectFreeTextQuestion} />
+          </li>
+          {activeAgentWork && (
             <li className="flex items-center gap-2 font-mono text-xs text-muted" aria-live="polite">
               <Spinner />
-              ARCHITECT AGENT is typing…
+              Waiting for agent…
             </li>
           )}
         </ol>
       </ScrollArea>
 
       <div className="flex flex-col gap-3 border-t border-line p-4">
-        <Field label={mode === 'start' ? 'Opening message' : 'Message'}>
+        <Field
+          label={
+            clarityConversation
+              ? 'Answer to selected Clarity question'
+              : mode === 'start'
+                ? 'Opening message'
+                : 'Message'
+          }
+        >
           <Textarea
             rows={3}
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={onKeyDown}
-            disabled={!work.allowed || mode === 'busy'}
-            placeholder={mode === 'busy' ? 'The agent is replying…' : 'Enter sends, Shift+Enter adds a line'}
+            disabled={
+              !work.allowed ||
+              composerBusy ||
+              pending ||
+              (clarityConversation && !selectedQuestionIsEligible)
+            }
+            placeholder={
+              composerBusy
+                ? 'The agent is replying…'
+                : clarityConversation && !selectedQuestionIsEligible
+                  ? 'Select a free-text question to answer in chat'
+                  : 'Enter sends, Shift+Enter adds a line'
+            }
           />
         </Field>
-        <AttachmentPicker
-          files={attachmentFiles}
-          onChange={setAttachmentFiles}
-          disabled={!work.allowed || mode === 'busy' || pending || uploadedPaths.length > 0}
-          storedPaths={uploadedPaths}
-        />
-        {uploadedPaths.length > 0 && (
+        {!clarityConversation && (
+          <AttachmentPicker
+            files={attachmentFiles}
+            onChange={setAttachmentFiles}
+            disabled={!work.allowed || mode === 'busy' || pending || uploadedPaths.length > 0}
+            storedPaths={uploadedPaths}
+          />
+        )}
+        {!clarityConversation && uploadedPaths.length > 0 && (
           <p className="font-mono text-xs text-muted" aria-live="polite">
             Uploaded attachments will be reused if this message needs to be retried.
           </p>
         )}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="flex items-center gap-2">
-          <Tip content={approveReason}>
-            <Button
-              variant="tertiary"
-              size="sm"
-              disabled={!approve.allowed || !canApproveNow || pending}
-              onClick={() => submit(APPROVE_MESSAGE)}
-            >
-              <CheckCircledIcon /> Approve design summary
-            </Button>
-          </Tip>
+            {canApproveNow && (
+              <Tip content={approveReason}>
+                <Button
+                  variant="tertiary"
+                  size="sm"
+                  disabled={!approve.allowed || pending}
+                  onClick={() => submit(APPROVE_MESSAGE)}
+                >
+                  <CheckCircledIcon /> Approve design summary
+                </Button>
+              </Tip>
+            )}
           </span>
           <Tip content={work.allowed ? undefined : work.reason}>
-            {mode === 'start' ? (
+            {clarityConversation ? (
+              <Button
+                variant="primary"
+                size="sm"
+                loading={answerClarity.isPending}
+                disabled={
+                  !work.allowed ||
+                  composerBusy ||
+                  !selectedQuestionIsEligible ||
+                  !draft.trim()
+                }
+                onClick={() => void submit()}
+              >
+                <PaperPlaneIcon /> Send
+              </Button>
+            ) : mode === 'start' ? (
               <Button
                 variant="primary"
                 size="sm"
@@ -416,14 +543,13 @@ function MessageBubble({
         {mine ? 'YOU' : 'ARCHITECT AGENT'}
         {mine && message.by ? ` · ${message.by}` : ''} · turn {message.turn}
       </span>
-      <p
+      <MarkdownContent
+        text={body}
         className={cn(
-          'max-w-[85%] rounded-sm px-3 py-2 text-sm whitespace-pre-wrap',
+          'max-w-[85%] rounded-sm px-3 py-2',
           mine ? 'bg-ink text-inverse' : 'border border-line bg-paper text-ink',
         )}
-      >
-        {body}
-      </p>
+      />
       {options.length > 0 && (
         <div role="group" aria-label="Suggested responses" className="flex max-w-[85%] flex-wrap gap-2">
           {options.map((option, index) => (
