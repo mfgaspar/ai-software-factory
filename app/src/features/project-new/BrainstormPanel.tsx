@@ -98,13 +98,17 @@ function statusLine(
   status: BrainstormStatus | undefined,
   clarityRun: BrainstormStatus['active_run'] = null,
 ): string {
-  const run = status?.active_run ?? clarityRun
+  const brainstormRun = status?.active_run
+  const run =
+    brainstormRun && !isTerminalRunStatus(brainstormRun.status)
+      ? brainstormRun
+      : clarityRun ?? brainstormRun
   if (!run) return status?.summary.exists ? 'No brainstorm running' : 'No brainstorm yet'
-  const turn = status?.turn != null ? `Turn ${status.turn}` : 'Turn —'
-  if (run.status === 'paused') return `${turn} · Your input is needed`
-  if (isRunning(run.status)) return `${turn} · Waiting for agent…`
-  if (run.status === 'failed') return `${turn} · the last turn failed: send a message to retry it`
-  return `${turn} · ${run.status}`
+  const turn = run === brainstormRun && status?.turn != null ? `Turn ${status.turn} · ` : ''
+  if (run.status === 'paused') return `${turn}Your input is needed`
+  if (isRunning(run.status)) return `${turn}Waiting for agent…`
+  if (run.status === 'failed') return `${turn}the last turn failed: send a message to retry it`
+  return `${turn}${run.status}`
 }
 
 /**

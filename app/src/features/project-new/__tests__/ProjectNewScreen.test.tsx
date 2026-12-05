@@ -428,6 +428,44 @@ describe('Brainstorm and clarity panels', () => {
     expect(convo.querySelector('.animate-spin[aria-hidden="true"]')).not.toBeInTheDocument()
   })
 
+  it.each([
+    { status: 'running', expected: 'Waiting for agent…', spinner: true },
+    { status: 'paused', expected: 'Your input is needed', spinner: false },
+  ] as const)(
+    'shows Clarity $status state when the Brainstorm run is completed',
+    async ({ status, expected, spinner }) => {
+      serveBrainstorm({
+        ...paused,
+        active_run: { ...paused.active_run!, status: 'completed' },
+      })
+      server.use(
+        http.get(u('/repos/:repo/clarity'), () =>
+          HttpResponse.json(clarity({
+            ...fixtures.clarity,
+            started: true,
+            questions: { pending: 1, holding: 1, ids: ['Q-007'] },
+            active_run: {
+              ...fixtures.runGate,
+              id: 'clarity-run',
+              workflow_id: 'clarity',
+              status,
+            },
+          })),
+        ),
+      )
+      renderApp(null, { route: `/new-project?repo=${REPO}` })
+      const convo = await screen.findByRole('list', { name: 'Conversation' })
+      expect(
+        await screen.findByText(expected, { selector: 'p[aria-live="polite"]' }),
+      ).toBeInTheDocument()
+      if (spinner) {
+        expect(convo.querySelector('.animate-spin[aria-hidden="true"]')).toBeInTheDocument()
+      } else {
+        expect(convo.querySelector('.animate-spin[aria-hidden="true"]')).not.toBeInTheDocument()
+      }
+    },
+  )
+
   it('stops_an_active_run_without_resetting_conversation', async () => {
     const stopped: string[] = []
     let resetCount = 0
