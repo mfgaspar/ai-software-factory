@@ -236,11 +236,11 @@ describe('Brainstorm and clarity panels', () => {
     { turn: 1, from: 'agent', text: 'Who will use it?', at: '2026-11-27T10:00:05Z' },
   ]
 
-  function serveBrainstorm(status: BrainstormStatus = paused) {
+  function serveBrainstorm(status: BrainstormStatus = paused, messages: BrainstormMessage[] = conversation) {
     const sent: unknown[] = []
     server.use(
       http.get(u('/repos/:repo/brainstorm'), () => HttpResponse.json(status)),
-      http.get(u('/repos/:repo/brainstorm/messages'), () => HttpResponse.json(conversation)),
+      http.get(u('/repos/:repo/brainstorm/messages'), () => HttpResponse.json(messages)),
       http.get(u('/runs/:run/events'), () =>
         new HttpResponse('event: end\ndata: {"status":"paused"}\n\n', { headers: { 'Content-Type': 'text/event-stream' } }),
       ),
@@ -262,8 +262,72 @@ describe('Brainstorm and clarity panels', () => {
     expect(within(convo).getByText(/^YOU/)).toBeInTheDocument()
     expect(convo.querySelector('.animate-spin')).not.toBeInTheDocument()
     expect(screen.getByText('Turn 1 · waiting for your message')).toBeInTheDocument()
+    expect(screen.getByLabelText('Message')).toBeVisible()
+    expect(within(convo).queryByRole('group', { name: 'Suggested responses' })).not.toBeInTheDocument()
     await user.type(screen.getByLabelText('Message'), 'Just the team.{Enter}')
     await waitFor(() => expect(sent).toEqual([{ message: 'Just the team.', by: 'local' }]))
+  })
+
+  it('shows marked brainstorm options as editable message choices', async () => {
+    const sent = serveBrainstorm(paused, [
+      conversation[0],
+      {
+        turn: 1,
+        from: 'agent',
+        text: 'Which approach works best?\n\nOptions:\n- Internal tool\n- External service',
+        at: '2026-11-27T10:00:05Z',
+      },
+    ])
+    const user = userEvent.setup()
+    renderApp(null, { route: `/new-project?repo=${REPO}` })
+    const convo = await screen.findByRole('list', { name: 'Conversation' })
+    expect(await within(convo).findByRole('button', { name: 'Internal tool' })).toBeInTheDocument()
+    expect(within(convo).getByRole('button', { name: 'External service' })).toBeInTheDocument()
+    expect(within(convo).queryByText(/Options:/)).not.toBeInTheDocument()
+    const message = screen.getByLabelText('Message')
+    expect(message).toBeVisible()
+
+    await user.click(within(convo).getByRole('button', { name: 'Internal tool' }))
+    expect(message).toHaveValue('Internal tool')
+    expect(sent).toEqual([])
+
+    await user.type(message, ' for staff')
+    await user.click(screen.getByRole('button', { name: 'Send' }))
+    await waitFor(() => expect(sent).toEqual([{ message: 'Internal tool for staff', by: 'local' }]))
+  })
+
+  it('does not treat ordinary and malformed option blocks as choices', async () => {
+    serveBrainstorm(paused, [
+      {
+        turn: 1,
+        from: 'person',
+        by: 'local',
+        text: 'I prefer:\n\nOptions:\n- Person suggestion',
+        at: '2026-11-27T10:00:00Z',
+      },
+      {
+        turn: 1,
+        from: 'agent',
+        text: 'Here are some thoughts.\n\nOptions:\n- Choice A\n- Choice B\nMore explanation.',
+        at: '2026-11-27T10:00:05Z',
+      },
+      {
+        turn: 2,
+        from: 'agent',
+        text: 'Consider this.\n\nOptions:\n- Valid-looking entry\nnot an option',
+        at: '2026-11-27T10:00:10Z',
+      },
+    ])
+    renderApp(null, { route: `/new-project?repo=${REPO}` })
+    const convo = await screen.findByRole('list', { name: 'Conversation' })
+    expect(await within(convo).findByText(/Person suggestion/)).toBeInTheDocument()
+    expect(within(convo).getByText(/Choice A/)).toBeInTheDocument()
+    expect(within(convo).getByText(/Valid-looking entry/)).toBeInTheDocument()
+    expect(within(convo).getByText(/not an option/)).toBeInTheDocument()
+    expect(within(convo).queryByRole('button', { name: 'Person suggestion' })).not.toBeInTheDocument()
+    expect(within(convo).queryByRole('button', { name: 'Choice A' })).not.toBeInTheDocument()
+    expect(within(convo).queryByRole('button', { name: 'Choice B' })).not.toBeInTheDocument()
+    expect(within(convo).queryByRole('button', { name: 'Valid-looking entry' })).not.toBeInTheDocument()
   })
 
   it('shows a spinner while the brainstorm agent is replying', async () => {
