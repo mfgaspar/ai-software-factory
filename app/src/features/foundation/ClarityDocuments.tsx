@@ -3,11 +3,12 @@ import { ChevronDownIcon } from '@radix-ui/react-icons'
 import { useState } from 'react'
 import { errorMessage } from '@/api/client'
 import { useFoundationDocumentContent, useFoundationDocuments } from '@/api/queries'
-import type { FoundationDocument } from '@/api/types'
+import type { FoundationDocument, SessionDocument } from '@/api/types'
 import { cn } from '@/lib/cn'
-import { Badge, Panel, Sheet, SheetContent, Skeleton, Tabs, TabsContent, TabsList, TabsTrigger } from '@/ui'
+import { Badge, Panel, Sheet, SheetContent, Skeleton, Spinner, Tabs, TabsContent, TabsList, TabsTrigger } from '@/ui'
 import { MarkdownContent } from '@/ui/MarkdownContent'
 import { formatSize } from '@/features/files/FileViewer'
+import { DocumentDiff } from './DocumentDiff'
 
 type DocumentState = 'published' | 'working'
 type SelectedDocument = { state: DocumentState; path: string }
@@ -17,11 +18,39 @@ const STATES: { state: DocumentState; label: string; variant: 'positive' | 'info
   { state: 'working', label: 'Working', variant: 'info' },
 ]
 
+export type DocumentChange = 'updating' | 'changed' | 'added'
+export type DocumentChanges = Record<string, DocumentChange>
+
+const CLARITY_PREFIX = '.clarity/'
+
+/**
+ * The session header's `documents` (keyed `.clarity/<doc>.md`, as Fidelity Review wrote them)
+ * as the rail's working paths (`<doc>.md`, relative to `.clarity/`).
+ */
+export function documentChanges(documents: SessionDocument[]): DocumentChanges {
+  const changes: DocumentChanges = {}
+  for (const { path, state } of documents) {
+    if (state !== 'updating' && state !== 'changed' && state !== 'added') continue
+    changes[path.startsWith(CLARITY_PREFIX) ? path.slice(CLARITY_PREFIX.length) : path] = state
+  }
+  return changes
+}
+
+const CHANGE_BADGES: Record<DocumentChange, { label: string; variant: 'attention' | 'info' | 'positive' }> = {
+  updating: { label: 'Updating…', variant: 'attention' },
+  changed: { label: 'Changed', variant: 'info' },
+  added: { label: 'Added', variant: 'positive' },
+}
+
 function isAttachment(document: FoundationDocument) {
   return document.path === 'attachments' || document.path.startsWith('attachments/')
 }
 
-export function ClarityDocuments({ repo }: { repo: string }) {
+/**
+ * `changes` marks working documents Fidelity Review is writing (updating) or has written
+ * (changed, added): they list first with a badge, and open on their diff.
+ */
+export function ClarityDocuments({ repo, changes = {} }: { repo: string; changes?: DocumentChanges }) {
   const documents = useFoundationDocuments(repo)
   const [selected, setSelected] = useState<SelectedDocument | null>(null)
   const [view, setView] = useState<'markdown' | 'code'>('markdown')
@@ -29,17 +58,60 @@ export function ClarityDocuments({ repo }: { repo: string }) {
   const allDocuments = STATES.flatMap(({ state, label, variant }) =>
     (documents.data?.[state] ?? [])
       .filter((document) => !isAttachment(document))
-      .map((document) => ({ ...document, state, label, variant })),
+      .map((document) => ({ ...document, state, label, variant, change: state === 'working' ? changes[document.path] : undefined }))
+      .sort((a, b) => Number(!a.change) - Number(!b.change)),
   )
+  const [toggled, setToggled] = useState<Partial<Record<DocumentState, boolean>>>({})
+  const hasChanges = allDocuments.some((document) => document.change)
 
   function selectDocument(document: SelectedDocument) {
     setSelected(document)
     setView('markdown')
   }
 
+  const selectedChange = selected?.state === 'working' ? changes[selected.path] : undefined
   const selectedMetadata = selected
     ? documents.data?.[selected.state].find((document) => document.path === selected.path)
     : undefined
+
+  const documentView = (
+    <div className="flex h-full min-h-0 flex-col">
+      {content.isError ? (
+        <p role="alert" className="m-5 rounded-sm bg-critical-surface px-3 py-2 font-mono text-xs text-critical-ink">
+          {errorMessage(content.error)}
+        </p>
+      ) : !content.data ? (
+        <div className="flex flex-col gap-2 p-5" role="status" aria-label="Loading document content">
+          <Skeleton className="h-4 w-2/3" />
+          <Skeleton className="h-4 w-1/2" />
+          <Skeleton className="h-4 w-3/4" />
+        </div>
+      ) : (
+        <Tabs
+          value={view}
+          onValueChange={(value) => setView(value as 'markdown' | 'code')}
+          className="flex min-h-0 flex-1 flex-col"
+        >
+          <TabsList aria-label="Document view" className="mx-5 mt-4 self-start">
+            <TabsTrigger value="markdown">Markdown</TabsTrigger>
+            <TabsTrigger value="code">Raw Content</TabsTrigger>
+          </TabsList>
+          <TabsContent value="markdown" className="min-h-0 flex-1 overflow-auto p-5">
+            {content.data.text === '' ? (
+              <p className="text-sm text-muted">This document is empty.</p>
+            ) : (
+              <MarkdownContent text={content.data.text} />
+            )}
+          </TabsContent>
+          <TabsContent value="code" className="min-h-0 flex-1 overflow-auto bg-canvas p-5">
+            <pre aria-label="Document source" className="whitespace-pre-wrap break-words font-mono text-xs text-term-text">
+              {content.data.text || 'This document is empty.'}
+            </pre>
+          </TabsContent>
+        </Tabs>
+      )}
+    </div>
+  )
 
   return (
     <>
@@ -69,7 +141,11 @@ export function ClarityDocuments({ repo }: { repo: string }) {
             const rows = allDocuments.filter((document) => document.state === state)
             if (!rows.length) return null
             return (
-              <Collapsible.Root key={state} defaultOpen={state === 'published'}>
+              <Collapsible.Root
+                key={state}
+                open={toggled[state] ?? (state === 'published' || hasChanges)}
+                onOpenChange={(open) => setToggled((previous) => ({ ...previous, [state]: open }))}
+              >
                 <Collapsible.Trigger
                   aria-label={`Toggle ${label} Fidelity documents`}
                   className="group flex w-full items-center justify-between gap-2 bg-paper px-4 py-1.5 text-left font-mono text-caption font-semibold tracking-wider text-muted uppercase hover:bg-paper-2 focus-visible:bg-paper-2"
@@ -102,6 +178,12 @@ export function ClarityDocuments({ repo }: { repo: string }) {
                                 </span>
                               )}
                             </span>
+                            {document.change && (
+                              <Badge variant={CHANGE_BADGES[document.change].variant}>
+                                {document.change === 'updating' && <Spinner />}
+                                {CHANGE_BADGES[document.change].label}
+                              </Badge>
+                            )}
                             <Badge variant={document.variant}>{document.label}</Badge>
                             <span className="shrink-0 font-mono text-caption text-muted tabular-nums">
                               {formatSize(document.size)}
@@ -125,42 +207,11 @@ export function ClarityDocuments({ repo }: { repo: string }) {
             : 'Loading…'}
           width="min(960px, 92vw)"
         >
-          <div className="flex h-full min-h-0 flex-col">
-            {content.isError ? (
-              <p role="alert" className="m-5 rounded-sm bg-critical-surface px-3 py-2 font-mono text-xs text-critical-ink">
-                {errorMessage(content.error)}
-              </p>
-            ) : !content.data ? (
-              <div className="flex flex-col gap-2 p-5" role="status" aria-label="Loading document content">
-                <Skeleton className="h-4 w-2/3" />
-                <Skeleton className="h-4 w-1/2" />
-                <Skeleton className="h-4 w-3/4" />
-              </div>
-            ) : (
-              <Tabs
-                value={view}
-                onValueChange={(value) => setView(value as 'markdown' | 'code')}
-                className="flex min-h-0 flex-1 flex-col"
-              >
-                <TabsList aria-label="Document view" className="mx-5 mt-4 self-start">
-                  <TabsTrigger value="markdown">Markdown</TabsTrigger>
-                  <TabsTrigger value="code">Raw Content</TabsTrigger>
-                </TabsList>
-                <TabsContent value="markdown" className="min-h-0 flex-1 overflow-auto p-5">
-                  {content.data.text === '' ? (
-                    <p className="text-sm text-muted">This document is empty.</p>
-                  ) : (
-                    <MarkdownContent text={content.data.text} />
-                  )}
-                </TabsContent>
-                <TabsContent value="code" className="min-h-0 flex-1 overflow-auto bg-canvas p-5">
-                  <pre aria-label="Document source" className="whitespace-pre-wrap break-words font-mono text-xs text-term-text">
-                    {content.data.text || 'This document is empty.'}
-                  </pre>
-                </TabsContent>
-              </Tabs>
-            )}
-          </div>
+          {selected && selectedChange && selectedChange !== 'updating' ? (
+            <DocumentDiff key={selected.path} repo={repo} path={selected.path} document={documentView} />
+          ) : (
+            documentView
+          )}
         </SheetContent>
       </Sheet>
     </>

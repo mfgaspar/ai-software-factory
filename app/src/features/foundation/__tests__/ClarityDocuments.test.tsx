@@ -1,9 +1,10 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
+import { useState } from 'react'
 import { expect, it } from 'vitest'
 import type { FoundationDocumentIndex } from '@/api/types'
-import { ClarityDocuments } from '@/features/foundation/ClarityDocuments'
+import { ClarityDocuments, documentChanges } from '@/features/foundation/ClarityDocuments'
 import { DEMO_URL } from '@/test/msw/handlers'
 import { server } from '@/test/msw/server'
 import { renderApp } from '@/test/render'
@@ -152,4 +153,116 @@ it('toggles_published_and_working_document_groups_independently', async () => {
   expect(within(rail).queryByRole('button', { name: 'goal/rules.md' })).not.toBeInTheDocument()
   expect(workingToggle).toHaveAttribute('aria-expanded', 'true')
   expect(within(rail).getByRole('button', { name: 'idea.md' })).toBeVisible()
+})
+
+type Changes = Record<string, 'updating' | 'changed' | 'added'>
+
+function renderRailWith(initial: Changes) {
+  let set: (next: Changes) => void = () => {}
+  function Harness() {
+    const [changes, setChanges] = useState(initial)
+    set = setChanges
+    return <ClarityDocuments repo={REPO} changes={changes} />
+  }
+  renderApp(<Harness />, { route: '/documents', routes: [{ path: '*', element: <Harness /> }] })
+  return (next: Changes) => act(() => set(next))
+}
+
+const changesIndex: FoundationDocumentIndex = {
+  working: [
+    { path: 'a-untouched.md', size: 5 },
+    { path: 'goal/rules.md', size: 20 },
+    { path: 'z-new.md', size: 8 },
+  ],
+  published: [{ path: 'goal/rules.md', size: 17 }],
+  published_commit: 'e67e159bbbca',
+}
+
+function serveDiffContent(texts: { published?: string; working: string }) {
+  server.use(
+    http.get(INDEX_URL, () => HttpResponse.json(changesIndex)),
+    http.get(CONTENT_URL, ({ request }) => {
+      const params = new URL(request.url).searchParams
+      const state = params.get('state')
+      if (state === 'published' && texts.published === undefined) {
+        return HttpResponse.json({ detail: 'No such foundation document in this state' }, { status: 404 })
+      }
+      const text = state === 'published' ? (texts.published as string) : texts.working
+      return HttpResponse.json({ path: params.get('path'), text, size: text.length })
+    }),
+  )
+}
+
+it('rail shows updating then changed badges', async () => {
+  serveDiffContent({ published: 'x', working: 'y' })
+  const update = renderRailWith({ 'goal/rules.md': 'updating' })
+  const rail = await screen.findByRole('region', { name: 'Fidelity documents' })
+  const working = await within(rail).findByRole('region', { name: 'Working Fidelity documents' })
+  expect(within(working).getByText('Updating…')).toBeVisible()
+  expect(within(rail).queryByText('Changed')).not.toBeInTheDocument()
+
+  update({ 'goal/rules.md': 'changed' })
+  expect(await within(rail).findByText('Changed')).toBeVisible()
+  expect(within(rail).queryByText('Updating…')).not.toBeInTheDocument()
+})
+
+it('changed documents sort first', async () => {
+  serveDiffContent({ published: 'x', working: 'y' })
+  renderRailWith({ 'z-new.md': 'added', 'goal/rules.md': 'changed' })
+  const working = await screen.findByRole('region', { name: 'Working Fidelity documents' })
+  const names = within(working).getAllByRole('button').map((button) => button.getAttribute('aria-label'))
+  expect(names).toEqual(['goal/rules.md', 'z-new.md', 'a-untouched.md'])
+})
+
+it('opening a changed document shows the diff', async () => {
+  serveDiffContent({ published: 'one\ntwo', working: 'one\nthree' })
+  renderRailWith({ 'goal/rules.md': 'changed' })
+  const user = userEvent.setup()
+  const working = await screen.findByRole('region', { name: 'Working Fidelity documents' })
+  await user.click(within(working).getByRole('button', { name: 'goal/rules.md' }))
+
+  const diff = await screen.findByRole('group', { name: 'Changes' })
+  expect(within(diff).getByText('three').closest('[data-op]')).toHaveAttribute('data-op', 'add')
+  expect(within(diff).getByText('two').closest('[data-op]')).toHaveAttribute('data-op', 'del')
+  expect(within(diff).getByText('one').closest('[data-op]')).toHaveAttribute('data-op', 'same')
+
+  await user.click(screen.getByRole('button', { name: 'Show document' }))
+  expect(screen.queryByRole('group', { name: 'Changes' })).not.toBeInTheDocument()
+  expect(await screen.findByRole('tab', { name: 'Markdown' })).toBeVisible()
+  await user.click(screen.getByRole('button', { name: 'Show changes' }))
+  expect(await screen.findByRole('group', { name: 'Changes' })).toBeVisible()
+})
+
+it('added document shows whole text as added', async () => {
+  serveDiffContent({ working: 'first\nsecond' })
+  renderRailWith({ 'z-new.md': 'added' })
+  const user = userEvent.setup()
+  const working = await screen.findByRole('region', { name: 'Working Fidelity documents' })
+  expect(within(working).getByText('Added')).toBeVisible()
+  await user.click(within(working).getByRole('button', { name: 'z-new.md' }))
+
+  const diff = await screen.findByRole('group', { name: 'Changes' })
+  for (const text of ['first', 'second']) {
+    expect(within(diff).getByText(text).closest('[data-op]')).toHaveAttribute('data-op', 'add')
+  }
+})
+
+it('an unchanged document opens without a diff toggle', async () => {
+  serveDiffContent({ published: 'x', working: '# Plain' })
+  renderRailWith({ 'goal/rules.md': 'changed' })
+  const user = userEvent.setup()
+  const working = await screen.findByRole('region', { name: 'Working Fidelity documents' })
+  await user.click(within(working).getByRole('button', { name: 'a-untouched.md' }))
+  expect(await screen.findByRole('heading', { name: 'Plain' })).toBeVisible()
+  expect(screen.queryByRole('button', { name: 'Show document' })).not.toBeInTheDocument()
+})
+
+it('maps the session header documents onto the rail paths', () => {
+  expect(
+    documentChanges([
+      { path: '.clarity/goal/rules.md', state: 'changed' },
+      { path: '.clarity/new.md', state: 'added' },
+      { path: '.clarity/odd.md', state: 'unknown' },
+    ]),
+  ).toEqual({ 'goal/rules.md': 'changed', 'new.md': 'added' })
 })

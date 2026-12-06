@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useCan, type Access } from '@/api/access'
 import { errorMessage } from '@/api/client'
 import type { SessionItem } from '@/api/types'
-import { ClarityDocuments } from '@/features/foundation/ClarityDocuments'
+import { ClarityDocuments, documentChanges } from '@/features/foundation/ClarityDocuments'
 import { FoundationSplitPane } from '@/features/foundation/FoundationSplitPane'
 import { Skeleton } from '@/ui'
 import {
@@ -122,7 +122,7 @@ export function SessionWorkspace({ repo }: { repo: string }) {
             {conversation}
           </div>
         }
-        documents={<ClarityDocuments repo={repo} />}
+        documents={<ClarityDocuments repo={repo} changes={documentChanges(view?.state.documents ?? [])} />}
       />
       <SessionHistory
         repo={repo}
