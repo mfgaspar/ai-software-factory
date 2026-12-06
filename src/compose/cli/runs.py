@@ -43,6 +43,7 @@ from compose.repos import git, registry
 from compose.runner.recovery import recover_stale_runs
 from compose.runner.runner import Interaction, Runner
 from compose.runner.state import RunFiles
+from compose.session.mapper import SessionSink
 from compose.tracking import transcripts, views
 from compose.tracking.aggregate import GroupBy
 from compose.workflows.schema import InputSpec
@@ -315,7 +316,7 @@ def _action_note(note: str) -> Text:
     if match is None or note.startswith("»"):
         return Text(note, style="dim italic")
     action = Text(match.group(0), style="bold")
-    return Text.assemble(action, (note[match.end():], "dim italic"))
+    return Text.assemble(action, (note[match.end() :], "dim italic"))
 
 
 class _StatusLine:
@@ -607,6 +608,13 @@ def _make_runner(
 ) -> Runner:
     recover_stale_runs(db, home)
     config = load_config(home)
+    sink = SessionSink(db, home)
+
+    def on_event(event: dict[str, Any]) -> None:
+        sink(event)  # never raises
+        if progress is not None:
+            progress(event)
+
     return Runner(
         db,
         home,
@@ -617,7 +625,7 @@ def _make_runner(
             notifications=config.notifications.enabled,
             auto_approve=auto_approve,
         ),
-        on_event=progress,
+        on_event=on_event,
         config=config,
     )
 
@@ -837,10 +845,17 @@ def _print_verification_actions(detail: dict[str, Any], report: dict[str, Any]) 
     console.print(Text(f"Recommended action: {report['next_action']}"), soft_wrap=True)
     retry = None
     if detail.get("repo") and detail.get("feature"):
-        retry = shlex.join([
-            "compose", "run", "automated-retry", "--repo", detail["repo"],
-            "--feature", detail["feature"],
-        ])
+        retry = shlex.join(
+            [
+                "compose",
+                "run",
+                "automated-retry",
+                "--repo",
+                detail["repo"],
+                "--feature",
+                detail["feature"],
+            ]
+        )
     if report.get("legacy"):
         resume = shlex.join(["compose", "resume", detail["id"]])
         console.print(Text(f"After verification passes: {resume}"), soft_wrap=True)
@@ -851,7 +866,8 @@ def _print_verification_actions(detail: dict[str, Any], report: dict[str, Any]) 
         )
     if retry and report.get("code") == "open_tasks":
         console.print(
-            Text(f"If the remaining checks can run automatically: {retry}"), soft_wrap=True,
+            Text(f"If the remaining checks can run automatically: {retry}"),
+            soft_wrap=True,
         )
 
 

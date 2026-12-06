@@ -55,6 +55,7 @@ from compose.runner.errors import InputError, RunError
 from compose.runner.recovery import recover_stale_runs
 from compose.runner.runner import Runner
 from compose.runner.state import RunFiles, TransitionError
+from compose.session.mapper import SessionSink
 from compose.tracking import records, views
 from compose.workflows import loader
 from compose.workflows.loader import WorkflowError
@@ -268,7 +269,13 @@ class Server:
         self.scheduler = Scheduler(self)  # started by the app's lifespan
 
     def runner(self) -> Runner:
-        return Runner(self.db, self.home, engines=self.engines, config=self.config)
+        return Runner(
+            self.db,
+            self.home,
+            engines=self.engines,
+            config=self.config,
+            on_event=SessionSink(self.db, self.home),
+        )
 
     async def launch(
         self, runner: Runner, run_id: str, *, repo_lock: locks.Lock | None = None
