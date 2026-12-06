@@ -65,7 +65,6 @@ import type {
   FileContent,
   ItemFiles,
   ProjectDocuments,
-  RestoreBrainstormBody,
   UploadedDocuments,
   WorkItem,
   WorkItemDetail,
@@ -668,23 +667,6 @@ export const useBrainstorm = (repo: string | undefined) =>
   useApiQuery<BrainstormStatus>((s) => qk.brainstorm(s, repo ?? ''), `${repoPath(repo ?? '')}/brainstorm`, {
     enabled: !!repo,
   })
-
-export function useRestoreBrainstorm(repo: string) {
-  return useApiMutation(
-    (api, body: RestoreBrainstormBody) =>
-      api.post<StartedRun>(`${repoPath(repo)}/brainstorm/restore`, body),
-    {
-      errorTitle: "Couldn't restore the brainstorm",
-      silent: true,
-      invalidate: (s) => [
-        qk.brainstorm(s, repo),
-        qk.clarity(s, repo),
-        qk.documents(s, repo),
-        qk.foundationRuns(s, repo),
-      ],
-    },
-  )
-}
 
 export const useClarity = (repo: string | undefined) =>
   useApiQuery<ClarityStatus>((s) => qk.clarity(s, repo ?? ''), `${repoPath(repo ?? '')}/clarity`, { enabled: !!repo })

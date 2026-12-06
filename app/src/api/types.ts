@@ -838,10 +838,6 @@ export interface ResetBrainstormBody {
   then_clarity: boolean
 }
 
-export interface RestoreBrainstormBody {
-  run_id: string
-}
-
 export interface SendBrainstormBody {
   message: string
   by: string
