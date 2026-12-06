@@ -49,6 +49,30 @@ Read this file at every step, and open only what the step needs:
 """
 
 
+def published_documents(root: Path) -> list[str]:
+    """The foundation documents published in ``root``, as paths relative to it: everything
+    in ``.compose/memory/`` and the finished documents in ``.clarity/`` (status ``complete``
+    or ``accepted``; the design summary is not one). Empty for a project without a foundation."""
+    found: list[str] = []
+    folder = root / MEMORY_DIR
+    if folder.is_dir():
+        found += [
+            path.relative_to(root).as_posix()
+            for path in sorted(folder.rglob("*.md"))
+            if path.is_file() and not path.is_symlink()
+        ]
+    clarity = root / CLARITY_DIR
+    if clarity.is_dir():
+        for path in sorted(clarity.rglob("*.md")):
+            relative = path.relative_to(clarity).as_posix()
+            if relative.startswith(_SKIPPED) or relative.startswith("design-summary"):
+                continue
+            data = front_matter(path)
+            if data is not None and str(data.get("status")) in ("complete", "accepted"):
+                found.append(f"{CLARITY_DIR}/{relative}")
+    return found
+
+
 class PublishError(Exception):
     """The clarity documents can't be published as they are."""
 

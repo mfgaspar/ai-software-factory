@@ -37,6 +37,15 @@ def publish(repo: Repo) -> None:
     (memory / "prd.md").write_text("---\nstatus: binding\n---\n# Product requirements\n\nText.\n")
 
 
+def write_summary(repo: Repo) -> None:
+    design = Path(repo.path) / ".clarity" / "design-summary.md"
+    design.parent.mkdir(exist_ok=True)
+    design.write_text(
+        "---\nstatus: approved\nrevision: 1\napproved_by: Ana\napproved_at: x\n---\n"
+        "# App: design summary\n\n- **G-1** Be fast.\n"
+    )
+
+
 def say(db: Database, session: FoundationSession, kind: ItemKind, text: str) -> None:
     sessions.append(db, session, kind, {"text": text}, by="Ana")
 
@@ -65,20 +74,37 @@ def test_chapter_context_existing_project_lists_published_docs(
     assert "Be fast." in text
 
 
+def test_chapter_context_approved_summary_alone_is_still_a_new_project(
+    db: Database, home: Home, repo: Repo, session: FoundationSession
+) -> None:
+    write_summary(repo)
+    text = chapter_context(db, home, repo, session)
+    assert "new project" in text.lower()
+    assert "Be fast." in text
+
+
 def test_chapter_context_trims_transcript_to_40(
     db: Database, home: Home, repo: Repo, session: FoundationSession
 ) -> None:
-    for number in range(30):
-        say(db, session, ItemKind.MESSAGE, f"person {number}")
-        say(db, session, ItemKind.REPLY, f"reply {number}")
-    card = sessions.append(
+    sessions.append(
         db,
         session,
         ItemKind.QUESTION,
         {"prompt": "Which store?", "answer": {"values": ["sqlite"], "other": None}},
     )
-    assert card.seq == 61
+    for number in range(30):
+        say(db, session, ItemKind.MESSAGE, f"person {number}")
+        say(db, session, ItemKind.REPLY, f"reply {number}")
     text = chapter_context(db, home, repo, session)
     assert "person 9" not in text and "person 10" in text  # 40 most recent of 60
     assert "reply 29" in text
-    assert "Which store?" in text and "sqlite" in text
+    assert "Which store?" in text and "sqlite" in text  # the oldest item, answered
+
+
+def test_chapter_context_leaves_out_the_messages_being_delivered(
+    db: Database, home: Home, repo: Repo, session: FoundationSession
+) -> None:
+    say(db, session, ItemKind.MESSAGE, "earlier words")
+    opening = sessions.append(db, session, ItemKind.MESSAGE, {"text": "opening words"}, by="Ana")
+    text = chapter_context(db, home, repo, session, (opening.id,))
+    assert "earlier words" in text and "opening words" not in text

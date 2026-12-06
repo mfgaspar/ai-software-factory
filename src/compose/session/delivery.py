@@ -20,8 +20,7 @@ from compose.api import brainstorms
 from compose.clarity import branch as clarity_branch
 from compose.clarity import design
 from compose.clarity import service as clarity
-from compose.clarity.constitution import CONSTITUTION_FILE
-from compose.clarity.memory import MEMORY_DIR
+from compose.clarity.memory import published_documents
 from compose.core import store as core_store
 from compose.core.home import Home
 from compose.core.locks import LockHeld
@@ -62,14 +61,7 @@ def _title(path: Path) -> str:
 
 
 def _published(root: Path) -> list[str]:
-    folder = root / MEMORY_DIR
-    if not (root / CONSTITUTION_FILE).is_file():
-        return []
-    return [
-        f"- {path.relative_to(folder).as_posix()}: {_title(path)}"
-        for path in sorted(folder.rglob("*.md"))
-        if path.is_file() and not path.is_symlink()
-    ]
+    return [f"- {path}: {_title(root / path)}" for path in published_documents(root)]
 
 
 def _approved_summary(home: Home, repo: Repo) -> str | None:
@@ -89,11 +81,18 @@ def _answered(item: SessionItem) -> str:
     return f"{asked}\nAnswer: " + "; ".join(str(g) for g in given)
 
 
-def chapter_context(db: Any, home: Home, repo: Repo, session: FoundationSession) -> str:
+def chapter_context(
+    db: Any,
+    home: Home,
+    repo: Repo,
+    session: FoundationSession,
+    exclude: tuple[str, ...] = (),
+) -> str:
     """What a Brainstorm chapter starts from, as markdown: the starting point (a new project
     until a Fidelity Review has published the foundation), the approved design summary, the
     published documents with a line each, and the session so far: the last 40 messages and
-    replies in order, and every answered question card whatever its age."""
+    replies in order, and every answered question card whatever its age. ``exclude``: ids of
+    messages left out of the transcript (the ones this turn delivers as its opening)."""
     root = Path(repo.path)
     documents = _published(root)
     summary = _approved_summary(home, repo)
@@ -111,8 +110,10 @@ def chapter_context(db: Any, home: Home, repo: Repo, session: FoundationSession)
     recent = core_store.select(
         db,
         SessionItem,
-        "session_id = ? AND kind IN (?, ?)",
-        (session.id, ItemKind.MESSAGE.value, ItemKind.REPLY.value),
+        "session_id = ? AND kind IN (?, ?)" + f" AND id NOT IN ({','.join('?' * len(exclude))})"
+        if exclude
+        else "session_id = ? AND kind IN (?, ?)",
+        (session.id, ItemKind.MESSAGE.value, ItemKind.REPLY.value, *exclude),
         order_by=f"seq DESC LIMIT {TRANSCRIPT_LIMIT}",
     )[::-1]
     cards = core_store.select(
@@ -223,7 +224,9 @@ async def _deliver_to(
             inputs = {
                 "sources": "",
                 "opening": text,
-                "context": chapter_context(server.db, server.home, repo, session),
+                "context": chapter_context(
+                    server.db, server.home, repo, session, tuple(m.id for m in messages)
+                ),
                 "reasoning": "",
                 "then_clarity": False,
             }

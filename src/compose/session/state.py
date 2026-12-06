@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 from typing import Literal, TypedDict
 
-from compose.clarity.constitution import CONSTITUTION_FILE
+from compose.clarity.memory import published_documents
 from compose.clarity.service import BRAINSTORM
 from compose.core import store
 from compose.core.db import Database
@@ -16,7 +16,6 @@ from compose.session import store as sessions
 from compose.session.models import FoundationSession, ItemKind, Phase
 
 FOUNDATION_WORKFLOWS = (BRAINSTORM, "clarity", "clarity-validate")
-MEMORY_DIR = ".compose/memory"
 State = Literal["idle", "working", "waiting_for_you", "done", "failed"]
 
 
@@ -83,14 +82,10 @@ def _state(db: Database, repo: Repo, session: FoundationSession) -> State:
     return "idle"
 
 
-def _published_documents(root: Path) -> int:
-    return sum(1 for _ in (root / MEMORY_DIR).rglob("*.md")) if (root / MEMORY_DIR).is_dir() else 0
-
-
 def compute_state(db: Database, home: Home, repo: Repo, session: FoundationSession) -> HeaderState:
     """The header state; ``home`` is accepted for callers that hold it (the checkout is
     ``repo.path``). ``starting_point`` is ``existing_project`` iff a foundation is published."""
-    root = Path(repo.path)
+    published = published_documents(Path(repo.path))
     activity = _latest_activity_label(db, session.id)
     queued = db.execute(
         "SELECT COUNT(*) FROM session_items WHERE session_id = ? AND kind = ? "
@@ -102,10 +97,8 @@ def compute_state(db: Database, home: Home, repo: Repo, session: FoundationSessi
         state=_state(db, repo, session),
         activity_label=activity,
         queued=int(queued[0]),
-        starting_point="existing_project"
-        if (root / CONSTITUTION_FILE).is_file()
-        else "new_project",
-        published_documents=_published_documents(root),
+        starting_point="existing_project" if published else "new_project",
+        published_documents=len(published),
         documents=_documents(db, session.id),
     )
 

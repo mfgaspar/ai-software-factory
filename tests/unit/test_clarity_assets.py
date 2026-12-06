@@ -840,4 +840,10 @@ def test_brainstorm_skill_documents_blocks() -> None:
     text = (SKILLS / "clarity-brainstorm" / "SKILL.md").read_text()
     assert "```compose-question" in text
     assert "```compose-handoff" in text
-    assert "approve the design summary" not in text.lower()
+    lowered = text.lower()
+    assert "ask for approval" not in lowered
+    assert "asking them to approve" not in lowered
+    assert "ends by asking" not in lowered
+    approval = text[text.index("## Approval") : text.index("## Format fixes")]
+    assert "`compose-handoff` block" in approval
+    assert "no question" in approval

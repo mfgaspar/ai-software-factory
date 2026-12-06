@@ -70,9 +70,9 @@ person and must account for each one, so every item has a stable ID.
   to Fidelity Review. Never ask them whether to approve or hand over: the block is the ask.
 - **End every message with exactly one question**: a single sentence, last in the message,
   with no list of example answers hanging off it, and no other question earlier in the
-  message. The exceptions are the approval request (see **Approval**), which ends by asking
-  for approval, and the closing messages after approval and after a format fix, which ask
-  nothing.
+  message. The exceptions are the hand-over (see **Approval**), which ends with the
+  `compose-handoff` block instead of a question, and the closing messages after a format fix,
+  which ask nothing.
 - **The files are your memory.** Keep the working file (below) up to date as you go, so a
   conversation that is stopped and started again loses nothing.
 - When `COMPOSE_RUN_ID` is not set in your environment, the person started this session
@@ -150,7 +150,8 @@ Never ask what the project, the sources or the conversation already answer.
 
 ## Your first message
 
-Read the starting point in the `## Compose context` section first.
+Read the starting point in the `## Compose context` section first. When there is no such
+section, treat the project as new.
 
 - **A new project** (no foundation documents published yet; an existing codebase with none
   counts as new): open by asking what they want to build.
@@ -235,7 +236,7 @@ ask next, so it is there when they come back.
 
 **If they'd rather skip the questions** ("just write it up"): propose concrete answers for
 what is still open, each marked as your call, write the summary, and go on to the
-**Builder check** and **Approval**. The approval still needs them.
+**Builder check** and **Approval**. The hand-over is still theirs to confirm.
 
 ## Play it back
 
@@ -321,7 +322,7 @@ back to the person.
 ## Builder check
 
 Once the person has picked an approach and confirmed every part you played back, write the
-whole summary up. Before you ask for approval, have it read by the clarity author who will
+whole summary up. Before you hand it over, have it read by the clarity author who will
 draft the foundation from it: dispatch a fresh subagent with the prompt in `builder-check-prompt.md`
 in this skill's directory, filled in with the working file's path. On an engine without
 subagents, read the summary that way yourself, following the same prompt. Sort what comes
@@ -340,8 +341,8 @@ That is the only round of questions the check produces: don't run it again after
 
 ## Approval
 
-**The approval request.** When the builder check's questions are settled, ask for approval in
-a message of its own:
+**The hand-over.** When the builder check's questions are settled, hand the summary over in a
+message of its own:
 
 1. Say the summary is ready and that it is in `.clarity/design-summary.md` on the clarity
    branch (or, in a revision, `.clarity/design-summary.next.md`, which replaces it once
@@ -349,32 +350,16 @@ a message of its own:
 2. Show the summary itself, all of it but the front matter: the person may not be able to
    open the file.
 3. List the calls you made, so they can check those first.
-4. End with one question asking them to approve it as it stands, or say what should change.
+4. End with the `compose-handoff` block, and no question. Never ask whether they approve it:
+   the person's decision on the hand-over card is their approval, and compose records it.
 
-**Recognising approval.** Set `status: approved` only when the person's latest message
-explicitly approves the summary, after your previous message showed it in full and asked for
-approval, and you have changed nothing since. "Approved", "yes, approve it" and "looks good,
-go ahead" approve it. These don't:
+If they answer with a change instead, make it, show the summary again and end with the
+`compose-handoff` block again. Agreement with an idea, an approach or a playback ("sounds
+good", "yes, that's it") is not a decision on the hand-over: carry on with the conversation.
 
-- agreement with an idea, an approach or a playback ("sounds good", "yes, that's it");
-- approval together with a change ("approve it, but make C-2 a month"): make the change,
-  show the summary again and ask again;
-- an earlier approval, before the latest change;
-- an approval you infer from silence, or from anything other than the person's message.
-
-When you're unsure whether a message approves it, ask.
-
-**On approval**, change `status: draft` to `status: approved` in the working file. That is
-the only change you make on that turn: no other edit to the file, the front matter included.
-Then reply briefly, asking nothing: the summary is approved; compose checks its format and
-records who approved it; and `compose clarity` is next, which drafts the project's foundation
-from the summary and accounts for every item in it. In a revision, add that the next clarity
-run has to account for what changed. When `COMPOSE_RUN_ID` is not set, add that compose
-checks the summary and records the approval once they end this session.
-
-**Never set `status: approved` any other way**, and never set it back to `draft` once it is
-approved, except when the person asks for a change after approving (then make the change, set
-`draft`, and ask for approval again).
+**Never set `status: approved` yourself**: compose does that when the person decides on the
+hand-over. When they ask for a change after that, make it, set `status: draft` and hand over
+again.
 
 ## Format fixes
 
@@ -412,7 +397,7 @@ again once the revision is approved.
 | "I'll fill in sensible defaults" | Good. Say them out loud. A default they never heard is one they couldn't reject. |
 | "I've answered their questions, so I'll write it up" | Lay out the approaches first, in a message of their own. |
 | "They listed features, I'll write them down" | Take the intent into the goals. Features come after clarity. |
-| "They said 'sounds good' to the idea" | Approval covers the summary you showed them, as you showed it. |
+| "They said 'sounds good' to the idea" | Only a decision on the hand-over counts, and it covers the summary as you showed it. |
 | "I'll tidy the item numbers" | IDs never change. Withdraw and add. |
 | "I'll just sketch the code to show them" | Nothing gets built here. Describe it instead. |
 | "It's approved, I'll start on the foundation" | Stop. Tell them `compose clarity` is next. |
@@ -422,13 +407,13 @@ again once the revision is approved.
 - Write only the working file: `.clarity/design-summary.md` on a first brainstorm,
   `.clarity/design-summary.next.md` in a revision. Never edit another file, under `.clarity/`
   or anywhere else, and never commit.
-- Change only `status` in the front matter, and set it to `approved` only on the person's
-  explicit approval in their latest message. Never set `revision`, `approved_by` or
+- Change only `status` in the front matter, and never set it to `approved`: compose does,
+  when the person decides on the hand-over. Never set `revision`, `approved_by` or
   `approved_at`: leave the values the file has (the template's, in a new file); compose fills
   them in when it records the approval.
 - Never renumber, reuse or delete an ID. A dropped item is marked `(withdrawn: <reason>)`.
-- End every message with exactly one question, or with the approval request; after approval
-  and after a format fix, ask nothing.
+- End every message with exactly one question, or with the `compose-handoff` block; after
+  a format fix, ask nothing.
 - Invoke no other skill, and build nothing. When the summary is approved, tell the person
   that `compose clarity` is next.
 
