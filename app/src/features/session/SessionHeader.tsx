@@ -1,0 +1,106 @@
+import { CounterClockwiseClockIcon, PlusIcon } from '@radix-ui/react-icons'
+import { useState } from 'react'
+import type { Access } from '@/api/access'
+import type { HeaderState, SessionPhase } from '@/api/types'
+import { Button, Dialog, DialogClose, DialogContent, DialogFooter, Tip } from '@/ui'
+import { StageItem, type Stage } from './StageChip'
+
+/** The chip of the chapter Compose is in. */
+function currentStage({ state, activity_label }: HeaderState): Stage {
+  switch (state) {
+    case 'working':
+      return { label: 'Compose is working', tone: 'info', busy: true, detail: activity_label }
+    case 'waiting_for_you':
+      return { label: 'Waiting for you', tone: 'attention', detail: 'Answer the card or send a message.' }
+    case 'done':
+      return { label: 'Done', tone: 'positive' }
+    case 'failed':
+      return { label: 'Failed', tone: 'critical', detail: 'Retry the run from the thread.' }
+    case 'idle':
+      return { label: 'Idle', tone: 'neutral', detail: 'Send a message to continue.' }
+  }
+}
+
+function startingPoint(state: HeaderState): string {
+  if (state.starting_point === 'new_project') return 'New project'
+  const n = state.published_documents
+  return `${n} published ${n === 1 ? 'document' : 'documents'}`
+}
+
+/**
+ * The session at a glance: the chapter stepper (Brainstorm → Fidelity Review) with the state
+ * chip on the current one, what Compose works from, and New session (confirmed) / History.
+ */
+export function SessionHeader({
+  state,
+  onNewSession,
+  onOpenHistory,
+  canStartNew = { allowed: true, reason: null },
+  startingNew = false,
+}: {
+  state: HeaderState
+  /** Called once the person confirmed. */
+  onNewSession: () => Promise<unknown> | void
+  onOpenHistory: () => void
+  canStartNew?: Access
+  startingNew?: boolean
+}) {
+  const [confirming, setConfirming] = useState(false)
+  const chapter: SessionPhase = state.chapter ?? 'brainstorm'
+  const current = currentStage(state)
+  const stage = (phase: SessionPhase): Stage =>
+    phase === chapter
+      ? current
+      : phase === 'brainstorm'
+        ? { label: 'Done', tone: 'positive', detail: 'The design summary is approved.' }
+        : { label: 'Next', tone: 'neutral', detail: 'Starts once you approve the design summary.' }
+
+  const confirm = async () => {
+    try {
+      await onNewSession()
+      setConfirming(false)
+    } catch {
+      // The error is shown as a toast; the dialog stays open to try again.
+    }
+  }
+
+  return (
+    <section aria-label="Session" className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line px-4 py-3">
+      <ol aria-label="Chapters" className="flex flex-wrap items-center gap-2">
+        <StageItem name="Brainstorm" stage={stage('brainstorm')} current={chapter === 'brainstorm'} live={chapter === 'brainstorm'} />
+        <li aria-hidden="true" className="hidden h-px w-6 bg-line-strong sm:block" />
+        <StageItem
+          name="Fidelity Review"
+          stage={stage('fidelity_review')}
+          current={chapter === 'fidelity_review'}
+          live={chapter === 'fidelity_review'}
+        />
+      </ol>
+      <span className="font-mono text-xs text-muted">{startingPoint(state)}</span>
+      <div className="ml-auto flex items-center gap-2">
+        <Tip content={canStartNew.allowed ? undefined : canStartNew.reason}>
+          <Button size="sm" variant="tertiary" disabled={!canStartNew.allowed} onClick={() => setConfirming(true)}>
+            <PlusIcon aria-hidden /> New session
+          </Button>
+        </Tip>
+        <Button size="sm" variant="tertiary" onClick={onOpenHistory}>
+          <CounterClockwiseClockIcon aria-hidden /> History
+        </Button>
+      </div>
+      <Dialog open={confirming} onOpenChange={(open) => !startingNew && setConfirming(open)}>
+        <DialogContent size="sm" title="Start a new session?" description="The current one moves to history." showClose={!startingNew}>
+          <DialogFooter>
+            <DialogClose asChild>
+              <Button variant="secondary" disabled={startingNew}>
+                Cancel
+              </Button>
+            </DialogClose>
+            <Button variant="primary" loading={startingNew} onClick={() => void confirm()}>
+              Start new session
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </section>
+  )
+}

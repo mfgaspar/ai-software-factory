@@ -88,6 +88,27 @@ export function useOlderItems(repo: string) {
   })
 }
 
+/** Load the page before the first item of a past session into its cache (`mutate()`). */
+export function useOlderArchivedItems(repo: string, id: string) {
+  const { conn } = useConn()
+  const qc = useQueryClient()
+  return useMutation<SessionView, Error, void>({
+    meta: { errorTitle: "Couldn't load earlier messages" },
+    mutationFn: async () => {
+      if (!conn) return noConn()
+      const first = qc.getQueryData<SessionView>(qk.sessions(conn.serverId, repo, id))?.items[0]
+      if (!first) throw new Error('The session is not loaded')
+      return conn.api.get<SessionView>(`${sessionsPath(repo)}/${enc(id)}`, { before_seq: first.seq })
+    },
+    onSuccess: (page) => {
+      if (!conn) return
+      qc.setQueryData<SessionView>(qk.sessions(conn.serverId, repo, id), (cur) =>
+        cur ? { ...cur, items: mergeSessionItems(cur.items, page.items), has_more: page.has_more } : cur,
+      )
+    },
+  })
+}
+
 // ------------------------------------------------------------------ live
 
 /**
