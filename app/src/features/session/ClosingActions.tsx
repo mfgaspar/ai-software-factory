@@ -5,38 +5,61 @@ import { useClarity, useMergeClarity, useValidateClarity } from '@/api/queries'
 import { clarityGate, isRunning } from '@/features/project-new/clarity'
 import { Badge, Button, Tip } from '@/ui'
 
+/** The live Fidelity status: its gate (PASS, merged) and whether a run is in progress. */
+function useFidelity(repo: string) {
+  const status = useClarity(repo)
+  const s = status.data
+  const run = s?.active_run
+  return {
+    status: s,
+    gate: clarityGate(s),
+    runActive: !!run && (isRunning(run.status) || run.status === 'paused'),
+  }
+}
+
+/** Validate the documents again (permission-gated; not while a Fidelity run is in progress). */
+function ValidateButton({ repo }: { repo: string }) {
+  const { can } = useCan()
+  const work = can('work', repo)
+  const { status, runActive } = useFidelity(repo)
+  const validate = useValidateClarity(repo)
+  return (
+    <Tip content={work.allowed ? (runActive ? 'Fidelity Review is running' : undefined) : work.reason}>
+      <Button
+        size="sm"
+        variant="secondary"
+        disabled={!work.allowed || runActive || !status?.started}
+        loading={validate.isPending}
+        onClick={() => validate.mutate()}
+      >
+        Validate
+      </Button>
+    </Tip>
+  )
+}
+
 /**
- * The closing card's next step, as a button: **Merge** the documents after a PASS, or
- * **Validate** them again once what failed is fixed. Each is permission-gated and follows
- * the live Fidelity status (already merged, a run in progress).
+ * Validate when no closing card offers a next step (a verdict reached outside the session,
+ * or none yet): shown only while there is no current PASS to merge.
+ */
+export function ValidateWhenNeeded({ repo }: { repo: string }) {
+  const { status, gate } = useFidelity(repo)
+  if (!status?.started || gate.passed) return null
+  return <ValidateButton repo={repo} />
+}
+
+/**
+ * The closing card's next step, as buttons: **Merge** the documents after a PASS, or
+ * **Validate** them again once what failed is fixed. Merge also offers Validate when its PASS
+ * is no longer current (the documents changed since), so a stale verdict is never a dead end.
  */
 export function ClosingActions({ repo, nextStep }: { repo: string; nextStep: 'merge' | 'fix' }) {
   const { can } = useCan()
-  const status = useClarity(repo)
-  const validate = useValidateClarity(repo)
+  const { status, gate } = useFidelity(repo)
   const merge = useMergeClarity(repo)
   const [pendingReason, setPendingReason] = useState<string | null>(null)
-  const s = status.data
-  const gate = clarityGate(s)
-  const run = s?.active_run
-  const runActive = !!run && (isRunning(run.status) || run.status === 'paused')
 
-  if (nextStep === 'fix') {
-    const work = can('work', repo)
-    return (
-      <Tip content={work.allowed ? (runActive ? 'Fidelity Review is running' : undefined) : work.reason}>
-        <Button
-          size="sm"
-          variant="secondary"
-          disabled={!work.allowed || runActive || !s?.started}
-          loading={validate.isPending}
-          onClick={() => validate.mutate()}
-        >
-          Validate
-        </Button>
-      </Tip>
-    )
-  }
+  if (nextStep === 'fix') return <ValidateButton repo={repo} />
 
   const approve = can('approve', repo)
   return (
@@ -65,6 +88,7 @@ export function ClosingActions({ repo, nextStep }: { repo: string; nextStep: 'me
             Merge
           </Button>
         </Tip>
+        {status?.started && !gate.passed && <ValidateButton repo={repo} />}
         {gate.merged && <Badge variant="positive">Merged</Badge>}
       </div>
       {pendingReason && (

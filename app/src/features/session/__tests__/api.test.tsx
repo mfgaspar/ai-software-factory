@@ -1,11 +1,11 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import type { ReactNode } from 'react'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { Providers } from '@/app/Providers'
-import { createQueryClient, qk } from '@/api/queries'
+import { createQueryClient, qk, useConn } from '@/api/queries'
 import { ServerStore } from '@/api/servers'
-import type { HeaderState, SessionItem, SessionView } from '@/api/types'
+import type { HeaderState, SessionDocument, SessionItem, SessionView } from '@/api/types'
 import { DEMO_URL, fixtures } from '@/test/msw/handlers'
 import { server } from '@/test/msw/server'
 import { memoryPlatform } from '@/test/memoryPlatform'
@@ -18,6 +18,7 @@ import {
   useDecideHandoff,
   useNewSession,
   useOlderItems,
+  useRefreshReportedDocuments,
   useRestoreSession,
   useRetryRun,
   useSendMessage,
@@ -274,5 +275,48 @@ describe('writes', () => {
   it('has session keys under the repo', () => {
     expect(qk.session('s', REPO).slice(0, 4)).toEqual(['srv', 's', 'repo', REPO])
     expect(qk.sessions('s', REPO, 'x')).toEqual(['srv', 's', 'repo', REPO, 'sessions', 'x'])
+  })
+})
+
+describe('useRefreshReportedDocuments', () => {
+  type Props = { repo: string; documents: SessionDocument[]; generation: string }
+  const reported = (state: string): SessionDocument[] => [{ path: '.clarity/goal/problem.md', state }]
+
+  function setupRefresh(initial: Props) {
+    const { wrapper, queryClient } = setup()
+    const reloaded: unknown[] = []
+    vi.spyOn(queryClient, 'invalidateQueries').mockImplementation(async (filters) => {
+      reloaded.push(filters?.queryKey)
+    })
+    const hook = renderHook(
+      (props: Props) => {
+        const ready = !!useConn().conn
+        useRefreshReportedDocuments(props.repo, props.documents, props.generation)
+        return ready
+      },
+      { wrapper, initialProps: initial },
+    )
+    return { ...hook, reloaded }
+  }
+
+  const index = (repo: string) => qk.foundationDocuments(demoServer.id, repo)
+  const working = (repo: string) => qk.foundationDocument(demoServer.id, repo, 'working', 'goal/problem.md')
+
+  it('reloads a changed document when a later run finishes, though its state did not change', async () => {
+    const { result, rerender, reloaded } = setupRefresh({ repo: REPO, documents: reported('changed'), generation: 'ses:ch2:close1' })
+    await waitFor(() => expect(result.current).toBe(true))
+    rerender({ repo: REPO, documents: reported('changed'), generation: 'ses:ch2:close1' })
+    expect(reloaded).toEqual([])
+    rerender({ repo: REPO, documents: reported('changed'), generation: 'ses:ch2:close2' })
+    expect(reloaded).toEqual([index(REPO), working(REPO)])
+  })
+
+  it('starts over for another repo instead of comparing it with the last one', async () => {
+    const { result, rerender, reloaded } = setupRefresh({ repo: REPO, documents: reported('updating'), generation: 'ses:ch2:' })
+    await waitFor(() => expect(result.current).toBe(true))
+    rerender({ repo: 'other-repo', documents: reported('added'), generation: 'ses2:ch1:' })
+    expect(reloaded).toEqual([])
+    rerender({ repo: 'other-repo', documents: reported('changed'), generation: 'ses2:ch1:' })
+    expect(reloaded).toEqual([index('other-repo'), working('other-repo')])
   })
 })

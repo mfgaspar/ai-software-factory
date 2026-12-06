@@ -425,4 +425,69 @@ describe('SessionWorkspace', () => {
       expect(reads).toBe(1)
     })
   })
+
+  describe('Validate when the verdict is not a current PASS', () => {
+    const PASS = { result: 'PASS', incomplete: 0, fingerprint: 'f', run_id: 'run_v', at: '2026-11-27T10:00:00Z', current: true }
+    const closing: SessionItem = {
+      id: 'itm_close',
+      seq: 12,
+      chapter: 2,
+      kind: 'closing',
+      at,
+      by: null,
+      run_id: 'run_fr',
+      payload: { documents: [], verdict: 'PASS', next_step: 'merge' },
+    }
+
+    function serveFidelity(verdict: typeof PASS | { result: string; incomplete: number; current: boolean }) {
+      let validations = 0
+      server.use(
+        http.get(`${DEMO_URL}/repos/:repo/clarity`, () =>
+          HttpResponse.json({ ...fixtures.clarity, started: true, verdict, build: { ok: false, warnings: [], problems: [] } }),
+        ),
+        http.post(`${DEMO_URL}/repos/:repo/clarity/validate`, () => {
+          validations += 1
+          return HttpResponse.json({ ...fixtures.runGate, run_id: 'run_validate', warnings: [] }, { status: 202 })
+        }),
+      )
+      return () => validations
+    }
+
+    it('a stale PASS offers Validate on the closing card', async () => {
+      const validations = serveFidelity({ ...PASS, current: false })
+      current = withState({ chapter: 'fidelity_review', state: 'done' }, [...base.items, closing])
+      const user = userEvent.setup()
+      renderWorkspace()
+      const card = await screen.findByRole('region', { name: 'Fidelity Review finished' })
+      const validate = await within(card).findByRole('button', { name: 'Validate' })
+      expect(within(card).getByRole('button', { name: 'Merge' })).toBeDisabled()
+      await waitFor(() => expect(validate).toBeEnabled())
+      // the card offers it, so the header does not repeat it
+      expect(within(screen.getByRole('region', { name: 'Session' })).queryByRole('button', { name: 'Validate' })).not.toBeInTheDocument()
+      await user.click(validate)
+      await waitFor(() => expect(validations()).toBe(1))
+    })
+
+    it('a current PASS on the closing card offers only Merge', async () => {
+      serveFidelity(PASS)
+      current = withState({ chapter: 'fidelity_review', state: 'done' }, [...base.items, closing])
+      renderWorkspace()
+      const card = await screen.findByRole('region', { name: 'Fidelity Review finished' })
+      await waitFor(() => expect(within(card).getByRole('button', { name: 'Merge' })).toBeEnabled())
+      expect(within(card).queryByRole('button', { name: 'Validate' })).not.toBeInTheDocument()
+      expect(within(screen.getByRole('region', { name: 'Session' })).queryByRole('button', { name: 'Validate' })).not.toBeInTheDocument()
+    })
+
+    it('with no closing card, a verdict that does not pass offers Validate in the header', async () => {
+      const validations = serveFidelity({ ...PASS, result: 'FAIL', incomplete: 2 })
+      const user = userEvent.setup()
+      renderWorkspace()
+      const header = await screen.findByRole('region', { name: 'Session' })
+      const validate = await within(header).findByRole('button', { name: 'Validate' })
+      await waitFor(() => expect(validate).toBeEnabled())
+      await user.click(validate)
+      await waitFor(() => expect(validations()).toBe(1))
+    })
+  })
 })
+

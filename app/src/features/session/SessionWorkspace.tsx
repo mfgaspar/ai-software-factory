@@ -14,7 +14,7 @@ import {
   useSession,
   useSessionStream,
 } from './api'
-import { ClosingActions } from './ClosingActions'
+import { ClosingActions, ValidateWhenNeeded } from './ClosingActions'
 import { Composer } from './Composer'
 import { HandoffCard } from './HandoffCard'
 import { QuestionCard } from './QuestionCard'
@@ -52,7 +52,6 @@ export function SessionWorkspace({ repo }: { repo: string }) {
   const [historyOpen, setHistoryOpen] = useState(false)
   const [viewing, setViewing] = useState<string | null>(null)
   const [openDocument, setOpenDocument] = useState<SelectedDocument | null>(null)
-  useRefreshReportedDocuments(repo, session.data?.state.documents)
 
   const renderCard = (item: Extract<SessionItem, { kind: 'question' | 'handoff' }>) =>
     item.kind === 'question' ? (
@@ -72,6 +71,13 @@ export function SessionWorkspace({ repo }: { repo: string }) {
 
   const view = session.data
   const latestClosing = view?.items.findLast((item) => item.kind === 'closing')
+  const latestChapter = view?.items.findLast((item) => item.kind === 'chapter_started')
+  // A new chapter or a finished run (its closing card) can rewrite documents already reported.
+  useRefreshReportedDocuments(
+    repo,
+    view?.state.documents,
+    view && `${view.session.id}:${latestChapter?.id ?? ''}:${latestClosing?.id ?? ''}`,
+  )
   const renderClosingActions = (item: Extract<SessionItem, { kind: 'closing' }>) =>
     item.id === latestClosing?.id && item.payload.next_step ? (
       <ClosingActions repo={repo} nextStep={item.payload.next_step} />
@@ -105,6 +111,7 @@ export function SessionWorkspace({ repo }: { repo: string }) {
             setViewing(null)
           }}
           onOpenHistory={() => setHistoryOpen(true)}
+          actions={latestClosing?.kind === 'closing' && latestClosing.payload.next_step ? null : <ValidateWhenNeeded repo={repo} />}
         />
         {viewing ? (
           <ArchivedSession repo={repo} id={viewing} onBack={() => setViewing(null)} onRestored={() => setViewing(null)} />

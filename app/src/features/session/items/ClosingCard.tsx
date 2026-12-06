@@ -6,7 +6,7 @@ type Closing = Extract<SessionItem, { kind: 'closing' }>
 
 const NEXT: Record<'merge' | 'fix', string> = {
   merge: 'Next step: merge the documents.',
-  fix: 'Next step: fix what failed, then run Fidelity Review again.',
+  fix: 'Next step: fix what failed, then Validate the documents again.',
 }
 
 /** What Fidelity Review produced: documents (open in the rail), verdict, next step. */
@@ -17,7 +17,7 @@ export function ClosingCard({
 }: {
   item: Closing
   onOpenDocument?: (path: string) => void
-  /** Task 15's Validate / Merge buttons. */
+  /** The next step's buttons (Merge, Validate). */
   actions?: ReactNode
 }) {
   const { documents, verdict, next_step } = item.payload

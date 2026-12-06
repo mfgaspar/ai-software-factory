@@ -204,27 +204,36 @@ export function useSessionStream(repo: string): { live: boolean } {
  * Keep the documents rail current with what Fidelity Review reports in the header's
  * `documents`: when a path appears or its state changes (updating → changed / added), reload
  * the document index (so an added document gets its row) and that document's working copy
- * (so its content and diff are not stale). The first report is the page's starting point and
- * reloads nothing.
+ * (so its content and diff are not stale). `generation` names what the report belongs to (the
+ * session, its latest chapter and finished run): when it moves on, every changed or added
+ * document is reloaded too, since a later run may have rewritten one without its state
+ * changing. The first report for a repo is the page's starting point and reloads nothing.
  */
-export function useRefreshReportedDocuments(repo: string, documents: SessionDocument[] | undefined) {
+export function useRefreshReportedDocuments(
+  repo: string,
+  documents: SessionDocument[] | undefined,
+  generation: string | undefined,
+) {
   const { conn } = useConn()
   const qc = useQueryClient()
-  const seen = useRef<Map<string, string> | null>(null)
+  const seen = useRef<{ repo: string; generation: string | undefined; states: Map<string, string> } | null>(null)
   const serverId = conn?.serverId
 
   useEffect(() => {
     if (!documents || !serverId) return
-    const previous = seen.current
-    seen.current = new Map(documents.map((d) => [d.path, d.state]))
+    const previous = seen.current?.repo === repo ? seen.current : null
+    seen.current = { repo, generation, states: new Map(documents.map((d) => [d.path, d.state])) }
     if (!previous) return
-    const changed = documents.filter((d) => previous.get(d.path) !== d.state)
+    const moved = previous.generation !== generation
+    const changed = documents.filter(
+      (d) => previous.states.get(d.path) !== d.state || (moved && (d.state === 'changed' || d.state === 'added')),
+    )
     if (!changed.length) return
     void qc.invalidateQueries({ queryKey: qk.foundationDocuments(serverId, repo), exact: true })
     for (const d of changed) {
       void qc.invalidateQueries({ queryKey: qk.foundationDocument(serverId, repo, 'working', railPath(d.path)), exact: true })
     }
-  }, [documents, serverId, repo, qc])
+  }, [documents, generation, serverId, repo, qc])
 }
 
 // ------------------------------------------------------------------ writing

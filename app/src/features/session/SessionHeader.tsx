@@ -1,5 +1,5 @@
 import { CounterClockwiseClockIcon, PlusIcon } from '@radix-ui/react-icons'
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import type { Access } from '@/api/access'
 import type { HeaderState, SessionPhase } from '@/api/types'
 import { Button, Dialog, DialogClose, DialogContent, DialogFooter, Tip } from '@/ui'
@@ -39,6 +39,7 @@ export function SessionHeader({
   canStartNew = { allowed: true, reason: null },
   startingNew = false,
   viewingHistory = false,
+  actions,
 }: {
   state: HeaderState
   /** Called once the person confirmed. */
@@ -48,6 +49,8 @@ export function SessionHeader({
   startingNew?: boolean
   /** A past session is open: the current session's chapter, state and New session are hidden. */
   viewingHistory?: boolean
+  /** More controls for the current session, before New session. */
+  actions?: ReactNode
 }) {
   const [confirming, setConfirming] = useState(false)
   const chapter: SessionPhase = state.chapter ?? 'brainstorm'
@@ -88,6 +91,7 @@ export function SessionHeader({
         </>
       )}
       <div className="ml-auto flex items-center gap-2">
+        {!viewingHistory && actions}
         {!viewingHistory && (
           <Tip content={canStartNew.allowed ? undefined : canStartNew.reason}>
             <Button size="sm" variant="tertiary" disabled={!canStartNew.allowed} onClick={() => setConfirming(true)}>
