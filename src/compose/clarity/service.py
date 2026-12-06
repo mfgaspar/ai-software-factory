@@ -242,7 +242,31 @@ def brainstorm_status(db: Database, home: Home, repo: Repo, clarity_branch: str)
     # the server starts clarity when this brainstorm's summary is approved
     data["then_clarity"] = bool(running and running.inputs.get("then_clarity") is True)
     data["automatic_handoff"] = _failed_automatic_handoff(db, repo)
+    # cleared by POST /brainstorm/reset and nothing started since: show an empty slate
+    data["cleared"] = running is None and brainstorm_cleared(db, repo)
     return data
+
+
+def brainstorm_cleared(db: Database, repo: Repo) -> bool:
+    """Whether the repo's brainstorm was reset after its latest brainstorm (or any, when
+    there is none) was created: no brainstorm has started since the reset."""
+    resets = store.select(
+        db,
+        AuditEntry,
+        "repo_id = ? AND action = ? AND result = ?",
+        (repo.id, "reset_brainstorm", "ok"),
+        "id DESC",
+    )
+    if not resets:
+        return False
+    latest = store.select(
+        db,
+        Run,
+        "repo_id = ? AND workflow_id = ? AND parent_run_id IS NULL",
+        (repo.id, BRAINSTORM),
+        "created_at DESC, id DESC",
+    )
+    return not latest or resets[0].ts >= latest[0].created_at
 
 
 def _failed_automatic_handoff(db: Database, repo: Repo) -> dict[str, str] | None:

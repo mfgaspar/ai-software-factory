@@ -19,7 +19,7 @@ import {
   useUploadDocuments,
 } from '@/api/queries'
 import { useRunEvents } from '@/api/sse'
-import type { BrainstormMessage, BrainstormStatus, ClarityQuestion, RunEvent } from '@/api/types'
+import type { BrainstormMessage, BrainstormStatus, ClarityQuestion, RunBrief, RunEvent } from '@/api/types'
 import { cn } from '@/lib/cn'
 import { MarkdownContent } from '@/ui/MarkdownContent'
 import {
@@ -94,16 +94,25 @@ export function mergeConversation(messages: BrainstormMessage[], events: RunEven
   return [...messages, ...extra]
 }
 
+/** How long to keep looking for the Fidelity run the server starts after an approval. */
+const HANDOFF_WAIT_MS = 30_000
+const HANDOFF_POLL_MS = 1_000
+
 function statusLine(
   status: BrainstormStatus | undefined,
-  clarityRun: BrainstormStatus['active_run'] = null,
+  clarityRun: RunBrief | null = null,
+  awaitingHandoff = false,
 ): string {
   const brainstormRun = status?.active_run
   const run =
     brainstormRun && !isTerminalRunStatus(brainstormRun.status)
       ? brainstormRun
       : clarityRun ?? brainstormRun
-  if (!run) return status?.summary.exists ? 'No brainstorm running' : 'No brainstorm yet'
+  if (!run) {
+    if (awaitingHandoff) return 'Design summary approved · starting Fidelity Review…'
+    if (status?.cleared) return 'Brainstorm reset · send an opening message to start'
+    return status?.summary.exists ? 'No brainstorm running' : 'No brainstorm yet'
+  }
   const turn = run === brainstormRun && status?.turn != null ? `Turn ${status.turn} · ` : ''
   if (run.status === 'paused') return `${turn}Your input is needed`
   if (isRunning(run.status)) return `${turn}Waiting for agent…`
@@ -163,12 +172,53 @@ export function BrainstormPanel({
     void qc.invalidateQueries({ queryKey: qk.documents(conn.serverId, repo) }) // the agent may have written some
   }, [settled, conn, qc, repo])
 
+  // The server starts Fidelity Review only after the approved brainstorm's run has returned,
+  // so the refetch on run_finished can come too early. Remember that this brainstorm hands
+  // off, then keep looking until the Fidelity run (or its refusal) shows up.
+  const handsOff = !!status.data?.then_clarity
+  const handsOffRef = useRef(false)
+  if (handsOff) handsOffRef.current = true
+  const [handoffSince, setHandoffSince] = useState<number | null>(null)
+  const finished = live.events.some((e) => e.type === 'run_finished')
+  useEffect(() => {
+    if (finished && handsOffRef.current) {
+      handsOffRef.current = false
+      setHandoffSince(Date.now())
+    }
+  }, [finished])
+  const clarityStarted = !!clarity.data?.active_run && !isTerminalRunStatus(clarity.data.active_run.status)
+  const handoffRefused = status.data?.automatic_handoff?.status === 'failed'
+  const brainstormActive = !!run && !isTerminalRunStatus(run.status)
+  const awaitingHandoff = handoffSince != null && !clarityStarted && !handoffRefused && !brainstormActive
+  useEffect(() => {
+    if (handoffSince == null) return
+    if (!awaitingHandoff || Date.now() - handoffSince > HANDOFF_WAIT_MS) {
+      setHandoffSince(null)
+      return
+    }
+    if (!conn) return
+    const timer = window.setTimeout(() => {
+      void qc.invalidateQueries({ queryKey: qk.clarity(conn.serverId, repo) })
+      void qc.invalidateQueries({ queryKey: qk.brainstorm(conn.serverId, repo) })
+    }, HANDOFF_POLL_MS)
+    return () => window.clearTimeout(timer)
+  }, [handoffSince, awaitingHandoff, conn, qc, repo, clarity.dataUpdatedAt, status.dataUpdatedAt])
+
   const conversation = useMemo(() => mergeConversation(messages.data ?? [], live.events), [messages.data, live.events])
+  // reset and nothing started since: an empty slate, whatever the approved summary says
+  const cleared = !run && !!status.data?.cleared
+  // a completed brainstorm is no longer the active run (status.active_run is null then)
+  const brainstormComplete =
+    !cleared &&
+    (!run || (run.workflow_id === 'brainstorm' && run.status === 'completed')) &&
+    status.data?.summary.status === 'approved' &&
+    !status.data.summary.revising
+  const visibleConversation = brainstormComplete ? [] : conversation
   // Keep the newest message in view (scroll the conversation, not the page).
   useEffect(() => {
     const el = viewportRef.current
     if (el) el.scrollTop = el.scrollHeight
-  }, [conversation.length])
+  }, [visibleConversation.length])
 
   const work = can('work', repo)
   const approve = can('approve', repo)
@@ -205,7 +255,15 @@ export function BrainstormPanel({
           current = await runDetail.refetch()
         }
       }
+      // the reset only clears the slate: the next brainstorm starts when the person sends
+      // an opening message (Start Brainstorming), never on its own
       await reset.mutateAsync({ then_clarity: true })
+      if (conn) {
+        const messagesKey = qk.brainstormMessages(conn.serverId, repo)
+        await qc.cancelQueries({ queryKey: messagesKey })
+        qc.setQueryData<BrainstormMessage[]>(messagesKey, [])
+      }
+      setHandoffSince(null)
       setDraft('')
       setAttachmentFiles([])
       setUploadedPaths([])
@@ -308,12 +366,71 @@ export function BrainstormPanel({
           ? 'Wait for the agent’s reply'
           : undefined
   const automaticHandoff = status.data?.automatic_handoff
+  const composerActions = (
+    <>
+      {canApproveNow && (
+        <Tip content={approveReason}>
+          <Button
+            variant="tertiary"
+            size="sm"
+            disabled={!approve.allowed || pending}
+            onClick={() => submit(APPROVE_MESSAGE)}
+          >
+            <CheckCircledIcon /> Approve design summary
+          </Button>
+        </Tip>
+      )}
+      <Tip content={work.allowed ? undefined : work.reason}>
+        {clarityConversation ? (
+          <Button
+            variant="primary"
+            size="sm"
+            loading={answerClarity.isPending}
+            disabled={
+              !work.allowed ||
+              composerBusy ||
+              !selectedQuestionIsEligible ||
+              !draft.trim()
+            }
+            onClick={() => void submit()}
+          >
+            <PaperPlaneIcon /> Send
+          </Button>
+        ) : mode === 'start' ? (
+          <Button
+            variant="primary"
+            size="sm"
+            loading={pending}
+            disabled={!work.allowed || !attachmentsValid}
+            onClick={() => void submit()}
+          >
+            {run?.status === 'failed' ? 'Retry the turn' : 'Start Brainstorming'}
+          </Button>
+        ) : (
+          <Button
+            variant="primary"
+            size="sm"
+            loading={pending}
+            disabled={
+              !work.allowed ||
+              mode === 'busy' ||
+              !attachmentsValid ||
+              (!draft.trim() && !attachmentFiles.length && !uploadedPaths.length)
+            }
+            onClick={() => void submit()}
+          >
+            <PaperPlaneIcon /> Send
+          </Button>
+        )}
+      </Tip>
+    </>
+  )
 
   return (
     <Panel
       title="Brainstorm"
       aria-label="Brainstorm"
-      className={cn('flex flex-col', fill ? 'min-h-[480px] desk:min-h-0' : 'min-h-[560px]', className)}
+      className={cn('flex flex-col', fill ? 'min-h-[480px] xl:flex-1' : 'min-h-[560px]', className)}
       bodyClassName="flex min-h-0 flex-1 flex-col gap-3 p-0"
       actions={
         <span className="flex items-center gap-2">
@@ -353,7 +470,7 @@ export function BrainstormPanel({
       }
     >
       <p className="border-b border-line px-4 py-2 font-mono text-xs text-muted" aria-live="polite">
-        {statusLine(status.data, clarityRun)}
+        {statusLine(status.data, clarityRun, awaitingHandoff)}
       </p>
 
       <ScrollArea className={cn('flex-1 px-4', fill ? 'min-h-[200px] desk:min-h-0' : 'h-[340px]')} viewportRef={viewportRef}>
@@ -363,12 +480,14 @@ export function BrainstormPanel({
               <Skeleton className="h-16 w-3/4" />
             </li>
           )}
-          {!messages.isPending && conversation.length === 0 && (
+          {!messages.isPending && visibleConversation.length === 0 && (
             <li className="py-8 text-center text-sm text-muted">
-              Describe what you want to build. The architect agent asks questions and writes a design summary for Fidelity.
+              {brainstormComplete
+                ? 'Brainstorm complete. Past conversation is available in Run history.'
+                : 'Describe what you want to build. The architect agent asks questions and writes a design summary for Fidelity.'}
             </li>
           )}
-          {conversation.map((m, i) => (
+          {visibleConversation.map((m, i) => (
             <MessageBubble key={`${m.turn}-${m.from}-${i}`} message={m} onSelectOption={setDraft} />
           ))}
           {automaticHandoff?.status === 'failed' && (
@@ -393,9 +512,13 @@ export function BrainstormPanel({
             </li>
           )}
           <li className="contents">
-            <ClarityQuestionGroup repo={repo} onSelectFreeTextQuestion={selectFreeTextQuestion} />
+            <ClarityQuestionGroup
+              repo={repo}
+              onSelectFreeTextQuestion={selectFreeTextQuestion}
+              showAnswered={!cleared}
+            />
           </li>
-          {activeAgentWork && (
+          {(activeAgentWork || awaitingHandoff) && (
             <li className="flex items-center gap-2 font-mono text-xs text-muted" aria-live="polite">
               <Spinner />
               Waiting for agent…
@@ -434,78 +557,32 @@ export function BrainstormPanel({
             }
           />
         </Field>
-        {!clarityConversation && (
-          <AttachmentPicker
-            files={attachmentFiles}
-            onChange={changeAttachmentFiles}
-            disabled={!work.allowed || mode === 'busy' || pending}
-            storedPaths={uploadedPaths}
-          />
-        )}
-        {!clarityConversation && uploadedPaths.length > 0 && (
-          <p className="font-mono text-xs text-muted" aria-live="polite">
-            Uploaded attachments will be reused if this message needs to be retried.
-          </p>
-        )}
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="flex items-center gap-2">
-            {canApproveNow && (
-              <Tip content={approveReason}>
-                <Button
-                  variant="tertiary"
-                  size="sm"
-                  disabled={!approve.allowed || pending}
-                  onClick={() => submit(APPROVE_MESSAGE)}
-                >
-                  <CheckCircledIcon /> Approve design summary
-                </Button>
-              </Tip>
+        {clarityConversation ? (
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            {composerActions}
+          </div>
+        ) : (
+          <>
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+              <div className="min-w-0 sm:flex-1">
+                <AttachmentPicker
+                  files={attachmentFiles}
+                  onChange={changeAttachmentFiles}
+                  disabled={!work.allowed || mode === 'busy' || pending}
+                  storedPaths={uploadedPaths}
+                />
+              </div>
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                {composerActions}
+              </div>
+            </div>
+            {uploadedPaths.length > 0 && (
+              <p className="font-mono text-xs text-muted" aria-live="polite">
+                Uploaded attachments will be reused if this message needs to be retried.
+              </p>
             )}
-          </span>
-          <Tip content={work.allowed ? undefined : work.reason}>
-            {clarityConversation ? (
-              <Button
-                variant="primary"
-                size="sm"
-                loading={answerClarity.isPending}
-                disabled={
-                  !work.allowed ||
-                  composerBusy ||
-                  !selectedQuestionIsEligible ||
-                  !draft.trim()
-                }
-                onClick={() => void submit()}
-              >
-                <PaperPlaneIcon /> Send
-              </Button>
-            ) : mode === 'start' ? (
-              <Button
-                variant="primary"
-                size="sm"
-                loading={pending}
-                disabled={!work.allowed || !attachmentsValid}
-                onClick={() => void submit()}
-              >
-                {run?.status === 'failed' ? 'Retry the turn' : 'Start Brainstorming'}
-              </Button>
-            ) : (
-              <Button
-                variant="primary"
-                size="sm"
-                loading={pending}
-                disabled={
-                  !work.allowed ||
-                  mode === 'busy' ||
-                  !attachmentsValid ||
-                  (!draft.trim() && !attachmentFiles.length && !uploadedPaths.length)
-                }
-                onClick={() => void submit()}
-              >
-                <PaperPlaneIcon /> Send
-              </Button>
-            )}
-          </Tip>
-        </div>
+          </>
+        )}
       </div>
 
       <DesignSummaryCard status={status.data} />

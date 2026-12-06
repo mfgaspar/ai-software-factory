@@ -173,7 +173,8 @@ class ResetBrainstorm(BaseModel):
 
     then_clarity: bool = Field(
         False,
-        description="Start clarity after the new brainstorm summary is approved.",
+        description="Ignored: a reset starts no run. Kept so older clients are not refused;"
+        " pass then_clarity when starting the next brainstorm instead.",
     )
 
 
@@ -1116,37 +1117,29 @@ def create_app(
         },
     )
     async def reset_brainstorm(repo: str, body: ResetBrainstorm, server: S, p: P) -> dict[str, Any]:
-        """Remove an unapproved working summary and start a fresh brainstorm. Member;
-        409 while another foundation run holds the repo lock."""
+        """Clear the brainstorm: archive and remove an unapproved working summary, so the
+        conversation starts over. No run is started: the next POST /repos/{repo}/brainstorm
+        starts the fresh brainstorm, with the person's own opening message. Member; 409
+        while another foundation run holds the repo lock."""
         found = registry.get_repo(server.db, repo)
         require(server.db, p, Action.WORK, found)
+        previous = latest_brainstorm(server, found)
+        if previous is not None:
+            # a just-aborted turn's task may still hold the repo lock: let it return first
+            await server.settle(previous.id)
         reservation = reserve_brainstorm(server, found)
-        transferred = False
         try:
             workdir = clarity.workdir(server.home, found, clarity_branch(server), create=True)
             assert workdir is not None
             archive_current_brainstorm(server, found, workdir)
             design.reset_working_summary(workdir)
-            runner = server.runner()
-            run = runner.create_run(
-                found,
-                clarity.BRAINSTORM,
-                {
-                    "sources": "",
-                    "opening": "",
-                    "reasoning": "",
-                    "then_clarity": body.then_clarity,
-                    "clarity_mode": DEFAULT_CLARITY_MODE,
-                },
-                started_by=speaker(p, None),
-                repo_lock=reservation,
-            )
-            done(server, p, "reset_brainstorm", found, run.id, then_clarity=body.then_clarity)
-            transferred = True
-            return await started(server, runner, run.id, repo_lock=reservation)
+            done(
+                server, p, "reset_brainstorm", found,
+                previous.id if previous is not None else None,
+            )  # fmt: skip
         finally:
-            if not transferred:
-                reservation.release()
+            reservation.release()
+        return {"run_id": None, "reset_from": previous.id if previous is not None else None}
 
     @app.post(
         "/repos/{repo}/brainstorm/restore",
@@ -1188,8 +1181,9 @@ def create_app(
             archive_current_brainstorm(server, found, workdir)
 
             runner = server.runner()
+            # restored from the app, its approval hands off to clarity like a new one's
             continuation, warnings = runner.create_brainstorm_continuation(
-                found, source, repo_lock=reservation
+                found, source, repo_lock=reservation, inputs={"then_clarity": True}
             )
             draft_status = brainstorm_sessions.restore_working_summary(
                 server.home.run_dir(source.id), workdir
@@ -1267,6 +1261,8 @@ def create_app(
                 "created_at DESC",
             )
             run = latest[0] if latest else None
+            if run is not None and clarity.brainstorm_cleared(server.db, found):
+                return []  # reset since: the next brainstorm starts with an empty conversation
         return views.conversation_lineage(server.db, server.home, run) if run is not None else []
 
     @app.post(

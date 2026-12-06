@@ -569,13 +569,15 @@ After a clarity run, compose publishes the foundation to `.compose/memory/`, and
 is the only place the `compose-*` skills read:
 
 - **One file per document**, at the same path (`.compose/memory/goal/requirements.md`). The
-  text is the approved document, unchanged; only the clarity bookkeeping at the top is
-  replaced by a one-line "generated" comment. Documents marked n/a aren't published, and
-  only accepted ADRs are.
+  front matter is omitted and the document body is published unchanged; compose does not add
+  a generated-source comment. Documents marked n/a aren't published, and only accepted ADRs are.
 - **`feature-ideas.md`**, from the `## Feature ideas` section of the clarity notes.
 - **A published API spec**, when `contracts/api.md` names one that lives under `.clarity/`.
 - **The index**, `.compose/memory/constitution.md`. It has one row per file: what the file
   holds (with the rule IDs in it), when to read it, and its standing.
+
+compose does not add a generated-source comment to any published file, including
+`feature-ideas.md`.
 
 ```text
 <!-- memory-index: <fingerprint> -->

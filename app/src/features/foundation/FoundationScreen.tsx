@@ -217,11 +217,11 @@ function FoundationPage({ repo }: { repo: string }) {
   const fillTab = 'desk:min-h-0 desk:flex-1 desk:max-xl:flex-none data-[state=inactive]:hidden'
   return (
     <Page fill className="flex min-w-0 flex-col gap-5 desk:overflow-y-auto">
-      <Breadcrumb repo={repo} trail={[{ label: 'Brainstorm again' }]} />
-      <header className="flex flex-col gap-3">
+      <Breadcrumb repo={repo} trail={[{ label: 'Brainstorm' }]} />
+      <header className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between lg:gap-6">
         <div className="flex min-w-0 flex-col gap-1">
           <Eyebrow>Fidelity Foundation</Eyebrow>
-          <h1 className="text-display font-semibold">Brainstorm again</h1>
+          <h1 className="text-display font-semibold">Brainstorm</h1>
           <p className="max-w-3xl text-sm text-muted">
             Talk the design through with the architect agent. Approving the design summary automatically starts the
             Fidelity Foundation refresh.
@@ -236,7 +236,7 @@ function FoundationPage({ repo }: { repo: string }) {
         </TabsList>
         <TabsContent
           value="workspace"
-          className={cn('pt-0', fillTab)}
+          className={cn('pt-0 desk:flex desk:flex-col', fillTab)}
         >
           <FidelityFoundationWorkspace repo={repo} showActivity={false} />
         </TabsContent>

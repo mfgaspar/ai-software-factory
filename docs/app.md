@@ -16,7 +16,7 @@ One React codebase in `app/` builds as a **web app** (static files) and runs ins
 | Projects | `/` | the server's projects; a full-width overview above the project cards summarizes projects, action needed, running and completed work, and test failures for the selected date range, alongside a horizontal Features/Bugs activity heatmap with bucket counts (daily squares through 14 days, weekly totals through 84 days, then up to 7 longer-range periods; it does not show Git commits); each project card has its own **For you**, expanded by default to compact rows (the item, what to do, how long it has waited, Show me and the action), then how many are not started yet or waiting on others; spend remains on each project card; a **+** button opens that project's New work item screen |
 | New project | `/new-project`, then `/p/:repo/setup` | register a repo; Clarity (brainstorm chat, clarity documents, questions, verdict, merge); then the backlog sync and repo configuration |
 | Dashboard | `/p/:repo` | Independent status toggles (All selects active statuses; Completed and Archived are off initially), the queue with per-status actions (Start, Pause, Review Plan, Answer, Retry, Resume, Relaunch, View), Archive/Unarchive for Pending or Stopped items, and per-row Guide me tours where available, an Action needed filter with a count, search, date range and spend |
-| Foundation | `/p/:repo/foundation` | open from the project dashboard (Brainstorm again): the project's documents (kept up to date as files change; click one to read it), the brainstorm chat with files attached from your computer, Clarity, working and published documents, past Brainstorm conversations and Clarity run details |
+| Foundation | `/p/:repo/foundation` | open from the project dashboard with **Brainstorm**: the Brainstorm conversation, Fidelity Foundation documents, and past Brainstorm conversations and Clarity run details |
 | New work item | `/p/:repo/new` | create a feature or bug, or import from the backlog |
 | Work item | `/p/:repo/items/:key` | stepper, streaming step log, gate review, traceability JSON, the branch diff and files changed by the selected step (click one to read its current content), the item's audit; scores once completed |
 | Workflows | `/workflows` | the server's workflows, shared by every project (Config → Workflows): a read-only viewer, Visual, Split and YAML. A project picks which one its features and bugs run in its settings |
@@ -27,6 +27,22 @@ Foundation is read-only. It shows Brainstorm and Clarity runs from the CLI, Desk
 Web when they share the same Compose store. Working documents can be newer than the
 published foundation on the default branch. Start or change the foundation through the
 existing setup flow or CLI.
+
+### Foundation workspace navigation
+
+Open **Brainstorm** from a project's dashboard to reach its Foundation page. The
+**Fidelity Foundation** tab shows the Brainstorm conversation beside the Documents rail on
+wide desktop screens; choose **Run history** to inspect past Brainstorm conversations and
+Clarity run details. Select a document to read it as Markdown or Raw Content.
+
+The Documents rail groups files under **Published** and **Working**. Published starts
+expanded, Working starts collapsed, and each group can be collapsed independently. On wide
+desktop screens, drag the vertical divider to resize the rail. You can also focus the divider
+and press Left or Right to resize by 16 px per key press. The rail starts at 260 px, is
+constrained to 220–420 px, and remembers its width separately for each project.
+
+At narrower widths, the conversation and Documents rail stack. In short windows, the page
+can scroll normally so the conversation and its controls remain reachable.
 
 On short desktop windows, long setup, Foundation, settings, and work-item edit screens
 scroll within the app so their lower controls remain reachable. On narrower windows,

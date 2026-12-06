@@ -1,4 +1,19 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
+
+async function installFoundationLayoutTestServer(page: Page) {
+  const apiUrl = `http://127.0.0.1:${process.env.E2E_API_PORT ?? '8767'}`
+  await page.addInitScript((url) => {
+    const server = {
+      id: 'foundation-layout-test',
+      url,
+      name: 'Layout test server',
+      version: 'test',
+      auth: { enabled: false, issuer: null, client_id: null },
+    }
+    localStorage.setItem('compose.servers', JSON.stringify([server]))
+    localStorage.setItem('compose.activeServer', server.id)
+  }, apiUrl)
+}
 
 test('project queue uses full width and guides an eligible row without an Action needed panel', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 738 })
@@ -145,6 +160,150 @@ test('Foundation stacked workspace keeps the design summary reachable', async ({
   }
 })
 
+test('Foundation desktop workspace has no outer or nested scrollbars', async ({ page }) => {
+  await installFoundationLayoutTestServer(page)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/p/billing-engine-v2/foundation')
+  await expect(page.getByRole('heading', { level: 1, name: 'Brainstorm' })).toBeVisible()
+
+  const layout = await page.evaluate(() => {
+    const pageContent = document.querySelector('main > div')!
+    const activeTab = pageContent.querySelector('[role="tabpanel"][data-state="active"]')!
+    const workspace = activeTab.querySelector('.grid')!
+    const panes = ['Brainstorm', 'Fidelity documents'].map((name) =>
+      pageContent.querySelector(`[aria-label="${name}"]`)!,
+    )
+    const scrollers = (root: Element) =>
+      [root, ...Array.from(root.querySelectorAll('*'))].filter((element) => {
+        const overflowY = getComputedStyle(element).overflowY
+        return ['auto', 'scroll'].includes(overflowY) && element.scrollHeight > element.clientHeight + 1
+      })
+    const nestedScrollers = panes.flatMap((pane) => {
+      const elements = scrollers(pane)
+      return elements.flatMap((outer) =>
+        elements
+          .filter((inner) => outer !== inner && outer.contains(inner))
+          .map(() => pane.getAttribute('aria-label')),
+      )
+    })
+    const chatViewport = panes[0].querySelector('[data-radix-scroll-area-viewport]')
+    return {
+      pageClientHeight: pageContent.clientHeight,
+      pageScrollHeight: pageContent.scrollHeight,
+      workspace: workspace.getBoundingClientRect().toJSON(),
+      page: pageContent.getBoundingClientRect().toJSON(),
+      paneBounds: panes.map((pane) => pane.getBoundingClientRect().toJSON()),
+      chatViewportHeight: chatViewport?.getBoundingClientRect().height ?? 0,
+      nestedScrollers,
+    }
+  })
+
+  expect(layout.pageScrollHeight).toBeLessThanOrEqual(layout.pageClientHeight + 1)
+  expect(layout.workspace.bottom).toBeLessThanOrEqual(layout.page.bottom + 1)
+  expect(layout.paneBounds.every((pane) =>
+    pane.top >= layout.workspace.top - 1 && pane.bottom <= layout.workspace.bottom + 1,
+  )).toBe(true)
+  expect(layout.chatViewportHeight).toBeGreaterThan(0)
+  expect(layout.nestedScrollers).toEqual([])
+})
+
+test('Foundation short desktop workspace allows page flow and keeps controls reachable', async ({ page }) => {
+  await installFoundationLayoutTestServer(page)
+  await page.setViewportSize({ width: 1280, height: 640 })
+  await page.goto('/p/billing-engine-v2/foundation')
+  await expect(page.getByRole('heading', { level: 1, name: 'Brainstorm' })).toBeVisible()
+
+  const pageContent = page.locator('main > div').first()
+  const chatViewport = page.locator('[aria-label="Brainstorm"] [data-radix-scroll-area-viewport]')
+  await expect(chatViewport).toBeVisible()
+  expect((await chatViewport.boundingBox())!.height).toBeGreaterThan(0)
+
+  const actions = page.getByRole('button', { name: 'Fidelity Foundation actions' })
+  await pageContent.evaluate((element) => { element.scrollTop = element.scrollHeight })
+  await expect(actions).toBeInViewport()
+  await actions.click()
+  await expect(page.getByRole('button', { name: 'Validate', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Merge', exact: true })).toBeVisible()
+})
+
+test('Brainstorm attachment controls align with the primary action on desktop', async ({ page }) => {
+  await installFoundationLayoutTestServer(page)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/p/billing-engine-v2/foundation')
+
+  const addFiles = page.getByRole('button', { name: 'Add files' })
+  const start = page.getByRole('button', { name: 'Start Brainstorming' })
+  await expect(addFiles).toBeVisible()
+  await expect(start).toBeVisible()
+  const attachmentBounds = await addFiles.boundingBox()
+  const actionBounds = await start.boundingBox()
+  expect(attachmentBounds).toBeTruthy()
+  expect(actionBounds).toBeTruthy()
+  expect(Math.abs(attachmentBounds!.y - actionBounds!.y)).toBeLessThanOrEqual(8)
+
+  await page.setViewportSize({ width: 390, height: 740 })
+  await expect(addFiles).toBeVisible()
+  await expect(start).toBeVisible()
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+})
+
+test('Foundation Documents rail resizes by pointer and keyboard and restores per project', async ({ page }) => {
+  await installFoundationLayoutTestServer(page)
+  await page.addInitScript(() => {
+    localStorage.setItem('compose.foundation.documents-width.other-project', '380')
+  })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/p/billing-engine-v2/foundation')
+
+  const separator = page.getByRole('separator', { name: 'Resize Documents panel' })
+  await expect(separator).toHaveAttribute('aria-valuenow', '260')
+  await separator.focus()
+  await page.keyboard.press('ArrowRight')
+  await expect(separator).toHaveAttribute('aria-valuenow', '276')
+  await page.keyboard.press('ArrowLeft')
+  await expect(separator).toHaveAttribute('aria-valuenow', '260')
+
+  let bounds = await separator.boundingBox()
+  expect(bounds).toBeTruthy()
+  await page.mouse.move(bounds!.x + bounds!.width / 2, bounds!.y + bounds!.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(bounds!.x - 500, bounds!.y + bounds!.height / 2)
+  await page.mouse.up()
+  await expect(separator).toHaveAttribute('aria-valuenow', '420')
+
+  bounds = await separator.boundingBox()
+  expect(bounds).toBeTruthy()
+  await page.mouse.move(bounds!.x + bounds!.width / 2, bounds!.y + bounds!.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(bounds!.x + 500, bounds!.y + bounds!.height / 2)
+  await page.mouse.up()
+  await expect(separator).toHaveAttribute('aria-valuenow', '220')
+  await page.keyboard.press('ArrowRight')
+  await expect(separator).toHaveAttribute('aria-valuenow', '236')
+
+  await page.reload()
+  await expect(page.getByRole('separator', { name: 'Resize Documents panel' })).toHaveAttribute('aria-valuenow', '236')
+  expect(await page.evaluate(() => localStorage.getItem('compose.foundation.documents-width.other-project'))).toBe('380')
+})
+
+test('Foundation Documents rail clamps saved widths and ignores malformed values', async ({ page }) => {
+  await installFoundationLayoutTestServer(page)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/p/billing-engine-v2/foundation')
+
+  await page.evaluate(() => localStorage.setItem('compose.foundation.documents-width.billing-engine-v2', 'not-a-width'))
+  await page.reload()
+  await expect(page.getByRole('separator', { name: 'Resize Documents panel' })).toHaveAttribute('aria-valuenow', '260')
+
+  await page.evaluate(() => localStorage.setItem('compose.foundation.documents-width.billing-engine-v2', '999'))
+  await page.reload()
+  await expect(page.getByRole('separator', { name: 'Resize Documents panel' })).toHaveAttribute('aria-valuenow', '420')
+
+  await page.evaluate(() => localStorage.setItem('compose.foundation.documents-width.billing-engine-v2', '-1'))
+  await page.reload()
+  await expect(page.getByRole('separator', { name: 'Resize Documents panel' })).toHaveAttribute('aria-valuenow', '220')
+})
+
 test('mobile overview, server settings and Foundation do not widen the page', async ({ page }) => {
   for (const viewportWidth of [390, 320]) {
     await page.setViewportSize({ width: viewportWidth, height: 740 })
@@ -153,7 +312,7 @@ test('mobile overview, server settings and Foundation do not widen the page', as
       await expect(page.locator('main h1')).toBeVisible()
       if (route === '/') await expect(page.getByRole('table', { name: 'Features and bugs created over time' })).toBeAttached()
       if (route === '/settings') await expect(page.getByText('off — every request acts as local')).toBeVisible()
-      if (route.includes('foundation')) await expect(page.getByRole('region', { name: 'Project documents' })).toBeVisible()
+      if (route.includes('foundation')) await expect(page.getByRole('region', { name: 'Fidelity documents' })).toBeVisible()
       const width = await page.evaluate(() => document.documentElement.scrollWidth)
       expect(width, `${route} at ${viewportWidth}px`).toBeLessThanOrEqual(viewportWidth)
     }

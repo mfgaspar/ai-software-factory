@@ -868,8 +868,10 @@ class Runner:
         source_run: Run,
         *,
         repo_lock: locks.Lock | None = None,
+        inputs: dict[str, Any] | None = None,
     ) -> tuple[Run, list[str]]:
-        """Create a new root run linked to a terminal brainstorm and seed its conversation."""
+        """Create a new root run linked to a terminal brainstorm and seed its conversation.
+        ``inputs``: overrides on the source run's inputs."""
         source_state = RunFiles(self.home.run_dir(source_run.id)).read_state()
         conversation = source_state.conversations.get("talk")
         warnings: list[str] = []
@@ -895,7 +897,7 @@ class Runner:
         continuation = self.create_run(
             repo,
             clarity_service.BRAINSTORM,
-            copy.deepcopy(source_run.inputs),
+            {**copy.deepcopy(source_run.inputs), **(inputs or {})},
             started_by=source_run.started_by,
             repo_lock=repo_lock,
             allow_nonresumable_conversation=allow_nonresumable,

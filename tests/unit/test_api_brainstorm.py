@@ -348,19 +348,27 @@ def test_openapi_lists_brainstorm_routes(client: TestClient) -> None:
     )
 
 
-def test_reset_starts_clean_brainstorm_and_keeps_previous_runs(
+def test_reset_clears_brainstorm_without_starting_a_run(
     client: TestClient,
     repo: str,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     previous_id = ok(client.post(f"/repos/{repo}/brainstorm", json={}), 202)["run_id"]
     wait_turn(client, previous_id, 1)
+    old_message = "pre-reset conversation marker"
+    ok(
+        client.post(
+            f"/repos/{repo}/brainstorm/messages",
+            json={"message": old_message, "by": "Rui"},
+        ),
+        202,
+    )
+    wait_turn(client, previous_id, 2)
     home = client.app.state.server.home  # type: ignore[attr-defined]
     working = home.worktrees / repo / "clarity" / design.DESIGN_FILE
     assert working.exists() and not design.is_approved(working)
     ok(client.post(f"/runs/{previous_id}/abort"))
     wait(client, previous_id, "aborted")
-    home = client.app.state.server.home  # type: ignore[attr-defined]
 
     reset_results: list[tuple[bool, bool]] = []
     reset = design.reset_working_summary
@@ -371,20 +379,50 @@ def test_reset_starts_clean_brainstorm_and_keeps_previous_runs(
         return result
 
     monkeypatch.setattr(design, "reset_working_summary", observe_reset)
-    brief = ok(client.post(f"/repos/{repo}/brainstorm/reset", json={"then_clarity": True}), 202)
-    assert brief["workflow_id"] == "brainstorm" and brief["run_id"] != previous_id
-    inputs = ok(client.get(f"/runs/{brief['run_id']}"))["inputs"]
-    assert inputs["opening"] == inputs["sources"] == ""
-    assert inputs["then_clarity"] is True
+    body = ok(client.post(f"/repos/{repo}/brainstorm/reset", json={"then_clarity": True}), 202)
+    assert body == {"run_id": None, "reset_from": previous_id}
+    # nothing runs until the person starts the next brainstorm
+    status = ok(client.get(f"/repos/{repo}/brainstorm"))
+    assert status["active_run"] is None
+    assert status["cleared"] is True
+    assert ok(client.get(f"/repos/{repo}/brainstorm/messages")) == []
     assert reset_results == [(True, False)]
     assert (home.run_dir(previous_id) / "working-summary.json").is_file()
 
     db = client.app.state.server.db  # type: ignore[attr-defined]
+    runs = store.select(db, Run, "workflow_id = ?", ("brainstorm",))
+    assert [r.id for r in runs] == [previous_id]
     assert store.get(db, Run, previous_id).status is RunStatus.ABORTED  # type: ignore[union-attr]
     from compose.access import audit
 
     rows = audit.query(db, repo_ids=None, action="reset_brainstorm")
-    assert len(rows) == 1 and rows[0].run_id == brief["run_id"]
+    assert len(rows) == 1 and rows[0].run_id == previous_id
+
+    # the next start is the person's: a fresh brainstorm with their opening message
+    started = ok(
+        client.post(
+            f"/repos/{repo}/brainstorm",
+            json={"message": "A word counter", "then_clarity": True},
+        ),
+        202,
+    )
+    assert started["run_id"] != previous_id
+    inputs = ok(client.get(f"/runs/{started['run_id']}"))["inputs"]
+    assert (inputs["opening"], inputs["then_clarity"]) == ("A word counter", True)
+    wait_turn(client, started["run_id"], 1)
+    assert ok(client.get(f"/repos/{repo}/brainstorm"))["cleared"] is False
+    texts = [m["text"] for m in ok(client.get(f"/repos/{repo}/brainstorm/messages"))]
+    assert old_message not in texts
+
+
+def test_reset_right_after_abort_waits_for_the_turn_to_return(
+    client: TestClient, repo: str
+) -> None:
+    run_id = ok(client.post(f"/repos/{repo}/brainstorm", json={}), 202)["run_id"]
+    wait_turn(client, run_id, 1)
+    ok(client.post(f"/runs/{run_id}/abort"))
+    # no wait for the aborted task to return: the reset itself must not be refused
+    assert client.post(f"/repos/{repo}/brainstorm/reset", json={}).status_code == 202
 
 
 def test_reset_refuses_active_foundation_without_touching_summary(
@@ -402,60 +440,6 @@ def test_reset_refuses_active_foundation_without_touching_summary(
     assert working.read_bytes() == before
 
 
-def test_reset_reserves_foundation_lock_before_deleting_summary(
-    client: TestClient,
-    repo: str,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    from compose.runner.errors import RunError
-    from compose.runner.runner import Runner
-
-    previous_id = ok(client.post(f"/repos/{repo}/brainstorm", json={}), 202)["run_id"]
-    wait_turn(client, previous_id, 1)
-    home = client.app.state.server.home  # type: ignore[attr-defined]
-    working = home.worktrees / repo / "clarity" / design.DESIGN_FILE
-    assert working.exists() and not design.is_approved(working)
-    ok(client.post(f"/runs/{previous_id}/abort"))
-    wait(client, previous_id, "aborted")
-
-    original = Runner.create_run
-    competitor_blocked: list[bool] = []
-    raced = False
-
-    def race_create_run(
-        runner: Runner,
-        target: Repo,
-        workflow: Any,
-        inputs: dict[str, Any] | None = None,
-        **kwargs: Any,
-    ) -> Run:
-        nonlocal raced
-        if not raced and workflow == "brainstorm" and (inputs or {}).get("opening") == "":
-            raced = True
-            try:
-                contender = original(
-                    runner, target, workflow, {**(inputs or {}), "opening": "concurrent"}
-                )
-            except RunError:
-                competitor_blocked.append(True)
-            else:
-                competing_lock = locks.acquire(
-                    runner.db, locks.repo_lock_key(target.id), run_id=contender.id
-                )
-                try:
-                    return original(runner, target, workflow, inputs, **kwargs)
-                finally:
-                    competing_lock.release()
-        return original(runner, target, workflow, inputs, **kwargs)
-
-    monkeypatch.setattr(Runner, "create_run", race_create_run)
-    reset = client.post(f"/repos/{repo}/brainstorm/reset", json={})
-
-    assert reset.status_code == 202
-    assert competitor_blocked == [True]
-    assert not working.exists()
-
-
 def test_restore_branches_from_selected_run_and_exposes_lineage(
     client: TestClient, repo: str
 ) -> None:
@@ -471,9 +455,7 @@ def test_restore_branches_from_selected_run_and_exposes_lineage(
     wait(client, source_id, "completed")
     server = client.app.state.server  # type: ignore[attr-defined]
     source = store.get(server.db, Run, source_id)
-    assert source is not None
-    source.inputs["then_clarity"] = True
-    store.update(server.db, source)
+    assert source is not None and source.inputs["then_clarity"] is False
 
     first = ok(
         client.post(f"/repos/{repo}/brainstorm/restore", json={"run_id": source_id}),

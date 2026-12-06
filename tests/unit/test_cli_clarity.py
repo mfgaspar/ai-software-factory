@@ -160,6 +160,8 @@ def test_status_reports_the_brainstorm(
         "active_run": None,
         "turn": None,
         "then_clarity": False,
+        "automatic_handoff": None,
+        "cleared": False,
     }
     assert "Brainstorm: none" in cli("clarity", "status").output
     commit_summary(repo, recorded=True)

@@ -190,7 +190,7 @@ export const DOC_TOPICS: DocumentationTopic[] = [
         </Section>
         <Section title="Review or update Fidelity Foundation">
           <p>
-            From a project dashboard, choose Brainstorm again to open the Fidelity Foundation
+            From a project dashboard, choose Brainstorm to open the Fidelity Foundation
             workspace. Brainstorm and Clarity share one conversation; Run history remains separate.
             The document rail shows Clarity documents only, grouped into Published and Working
             files. Published documents reflect the default branch; Working documents can contain

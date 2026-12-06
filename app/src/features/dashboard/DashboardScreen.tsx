@@ -121,7 +121,7 @@ export function DashboardScreen() {
                 <Button asChild variant="secondary">
                   <Link to={projectPath(repo, 'foundation') + range.search}>
                     <LightningBoltIcon aria-hidden />
-                    Brainstorm again
+                    Brainstorm
                   </Link>
                 </Button>
                 <Button asChild variant="primary">

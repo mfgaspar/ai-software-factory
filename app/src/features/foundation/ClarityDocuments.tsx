@@ -1,3 +1,5 @@
+import * as Collapsible from '@radix-ui/react-collapsible'
+import { ChevronDownIcon } from '@radix-ui/react-icons'
 import { useState } from 'react'
 import { errorMessage } from '@/api/client'
 import { useFoundationDocumentContent, useFoundationDocuments } from '@/api/queries'
@@ -44,7 +46,7 @@ export function ClarityDocuments({ repo }: { repo: string }) {
       <Panel
         title="Fidelity documents"
         aria-label="Fidelity documents"
-        className="flex min-w-0 max-h-[360px] flex-col xl:max-h-none desk:min-h-0"
+        className="flex min-w-0 max-h-[360px] flex-col xl:flex-1 xl:max-h-none desk:min-h-0"
         bodyClassName="min-h-0 flex-1 overflow-y-auto p-0"
         actions={documents.data ? (
           <span className="font-mono text-xs text-muted tabular-nums">{allDocuments.length}</span>
@@ -67,42 +69,50 @@ export function ClarityDocuments({ repo }: { repo: string }) {
             const rows = allDocuments.filter((document) => document.state === state)
             if (!rows.length) return null
             return (
-              <section key={state} aria-label={`${label} Fidelity documents`}>
-                <h3 className="bg-paper px-4 py-1.5 font-mono text-caption font-semibold tracking-wider text-muted uppercase">
+              <Collapsible.Root key={state} defaultOpen={state === 'published'}>
+                <Collapsible.Trigger
+                  aria-label={`Toggle ${label} Fidelity documents`}
+                  className="group flex w-full items-center justify-between gap-2 bg-paper px-4 py-1.5 text-left font-mono text-caption font-semibold tracking-wider text-muted uppercase hover:bg-paper-2 focus-visible:bg-paper-2"
+                >
                   {label}
-                </h3>
-                <ul>
-                  {rows.map((document) => (
-                    <li key={`${document.state}:${document.path}`} className="border-b border-line last:border-b-0">
-                      <button
-                        type="button"
-                        aria-label={document.path}
-                        title={document.path}
-                        onClick={() => selectDocument({ state: document.state, path: document.path })}
-                        className={cn(
-                          'flex w-full items-center gap-2 px-4 py-2 text-left transition-tone hover:bg-paper focus-visible:bg-paper',
-                          selected?.state === document.state && selected.path === document.path && 'bg-paper',
-                        )}
-                      >
-                        <span className="flex min-w-0 flex-1 flex-col">
-                          <span className="truncate font-mono text-xs text-ink">
-                            {document.path.split('/').pop()}
-                          </span>
-                          {document.path.includes('/') && (
-                            <span className="truncate font-mono text-caption text-muted">
-                              {document.path.slice(0, document.path.lastIndexOf('/'))}
+                  <ChevronDownIcon aria-hidden="true" className="shrink-0 transition-transform group-data-[state=open]:rotate-180" />
+                </Collapsible.Trigger>
+                <Collapsible.Content asChild>
+                  <section aria-label={`${label} Fidelity documents`}>
+                    <ul>
+                      {rows.map((document) => (
+                        <li key={`${document.state}:${document.path}`} className="border-b border-line last:border-b-0">
+                          <button
+                            type="button"
+                            aria-label={document.path}
+                            title={document.path}
+                            onClick={() => selectDocument({ state: document.state, path: document.path })}
+                            className={cn(
+                              'flex w-full items-center gap-2 px-4 py-2 text-left transition-tone hover:bg-paper focus-visible:bg-paper',
+                              selected?.state === document.state && selected.path === document.path && 'bg-paper',
+                            )}
+                          >
+                            <span className="flex min-w-0 flex-1 flex-col">
+                              <span className="truncate font-mono text-xs text-ink">
+                                {document.path.split('/').pop()}
+                              </span>
+                              {document.path.includes('/') && (
+                                <span className="truncate font-mono text-caption text-muted">
+                                  {document.path.slice(0, document.path.lastIndexOf('/'))}
+                                </span>
+                              )}
                             </span>
-                          )}
-                        </span>
-                        <Badge variant={document.variant}>{document.label}</Badge>
-                        <span className="shrink-0 font-mono text-caption text-muted tabular-nums">
-                          {formatSize(document.size)}
-                        </span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </section>
+                            <Badge variant={document.variant}>{document.label}</Badge>
+                            <span className="shrink-0 font-mono text-caption text-muted tabular-nums">
+                              {formatSize(document.size)}
+                            </span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                </Collapsible.Content>
+              </Collapsible.Root>
             )
           })
         )}
@@ -134,7 +144,7 @@ export function ClarityDocuments({ repo }: { repo: string }) {
               >
                 <TabsList aria-label="Document view" className="mx-5 mt-4 self-start">
                   <TabsTrigger value="markdown">Markdown</TabsTrigger>
-                  <TabsTrigger value="code">Code</TabsTrigger>
+                  <TabsTrigger value="code">Raw Content</TabsTrigger>
                 </TabsList>
                 <TabsContent value="markdown" className="min-h-0 flex-1 overflow-auto p-5">
                   {content.data.text === '' ? (
@@ -144,7 +154,7 @@ export function ClarityDocuments({ repo }: { repo: string }) {
                   )}
                 </TabsContent>
                 <TabsContent value="code" className="min-h-0 flex-1 overflow-auto bg-canvas p-5">
-                  <pre aria-label="Document source" className="whitespace-pre-wrap break-words font-mono text-xs">
+                  <pre aria-label="Document source" className="whitespace-pre-wrap break-words font-mono text-xs text-term-text">
                     {content.data.text || 'This document is empty.'}
                   </pre>
                 </TabsContent>

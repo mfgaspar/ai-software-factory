@@ -51,7 +51,8 @@ it('shows_fidelity_names_in_document_rail', async () => {
 
   const rail = await screen.findByRole('region', { name: 'Fidelity documents' })
   expect(await within(rail).findByRole('region', { name: 'Published Fidelity documents' })).toBeInTheDocument()
-  expect(await within(rail).findByRole('region', { name: 'Working Fidelity documents' })).toBeInTheDocument()
+  expect(within(rail).getByRole('button', { name: 'Toggle Working Fidelity documents' })).toHaveAttribute('aria-expanded', 'false')
+  expect(within(rail).queryByRole('region', { name: 'Working Fidelity documents' })).not.toBeInTheDocument()
 })
 
 it('shows_published_and_working_clarity_docs_together_without_tabs', async () => {
@@ -60,6 +61,7 @@ it('shows_published_and_working_clarity_docs_together_without_tabs', async () =>
   renderRail()
 
   const rail = await screen.findByRole('region', { name: 'Fidelity documents' })
+  await user.click(await within(rail).findByRole('button', { name: 'Toggle Working Fidelity documents' }))
   const working = await within(rail).findByRole('button', { name: 'idea.md' })
   const published = within(rail).getByRole('button', { name: 'goal/rules.md' })
   expect(working).toBeVisible()
@@ -87,9 +89,11 @@ it('excludes_attachments_and_project_documents', async () => {
       return HttpResponse.json({ documents: [{ path: 'README.md', size: 10 }] })
     }),
   )
+  const user = userEvent.setup()
   renderRail()
 
   const rail = await screen.findByRole('region', { name: 'Fidelity documents' })
+  await user.click(await within(rail).findByRole('button', { name: 'Toggle Working Fidelity documents' }))
   await waitFor(() => expect(within(rail).getByRole('button', { name: 'idea.md' })).toBeVisible())
   expect(within(rail).queryByRole('button', { name: 'attachments/source.md' })).not.toBeInTheDocument()
   expect(within(rail).queryByText('README.md')).not.toBeInTheDocument()
@@ -111,13 +115,41 @@ it('switches_between_read_only_markdown_and_code', async () => {
   renderRail()
 
   const rail = await screen.findByRole('region', { name: 'Fidelity documents' })
+  await user.click(await within(rail).findByRole('button', { name: 'Toggle Working Fidelity documents' }))
   await user.click(await within(rail).findByRole('button', { name: 'idea.md' }))
   expect(await screen.findByRole('heading', { name: 'Working café' })).toBeVisible()
   expect(contentRequests).toEqual(['working:idea.md'])
   expect(screen.getByRole('tab', { name: 'Markdown' })).toHaveAttribute('aria-selected', 'true')
 
-  await user.click(screen.getByRole('tab', { name: 'Code' }))
+  await user.click(screen.getByRole('tab', { name: 'Raw Content' }))
   expect(screen.getByText('# Working café')).toBeVisible()
   expect(screen.queryByRole('heading', { name: 'Working café' })).not.toBeInTheDocument()
   expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
+  expect(screen.getByLabelText('Document source')).toHaveClass('text-term-text')
+})
+
+it('toggles_published_and_working_document_groups_independently', async () => {
+  serveDocuments()
+  const user = userEvent.setup()
+  renderRail()
+
+  const rail = await screen.findByRole('region', { name: 'Fidelity documents' })
+  await within(rail).findByRole('button', { name: 'goal/rules.md' })
+  const publishedToggle = within(rail).getByRole('button', { name: 'Toggle Published Fidelity documents' })
+  const workingToggle = within(rail).getByRole('button', { name: 'Toggle Working Fidelity documents' })
+  expect(publishedToggle).toHaveAttribute('aria-expanded', 'true')
+  expect(workingToggle).toHaveAttribute('aria-expanded', 'false')
+  expect(within(rail).getByRole('button', { name: 'goal/rules.md' })).toBeVisible()
+  expect(within(rail).queryByRole('button', { name: 'idea.md' })).not.toBeInTheDocument()
+
+  await user.click(workingToggle)
+  expect(workingToggle).toHaveAttribute('aria-expanded', 'true')
+  expect(within(rail).getByRole('button', { name: 'idea.md' })).toBeVisible()
+  expect(publishedToggle).toHaveAttribute('aria-expanded', 'true')
+
+  await user.click(publishedToggle)
+  expect(publishedToggle).toHaveAttribute('aria-expanded', 'false')
+  expect(within(rail).queryByRole('button', { name: 'goal/rules.md' })).not.toBeInTheDocument()
+  expect(workingToggle).toHaveAttribute('aria-expanded', 'true')
+  expect(within(rail).getByRole('button', { name: 'idea.md' })).toBeVisible()
 })

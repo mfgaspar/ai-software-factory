@@ -371,6 +371,18 @@
             "title": "Priority",
             "type": "string"
           },
+          "queued": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Join the queue; defaults to true for auto items.",
+            "title": "Queued"
+          },
           "spec": {
             "description": "What to build, or the bug report.",
             "title": "Spec",
@@ -502,7 +514,7 @@
         "properties": {
           "then_clarity": {
             "default": false,
-            "description": "Start clarity after the new brainstorm summary is approved.",
+            "description": "Ignored: a reset starts no run. Kept so older clients are not refused; pass then_clarity when starting the next brainstorm instead.",
             "title": "Then Clarity",
             "type": "boolean"
           }
@@ -1691,7 +1703,7 @@
     },
     "/repos/{repo}/brainstorm": {
       "get": {
-        "description": "The design summary, the brainstorm in progress (and its turn) and whether clarity\naccounts for the summary. No model call.",
+        "description": "The design summary, the brainstorm in progress (and its turn) and whether clarity\naccounts for the summary. A refused approved-summary Clarity handoff includes its\nreason and mode for a client retry. No model call.",
         "operationId": "brainstorm_status_repos__repo__brainstorm_get",
         "parameters": [
           {
@@ -1960,7 +1972,7 @@
     },
     "/repos/{repo}/brainstorm/reset": {
       "post": {
-        "description": "Remove an unapproved working summary and start a fresh brainstorm. Member;\n409 while another foundation run holds the repo lock.",
+        "description": "Clear the brainstorm: archive and remove an unapproved working summary, so the\nconversation starts over. No run is started: the next POST /repos/{repo}/brainstorm\nstarts the fresh brainstorm, with the person's own opening message. Member; 409\nwhile another foundation run holds the repo lock.",
         "operationId": "reset_brainstorm_repos__repo__brainstorm_reset_post",
         "parameters": [
           {
@@ -2440,7 +2452,7 @@
     },
     "/repos/{repo}/clarity/questions": {
       "get": {
-        "description": "The repo's pending questions, in the order they're asked.",
+        "description": "The repo's questions, pending only unless answered history is requested.",
         "operationId": "clarity_questions_repos__repo__clarity_questions_get",
         "parameters": [
           {
@@ -2450,6 +2462,16 @@
             "schema": {
               "title": "Repo",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "include_answered",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Include Answered",
+              "type": "boolean"
             }
           },
           {
@@ -3053,6 +3075,148 @@
         ]
       }
     },
+    "/repos/{repo}/foundation/documents": {
+      "get": {
+        "operationId": "document_metadata_repos__repo__foundation_documents_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "repo",
+            "required": true,
+            "schema": {
+              "title": "Repo",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Document Metadata Repos  Repo  Foundation Documents Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Document Metadata",
+        "tags": [
+          "foundation"
+        ]
+      }
+    },
+    "/repos/{repo}/foundation/documents/content": {
+      "get": {
+        "operationId": "document_content_repos__repo__foundation_documents_content_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "repo",
+            "required": true,
+            "schema": {
+              "title": "Repo",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "state",
+            "required": true,
+            "schema": {
+              "enum": [
+                "working",
+                "published"
+              ],
+              "title": "State",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "path",
+            "required": true,
+            "schema": {
+              "title": "Path",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Document Content Repos  Repo  Foundation Documents Content Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Document Content",
+        "tags": [
+          "foundation"
+        ]
+      }
+    },
     "/repos/{repo}/foundation/runs": {
       "get": {
         "operationId": "history_repos__repo__foundation_runs_get",
@@ -3643,6 +3807,7 @@
                 {
                   "enum": [
                     "pending",
+                    "queued",
                     "started",
                     "stopped",
                     "needs_attention",
@@ -4186,6 +4351,76 @@
         ]
       }
     },
+    "/repos/{repo}/work-items/{item}/archive": {
+      "post": {
+        "description": "Hide a pending or stopped item without changing its underlying status.",
+        "operationId": "archive_item_repos__repo__work_items__item__archive_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "repo",
+            "required": true,
+            "schema": {
+              "title": "Repo",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "item",
+            "required": true,
+            "schema": {
+              "title": "Item",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Archive Item Repos  Repo  Work Items  Item  Archive Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Archive Item",
+        "tags": [
+          "work items"
+        ]
+      }
+    },
     "/repos/{repo}/work-items/{item}/files": {
       "get": {
         "description": "The files the item changed: its branch against where it left the default branch,\nfrom its worktree while it has one (uncommitted edits and new files included).",
@@ -4486,6 +4721,76 @@
         ]
       }
     },
+    "/repos/{repo}/work-items/{item}/remove-from-queue": {
+      "post": {
+        "description": "Take a queued, unstarted item out of the queue without deleting it.",
+        "operationId": "remove_from_queue_repos__repo__work_items__item__remove_from_queue_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "repo",
+            "required": true,
+            "schema": {
+              "title": "Repo",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "item",
+            "required": true,
+            "schema": {
+              "title": "Item",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Remove From Queue Repos  Repo  Work Items  Item  Remove From Queue Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Remove From Queue",
+        "tags": [
+          "work items"
+        ]
+      }
+    },
     "/repos/{repo}/work-items/{item}/resume": {
       "post": {
         "description": "Continue a run a person paused.",
@@ -4691,6 +4996,76 @@
           }
         },
         "summary": "Start Item",
+        "tags": [
+          "work items"
+        ]
+      }
+    },
+    "/repos/{repo}/work-items/{item}/unarchive": {
+      "post": {
+        "description": "Return an archived item to its original workflow state.",
+        "operationId": "unarchive_item_repos__repo__work_items__item__unarchive_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "repo",
+            "required": true,
+            "schema": {
+              "title": "Repo",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "item",
+            "required": true,
+            "schema": {
+              "title": "Item",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Unarchive Item Repos  Repo  Work Items  Item  Unarchive Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Unarchive Item",
         "tags": [
           "work items"
         ]

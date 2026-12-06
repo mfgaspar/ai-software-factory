@@ -14,9 +14,12 @@ function optionsOf(question: ClarityQuestion): string[] {
 export function ClarityQuestionGroup({
   repo,
   onSelectFreeTextQuestion,
+  showAnswered = true,
 }: {
   repo: string
   onSelectFreeTextQuestion: (question: ClarityQuestion | null) => void
+  /** List the answered questions too (off for a brainstorm cleared by a reset). */
+  showAnswered?: boolean
 }) {
   const { can, me } = useCan()
   const query = useClarityQuestions(repo, { includeAnswered: true })
@@ -25,7 +28,9 @@ export function ClarityQuestionGroup({
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const questions = query.data ?? []
   const pending = questions.filter((question) => !question.obsolete && question.answer == null)
-  const answered = questions.filter((question) => !question.obsolete && question.answer != null)
+  const answered = showAnswered
+    ? questions.filter((question) => !question.obsolete && question.answer != null)
+    : []
   const selected = pending.find((question) => question.id === selectedId && question.free_text) ?? null
   const work = can('work', repo)
 

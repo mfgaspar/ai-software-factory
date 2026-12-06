@@ -246,6 +246,8 @@ describe('Clarity gate', () => {
     renderApp(null, { route: `/new-project?repo=${REPO}` })
     const cont = await screen.findByRole('button', { name: /Continue to Backlog Sync/ })
     expect(cont).toBeDisabled()
+    // Validate and merge starts collapsed
+    await user.click(await screen.findByRole('button', { name: 'Fidelity Foundation actions' }))
     await user.click(await screen.findByRole('button', { name: 'Merge' }))
     await waitFor(() => expect(screen.getByRole('button', { name: /Continue to Backlog Sync/ })).toBeEnabled())
   })
@@ -264,6 +266,8 @@ describe('Clarity gate', () => {
     )
     const user = userEvent.setup()
     renderApp(null, { route: `/new-project?repo=${REPO}` })
+    // Validate and merge starts collapsed
+    await user.click(await screen.findByRole('button', { name: 'Fidelity Foundation actions' }))
     await user.click(await screen.findByRole('button', { name: 'Merge' }))
     expect(await screen.findByText(/Merge pending: uncommitted changes under \.clarity\//)).toBeInTheDocument()
   })
