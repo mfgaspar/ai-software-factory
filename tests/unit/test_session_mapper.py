@@ -220,6 +220,12 @@ def test_activity_label() -> None:
     assert activity_label(step) == "Validating foundation documents"
     assert activity_label({**step, "step_id": "apply.answers"}) == "Working on apply answers"
     assert activity_label({**step, "quiet": True}) is None
+    # a loop around the conversation step would repeat "Discussing the design"
+    assert activity_label({**step, "step_id": "conversation", "step_type": "do-while"}) is None
+    assert (
+        activity_label({**step, "step_id": "talk", "step_type": "conversation"})
+        == "Discussing the design"
+    )
     assert activity_label({"type": "step_started"}) is None
 
     def tool(name: str, **args: Any) -> dict[str, Any]:

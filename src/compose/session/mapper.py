@@ -69,11 +69,17 @@ def _first(args: dict[str, Any], keys: tuple[str, ...]) -> str:
     return next((str(args[k]) for k in keys if args.get(k)), "")
 
 
+# Steps that only hold other steps: their children are the activity, so they would repeat it.
+_CONTAINER_STEPS = frozenset({"do-while", "while", "if", "switch", "fan-out", "workflow"})
+
+
 def activity_label(event: dict[str, Any]) -> str | None:
     """A person-readable label for a run event, or None when it is noise."""
     kind = event.get("type")
     if kind == "step_started":
-        return None if event.get("quiet") else step_label(event.get("step_id"))
+        if event.get("quiet") or event.get("step_type") in _CONTAINER_STEPS:
+            return None
+        return step_label(event.get("step_id"))
     if kind == "engine_event":
         inner = event.get("event") or {}
         if inner.get("kind") != "tool_call":
