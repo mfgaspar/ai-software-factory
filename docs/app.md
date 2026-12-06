@@ -16,24 +16,41 @@ One React codebase in `app/` builds as a **web app** (static files) and runs ins
 | Projects | `/` | the server's projects; a full-width overview above the project cards summarizes projects, action needed, running and completed work, and test failures for the selected date range, alongside a horizontal Features/Bugs activity heatmap with bucket counts (daily squares through 14 days, weekly totals through 84 days, then up to 7 longer-range periods; it does not show Git commits); each project card has its own **For you**, expanded by default to compact rows (the item, what to do, how long it has waited, Show me and the action), then how many are not started yet or waiting on others; spend remains on each project card; a **+** button opens that project's New work item screen |
 | New project | `/new-project`, then `/p/:repo/setup` | register a repo; Clarity (brainstorm chat, clarity documents, questions, verdict, merge); then the backlog sync and repo configuration |
 | Dashboard | `/p/:repo` | Independent status toggles (All selects active statuses; Completed and Archived are off initially), the queue with per-status actions (Start, Pause, Review Plan, Answer, Retry, Resume, Relaunch, View), Archive/Unarchive for Pending or Stopped items, and per-row Guide me tours where available, an Action needed filter with a count, search, date range and spend |
-| Foundation | `/p/:repo/foundation` | open from the project dashboard with **Brainstorm**: the Brainstorm conversation, Fidelity Foundation documents, and past Brainstorm conversations and Clarity run details |
+| Brainstorm | `/p/:repo/foundation` | open from the project dashboard with **Brainstorm**: the project's foundation session (one shared conversation from Brainstorm to Fidelity Review), the Fidelity Foundation documents, and run details |
 | New work item | `/p/:repo/new` | create a feature or bug, or import from the backlog |
 | Work item | `/p/:repo/items/:key` | stepper, streaming step log, gate review, traceability JSON, the branch diff and files changed by the selected step (click one to read its current content), the item's audit; scores once completed |
 | Workflows | `/workflows` | the server's workflows, shared by every project (Config → Workflows): a read-only viewer, Visual, Split and YAML. A project picks which one its features and bugs run in its settings |
 | Audit | `/audit` | who did what: filters, paging, CSV export; every project is in the filter, and where you aren't Superuser it shows only your own entries |
 | Settings | `/settings`, `/p/:repo/settings` | server capacity; project members, roles and settings (test command, tools, engine, the feature and bug workflows) |
 
-Foundation is read-only. It shows Brainstorm and Clarity runs from the CLI, Desktop, and
-Web when they share the same Compose store. Working documents can be newer than the
-published foundation on the default branch. Start or change the foundation through the
-existing setup flow or CLI.
+The Brainstorm page is one continuous **foundation session** per project, the same thread for
+every member (see [The foundation session](clarity.md#the-foundation-session)). The header
+shows the project, the chapter (Brainstorm or Fidelity Review), and the state (Compose is
+working, Waiting for you, Done, Failed), with **Stop**, **New session** and **History**.
+
+- **The message box is always open.** A message sent while Compose works is queued, labelled
+  with who sent it ("N queued"), and delivered together when it is free; the sender can cancel
+  it, or **Send now** after a Stop.
+- **Question cards** (single choice, multiple choice or text, the recommended option marked,
+  **Other...**) are answered in place by any member; answering is the reply.
+- **Activity** appears as folded steps in Brainstorm (what Compose read or looked up) and as a
+  live checklist while Fidelity Review runs.
+- **The handoff card**, **Ready for Fidelity Review?**, shows the reviewed summary with
+  **Keep talking** and **Start Fidelity Review**. Any member may click; the click is the
+  approval.
+- **Fidelity Review** documents are highlighted in the Documents rail while it runs
+  (**Updating...**, then **Changed** or **Added**); open one to see what changed against the
+  published version. A closing card lists what it produced and the next step, and a failed run
+  offers **Retry**.
+- **History** lists archived sessions (including earlier brainstorms, migrated); open one
+  to read it, or restore it as the active session. **Run history** keeps the individual run
+  details.
 
 ### Foundation workspace navigation
 
 Open **Brainstorm** from a project's dashboard to reach its Foundation page. The
-**Fidelity Foundation** tab shows the Brainstorm conversation beside the Documents rail on
-wide desktop screens; choose **Run history** to inspect past Brainstorm conversations and
-Clarity run details. Select a document to read it as Markdown or Raw Content.
+**Fidelity Foundation** tab shows the session thread beside the Documents rail on
+wide desktop screens; choose **Run history** to inspect run details. Select a document to read it as Markdown or Raw Content.
 
 The Documents rail groups files under **Published** and **Working**. Published starts
 expanded, Working starts collapsed, and each group can be collapsed independently. On wide

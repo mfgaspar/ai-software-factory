@@ -51,8 +51,49 @@ The conversation is the `/clarity-brainstorm` skill, adapted from the `brainstor
 [obra/superpowers](https://github.com/obra/superpowers) (MIT). It reads the repo and the
 sources first, asks one question per message, plays back each part it understood, lays out
 two or three approaches for the person to pick from, has a fresh reader check the summary for
-what a clarity author would have to guess, and asks for approval. It writes nothing but the
+what a clarity author would have to guess, and hands it over for the person's decision. It writes nothing but the
 summary: no code, no scaffolding, no other clarity document.
+
+### The foundation session
+
+The app and the HTTP API run the brainstorm inside one continuous **foundation session** per
+project (`src/compose/session/`, routes in [HTTP API](api.md#session)), shared by every
+member. Brainstorm and Fidelity Review are chapters of it, and the thread keeps every message,
+question, step and decision in order. The CLI `compose brainstorm` keeps working, and its runs
+post into the same thread.
+
+- **Structured blocks.** Each turn the brainstorm agent may end with at most one fenced block
+  the server parses out of its reply: ` ```compose-question ` (YAML: `select` of `single`,
+  `multiple` or `text`, `prompt`, `details`, `options`, `recommended`, `allow_other`) becomes a
+  question card; ` ```compose-handoff ` (empty) proposes the handoff. The prose before the
+  block is the reply. A malformed block stays prose and is logged, never lost. The agent no
+  longer asks "do you approve?".
+- **The reviewer.** A handoff proposal first starts a second role, the reviewer
+  (`clarity-brainstorm-review`), as a step of the `brainstorm` workflow. It checks the summary
+  for gaps, vague or contradictory items, missing non-goals and anti-goals and the format,
+  and, in an existing project, for contradictions with the published documents. It fixes what it
+  can itself, and the thread lists each check and fix under "Reviewing the design". A point
+  only the person can settle goes back to the Brainstorm as a question card.
+- **The handoff card.** When the reviewer is satisfied compose runs the format check and posts
+  **Ready for Fidelity Review?** with a read-only recap. **Keep talking** continues the
+  Brainstorm; **Start Fidelity Review** records the approval and starts the clarity run
+  (`mixed` mode), credited to whoever clicked. Any project member may decide it; the click is
+  the approval, and no message ever decides it by itself.
+- **Consolidation.** With published documents from an earlier chapter, Brainstorm starts from
+  them and the summary, and Fidelity Review consolidates: it compares the approved design with
+  the published documents, finds gaps, overlaps and conflicts, asks where it must, and updates
+  only what changes. A project with no published documents is a new project, and Fidelity Review
+  drafts every document.
+- **While Fidelity Review runs**, its steps appear as a live checklist, its clarifying
+  questions as the same cards (an `approval` card still needs its approver), and the documents
+  it is changing are marked **Updating...** then **Changed** or **Added**, with a diff against
+  the published version. A message while it runs or is paused goes to Fidelity Review; it must
+  finish before a new Brainstorm chapter starts. When it finishes, a closing card lists the
+  documents it produced and the next step; a failure shows **Retry** (the same run).
+- **Messages queue** while Compose is busy and are delivered together as one turn, in arrival
+  order. **Stop** pauses and never discards.
+- **History.** **New session** archives the thread (readable under History, restorable);
+  earlier brainstorm runs were migrated into one archived session per project.
 
 ### How a brainstorm runs
 
@@ -71,15 +112,19 @@ of up to 500 turns, followed by `commit`:
   `waiting: {step_id: "talk", kind: "message", turn, reply}`, where `turn` is the last turn
   that finished and `reply` its last message. `compose status <run>` shows
   `Waiting for your message (turn n): compose brainstorm say "…"`.
-- **Approval.** When the person approves the summary in the conversation, the skill sets
-  `status: approved` in its front matter. Turn 1 never counts as approved: no person has
-  spoken yet. The `check` step then checks the file (no model involved): the front matter,
-  the IDs, and that no ID of the approved revision has gone. When it's clean, compose records
-  the approval itself (`approved_by`, who sent the approving message, `approved_at` and
-  `revision`) and the run commits the summary on the clarity branch and completes.
+- **Review and handoff.** When the agent judges the understanding is enough it ends its turn
+  with a `compose-handoff` block instead of a question. compose then runs the **reviewer**
+  (the `clarity-brainstorm-review` skill, see [The foundation session](#the-foundation-session))
+  on the summary, and only when it is satisfied shows the handoff card. The person's decision
+  on the card is the approval: **Start Fidelity Review** (CLI: `compose brainstorm handoff
+  start`) or **Keep talking**. The skill never sets `status: approved`. Turn 1 never counts as
+  approved: no person has spoken yet. The `check` step then checks the file (no model
+  involved): the front matter, the IDs, and that no ID of the approved revision has gone. When
+  it's clean, compose records the approval itself (`approved_by`, who clicked, `approved_at`
+  and `revision`) and the run commits the summary on the clarity branch and completes.
 - **Fix turns.** When the check finds problems in an approved summary, compose sends them to
   the engine as the next turn, with no person (`by: compose`): "Fix only the format of the
-  design summary; change no item's meaning", followed by the problems. The person's approval
+  design summary; change no item's meaning", followed by the problems. The person's decision
   stands. After 3 fix turns that leave problems, the run fails with them and the working file
   is set back to `draft`; resuming it gets 3 more.
 - **Out of turns.** A conversation that reaches 500 turns without a recorded approval fails

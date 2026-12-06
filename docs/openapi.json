@@ -285,6 +285,25 @@
         "title": "HTTPValidationError",
         "type": "object"
       },
+      "HandoffDecision": {
+        "additionalProperties": false,
+        "properties": {
+          "choice": {
+            "description": "start: approve the design summary and start Fidelity Review; keep_talking: go on with the Brainstorm.",
+            "enum": [
+              "start",
+              "keep_talking"
+            ],
+            "title": "Choice",
+            "type": "string"
+          }
+        },
+        "required": [
+          "choice"
+        ],
+        "title": "HandoffDecision",
+        "type": "object"
+      },
       "Import": {
         "properties": {
           "provider": {
@@ -438,6 +457,33 @@
         "title": "NewWorkItem",
         "type": "object"
       },
+      "QuestionAnswer": {
+        "additionalProperties": false,
+        "properties": {
+          "other": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Their own words.",
+            "title": "Other"
+          },
+          "values": {
+            "description": "The chosen options.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Values",
+            "type": "array"
+          }
+        },
+        "title": "QuestionAnswer",
+        "type": "object"
+      },
       "RepoSettingsBody": {
         "properties": {
           "allowed_tools": {
@@ -514,7 +560,7 @@
         "properties": {
           "then_clarity": {
             "default": false,
-            "description": "Ignored: a reset starts no run. Kept so older clients are not refused; pass then_clarity when starting the next brainstorm instead.",
+            "description": "Ignored: a reset starts no run. Kept so older clients are not refused; Fidelity Review starts from the session's handoff card.",
             "title": "Then Clarity",
             "type": "boolean"
           }
@@ -586,6 +632,30 @@
         "title": "ServerSettings",
         "type": "object"
       },
+      "SessionMessage": {
+        "additionalProperties": false,
+        "properties": {
+          "attachments": {
+            "description": "Paths of files the reply should read first.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Attachments",
+            "type": "array"
+          },
+          "text": {
+            "description": "What the person says.",
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "SessionMessage",
+        "type": "object"
+      },
       "SetMember": {
         "additionalProperties": false,
         "properties": {
@@ -616,7 +686,7 @@
           },
           "clarity_mode": {
             "default": "mixed",
-            "description": "The mode of that clarity run (mixed or auto).",
+            "description": "Ignored (see then_clarity).",
             "enum": [
               "mixed",
               "auto"
@@ -646,7 +716,7 @@
           },
           "then_clarity": {
             "default": false,
-            "description": "A new brainstorm only: once its design summary is approved (the run completes), the server starts a clarity run, as POST /repos/{repo}/clarity would.",
+            "description": "Ignored: Fidelity Review starts from the session's handoff card. Kept so older clients are not refused.",
             "title": "Then Clarity",
             "type": "boolean"
           }
@@ -1703,6 +1773,7 @@
     },
     "/repos/{repo}/brainstorm": {
       "get": {
+        "deprecated": true,
         "description": "The design summary, the brainstorm in progress (and its turn) and whether clarity\naccounts for the summary. A refused approved-summary Clarity handoff includes its\nreason and mode for a client retry. No model call.",
         "operationId": "brainstorm_status_repos__repo__brainstorm_get",
         "parameters": [
@@ -1762,6 +1833,7 @@
         ]
       },
       "post": {
+        "deprecated": true,
         "description": "Start a brainstorm, or continue the repo's paused or failed one: a failed one\nreruns its failed turn; ``message`` is then the next turn (a new one's opening).\n409 while another foundation run is active.",
         "operationId": "start_brainstorm_repos__repo__brainstorm_post",
         "parameters": [
@@ -1836,6 +1908,7 @@
     },
     "/repos/{repo}/brainstorm/messages": {
       "get": {
+        "deprecated": true,
         "description": "The conversation of the active brainstorm, else the latest one, in the order it\nwas said: ``[{turn, from: person|agent|compose, by?, text, at}]`` (compose: a fix\nturn's request). Replies stream through\n``GET /runs/{run_id}/events?stream=true``.",
         "operationId": "brainstorm_messages_repos__repo__brainstorm_messages_get",
         "parameters": [
@@ -1898,6 +1971,7 @@
         ]
       },
       "post": {
+        "deprecated": true,
         "description": "Send the next message to the brainstorm waiting for one: ``turn`` is the turn it\nstarts. A failed brainstorm reruns its failed turn first, then takes the message.\n409 when no brainstorm is waiting for a message (none, or it is running). A\nmessage from someone without the Tech lead role can't approve the design summary.",
         "operationId": "brainstorm_message_repos__repo__brainstorm_messages_post",
         "parameters": [
@@ -1972,6 +2046,7 @@
     },
     "/repos/{repo}/brainstorm/reset": {
       "post": {
+        "deprecated": true,
         "description": "Clear the brainstorm: archive and remove an unapproved working summary, so the\nconversation starts over. No run is started: the next POST /repos/{repo}/brainstorm\nstarts the fresh brainstorm, with the person's own opening message. Member; 409\nwhile another foundation run holds the repo lock.",
         "operationId": "reset_brainstorm_repos__repo__brainstorm_reset_post",
         "parameters": [
@@ -2046,6 +2121,7 @@
     },
     "/repos/{repo}/brainstorm/restore": {
       "post": {
+        "deprecated": true,
         "description": "Create a linked continuation from a completed or aborted brainstorm.",
         "operationId": "restore_brainstorm_repos__repo__brainstorm_restore_post",
         "parameters": [
@@ -3651,6 +3727,951 @@
         "summary": "Start Run",
         "tags": [
           "runs"
+        ]
+      }
+    },
+    "/repos/{repo}/session": {
+      "get": {
+        "description": "The active session (created on first read): its newest items, or the page before\n``before_seq``, and the header state.",
+        "operationId": "get_session_repos__repo__session_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "repo",
+            "required": true,
+            "schema": {
+              "title": "Repo",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "before_seq",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Before Seq"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Get Session Repos  Repo  Session Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Session",
+        "tags": [
+          "session"
+        ]
+      }
+    },
+    "/repos/{repo}/session/handoff/{item_id}": {
+      "post": {
+        "description": "Decide the handoff card. ``start`` approves the design summary (by whoever clicks)\nand, once the brainstorm has recorded it, starts Fidelity Review; ``keep_talking`` lets\nthe Brainstorm go on with the next message. Any project member. 404 for no such card,\n409 when it is already decided or its brainstorm no longer waits for it.",
+        "operationId": "decide_handoff_repos__repo__session_handoff__item_id__post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "repo",
+            "required": true,
+            "schema": {
+              "title": "Repo",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "title": "Item Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HandoffDecision"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Decide Handoff Repos  Repo  Session Handoff  Item Id  Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Decide Handoff",
+        "tags": [
+          "session"
+        ]
+      }
+    },
+    "/repos/{repo}/session/messages": {
+      "post": {
+        "description": "Add a person's message. Delivered at once when no foundation run is working (a new\nbrainstorm, the brainstorm's next turn, or a note to a paused Fidelity Review); else\n``queued`` and delivered with any others when the run is free. Member.",
+        "operationId": "post_message_repos__repo__session_messages_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "repo",
+            "required": true,
+            "schema": {
+              "title": "Repo",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SessionMessage"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Post Message Repos  Repo  Session Messages Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Post Message",
+        "tags": [
+          "session"
+        ]
+      }
+    },
+    "/repos/{repo}/session/messages/{item_id}": {
+      "delete": {
+        "description": "Take a queued message out of the queue (``delivery: cancelled``). Only its sender,\nonly while it is queued (409 after).",
+        "operationId": "cancel_message_repos__repo__session_messages__item_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "repo",
+            "required": true,
+            "schema": {
+              "title": "Repo",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "title": "Item Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Cancel Message Repos  Repo  Session Messages  Item Id  Delete",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cancel Message",
+        "tags": [
+          "session"
+        ]
+      }
+    },
+    "/repos/{repo}/session/messages/{item_id}/send": {
+      "post": {
+        "description": "Send now: deliver the queued messages (this one with them), continuing a stopped or\nfailed run. They stay queued while a run is still working. Member.",
+        "operationId": "send_now_repos__repo__session_messages__item_id__send_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "repo",
+            "required": true,
+            "schema": {
+              "title": "Repo",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "title": "Item Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Send Now Repos  Repo  Session Messages  Item Id  Send Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Send Now",
+        "tags": [
+          "session"
+        ]
+      }
+    },
+    "/repos/{repo}/session/new": {
+      "post": {
+        "description": "Archive the active session (it stays readable in History) and start an empty one.\n409 while a foundation run is active. Member.",
+        "operationId": "new_session_repos__repo__session_new_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "repo",
+            "required": true,
+            "schema": {
+              "title": "Repo",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response New Session Repos  Repo  Session New Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "New Session",
+        "tags": [
+          "session"
+        ]
+      }
+    },
+    "/repos/{repo}/session/questions/{item_id}/answer": {
+      "post": {
+        "description": "Answer a question card. A Brainstorm card's answer is said as the person's next\nmessage; a Fidelity Review card's is recorded for that question, and the run resumes once\nnothing it holds on is left unanswered. Member (an approval: its named approver, with the\nTech lead role). 409 when answered or obsolete, 422 when it doesn't fit the card.",
+        "operationId": "answer_question_repos__repo__session_questions__item_id__answer_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "repo",
+            "required": true,
+            "schema": {
+              "title": "Repo",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "title": "Item Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuestionAnswer"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Answer Question Repos  Repo  Session Questions  Item Id  Answer Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Answer Question",
+        "tags": [
+          "session"
+        ]
+      }
+    },
+    "/repos/{repo}/session/retry/{run_id}": {
+      "post": {
+        "description": "Retry a failed foundation run: the same run is resumed from the step that failed,\nnot started anew. 404 for no such foundation run of this repo, 409 when it is not\nfailed or another foundation run is active. Member.",
+        "operationId": "retry_repos__repo__session_retry__run_id__post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "repo",
+            "required": true,
+            "schema": {
+              "title": "Repo",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Retry Repos  Repo  Session Retry  Run Id  Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Retry",
+        "tags": [
+          "session"
+        ]
+      }
+    },
+    "/repos/{repo}/session/stop": {
+      "post": {
+        "description": "Stop the working foundation run without discarding it: the engine turn in progress\nis interrupted and the run fails, resumable (the next message or Retry continues it);\nbetween steps it pauses instead. Queued messages stay queued. 409 when nothing is\nworking. Member.",
+        "operationId": "stop_repos__repo__session_stop_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "repo",
+            "required": true,
+            "schema": {
+              "title": "Repo",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Stop Repos  Repo  Session Stop Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Stop",
+        "tags": [
+          "session"
+        ]
+      }
+    },
+    "/repos/{repo}/session/stream": {
+      "get": {
+        "description": "Live changes to the active session: ``item_added``, ``item_updated``,\n``state_changed``. Ends when the client disconnects.",
+        "operationId": "stream_session_repos__repo__session_stream_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "repo",
+            "required": true,
+            "schema": {
+              "title": "Repo",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "after_seq",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "After Seq",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "version",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Version"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Stream Session",
+        "tags": [
+          "session"
+        ]
+      }
+    },
+    "/repos/{repo}/sessions": {
+      "get": {
+        "operationId": "list_sessions_repos__repo__sessions_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "repo",
+            "required": true,
+            "schema": {
+              "title": "Repo",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "title": "Response List Sessions Repos  Repo  Sessions Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Sessions",
+        "tags": [
+          "session"
+        ]
+      }
+    },
+    "/repos/{repo}/sessions/{session_id}": {
+      "get": {
+        "operationId": "get_past_session_repos__repo__sessions__session_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "repo",
+            "required": true,
+            "schema": {
+              "title": "Repo",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "before_seq",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Before Seq"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Get Past Session Repos  Repo  Sessions  Session Id  Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Past Session",
+        "tags": [
+          "session"
+        ]
+      }
+    },
+    "/repos/{repo}/sessions/{session_id}/restore": {
+      "post": {
+        "description": "Make an archived session active again; the active one is archived. 409 while a\nfoundation run is active. Member.",
+        "operationId": "restore_session_repos__repo__sessions__session_id__restore_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "repo",
+            "required": true,
+            "schema": {
+              "title": "Repo",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Restore Session Repos  Repo  Sessions  Session Id  Restore Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Restore Session",
+        "tags": [
+          "session"
         ]
       }
     },
