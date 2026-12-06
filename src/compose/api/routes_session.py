@@ -1,0 +1,250 @@
+"""Read a repo's foundation session thread: pages, past sessions, and a live stream."""
+
+import asyncio
+import json
+from collections.abc import AsyncIterator, Awaitable, Callable
+from typing import Annotated, Any
+
+from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi.responses import StreamingResponse
+
+from compose.access.principal import Action, require
+from compose.api.deps import P, S
+from compose.core import store
+from compose.core.db import Database
+from compose.core.home import Home
+from compose.core.models import Repo
+from compose.repos import registry
+from compose.session import store as sessions
+from compose.session.models import FoundationSession, ItemKind, SessionItem
+from compose.session.state import compute_state
+
+router = APIRouter(prefix="/repos/{repo}", tags=["session"])
+PAGE = 200
+POLL_SECONDS = 0.25
+HEARTBEAT_SECONDS = 15.0
+WINDOW = 1000  # items a stream keeps watching for in-place updates
+
+
+def item_json(item: SessionItem) -> dict[str, Any]:
+    return {
+        "id": item.id,
+        "seq": item.seq,
+        "chapter": item.chapter,
+        "kind": item.kind.value,
+        "at": item.at.isoformat(),
+        "by": item.by,
+        "run_id": item.run_id,
+        "payload": item.payload,
+    }
+
+
+def _session_json(session: FoundationSession) -> dict[str, Any]:
+    return {
+        "id": session.id,
+        "status": session.status.value,
+        "version": session.version,
+        "created_at": session.created_at.isoformat(),
+        "created_by": session.created_by,
+    }
+
+
+def _max_seq(db: Database, session_id: str) -> int:
+    row = db.execute(
+        "SELECT COALESCE(MAX(seq), 0) FROM session_items WHERE session_id = ?", (session_id,)
+    ).fetchone()
+    return int(row[0])
+
+
+def _page(
+    server: S, repo: Repo, session: FoundationSession, before_seq: int | None
+) -> dict[str, Any]:
+    db = server.db
+    before = before_seq if before_seq is not None else _max_seq(db, session.id) + 1
+    found = sessions.items(db, session.id, before_seq=before, limit=PAGE)
+    has_more = bool(found) and found[0].seq > 1
+    return {
+        "session": _session_json(session),
+        "items": [item_json(i) for i in found],
+        "has_more": has_more,
+        "state": compute_state(db, server.home, repo, session),
+    }
+
+
+def _repo(server: S, p: P, name: str) -> Repo:
+    found = registry.get_repo(server.db, name)
+    require(server.db, p, Action.VIEW, found)
+    return found
+
+
+@router.get("/session")
+def get_session(
+    server: S, p: P, repo: str, before_seq: Annotated[int | None, Query(ge=1)] = None
+) -> dict[str, Any]:
+    """The active session (created on first read): its newest items, or the page before
+    ``before_seq``, and the header state."""
+    found = _repo(server, p, repo)
+    session = sessions.active_session(server.db, found, by=p.name)
+    assert session is not None
+    return _page(server, found, session, before_seq)
+
+
+@router.get("/sessions")
+def list_sessions(server: S, p: P, repo: str) -> list[dict[str, Any]]:
+    found = _repo(server, p, repo)
+    out: list[dict[str, Any]] = []
+    for session in store.select(
+        server.db,
+        FoundationSession,
+        "repo_id = ?",
+        (found.id,),
+        order_by="created_at DESC, id DESC",
+    ):
+        count = _max_seq(server.db, session.id)
+        first = server.db.execute(
+            "SELECT payload_json FROM session_items WHERE session_id = ? AND kind = ? "
+            "ORDER BY seq LIMIT 1",
+            (session.id, ItemKind.MESSAGE.value),
+        ).fetchone()
+        out.append(
+            {
+                "id": session.id,
+                "status": session.status.value,
+                "created_at": session.created_at.isoformat(),
+                "archived_at": session.archived_at.isoformat() if session.archived_at else None,
+                "items": count,
+                "first_message": json.loads(first[0]).get("text") if first else None,
+            }
+        )
+    return out
+
+
+@router.get("/sessions/{session_id}")
+def get_past_session(
+    server: S,
+    p: P,
+    repo: str,
+    session_id: str,
+    before_seq: Annotated[int | None, Query(ge=1)] = None,
+) -> dict[str, Any]:
+    found = _repo(server, p, repo)
+    session = store.get(server.db, FoundationSession, session_id)
+    if session is None or session.repo_id != found.id:
+        raise HTTPException(404, f"session {session_id!r} not found")
+    return _page(server, found, session, before_seq)
+
+
+def _sse(event: str, data: dict[str, Any]) -> str:
+    return f"event: {event}\ndata: {json.dumps(data, default=str)}\n\n"
+
+
+def _read(
+    db: Database,
+    home: Home,
+    repo: Repo,
+    session_id: str,
+    seen: dict[int, str],
+    known: tuple[int, int | None] | None,
+) -> tuple[list[tuple[str, dict[str, Any]]], dict[str, Any], int]:
+    """One short read: the session's version, then the changes to the newest ``WINDOW`` items
+    against ``seen`` (their payloads as last sent), then the header state. ``known`` is set on
+    the first read: the client's ``after_seq`` and ``version``; items it already has are only
+    sent again, as updated, when its version is behind."""
+    session = store.get(db, FoundationSession, session_id)
+    if session is None:
+        return [], {}, -2
+    out: list[tuple[str, dict[str, Any]]] = []
+    floor = max(_max_seq(db, session_id) - WINDOW, 0)
+    for item in sessions.items(db, session_id, after_seq=floor, limit=WINDOW):
+        snapshot = json.dumps(item.payload, sort_keys=True, default=str)
+        if known is not None:
+            after_seq, version = known
+            if item.seq > after_seq:
+                out.append(("item_added", item_json(item)))
+            elif version is not None and version != session.version:
+                out.append(("item_updated", item_json(item)))
+        elif item.seq not in seen:
+            out.append(("item_added", item_json(item)))
+        elif seen[item.seq] != snapshot:
+            out.append(("item_updated", item_json(item)))
+        seen[item.seq] = snapshot
+    return out, dict(compute_state(db, home, repo, session)), session.version
+
+
+async def stream(
+    db: Database,
+    home: Home,
+    repo: Repo,
+    session_id: str,
+    after_seq: int = 0,
+    version: int | None = None,
+    *,
+    poll: float = POLL_SECONDS,
+    disconnected: Callable[[], Awaitable[bool]] | None = None,
+) -> AsyncIterator[str]:
+    """Server-Sent Events ``item_added``, ``item_updated`` and ``state_changed``. Items past
+    ``after_seq`` are sent as added; if the client's ``version`` is behind the session's, the
+    items it already has are sent again as updated. Stops when the client disconnects. Each
+    poll is one short read; nothing is held open while sleeping."""
+    seen: dict[int, str] = {}
+    known: tuple[int, int | None] | None = (after_seq, version)
+    last_state: dict[str, Any] | None = None
+    last_version = -1
+    idle = 0.0
+    while True:
+        if disconnected is not None and await disconnected():
+            return
+        current = await asyncio.to_thread(_peek_version, db, session_id)
+        if current != last_version:
+            changes, state, last_version = await asyncio.to_thread(
+                _read, db, home, repo, session_id, seen, known
+            )
+            known = None
+            for event, data in changes:
+                yield _sse(event, data)
+            if state != last_state:
+                last_state = state
+                yield _sse("state_changed", {"state": state})
+            idle = 0.0
+        else:
+            idle += poll
+            if idle >= HEARTBEAT_SECONDS:
+                idle = 0.0
+                yield ": keep-alive\n\n"
+        await asyncio.sleep(poll)
+
+
+def _peek_version(db: Database, session_id: str) -> int:
+    row = db.execute(
+        "SELECT version FROM foundation_sessions WHERE id = ?", (session_id,)
+    ).fetchone()
+    return -2 if row is None else int(row[0])
+
+
+@router.get("/session/stream")
+def stream_session(
+    server: S,
+    p: P,
+    request: Request,
+    repo: str,
+    after_seq: Annotated[int, Query(ge=0)] = 0,
+    version: Annotated[int | None, Query(ge=0)] = None,
+) -> StreamingResponse:
+    """Live changes to the active session: ``item_added``, ``item_updated``,
+    ``state_changed``. Ends when the client disconnects."""
+    found = _repo(server, p, repo)
+    session = sessions.active_session(server.db, found, by=p.name)
+    assert session is not None
+    return StreamingResponse(
+        stream(
+            server.db,
+            server.home,
+            found,
+            session.id,
+            after_seq,
+            version,
+            disconnected=request.is_disconnected,
+        ),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )

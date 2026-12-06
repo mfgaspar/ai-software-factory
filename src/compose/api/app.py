@@ -32,6 +32,7 @@ from compose.api import (
     routes_dashboard,
     routes_documents,
     routes_foundation,
+    routes_session,
     routes_work_items,
 )
 from compose.api.deps import P, S, current_principal, speaker
@@ -509,6 +510,7 @@ def create_app(
     app.include_router(routes_work_items.router)
     app.include_router(routes_dashboard.router)
     app.include_router(routes_foundation.router)
+    app.include_router(routes_session.router)
     app.include_router(routes_audit.router)
     app.include_router(routes_documents.router)
 
