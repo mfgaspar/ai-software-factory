@@ -402,13 +402,13 @@ def test_reset_clears_brainstorm_without_starting_a_run(
     started = ok(
         client.post(
             f"/repos/{repo}/brainstorm",
-            json={"message": "A word counter", "then_clarity": True},
+            json={"message": "A word counter"},
         ),
         202,
     )
     assert started["run_id"] != previous_id
     inputs = ok(client.get(f"/runs/{started['run_id']}"))["inputs"]
-    assert (inputs["opening"], inputs["then_clarity"]) == ("A word counter", True)
+    assert inputs["opening"] == "A word counter"
     wait_turn(client, started["run_id"], 1)
     assert ok(client.get(f"/repos/{repo}/brainstorm"))["cleared"] is False
     texts = [m["text"] for m in ok(client.get(f"/repos/{repo}/brainstorm/messages"))]
@@ -455,7 +455,7 @@ def test_restore_branches_from_selected_run_and_exposes_lineage(
     wait(client, source_id, "completed")
     server = client.app.state.server  # type: ignore[attr-defined]
     source = store.get(server.db, Run, source_id)
-    assert source is not None and source.inputs["then_clarity"] is False
+    assert source is not None and "then_clarity" not in source.inputs
 
     first = ok(
         client.post(f"/repos/{repo}/brainstorm/restore", json={"run_id": source_id}),
@@ -464,7 +464,7 @@ def test_restore_branches_from_selected_run_and_exposes_lineage(
     first_id = first["run_id"]
     assert first_id != source_id
     assert first["warnings"] == []
-    assert ok(client.get(f"/runs/{first_id}"))["inputs"]["then_clarity"] is True
+    assert "then_clarity" not in ok(client.get(f"/runs/{first_id}"))["inputs"]
     assert wait_turn(client, first_id, 2)["status"] == "paused"
 
     ok(
@@ -535,7 +535,7 @@ def test_restore_applies_saved_draft_when_approved_base_matches(
     source_id = ok(
         client.post(
             f"/repos/{repo}/brainstorm",
-            json={"then_clarity": True},
+            json={},
         ),
         202,
     )["run_id"]
@@ -558,7 +558,6 @@ def test_restore_applies_saved_draft_when_approved_base_matches(
     )
     assert restored["warnings"] == []
     assert working.read_bytes() == saved_draft
-    assert ok(client.get(f"/runs/{restored['run_id']}"))["inputs"]["then_clarity"] is True
     assert wait_turn(client, restored["run_id"], 1)["status"] == "paused"
 
 
@@ -928,81 +927,19 @@ def wait_clarity(client: TestClient, timeout: float = 20) -> dict[str, Any]:
     return clarity_runs(client)[0]
 
 
-def test_then_clarity_starts_clarity_once_approved(client: TestClient, repo: str) -> None:
+def test_then_clarity_is_ignored_and_nothing_follows_approval(
+    client: TestClient, repo: str
+) -> None:
+    """Fidelity Review starts from the session's handoff card; the old flag is accepted
+    (older clients) and does nothing."""
     body = {"message": "A word counter", "then_clarity": True, "clarity_mode": "auto"}
     run_id = ok(client.post(f"/repos/{repo}/brainstorm", json=body), 202)["run_id"]
     wait_turn(client, run_id, 1)
     inputs = ok(client.get(f"/runs/{run_id}"))["inputs"]
-    assert (inputs["then_clarity"], inputs["clarity_mode"]) == (True, "auto")
-    assert ok(client.get(f"/repos/{repo}/brainstorm"))["then_clarity"] is True
-    assert clarity_runs(client) == []
-
-    approve(client, repo, run_id)
-    started = wait_clarity(client)
-    detail = ok(client.get(f"/runs/{started['id']}"))
-    assert detail["inputs"]["mode"] == "auto"
-    db = client.app.state.server.db  # type: ignore[attr-defined]
-    assert store.get(db, Run, started["id"]).started_by == "Rui"  # type: ignore[union-attr]
-    from compose.access import audit
-
-    rows = audit.query(db, repo_ids=None, action="start_clarity")
-    assert [(r.run_id, r.detail) for r in rows] == [
-        (started["id"], {"mode": "auto", "after_brainstorm": run_id})
-    ]
-    message = audit.query(db, repo_ids=None, action="brainstorm_message")[0]
-    assert (rows[0].actor_id, rows[0].actor_name) == (message.actor_id, message.actor_name)
-
-
-def test_without_then_clarity_nothing_follows(client: TestClient, repo: str) -> None:
-    run_id = ok(client.post(f"/repos/{repo}/brainstorm", json={}), 202)["run_id"]
-    wait_turn(client, run_id, 1)
-    status = ok(client.get(f"/repos/{repo}/brainstorm"))
-    assert status["then_clarity"] is False
-    assert ok(client.get(f"/runs/{run_id}"))["inputs"]["then_clarity"] is False
+    assert "then_clarity" not in inputs and "clarity_mode" not in inputs
+    assert "then_clarity" not in ok(client.get(f"/repos/{repo}/brainstorm"))
     approve(client, repo, run_id)
     time.sleep(0.3)
-    assert clarity_runs(client) == []
-    assert ok(client.get(f"/repos/{repo}/brainstorm"))["then_clarity"] is False  # no active run
-
-
-def test_then_clarity_survives_a_restart(home: Home, fake: FakeEngine, git_repo: Path) -> None:
-    with TestClient(create_app(home, engines=EngineRegistry({"fake": fake}))) as first:
-        ok(first.post("/repos", json={"path": str(git_repo), "name": "app"}), 201)
-        body = {"then_clarity": True}
-        run_id = ok(first.post("/repos/app/brainstorm", json=body), 202)["run_id"]
-        wait_turn(first, run_id, 1)
-    with TestClient(create_app(home, engines=EngineRegistry({"fake": fake}))) as second:
-        assert ok(second.get("/repos/app/brainstorm"))["then_clarity"] is True
-        approve(second, "app", run_id)
-        assert ok(second.get(f"/runs/{wait_clarity(second)['id']}"))["inputs"]["mode"] == "mixed"
-
-
-def test_then_clarity_refused_is_audited(
-    client: TestClient, repo: str, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    from compose.access import audit
-    from compose.api import app as api_app
-    from compose.runner.errors import RunError
-
-    def refuse(*args: Any, **kwargs: Any) -> Any:
-        raise RunError("Repo app already has an active foundation run")
-
-    monkeypatch.setattr(api_app, "start_clarity_run", refuse)
-    run_id = ok(client.post(f"/repos/{repo}/brainstorm", json={"then_clarity": True}), 202)[
-        "run_id"
-    ]
-    approve(client, repo, run_id)
-    db = client.app.state.server.db  # type: ignore[attr-defined]
-    deadline = time.monotonic() + 10
-    while not (rows := audit.query(db, repo_ids=None, action="start_clarity_refused")):
-        assert time.monotonic() < deadline
-        time.sleep(0.05)
-    assert rows[0].run_id == run_id
-    assert rows[0].detail == {
-        "mode": "mixed", "after_brainstorm": run_id,
-        "error": "Repo app already has an active foundation run",
-    }  # fmt: skip
-    assert ok(client.get(f"/runs/{run_id}"))["status"] == "completed"
     assert clarity_runs(client) == []
 
 

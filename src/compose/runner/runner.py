@@ -702,6 +702,10 @@ class RunContext:
 # ============================================================================ runner
 
 
+# brainstorm inputs of runs started before Fidelity Review began from the handoff card
+RETIRED_BRAINSTORM_INPUTS = frozenset({"then_clarity", "clarity_mode"})
+
+
 class Runner:
     """Creates and executes runs. One instance can drive many runs."""
 
@@ -904,10 +908,15 @@ class Runner:
         transcript = self._brainstorm_transcript(source_run.id)
         can_resume = bool(conversation and conversation.get("session_id") and resumes_sessions)
         allow_nonresumable = bool(conversation and not resumes_sessions and transcript)
+        carried = {
+            name: value
+            for name, value in copy.deepcopy(source_run.inputs).items()
+            if name not in RETIRED_BRAINSTORM_INPUTS  # older runs started with them
+        }
         continuation = self.create_run(
             repo,
             clarity_service.BRAINSTORM,
-            {**copy.deepcopy(source_run.inputs), **(inputs or {})},
+            {**carried, **(inputs or {})},
             started_by=source_run.started_by,
             repo_lock=repo_lock,
             allow_nonresumable_conversation=allow_nonresumable,

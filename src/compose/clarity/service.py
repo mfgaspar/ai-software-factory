@@ -239,9 +239,6 @@ def brainstorm_status(db: Database, home: Home, repo: Repo, clarity_branch: str)
     }
     data["active_run"] = views.run_brief(db, running) if running else None
     data["turn"] = _brainstorm_turn(home, running) if running else None
-    # the server starts clarity when this brainstorm's summary is approved
-    data["then_clarity"] = bool(running and running.inputs.get("then_clarity") is True)
-    data["automatic_handoff"] = _failed_automatic_handoff(db, repo)
     # cleared by POST /brainstorm/reset and nothing started since: show an empty slate
     data["cleared"] = running is None and brainstorm_cleared(db, repo)
     return data
@@ -267,48 +264,6 @@ def brainstorm_cleared(db: Database, repo: Repo) -> bool:
         "created_at DESC, id DESC",
     )
     return not latest or resets[0].ts >= latest[0].created_at
-
-
-def _failed_automatic_handoff(db: Database, repo: Repo) -> dict[str, str] | None:
-    """The latest approved auto-handoff refusal, unless a later Clarity run succeeded."""
-    brainstorms = store.select(
-        db,
-        Run,
-        "repo_id = ? AND workflow_id = ? AND parent_run_id IS NULL",
-        (repo.id, BRAINSTORM),
-        "created_at DESC, id DESC",
-    )
-    if not brainstorms:
-        return None
-    run = brainstorms[0]
-    if run.status is not RunStatus.COMPLETED or run.inputs.get("then_clarity") is not True:
-        return None
-
-    refusals = store.select(
-        db,
-        AuditEntry,
-        "repo_id = ? AND action = ? AND run_id = ?",
-        (repo.id, "start_clarity_refused", run.id),
-        "id DESC",
-    )
-    if not refusals:
-        return None
-    refusal = refusals[0]
-
-    clarity_runs = store.select(
-        db,
-        Run,
-        "repo_id = ? AND workflow_id = ? AND parent_run_id IS NULL",
-        (repo.id, "clarity"),
-        "created_at DESC, id DESC",
-    )
-    if any(clarity_run.created_at > refusal.ts for clarity_run in clarity_runs):
-        return None
-    return {
-        "status": "failed",
-        "reason": str(refusal.detail.get("error") or "Automatic Clarity start was refused"),
-        "mode": str(refusal.detail.get("mode") or run.inputs.get("clarity_mode") or "mixed"),
-    }
 
 
 def status(db: Database, home: Home, repo: Repo, clarity_branch: str) -> dict[str, Any]:

@@ -31,17 +31,6 @@ inputs:
     type: string
     default: ""
     description: Model for the conversation (empty, the configured default model).
-  # read by compose serve, not by the steps: once the run completes (the summary approved),
-  # the server starts a clarity run in clarity_mode (POST /repos/{repo}/brainstorm then_clarity)
-  then_clarity:
-    type: boolean
-    default: false
-    description: Start a clarity run when the design summary is approved (compose serve only).
-  clarity_mode:
-    type: string
-    default: mixed
-    enum: [mixed, auto]
-    description: The mode of the clarity run then_clarity starts.
 steps:
   # talk, review, then check, until the person has started Fidelity Review on a summary
   # that passes the check

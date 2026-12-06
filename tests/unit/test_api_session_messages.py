@@ -211,7 +211,7 @@ def test_message_when_idle_starts_brainstorm(
     assert item["by"] == "Ana" and item["payload"]["delivery"] == "sent"
     [run] = runs(client)
     assert item["payload"]["turn_id"] == f"{run.id}:1"
-    assert run.started_by == "Ana" and run.inputs["then_clarity"] is False
+    assert run.started_by == "Ana" and "then_clarity" not in run.inputs
     assert run.inputs["opening"] == (
         "Build a word counter\n\nAttached files (read them before you reply):\n- docs/notes.md"
     )

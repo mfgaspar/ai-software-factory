@@ -230,7 +230,6 @@ async def _deliver_to(
                     server.db, server.home, repo, session, tuple(m.id for m in messages)
                 ),
                 "reasoning": "",
-                "then_clarity": False,
             }
             runner, created = brainstorms.create_brainstorm(server, repo, inputs, by, reservation)
         except BaseException:
@@ -298,12 +297,8 @@ def _started_handoff(db: Any, repo: Repo, run: Run) -> SessionItem | None:
 
 async def _start_fidelity_review(server: Server, repo: Repo, run: Run) -> None:
     """A brainstorm completed by the handoff card's Start starts Fidelity Review (a clarity
-    run in ``mixed`` mode, started by the person who clicked). A brainstorm started with
-    ``then_clarity`` is left to the older path, so it never starts twice. A refusal is
-    logged and audited."""
+    run in ``mixed`` mode, started by the person who clicked). A refusal is logged and audited."""
     if run.workflow_id != clarity.BRAINSTORM or run.status is not RunStatus.COMPLETED:
-        return
-    if run.inputs.get("then_clarity") is True:
         return
     card = _started_handoff(server.db, repo, run)
     if card is None:

@@ -118,10 +118,11 @@ async def test_brainstorm_continuation_copies_only_saved_conversation_state(env:
             "sources": "docs/idea.md",
             "opening": "A word counter",
             "reasoning": "",
-            "then_clarity": True,
-            "clarity_mode": "auto",
         },
     )
+    # a run started before Fidelity Review began from the handoff card still carries these
+    source.inputs = {**source.inputs, "then_clarity": True, "clarity_mode": "auto"}
+    store.update(env.db, source)
     source_state = env.files(source).read_state()
     source_state.conversations["talk"] = {
         "session_id": "provider-session",
@@ -143,8 +144,10 @@ async def test_brainstorm_continuation_copies_only_saved_conversation_state(env:
     continuation, warnings = runner.create_brainstorm_continuation(env.repo, source)
 
     assert continuation.restored_from_run_id == source.id
-    assert continuation.inputs == source.inputs
-    assert continuation.inputs["then_clarity"] is True
+    assert continuation.inputs == {
+        k: v for k, v in source.inputs.items() if k not in ("then_clarity", "clarity_mode")
+    }
+    assert "then_clarity" not in continuation.inputs
     assert warnings == []
     continuation_state = env.files(continuation).read_state()
     assert {
@@ -160,8 +163,6 @@ async def test_brainstorm_transcript_and_history_share_cycle_safe_repo_lineage(e
         "sources": "",
         "opening": "A word counter",
         "reasoning": "",
-        "then_clarity": False,
-        "clarity_mode": "auto",
     }
     ancestor = runner.create_run(env.repo, "brainstorm", inputs)
     ancestor.status = RunStatus.ABORTED

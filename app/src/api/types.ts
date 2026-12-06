@@ -814,10 +814,6 @@ export interface BrainstormStatus {
   active_run: (RunBrief & Record<string, unknown>) | null
   turn: number | null
   accounted: boolean
-  /** The brainstorm in progress starts Clarity when its summary is approved (older servers omit it). */
-  then_clarity?: boolean
-  /** A refused approved-summary auto-handoff; null when absent or a later Clarity run starts. */
-  automatic_handoff?: { status: 'failed'; reason: string; mode: 'mixed' | 'auto' } | null
   /** Reset since the latest brainstorm and none started since: show an empty slate (older servers omit it). */
   cleared?: boolean
 }

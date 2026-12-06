@@ -559,8 +559,6 @@ def test_brainstorm_loads_with_its_conversation_loop() -> None:
         "opening": "",
         "context": "",
         "reasoning": "",
-        "then_clarity": False,
-        "clarity_mode": "mixed",
     }
     loop, approved, commit = definition.steps
     assert (loop.type, loop.max_iterations, loop.condition) == (

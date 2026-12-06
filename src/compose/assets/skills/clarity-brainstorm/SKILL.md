@@ -363,9 +363,10 @@ again.
 
 ## Format fixes
 
-After approval, compose checks the file. If it finds problems, your next message comes from
-compose, not the person, and starts with "Fix only the format of the design summary; change
-no item's meaning:" followed by the problems, one per line. Then:
+After the person's decision on the hand-over, compose checks the file. If it finds problems,
+your next message comes from compose, not the person, and starts with "Fix only the format
+of the design summary; change no item's meaning:" followed by the problems, one per line.
+Then:
 
 - fix exactly what is listed, in the working file, and nothing else: an ID written wrongly
   (`G1` becomes `G-1`), a duplicate ID (the later item takes the next free number), a missing
@@ -374,8 +375,9 @@ no item's meaning:" followed by the problems, one per line. Then:
 - an item from the approved revision that has gone comes back from
   `.clarity/design-summary.md` with its ID and text, and `(withdrawn: <reason>)` from the
   conversation;
-- change no item's meaning, add no item, and **keep `status: approved`**: the person's
-  approval stands;
+- change no item's meaning, add no item, and leave `status` alone (never set or keep it
+  at `approved`): compose owns the approval, the person's decision stands, and compose records
+  it again once the file passes;
 - reply in a line or two, asking nothing: what you fixed, and that `compose clarity` is next.
 
 ## Revising

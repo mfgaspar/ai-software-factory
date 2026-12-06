@@ -21,7 +21,6 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from compose import __version__
 from compose.access import audit
-from compose.access.models import AuditEntry
 from compose.access.oidc import OidcError, TokenVerifier
 from compose.access.principal import Action, Forbidden, Principal, can, require
 from compose.api import events as run_events
@@ -168,11 +167,11 @@ class StartBrainstorm(BaseModel):
     )
     then_clarity: bool = Field(
         False,
-        description="A new brainstorm only: once its design summary is approved (the run"
-        " completes), the server starts a clarity run, as POST /repos/{repo}/clarity would.",
+        description="Ignored: Fidelity Review starts from the session's handoff card. Kept so"
+        " older clients are not refused.",
     )
     clarity_mode: ClarityMode = Field(
-        DEFAULT_CLARITY_MODE, description="The mode of that clarity run (mixed or auto)."
+        DEFAULT_CLARITY_MODE, description="Ignored (see then_clarity)."
     )
 
     not_blank = field_validator("message", "by")(_not_blank)
@@ -185,7 +184,7 @@ class ResetBrainstorm(BaseModel):
     then_clarity: bool = Field(
         False,
         description="Ignored: a reset starts no run. Kept so older clients are not refused;"
-        " pass then_clarity when starting the next brainstorm instead.",
+        " Fidelity Review starts from the session's handoff card.",
     )
 
 
@@ -339,48 +338,12 @@ class Server:
                 run.error = f"could not start: {exc}"
                 run.ended_at = utcnow()
                 store.update(self.db, run)
-        else:
-            await self._then_clarity(run_id)
         finally:
             if repo_lock is not None:
                 repo_lock.release()
             self.scheduler.wake()  # a slot may have freed up
             if not cancelled:  # the session's queued messages (never raises)
                 await delivery.after_run(self, run_id)
-
-    async def _then_clarity(self, run_id: str) -> None:
-        """A brainstorm started with ``then_clarity`` that has completed (its summary was
-        approved) starts a clarity run. A refusal is logged and audited, never raised."""
-        run = store.get(self.db, Run, run_id)
-        if (
-            run is None
-            or run.workflow_id != clarity.BRAINSTORM
-            or run.parent_run_id is not None
-            or run.status is not RunStatus.COMPLETED
-            or run.inputs.get("then_clarity") is not True
-        ):
-            return
-        repo = store.get(self.db, Repo, run.repo_id)
-        if repo is None:
-            return
-        actor_id, actor_name, by = _brainstorm_approver(self.db, run)
-        mode = run.inputs.get("clarity_mode") or DEFAULT_CLARITY_MODE
-        detail: dict[str, Any] = {"mode": mode, "after_brainstorm": run.id}
-        try:
-            runner, started = start_clarity_run(self, repo, [], mode, by)
-            await self.launch(runner, started.id)
-        except Exception as exc:
-            log.warning("clarity after brainstorm %s did not start: %s", run.id, exc)
-            audit.record(
-                self.db, actor_id=actor_id, actor_name=actor_name,
-                action="start_clarity_refused", repo_id=repo.id, run_id=run.id,
-                detail={**detail, "error": str(exc)},
-            )  # fmt: skip
-            return
-        audit.record(
-            self.db, actor_id=actor_id, actor_name=actor_name, action="start_clarity",
-            repo_id=repo.id, run_id=started.id, detail=detail,
-        )  # fmt: skip
 
     async def shutdown(self) -> None:
         """Stop the scheduler, then the runs executing here; they are marked failed and can
@@ -393,24 +356,6 @@ class Server:
             with suppress(asyncio.CancelledError, Exception):
                 await task
         _recover(self.db, self.home)
-
-
-def _brainstorm_approver(db: Database, run: Run) -> tuple[str, str, str | None]:
-    """Who approved a completed brainstorm, as (actor id, actor name, speaker): whoever made
-    its last audited change (the approving message, else its start)."""
-    entries = store.select(
-        db,
-        AuditEntry,
-        "run_id = ? AND action IN (?, ?) AND result = ?",
-        (run.id, "brainstorm_message", "start_brainstorm", "ok"),
-        "id DESC",
-    )
-    if not entries:
-        name = run.started_by or "compose"
-        return name, name, run.started_by
-    last = entries[0]  # newest first
-    by = last.detail.get("by") if last.action == "brainstorm_message" else None
-    return last.actor_id, last.actor_name, by or run.started_by
 
 
 def start_clarity_run(
@@ -1005,6 +950,7 @@ def create_app(
     @app.post(
         "/repos/{repo}/brainstorm",
         tags=["brainstorm"],
+        deprecated=True,
         dependencies=auth,
         status_code=202,
         responses={
@@ -1031,15 +977,9 @@ def create_app(
                     "sources": " ".join(body.sources),
                     "opening": body.message or "",
                     "reasoning": "",
-                    "then_clarity": body.then_clarity,
-                    "clarity_mode": body.clarity_mode,
                 }
                 runner, run = create_brainstorm(server, found, inputs, by, reservation)
-                extra = {"then_clarity": True, "clarity_mode": body.clarity_mode}
-                done(
-                    server, p, "start_brainstorm", found, run.id, message=body.message,
-                    **(extra if body.then_clarity else {}),
-                )  # fmt: skip
+                done(server, p, "start_brainstorm", found, run.id, message=body.message)
                 transferred = True
                 return await started(server, runner, run.id, repo_lock=reservation)
             finally:
@@ -1064,6 +1004,7 @@ def create_app(
     @app.post(
         "/repos/{repo}/brainstorm/reset",
         tags=["brainstorm"],
+        deprecated=True,
         dependencies=auth,
         status_code=202,
         responses={
@@ -1098,6 +1039,7 @@ def create_app(
     @app.post(
         "/repos/{repo}/brainstorm/restore",
         tags=["brainstorm"],
+        deprecated=True,
         dependencies=auth,
         status_code=202,
         responses={
@@ -1135,9 +1077,8 @@ def create_app(
             archive_current_brainstorm(server, found, workdir)
 
             runner = server.runner()
-            # restored from the app, its approval hands off to clarity like a new one's
             continuation, warnings = runner.create_brainstorm_continuation(
-                found, source, repo_lock=reservation, inputs={"then_clarity": True}
+                found, source, repo_lock=reservation
             )
             draft_status = brainstorm_sessions.restore_working_summary(
                 server.home.run_dir(source.id), workdir
@@ -1190,7 +1131,7 @@ def create_app(
             if not transferred:
                 reservation.release()
 
-    @app.get("/repos/{repo}/brainstorm", tags=["brainstorm"], dependencies=auth)
+    @app.get("/repos/{repo}/brainstorm", tags=["brainstorm"], deprecated=True, dependencies=auth)
     def brainstorm_status(repo: str, server: S) -> dict[str, Any]:
         """The design summary, the brainstorm in progress (and its turn) and whether clarity
         accounts for the summary. A refused approved-summary Clarity handoff includes its
@@ -1198,7 +1139,9 @@ def create_app(
         found = registry.get_repo(server.db, repo)
         return clarity.brainstorm_status(server.db, server.home, found, clarity_branch(server))
 
-    @app.get("/repos/{repo}/brainstorm/messages", tags=["brainstorm"], dependencies=auth)
+    @app.get(
+        "/repos/{repo}/brainstorm/messages", tags=["brainstorm"], deprecated=True, dependencies=auth
+    )
     def brainstorm_messages(repo: str, server: S) -> list[dict[str, Any]]:
         """The conversation of the active brainstorm, else the latest one, in the order it
         was said: ``[{turn, from: person|agent|compose, by?, text, at}]`` (compose: a fix
@@ -1222,6 +1165,7 @@ def create_app(
     @app.post(
         "/repos/{repo}/brainstorm/messages",
         tags=["brainstorm"],
+        deprecated=True,
         dependencies=auth,
         status_code=202,
         responses={409: {"description": f"{NONE_WAITING}, or a message is already queued for it."}},
