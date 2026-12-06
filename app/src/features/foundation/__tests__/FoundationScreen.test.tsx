@@ -120,7 +120,7 @@ it('shows a visible keyboard-resizable Documents grip and preserves per-project 
   window.localStorage.removeItem(storageKey)
   const user = userEvent.setup()
   renderApp(null, { route: ROUTE })
-  await user.click(await screen.findByRole('link', { name: 'Brainstorm' }))
+  await user.click(await screen.findByRole('link', { name: 'Brainstorming' }))
 
   const separator = await screen.findByRole('separator', { name: 'Resize Documents panel' })
   const divider = separator.querySelector(':scope > span')
