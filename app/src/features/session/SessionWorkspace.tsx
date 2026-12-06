@@ -129,6 +129,7 @@ export function SessionWorkspace({ repo }: { repo: string }) {
             <SessionThread
               repo={repo}
               items={view.items}
+              state={view.state}
               hasMore={view.has_more}
               onLoadOlder={() => older.mutate()}
               renderCard={renderCard}

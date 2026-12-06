@@ -2,11 +2,11 @@ import { fireEvent, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { describe, expect, it, vi } from 'vitest'
-import type { SessionItem } from '@/api/types'
+import type { HeaderState, SessionItem } from '@/api/types'
 import { DEMO_URL, fixtures } from '@/test/msw/handlers'
 import { server } from '@/test/msw/server'
 import { renderApp } from '@/test/render'
-import { SessionThread } from '../SessionThread'
+import { awaitingReply, SessionThread } from '../SessionThread'
 
 const REPO = 'billing-engine-v2'
 const ME = fixtures.me.name
@@ -53,7 +53,57 @@ function scrollBox(el: HTMLElement, { scrollTop, scrollHeight = 1000, clientHeig
   fireEvent.scroll(el)
 }
 
+const headerState = (state: HeaderState['state'], activity_label: string | null = null): HeaderState => ({
+  chapter: 'brainstorm',
+  state,
+  activity_label,
+  queued: 0,
+  starting_point: 'new_project',
+  published_documents: 0,
+  documents: [],
+})
+const said = (delivery: 'sent' | 'queued' | 'cancelled') =>
+  item('message', { text: 'Hi', attachments: [], delivery })
+const replied = () => item('reply', { text: 'Hello' })
+
+describe('awaitingReply', () => {
+  it('is set from the person\'s message until the reply shows up', () => {
+    const working = headerState('working', 'Reading the design')
+    expect(awaitingReply([said('sent')], working)).toBe('Reading the design')
+    expect(awaitingReply([said('sent')], headerState('waiting_for_you'))).toBe('Compose is working…')
+    expect(awaitingReply([said('sent'), activity('Discussing', 'running')], working)).toBe('Reading the design')
+    expect(awaitingReply([said('sent'), replied()], working)).toBeNull()
+  })
+
+  it('is not set for a held or cancelled message, a failed run, or a past session', () => {
+    expect(awaitingReply([said('queued')], headerState('idle'))).toBeNull()
+    expect(awaitingReply([said('queued')], headerState('working'))).not.toBeNull()
+    expect(awaitingReply([said('cancelled')], headerState('working'))).toBeNull()
+    expect(awaitingReply([said('sent')], headerState('failed'))).toBeNull()
+    expect(awaitingReply([said('sent')], undefined)).toBeNull()
+  })
+})
+
 describe('SessionThread', () => {
+  it('shows a working spinner after the message, and drops it once the reply is in', () => {
+    const sent = said('sent')
+    const { rerender } = renderThread([sent], { state: headerState('working', 'Reading the design') })
+    expect(screen.getByRole('status')).toHaveTextContent('Reading the design')
+    const reply = replied()
+    rerender(
+      <SessionThread
+        repo={REPO}
+        items={[sent, reply]}
+        hasMore={false}
+        onLoadOlder={() => {}}
+        renderCard={() => null}
+        state={headerState('working')}
+      />,
+    )
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+  })
+
+
   it('renders chapters with dividers in order', () => {
     renderThread([
       item('chapter_started', { phase: 'brainstorm' }),

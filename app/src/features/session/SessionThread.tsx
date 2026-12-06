@@ -1,7 +1,7 @@
 import { ArrowDownIcon } from '@radix-ui/react-icons'
 import { Fragment, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import type { SessionItem } from '@/api/types'
-import { Button } from '@/ui'
+import type { HeaderState, SessionItem } from '@/api/types'
+import { Button, Spinner } from '@/ui'
 import { ActivityGroup, type ActivityItem } from './items/ActivityGroup'
 import { ChapterDivider } from './items/ChapterDivider'
 import { ClosingCard } from './items/ClosingCard'
@@ -23,6 +23,19 @@ export interface SessionThreadProps {
   renderClosingActions?: (item: Extract<SessionItem, { kind: 'closing' }>) => ReactNode
   /** A past session: no Cancel on queued messages, no Retry on failed runs. */
   readOnly?: boolean
+  /** The live session's header state: with it, the thread shows when Compose is working on a reply. */
+  state?: HeaderState
+}
+
+/** What the person is waiting for: set from their message until the agent's reply shows up. */
+export function awaitingReply(items: SessionItem[], state: HeaderState | undefined): string | null {
+  if (!state || state.state === 'failed' || state.state === 'done') return null
+  const turn = items.findLast((i) => ['message', 'reply', 'question', 'handoff', 'closing'].includes(i.kind))
+  if (turn?.kind !== 'message') return null
+  const { delivery } = turn.payload
+  // A queued message waits for Compose to be free; a held one is not being worked on.
+  const waiting = delivery === 'sent' || (delivery === 'queued' && state.state === 'working')
+  return waiting ? (state.activity_label ?? 'Compose is working…') : null
 }
 
 type Block = { key: string; item: SessionItem } | { key: string; activity: ActivityItem[] }
@@ -50,6 +63,7 @@ export function SessionThread({
   onOpenDocument,
   renderClosingActions,
   readOnly = false,
+  state,
 }: SessionThreadProps) {
   const ref = useRef<HTMLDivElement>(null)
   const stuck = useRef(true)
@@ -60,7 +74,8 @@ export function SessionThread({
   const first = items[0]?.id
   const last = items.at(-1)
   // Re-render trigger for in-place changes (a step finishing) as well as new items.
-  const tail = `${items.length}:${last?.id}:${JSON.stringify(last?.payload)}`
+  const waiting = awaitingReply(items, state)
+  const tail = `${items.length}:${last?.id}:${JSON.stringify(last?.payload)}:${waiting !== null}`
 
   useLayoutEffect(() => {
     const el = ref.current
@@ -121,6 +136,12 @@ export function SessionThread({
             )}
           </Fragment>
         ))}
+        {waiting !== null && (
+          <div role="status" className="flex items-center gap-2 font-mono text-xs text-muted">
+            <Spinner />
+            <span>{waiting}</span>
+          </div>
+        )}
       </div>
       {away && (
         <Button size="sm" variant="primary" className="absolute bottom-3 left-1/2 -translate-x-1/2 shadow-md" onClick={jump}>
