@@ -232,6 +232,7 @@ def test_status_without_brainstorm(client: TestClient, repo: str) -> None:
         "turn": None,
         "then_clarity": False,
         "automatic_handoff": None,
+        "cleared": False,
     }
 
 
