@@ -17,6 +17,7 @@ from compose.core.home import Home
 from compose.core.models import Repo, Run
 from compose.runner.state import RunFiles
 from compose.session import store
+from compose.session.blocks import HandoffBlock, QuestionBlock, parse_reply
 from compose.session.models import ItemKind, Phase, SessionItem
 
 log = logging.getLogger(__name__)
@@ -121,8 +122,7 @@ class SessionSink:
             payload = {"text": event.get("text") or "", "attachments": [], "delivery": "sent"}
             store.append(self.db, session, ItemKind.MESSAGE, payload, by=by, run_id=run_id, key=key)
         elif kind == "agent_reply":
-            payload = {"text": event.get("text") or ""}
-            store.append(self.db, session, ItemKind.REPLY, payload, run_id=run_id, key=key)
+            self._agent_reply(session, run_id, event, key)
         elif kind == "step_started":
             self._step_started(session, run_id, event)
         elif kind == "step_finished":
@@ -142,6 +142,28 @@ class SessionSink:
             payload = {"state": status, "error": event.get("error") or event.get("reason")}
             store.append(self.db, session, ItemKind.RUN_STATUS, payload, run_id=run_id, key=key)
             self._close_running(session, run_id, "failed" if status == "failed" else "skipped")
+
+    def _agent_reply(self, session: Any, run_id: str, event: dict[str, Any], key: str) -> None:
+        prose, block, warnings = parse_reply(event.get("text") or "")
+        payload: dict[str, Any] = {"text": prose}
+        if isinstance(block, HandoffBlock):
+            payload["handoff_requested"] = True  # the review flow (not a card) acts on this
+        if warnings:
+            log.warning("agent reply %s: %s", key, "; ".join(warnings))
+            payload["warnings"] = warnings
+        store.append(self.db, session, ItemKind.REPLY, payload, run_id=run_id, key=key)
+        if isinstance(block, QuestionBlock):
+            question = {
+                "question_id": f"B-{event.get('turn')}",
+                "source": "brainstorm",
+                **block.model_dump(),
+                "required": True,
+                "answer": None,
+                "obsolete": False,
+            }
+            store.append(
+                self.db, session, ItemKind.QUESTION, question, run_id=run_id, key=f"{key}:q"
+            )
 
     def _info(self, run_id: str) -> _RunInfo | None:
         if run_id not in self._runs:

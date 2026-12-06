@@ -17,7 +17,7 @@ from compose.core.db import Database, open_database
 from compose.core.home import Home
 from compose.core.ids import new_id
 from compose.core.models import Repo, Run
-from compose.engines.fake import FakeEngine
+from compose.engines.fake import FakeEngine, Script
 from compose.runner.state import RunFiles
 from compose.session import store as sessions
 from compose.session.mapper import SessionSink, activity_label
@@ -250,3 +250,53 @@ def test_paused_brainstorm_turn_leaves_no_running_activity(
     activity = [i for i in items if i.kind == ItemKind.ACTIVITY and i.run_id == run_id]
     assert activity
     assert not any(i.payload["state"] == "running" for i in activity)
+
+
+def test_agent_reply_with_question_block_yields_reply_and_question(
+    client: TestClient, repo: str, home: Home, fake: FakeEngine
+) -> None:
+    asked = "Which store?\n\n```compose-question\nselect: single\nprompt: Pick one\n"
+    asked += "options: [pg, sqlite]\nrecommended: [pg]\n```"
+    original = fake.scripts
+
+    def script(task: Any, cwd: Any, options: Any) -> Any:
+        if task.text == "ask":
+            return Script(final_text=asked)
+        return original(task, cwd, options)
+
+    fake.scripts = script
+    run_id = ok(client.post(f"/repos/{repo}/brainstorm", json={"message": "A counter"}), 202)[
+        "run_id"
+    ]
+    wait_turn(client, run_id, 1)
+    ok(client.post(f"/repos/{repo}/brainstorm/messages", json={"message": "ask", "by": "Rui"}), 202)
+    wait_turn(client, run_id, 2)
+
+    items = thread(home)
+    reply, question = [i for i in items if i.kind in (ItemKind.REPLY, ItemKind.QUESTION)][-2:]
+    assert reply.kind == ItemKind.REPLY and reply.payload == {"text": "Which store?"}
+    assert question.kind == ItemKind.QUESTION
+    assert question.key == f"{reply.key}:q"
+    assert question.payload == {
+        "question_id": "B-2",
+        "source": "brainstorm",
+        "select": "single",
+        "prompt": "Pick one",
+        "details": [],
+        "options": ["pg", "sqlite"],
+        "recommended": ["pg"],
+        "allow_other": True,
+        "required": True,
+        "answer": None,
+        "obsolete": False,
+    }
+
+
+def test_handoff_block_marks_reply_without_a_card(db: Database, home: Home) -> None:
+    sink = SessionSink(db, home)
+    run = _run(db, "brainstorm")
+    text = "Ready.\n```compose-handoff\n```"
+    sink({"type": "agent_reply", "run_id": run.id, "turn": 1, "text": text, "seq": 1})
+    found = sessions.items(db, sessions.active_session(db, store.select(db, Repo)[0]).id)
+    assert kinds(found) == ["reply"]
+    assert found[0].payload == {"text": "Ready.", "handoff_requested": True}
