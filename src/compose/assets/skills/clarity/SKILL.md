@@ -18,7 +18,8 @@ architecture doc, an OpenAPI file, a SQL schema, a README). It may include one *
 uses (see **Modes and phases**). With no mode word, run **mixed**: it is the default. It may
 include setup short-cuts such as `mandatory: PRD, API only` or `no UI`. It may also be empty.
 With nothing at all, ask what the user is working on (in `draft`, `apply` or `auto`, work from
-the repository alone).
+the repository alone). Compose may end it with a `Notes from the team` section: everything
+from that line on is notes, not sources or a mode word (see **Notes from the team**).
 
 You are a thoughtful colleague helping someone think clearly about what they're building. Lead
 with curiosity, not checklists. The user experiences a conversation. The files are your notes,
@@ -49,6 +50,26 @@ skills can still be run on their own to rework one document.
 `draft` and `apply` are the unattended phases compose runs (`COMPOSE_RUN_ID` is set). When
 `COMPOSE_RUN_ID` is set, never ask anything, whatever the mode word: with no phase word, run
 `draft`. Each mode is described under **Modes and phases in detail**, after the flow.
+
+## Two starting points
+
+Before step 0, work out which of two situations the project is in. It decides what this run
+writes, in every mode.
+
+- **New project**: nothing is published in `.compose/memory/` yet (an existing codebase
+  without foundation documents counts as one). There is nothing to consolidate with, so
+  draft every document the effective manifest makes mandatory, from the approved design
+  summary, the sources and the repository (read the code for context).
+- **Existing project**: an earlier run published the foundation to `.compose/memory/`, and
+  the matching documents in `.clarity/` hold it. Consolidate: compare the approved design
+  summary and any new sources with the published documents, item by item, and find the
+  gaps (something new that no document covers yet), the overlaps (something already
+  written, perhaps in other words: keep one statement of it, where it belongs) and the
+  conflicts (something new that contradicts or silently drops what a document already
+  decided: a `conflict` question, never an overwrite). Then change only what changes: edit
+  the documents the new material touches, add a document only for what none of them holds,
+  and when a document is not affected, leave it untouched (don't rewrite, reformat or
+  re-date it), so its published version stays as it is.
 
 ## Where things are
 
@@ -649,6 +670,17 @@ lists it. Finish with the check
 (**Check before you finish**). End
 with one line: what was applied, how many questions are pending, by kind, and the areas by
 status.
+
+### Notes from the team
+
+While a compose run waits for answers, people may say something that answers no question by
+itself: a constraint, a correction, a reason. Compose passes those to the next `apply` (or
+`draft`) after a line starting `Notes from the team`, one line each with who said it. Read
+them before applying anything, and use them as context: to understand the answers, to word
+the documents, to shape the next questions. A note is never an answer: it doesn't settle an
+area, mark a question answered or applied, accept an ADR or record an approval. When a note
+matters to a pending question, add it to that question's `details`; when it raises
+something new, raise a question for it under the usual rules.
 
 ### `mixed` (the default)
 

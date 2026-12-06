@@ -9,10 +9,12 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
+from pathlib import Path, PurePosixPath
 from typing import Any
 
-from compose.clarity import questions
+from compose.clarity import memory, questions
 from compose.clarity import service as clarity
+from compose.clarity.summary import CLARITY_DIR
 from compose.core import store as core_store
 from compose.core.db import Database
 from compose.core.home import Home
@@ -28,8 +30,12 @@ FOUNDATION_WORKFLOWS = frozenset({"brainstorm", "clarity", "clarity-validate"})
 
 _READ_TOOLS = frozenset({"read", "read_file", "view", "cat"})
 _SEARCH_TOOLS = frozenset({"grep", "glob", "search", "find", "websearch", "web_search"})
+_WRITE_TOOLS = frozenset(
+    {"write", "edit", "multiedit", "write_file", "edit_file", "create_file", "str_replace_editor"}
+)
 _PATH_KEYS = ("file_path", "notebook_path", "path")
 _QUERY_KEYS = ("pattern", "query", "q")
+NEXT_STEP = {"PASS": "merge", "FAIL": "fix"}  # what the closing card says comes next
 
 
 def step_label(step_id: str | None) -> str | None:
@@ -79,6 +85,24 @@ def activity_label(event: dict[str, Any]) -> str | None:
         if name in _SEARCH_TOOLS and (query := _first(args, _QUERY_KEYS)):
             return f"Searched for '{query}'"
     return None
+
+
+def written_document(event: dict[str, Any]) -> str | None:
+    """The clarity document an engine tool call writes, as ``.clarity/<doc>.md`` (whether
+    the engine gave the path absolute or relative to its worktree), else None."""
+    inner = event.get("event") or {}
+    if inner.get("kind") != "tool_call":
+        return None
+    if str(inner.get("name") or "").lower() not in _WRITE_TOOLS:
+        return None
+    parts = PurePosixPath(_first(inner.get("input") or {}, _PATH_KEYS).replace("\\", "/")).parts
+    if CLARITY_DIR not in parts:
+        return None
+    inside = parts[len(parts) - parts[::-1].index(CLARITY_DIR) :]
+    relative = "/".join(inside)
+    if not inside or ".." in inside or not memory.is_document(relative):
+        return None
+    return f"{CLARITY_DIR}/{relative}"
 
 
 @dataclass
@@ -137,8 +161,13 @@ class SessionSink:
             self._step_started(session, run_id, event)
         elif kind == "step_finished":
             self._step_finished(session, run_id, event)
+            if info.phase is Phase.FIDELITY_REVIEW:
+                self._track(session, repo, {})
         elif kind == "engine_event":
             self._engine_event(session, run_id, event)
+            written = written_document(event) if info.phase is Phase.FIDELITY_REVIEW else None
+            if written is not None:
+                self._track(session, repo, {written: "updating"})
         elif kind == "run_paused":
             payload = {
                 "state": "paused",
@@ -152,12 +181,81 @@ class SessionSink:
         elif kind == "run_finished" and event.get("status") in ("failed", "aborted"):
             status = str(event["status"])
             payload = {"state": status, "error": event.get("error") or event.get("reason")}
+            if status == "failed" and info.phase is Phase.FIDELITY_REVIEW:
+                payload["retry"] = True  # the card's Retry reruns this run
             store.append(self.db, session, ItemKind.RUN_STATUS, payload, run_id=run_id, key=key)
             self._close_running(session, run_id, "failed" if status == "failed" else "skipped")
         elif kind == "run_finished":  # completed: an item all the same, so the state changes
             payload = {"state": str(event.get("status") or "completed")}
             store.append(self.db, session, ItemKind.RUN_STATUS, payload, run_id=run_id, key=key)
             self._close_running(session, run_id, "done")
+            if info.phase is Phase.FIDELITY_REVIEW:
+                self._closing(session, repo, run_id, event)
+
+    # ------------------------------------------------------------------ documents
+
+    def _fidelity_chapter(self, session: Any) -> SessionItem | None:
+        """The current chapter's ``chapter_started`` item, when it is a Fidelity Review."""
+        found = core_store.select(
+            self.db,
+            SessionItem,
+            "session_id = ? AND kind = ?",
+            (session.id, ItemKind.CHAPTER_STARTED.value),
+            order_by="seq DESC LIMIT 1",
+        )
+        if found and found[0].payload.get("phase") == Phase.FIDELITY_REVIEW.value:
+            return found[0]
+        return None
+
+    def _track(self, session: Any, repo: Repo, changes: dict[str, str]) -> list[dict[str, str]]:
+        """Record ``changes`` (path -> state) in the chapter's ``documents``; with none, a
+        step has finished: each document it was ``updating`` is ``changed`` when it has a
+        published version in ``.compose/memory/`` (of the repo's checkout), else ``added``."""
+        chapter = self._fidelity_chapter(session)
+        if chapter is None:
+            return []
+        documents = {d["path"]: d["state"] for d in chapter.payload.get("documents") or []}
+        updated = {**documents, **changes}
+        if not changes:
+            root = Path(repo.path)
+            for path, state in documents.items():
+                if state == "updating":
+                    relative = path.removeprefix(f"{CLARITY_DIR}/")
+                    published = (root / memory.published_path(relative)).is_file()
+                    updated[path] = "changed" if published else "added"
+        listed = [{"path": path, "state": state} for path, state in updated.items()]
+        if updated != documents:
+            store.update_payload(self.db, chapter, documents=listed)
+        return listed
+
+    def _closing(self, session: Any, repo: Repo, run_id: str, event: dict[str, Any]) -> None:
+        """The closing card: the documents the review added or changed, its verdict and
+        what comes next (merge on PASS, fix on FAIL)."""
+        documents = [
+            {"path": d["path"], "change": d["state"]}
+            for d in self._track(session, repo, {})
+            if d["state"] in ("changed", "added")
+        ]
+        verdict = (event.get("outputs") or {}).get("verdict") or self._verdict(run_id)
+        payload = {
+            "documents": documents,
+            "verdict": verdict,
+            "next_step": NEXT_STEP.get(verdict or ""),
+        }
+        key = f"{run_id}:closing"
+        store.append(self.db, session, ItemKind.CLOSING, payload, run_id=run_id, key=key)
+
+    def _verdict(self, run_id: str) -> str | None:
+        """The result its ``verdict`` step recorded (PASS or FAIL), if it ran."""
+        try:
+            completed = RunFiles(self.home.run_dir(run_id)).read_state().completed
+        except (OSError, ValueError):
+            return None
+        for step in completed.values():
+            if step.step_id == "verdict":
+                result = (step.result.get("output") or {}).get("result")
+                return str(result) if result else None
+        return None
 
     def _sync_questions(self, session: Any, repo: Repo, run_id: str) -> None:
         """Fidelity Review's questions as cards: each one not yet in the thread is added,

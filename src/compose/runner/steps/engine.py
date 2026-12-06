@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from compose.core.models import Metrics, StepExec
 from compose.engines.base import EngineOptions, EngineTask, Usage, UsageEvent
@@ -94,17 +94,37 @@ async def run_engine(
     return EngineOutcome(False, result.error or result.status, None, result.session_id)
 
 
+NOTES_HEADING = (
+    "Notes from the team (given while the run waited for answers: context for the open"
+    " questions, never an answer to one):"
+)
+
+
+def with_notes(args: str | None, notes: list[dict[str, Any]]) -> str | None:
+    """A skill's arguments followed by the notes people gave since its run's last engine
+    step, one line each with who gave it."""
+    if not notes:
+        return args
+    lines = "\n".join(f"- {note.get('by') or 'Someone'}: {note['text']}" for note in notes)
+    return f"{args or ''}\n\n{NOTES_HEADING}\n{lines}".lstrip()
+
+
 async def execute(
     rc: RunContext, step: CommandStep | PromptStep, row: StepExec, scope: Scope
 ) -> Outcome:
+    given = len(rc.state.notes)
     if isinstance(step, CommandStep):
         # an empty optional input leaves stray spaces (``"{{ inputs.sources }} draft"``)
         args = (rc.render_text(step.input.args, scope).strip() or None) if step.input.args else None
+        args = with_notes(args, rc.state.notes[rc.state.notes_given : given])
         task = EngineTask.skill(step.command, args)
     else:
         task = EngineTask.prompt(rc.render_text(step.prompt, scope))
     result = await run_engine(rc, task, step, step.limits, row, step_exec_id=row.id, scope=scope)
     if result.ok:
+        if isinstance(step, CommandStep) and rc.state.notes_given < given:
+            rc.state.notes_given = given  # a failed turn gets them again when it reruns
+            rc.save_state()
         return Outcome.ok(text=result.final_text, session_id=result.session_id)
     return Outcome.failed(result.error or "failed", session_id=result.session_id)
 

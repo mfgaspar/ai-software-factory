@@ -49,6 +49,22 @@ Read this file at every step, and open only what the step needs:
 """
 
 
+def is_document(relative: str) -> bool:
+    """Whether a path relative to ``.clarity/`` is a foundation document: Markdown, not one
+    of the skills' working files and not compose's design summary."""
+    return (
+        relative.endswith(".md")
+        and not relative.startswith(_SKIPPED)
+        and not relative.startswith("design-summary")
+    )
+
+
+def published_path(relative: str) -> str:
+    """Where :func:`publish` puts the clarity document ``relative`` (to ``.clarity/``),
+    relative to the repo root."""
+    return f"{MEMORY_DIR}/{relative}"
+
+
 def published_documents(root: Path) -> list[str]:
     """The foundation documents published in ``root``, as paths relative to it: everything
     in ``.compose/memory/`` and the finished documents in ``.clarity/`` (status ``complete``
@@ -65,7 +81,7 @@ def published_documents(root: Path) -> list[str]:
     if clarity.is_dir():
         for path in sorted(clarity.rglob("*.md")):
             relative = path.relative_to(clarity).as_posix()
-            if relative.startswith(_SKIPPED) or relative.startswith("design-summary"):
+            if not is_document(relative):
                 continue
             data = front_matter(path)
             if data is not None and str(data.get("status")) in ("complete", "accepted"):

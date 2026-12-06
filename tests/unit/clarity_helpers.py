@@ -51,7 +51,7 @@ def skills(
         if task.text == "clarity" and args.endswith("draft"):
             acts = edit(".clarity/product/prd.md", f"# PRD\nFrom: {args}\n")
             return Script([*acts, *edit(QFILE, _dump(_load(cwd) or list(first)))])
-        if task.text == "clarity" and args == "apply":
+        if task.text == "clarity" and args.startswith("apply"):  # notes may follow
             items = _load(cwd)
             if always_ask:
                 n = len(items) + 1

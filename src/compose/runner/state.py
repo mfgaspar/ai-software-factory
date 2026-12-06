@@ -93,6 +93,8 @@ class RunState:
     # notes a person gave a run paused at a questions step ({text, by}), in order: context
     # for its open questions, never an answer (see steps.questions)
     notes: list[dict[str, Any]] = field(default_factory=list)
+    # how many of ``notes`` an engine step has been given (the next command step gets the rest)
+    notes_given: int = 0
     # conversation step id -> {session_id, turn, fixes, approved_by, reply, file, logged_turn,
     # can_approve}
     conversations: dict[str, dict[str, Any]] = field(default_factory=dict)

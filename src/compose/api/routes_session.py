@@ -24,6 +24,7 @@ from compose.repos import registry
 from compose.runner.errors import InputError, RunError
 from compose.session import delivery
 from compose.session import store as sessions
+from compose.session.mapper import FOUNDATION_WORKFLOWS
 from compose.session.models import FoundationSession, ItemKind, SessionItem, SessionStatus
 from compose.session.state import compute_state
 from compose.tracking import views
@@ -436,6 +437,35 @@ def restore_session(server: S, p: P, repo: str, session_id: str) -> dict[str, An
     session = sessions.restore(server.db, found, session_id)
     _done(server, p, "session_restore", found, session=session.id, replaced=session.restored_from)
     return _page(server, found, session, None)
+
+
+@router.post("/session/retry/{run_id}", status_code=202)
+async def retry(server: S, p: P, repo: str, run_id: str) -> dict[str, Any]:
+    """Retry a failed foundation run: the same run is resumed from the step that failed,
+    not started anew. 404 for no such foundation run of this repo, 409 when it is not
+    failed or another foundation run is active. Member."""
+    found = _member(server, p, repo)
+    run = store.get(server.db, Run, run_id)
+    if (
+        run is None
+        or run.repo_id != found.id
+        or run.parent_run_id is not None
+        or run.workflow_id not in FOUNDATION_WORKFLOWS
+    ):
+        raise HTTPException(404, f"run {run_id!r} not found")
+    await server.settle(run.id)  # the task that failed it may not have returned
+    run = store.get(server.db, Run, run_id) or run
+    if run.status is not RunStatus.FAILED or brainstorms.busy_elsewhere(server, run.id):
+        raise HTTPException(409, f"Run {run_id} is {run.status.value}; only a failed one retries")
+    _refuse_while_active(server, found)
+    runner = server.runner()
+    try:
+        runner.prepare_resume(run.id)
+    except RunError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    _done(server, p, "session_retry", found, run.id)
+    await server.launch(runner, run.id)
+    return views.run_brief(server.db, views.get_run(server.db, run.id), server.home)
 
 
 # ------------------------------------------------------------------ question cards

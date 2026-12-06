@@ -847,3 +847,20 @@ def test_brainstorm_skill_documents_blocks() -> None:
     approval = text[text.index("## Approval") : text.index("## Format fixes")]
     assert "`compose-handoff` block" in approval
     assert "no question" in approval
+
+
+def test_clarity_skill_documents_consolidation() -> None:
+    body = skill_body("clarity")
+    start = body.index("## Two starting points")
+    section = body[start : body.index("\n## ", start + 1)]
+    assert "`.compose/memory/`" in section
+    # a new project drafts everything; an existing one consolidates and changes only what changes
+    assert "**New project**" in section and "draft every document" in section
+    assert "**Existing project**" in section
+    for word in ("gaps", "overlaps", "conflicts"):
+        assert word in section
+    assert "change only what changes" in section
+    assert "leave it untouched" in section
+    # notes the team gave while it waited are context for the questions, never answers
+    notes = body[body.index("### Notes from the team") :]
+    assert "never an answer" in notes
