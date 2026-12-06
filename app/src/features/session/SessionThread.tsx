@@ -1,0 +1,150 @@
+import { ArrowDownIcon } from '@radix-ui/react-icons'
+import { Fragment, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import type { SessionItem } from '@/api/types'
+import { Button } from '@/ui'
+import { ActivityGroup, type ActivityItem } from './items/ActivityGroup'
+import { ChapterDivider } from './items/ChapterDivider'
+import { ClosingCard } from './items/ClosingCard'
+import { MessageItem } from './items/MessageItem'
+import { ReplyItem } from './items/ReplyItem'
+import { RunStatusItem } from './items/RunStatusItem'
+
+/** Within this many pixels of the bottom counts as "at the bottom". */
+const STICK_PX = 48
+
+export interface SessionThreadProps {
+  repo: string
+  items: SessionItem[]
+  hasMore: boolean
+  onLoadOlder: () => void
+  /** Question and handoff cards. */
+  renderCard: (item: Extract<SessionItem, { kind: 'question' | 'handoff' }>) => ReactNode
+  onOpenDocument?: (path: string) => void
+  renderClosingActions?: (item: Extract<SessionItem, { kind: 'closing' }>) => ReactNode
+}
+
+type Block = { key: string; item: SessionItem } | { key: string; activity: ActivityItem[] }
+
+/** Consecutive activity items become one group. */
+function toBlocks(items: SessionItem[]): Block[] {
+  const blocks: Block[] = []
+  for (const item of items) {
+    const last = blocks.at(-1)
+    if (item.kind === 'activity') {
+      if (last && 'activity' in last) last.activity.push(item)
+      else blocks.push({ key: item.id, activity: [item] })
+    } else blocks.push({ key: item.id, item })
+  }
+  return blocks
+}
+
+/** The session as one continuous thread; sticks to the bottom unless scrolled up. */
+export function SessionThread({
+  repo,
+  items,
+  hasMore,
+  onLoadOlder,
+  renderCard,
+  onOpenDocument,
+  renderClosingActions,
+}: SessionThreadProps) {
+  const ref = useRef<HTMLDivElement>(null)
+  const stuck = useRef(true)
+  const asked = useRef(false)
+  const before = useRef<{ first?: string; height: number } | null>(null)
+  const [away, setAway] = useState(false)
+
+  const first = items[0]?.id
+  const last = items.at(-1)
+  // Re-render trigger for in-place changes (a step finishing) as well as new items.
+  const tail = `${items.length}:${last?.id}:${JSON.stringify(last?.payload)}`
+
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const prev = before.current
+    if (prev && prev.first !== first) {
+      // Older items were added above: keep what the person was reading where it was.
+      el.scrollTop += el.scrollHeight - prev.height
+      asked.current = false
+    } else if (stuck.current) {
+      el.scrollTop = el.scrollHeight
+    }
+    before.current = { first, height: el.scrollHeight }
+  }, [first, tail])
+
+  function onScroll() {
+    const el = ref.current
+    if (!el) return
+    const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight <= STICK_PX
+    stuck.current = atBottom
+    setAway(!atBottom)
+    if (el.scrollTop <= 0 && hasMore && !asked.current) {
+      asked.current = true
+      before.current = { first, height: el.scrollHeight }
+      onLoadOlder()
+    }
+  }
+
+  function jump() {
+    const el = ref.current
+    if (!el) return
+    el.scrollTop = el.scrollHeight
+    stuck.current = true
+    setAway(false)
+  }
+
+  return (
+    <div className="relative flex min-h-0 flex-1 flex-col">
+      <div
+        ref={ref}
+        role="log"
+        aria-live="polite"
+        aria-label="Session thread"
+        onScroll={onScroll}
+        className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 py-4"
+      >
+        {hasMore && (
+          <Button size="sm" variant="ghost" className="self-center" onClick={onLoadOlder}>
+            Load earlier messages
+          </Button>
+        )}
+        {toBlocks(items).map((b) => (
+          <Fragment key={b.key}>
+            {'activity' in b ? (
+              <ActivityGroup items={b.activity} />
+            ) : (
+              renderItem(b.item)
+            )}
+          </Fragment>
+        ))}
+      </div>
+      {away && (
+        <Button size="sm" variant="primary" className="absolute bottom-3 left-1/2 -translate-x-1/2 shadow-md" onClick={jump}>
+          <ArrowDownIcon aria-hidden />
+          Jump to latest
+        </Button>
+      )}
+    </div>
+  )
+
+  function renderItem(item: SessionItem): ReactNode {
+    switch (item.kind) {
+      case 'chapter_started':
+        return <ChapterDivider phase={item.payload.phase} />
+      case 'message':
+        return <MessageItem repo={repo} item={item} />
+      case 'reply':
+        return <ReplyItem item={item} />
+      case 'question':
+      case 'handoff':
+        return renderCard(item)
+      case 'run_status':
+        return <RunStatusItem repo={repo} item={item} />
+      case 'closing':
+        return <ClosingCard item={item} onOpenDocument={onOpenDocument} actions={renderClosingActions?.(item)} />
+      case 'activity':
+        return null
+    }
+  }
+}
