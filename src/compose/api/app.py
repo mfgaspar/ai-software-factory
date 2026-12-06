@@ -67,6 +67,7 @@ from compose.runner.runner import Runner
 from compose.runner.state import RunFiles, TransitionError
 from compose.session import delivery
 from compose.session.mapper import SessionSink
+from compose.session.migrate import migrate_brainstorm_history
 from compose.tracking import records, views
 from compose.workflows import loader
 from compose.workflows.loader import WorkflowError
@@ -470,6 +471,12 @@ def create_app(
         if sample_data is not None:
             config.server.sample_data = sample_data
         server = Server(resolved_home, db, registry_, config, verifier or _verifier(config))
+        try:
+            migrated = migrate_brainstorm_history(db, resolved_home)
+            if migrated:
+                log.info("archived the brainstorm history of %d repo(s)", migrated)
+        except Exception:  # history is a nicety: never stop the server for it
+            log.exception("could not migrate brainstorm history")
         recovered = _recover(db, resolved_home)
         if recovered:
             log.warning("marked %d interrupted run(s) failed", recovered)
