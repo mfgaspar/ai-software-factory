@@ -134,6 +134,52 @@ describe('useSessionStream', () => {
   })
 })
 
+describe('older items survive a refetch', () => {
+  const older = { ...view, items: [message(1, 'one')], has_more: false }
+  const newest = { ...view, items: view.items.slice(1), has_more: true }
+  const handlers = () =>
+    server.use(
+      http.get(`${DEMO_URL}/repos/:repo/session`, ({ request }) =>
+        HttpResponse.json(new URL(request.url).searchParams.get('before_seq') ? older : newest),
+      ),
+      http.post(`${DEMO_URL}/repos/:repo/session/messages`, () => HttpResponse.json({ item: message(5, 'x') })),
+    )
+
+  it('after a write', async () => {
+    handlers()
+    const { wrapper } = setup()
+    const { result } = renderHook(() => ({ s: useSession(REPO), o: useOlderItems(REPO), w: useSendMessage(REPO) }), { wrapper })
+    await waitFor(() => expect(result.current.s.data?.has_more).toBe(true))
+    await act(async () => {
+      await result.current.o.mutateAsync()
+    })
+    await waitFor(() => expect(result.current.s.data?.items.map((i) => i.seq)).toEqual([1, 2, 3, 4]))
+    const before = result.current.s.dataUpdatedAt
+    await act(async () => {
+      await result.current.w.mutateAsync({ text: 'x' })
+    })
+    await waitFor(() => expect(result.current.s.dataUpdatedAt).toBeGreaterThan(before))
+    expect(result.current.s.data?.items.map((i) => i.seq)).toEqual([1, 2, 3, 4])
+    expect(result.current.s.data?.has_more).toBe(false)
+  })
+
+  it('after the stream reconnects', async () => {
+    handlers()
+    let streams = 0
+    server.use(http.get(`${DEMO_URL}/repos/:repo/session/stream`, () => (streams++, stream())))
+    const { wrapper } = setup()
+    const { result } = renderHook(() => ({ s: useSession(REPO), o: useOlderItems(REPO), l: useSessionStream(REPO) }), { wrapper })
+    await waitFor(() => expect(result.current.s.data?.has_more).toBe(true))
+    await act(async () => {
+      await result.current.o.mutateAsync()
+    })
+    await waitFor(() => expect(streams).toBeGreaterThanOrEqual(2), { timeout: 4000 })
+    await waitFor(() => expect(result.current.s.isFetching).toBe(false))
+    expect(result.current.s.data?.items.map((i) => i.seq)).toEqual([1, 2, 3, 4])
+    expect(result.current.s.data?.has_more).toBe(false)
+  })
+})
+
 describe('reading', () => {
   it('pages in older items before the first one', async () => {
     const older = { ...view, items: [message(1, 'one')], has_more: false }

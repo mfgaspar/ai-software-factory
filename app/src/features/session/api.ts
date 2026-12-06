@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { ApiError, NETWORK_ERROR } from '@/api/client'
 import { qk, useApiMutation, useApiQuery, useConn, noConn } from '@/api/queries'
@@ -30,9 +30,32 @@ export function mergeSessionItems(current: SessionItem[], incoming: SessionItem[
 
 // ------------------------------------------------------------------ reading
 
+/**
+ * A refetched page of the same session, with the older items already loaded (by
+ * `useOlderItems`) kept, and their `has_more`.
+ */
+export function mergeRefetched(cached: SessionView | undefined, page: SessionView): SessionView {
+  const first = page.items[0]?.seq
+  if (!cached || cached.session.id !== page.session.id || first === undefined) return page
+  const older = cached.items.filter((i) => i.seq < first)
+  if (!older.length) return page
+  return { ...page, items: [...older, ...page.items], has_more: cached.has_more }
+}
+
 /** The repo's active session: its newest items and the header state. */
-export const useSession = (repo: string) =>
-  useApiQuery<SessionView>((s) => qk.session(s, repo), sessionPath(repo), { enabled: !!repo })
+export function useSession(repo: string) {
+  const { conn, enabled } = useConn()
+  const qc = useQueryClient()
+  return useQuery<SessionView>({
+    queryKey: conn ? qk.session(conn.serverId, repo) : ['srv', null, 'session', repo],
+    queryFn: async ({ signal }) => {
+      if (!conn) return noConn()
+      const page = await conn.api.get<SessionView>(sessionPath(repo), undefined, signal)
+      return mergeRefetched(qc.getQueryData<SessionView>(qk.session(conn.serverId, repo)), page)
+    },
+    enabled: enabled && !!repo,
+  })
+}
 
 /** Past sessions, newest first. */
 export const useSessionHistory = (repo: string) =>
