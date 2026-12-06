@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { ApiError, NETWORK_ERROR } from '@/api/client'
-import { qk, useApiMutation, useApiQuery, useConn, noConn } from '@/api/queries'
+import { qk, useApiMutation, useApiQuery, useConn, useMe, noConn } from '@/api/queries'
 import { abortableSleep, SseParser } from '@/api/sse'
 import { railPath } from '@/features/foundation/ClarityDocuments'
 import type {
@@ -277,6 +277,53 @@ export const useSendMessage = (repo: string) =>
       api.post<SessionItemResult>(`${sessionPath(repo)}/messages`, { text: body.text, attachments: body.attachments ?? [] }),
     { errorTitle: "Couldn't send the message", invalidate: (s) => refresh(s, repo) },
   )
+
+/**
+ * Shows what the person just sent in the thread at once, before the server has answered
+ * (uploads and the request take a moment). `show` adds it, last in the thread; `settle`
+ * removes it and puts the server's own item in its place (none when sending failed).
+ */
+export function useOptimisticMessage(repo: string) {
+  const { conn } = useConn()
+  const qc = useQueryClient()
+  const me = useMe().data
+  const counter = useRef(0)
+  const update = (change: (view: SessionView) => SessionView) => {
+    if (!conn) return
+    qc.setQueryData<SessionView>(qk.session(conn.serverId, repo), (view) => (view ? change(view) : view))
+  }
+  return {
+    show(text: string, attachments: string[]): string {
+      const id = `pending-${++counter.current}`
+      update((view) => ({
+        ...view,
+        items: [
+          ...view.items,
+          {
+            id,
+            seq: Number.MAX_SAFE_INTEGER,
+            chapter: view.items.at(-1)?.chapter ?? 0,
+            at: new Date().toISOString(),
+            by: me?.name ?? null,
+            run_id: null,
+            kind: 'message',
+            payload: { text, attachments, delivery: 'sent', actor_id: me?.id },
+          },
+        ],
+      }))
+      return id
+    },
+    settle(id: string, item?: SessionItem) {
+      update((view) => ({
+        ...view,
+        items: mergeSessionItems(
+          view.items.filter((i) => i.id !== id),
+          item ? [item] : [],
+        ),
+      }))
+    },
+  }
+}
 
 /** Take a queued message back (by item id). */
 export const useCancelMessage = (repo: string) =>

@@ -6,7 +6,7 @@ import type { HeaderState } from '@/api/types'
 import { AttachmentPicker } from '@/features/project-new/AttachmentPicker'
 import { assessAttachments } from '@/features/project-new/attachments'
 import { Button, Textarea, Tip } from '@/ui'
-import { useSendMessage, useSendNow, useSession, useStopSession } from './api'
+import { useOptimisticMessage, useSendMessage, useSendNow, useSession, useStopSession } from './api'
 
 /**
  * Where a person talks to Compose. Never disabled because Compose is busy (a message then
@@ -17,6 +17,7 @@ export function Composer({ repo, state }: { repo: string; state: HeaderState }) 
   const { can } = useCan()
   const work = can('work', repo)
   const send = useSendMessage(repo)
+  const optimistic = useOptimisticMessage(repo)
   const upload = useUploadDocuments(repo)
   const stop = useStopSession(repo)
   const sendNow = useSendNow(repo)
@@ -39,21 +40,29 @@ export function Composer({ repo, state }: { repo: string; state: HeaderState }) 
 
   const submit = async () => {
     if (!ready) return
+    // The message is in the thread and the box is empty straight away; a failure puts both back.
+    const text = draft.trim()
+    const sentFiles = files
+    const pendingId = optimistic.show(text, sentFiles.map((f) => f.name))
+    setDraft('')
+    setFiles([])
     try {
       let stored = paths
-      const missing = files.filter((_, i) => !stored[i])
+      const missing = sentFiles.filter((_, i) => !stored[i])
       if (missing.length) {
         const result = await upload.mutateAsync(missing)
         let next = 0
-        stored = files.map((_, i) => stored[i] ?? result.documents[next++].path)
+        stored = sentFiles.map((_, i) => stored[i] ?? result.documents[next++].path)
         setPaths(stored)
       }
-      await send.mutateAsync({ text: draft.trim(), attachments: stored.filter((p): p is string => !!p) })
-      setDraft('')
-      setFiles([])
+      const sent = await send.mutateAsync({ text, attachments: stored.filter((p): p is string => !!p) })
+      optimistic.settle(pendingId, sent.item)
       setPaths([])
     } catch {
-      // Keep the draft (and what was uploaded) to try again; the error is shown as a toast.
+      // Keep what was typed (and what was uploaded) to try again; the error is shown as a toast.
+      optimistic.settle(pendingId)
+      setDraft((current) => (current === '' ? text : current))
+      setFiles((current) => (current.length === 0 ? sentFiles : current))
     }
   }
 

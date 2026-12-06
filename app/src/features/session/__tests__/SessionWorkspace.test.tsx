@@ -112,6 +112,39 @@ describe('SessionWorkspace', () => {
     expect(box).toBeEnabled()
   })
 
+  it('shows the message in the thread before the server answers, and the box is empty', async () => {
+    let answer: () => void = () => {}
+    const held = new Promise<void>((resolve) => (answer = resolve))
+    server.use(
+      http.post(`${DEMO_URL}/repos/:repo/session/messages`, async () => {
+        await held
+        return HttpResponse.json({ item: queuedMessage('Hello there') })
+      }),
+    )
+    const user = userEvent.setup()
+    renderWorkspace()
+    const box = await composer()
+    await user.type(box, 'Hello there')
+    await user.keyboard('{Enter}')
+    expect(await within(screen.getByRole('log')).findByText('Hello there')).toBeInTheDocument()
+    expect(box).toHaveValue('')
+    answer()
+    await waitFor(() => expect(within(screen.getByRole('log')).getAllByText('Hello there')).toHaveLength(1))
+  })
+
+  it('takes the message back out of the thread and keeps the draft when sending fails', async () => {
+    server.use(
+      http.post(`${DEMO_URL}/repos/:repo/session/messages`, () => HttpResponse.json({ detail: 'nope' }, { status: 500 })),
+    )
+    const user = userEvent.setup()
+    renderWorkspace()
+    const box = await composer()
+    await user.type(box, 'Will fail')
+    await user.keyboard('{Enter}')
+    await waitFor(() => expect(box).toHaveValue('Will fail'))
+    expect(within(screen.getByRole('log')).queryByText('Will fail')).not.toBeInTheDocument()
+  })
+
   it('uploads attached files and sends their paths with the message', async () => {
     const uploads: number[] = []
     server.use(
