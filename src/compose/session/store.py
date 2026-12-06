@@ -147,3 +147,25 @@ def archive_and_create(db: Database, repo: Repo, by: str | None) -> FoundationSe
             old.archived_at = utcnow()
             store.update(db, old)
         return store.insert(db, _new_session(repo.id, by))
+
+
+def restore(db: Database, repo: Repo, session_id: str) -> FoundationSession:
+    """Make an archived session of the repo active again (its own record, not a copy) and
+    archive the active one; ``restored_from`` names the session it replaced."""
+    with db.transaction():
+        chosen = store.get(db, FoundationSession, session_id)
+        if chosen is None or chosen.repo_id != repo.id:
+            raise LookupError(f"session {session_id!r} not found")
+        old = _active(db, repo.id)
+        if old is not None and old.id == chosen.id:
+            return chosen
+        if old is not None:
+            old.status = SessionStatus.ARCHIVED
+            old.archived_at = utcnow()
+            store.update(db, old)
+        chosen.status = SessionStatus.ACTIVE
+        chosen.archived_at = None
+        chosen.restored_from = old.id if old is not None else None
+        store.update(db, chosen)
+        _bump(db, chosen)
+    return chosen

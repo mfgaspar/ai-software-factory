@@ -15,7 +15,7 @@ from compose.engines.base import EngineTask
 from compose.engines.registry import EngineError
 from compose.repos.git import GitError
 from compose.runner.context import Scope
-from compose.runner.errors import LimitExceeded, RunAborted
+from compose.runner.errors import LimitExceeded, RunAborted, RunStopped
 from compose.runner.steps.base import Outcome
 from compose.runner.steps.engine import run_engine
 from compose.runner.steps.shell import run_shell
@@ -291,7 +291,7 @@ async def execute_hook(
         raise
     except TimeoutError:
         outcome = Outcome.failed(f"timeout after {timeout}s")
-    except (EngineError, LimitExceeded, GitError) as exc:
+    except (EngineError, LimitExceeded, GitError, RunStopped) as exc:
         outcome = Outcome.failed(str(exc))
     except expressions.ExpressionError as exc:
         outcome = Outcome.failed(f"expression error: {exc}")

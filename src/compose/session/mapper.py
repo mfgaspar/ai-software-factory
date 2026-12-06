@@ -119,8 +119,7 @@ class SessionSink:
         if kind == "run_started":
             self._chapter(session, info.phase, run_id, key)
         elif kind == "person_message":
-            payload = {"text": event.get("text") or "", "attachments": [], "delivery": "sent"}
-            store.append(self.db, session, ItemKind.MESSAGE, payload, by=by, run_id=run_id, key=key)
+            self._person_message(session, run_id, event, key, by)
         elif kind == "agent_reply":
             self._agent_reply(session, run_id, event, key)
         elif kind == "step_started":
@@ -142,6 +141,29 @@ class SessionSink:
             payload = {"state": status, "error": event.get("error") or event.get("reason")}
             store.append(self.db, session, ItemKind.RUN_STATUS, payload, run_id=run_id, key=key)
             self._close_running(session, run_id, "failed" if status == "failed" else "skipped")
+        elif kind == "run_finished":  # completed: an item all the same, so the state changes
+            payload = {"state": str(event.get("status") or "completed")}
+            store.append(self.db, session, ItemKind.RUN_STATUS, payload, run_id=run_id, key=key)
+            self._close_running(session, run_id, "done")
+
+    def _person_message(
+        self, session: Any, run_id: str, event: dict[str, Any], key: str, by: Any
+    ) -> None:
+        """The messages the session delivered for this turn (``turn_id`` ``run:turn``) are
+        marked sent; a message said elsewhere (the CLI, the older routes) is added."""
+        turn_id = f"{run_id}:{event.get('turn')}"
+        delivered = core_store.select(
+            self.db,
+            SessionItem,
+            "session_id = ? AND kind = ? AND json_extract(payload_json, '$.turn_id') = ?",
+            (session.id, ItemKind.MESSAGE.value, turn_id),
+        )
+        for item in delivered:
+            if item.payload.get("delivery") != "sent":
+                store.update_payload(self.db, item, delivery="sent")
+        if not delivered:
+            payload = {"text": event.get("text") or "", "attachments": [], "delivery": "sent"}
+            store.append(self.db, session, ItemKind.MESSAGE, payload, by=by, run_id=run_id, key=key)
 
     def _agent_reply(self, session: Any, run_id: str, event: dict[str, Any], key: str) -> None:
         prose, block, warnings = parse_reply(event.get("text") or "")

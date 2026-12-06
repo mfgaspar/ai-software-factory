@@ -35,6 +35,15 @@ from compose.api import (
     routes_session,
     routes_work_items,
 )
+from compose.api.brainstorms import (
+    NONE_WAITING,
+    archive_current_brainstorm,
+    brainstorm_run,
+    create_brainstorm,
+    latest_brainstorm,
+    reserve_brainstorm,
+    send,
+)
 from compose.api.deps import P, S, current_principal, speaker
 from compose.clarity import design
 from compose.clarity import service as clarity
@@ -56,6 +65,7 @@ from compose.runner.errors import InputError, RunError
 from compose.runner.recovery import recover_stale_runs
 from compose.runner.runner import Runner
 from compose.runner.state import RunFiles, TransitionError
+from compose.session import delivery
 from compose.session.mapper import SessionSink
 from compose.tracking import records, views
 from compose.workflows import loader
@@ -67,8 +77,6 @@ from compose.workitems.service import REPO_OWNED_INPUTS, WorkItemError
 log = logging.getLogger("compose.api")
 RunStatusName = Literal["created", "running", "paused", "completed", "failed", "aborted"]
 GroupByName = Literal["step", "run", "feature", "repo", "day", "user"]
-NONE_WAITING = "No brainstorm is waiting for a message"
-TALK = "talk"  # the brainstorm workflow's conversation step
 SETTLE_SECONDS = 5.0  # how long to wait for a run's task that has paused to return
 SETTLE_POLL_SECONDS = 0.02  # how often settle looks again
 
@@ -316,9 +324,11 @@ class Server:
     async def _execute(
         self, runner: Runner, run_id: str, *, repo_lock: locks.Lock | None = None
     ) -> None:
+        cancelled = False
         try:
             await runner.execute(run_id, repo_lock=repo_lock)
         except asyncio.CancelledError:
+            cancelled = True
             raise
         except Exception as exc:  # the run could not start; record why
             log.exception("run %s did not start", run_id)
@@ -334,6 +344,8 @@ class Server:
             if repo_lock is not None:
                 repo_lock.release()
             self.scheduler.wake()  # a slot may have freed up
+            if not cancelled:  # the session's queued messages (never raises)
+                await delivery.after_run(self, run_id)
 
     async def _then_clarity(self, run_id: str) -> None:
         """A brainstorm started with ``then_clarity`` that has completed (its summary was
@@ -972,48 +984,6 @@ def create_app(
 
     # -------------------------------------------------------- brainstorm
 
-    def brainstorm_run(server: Server, found: Repo) -> Run | None:
-        """The run holding the foundation lock when it is a brainstorm."""
-        held = clarity.foundation_run(server.db, found)
-        return held if held is not None and held.workflow_id == clarity.BRAINSTORM else None
-
-    def reserve_brainstorm(server: Server, found: Repo) -> locks.Lock:
-        try:
-            reservation = locks.acquire(server.db, locks.repo_lock_key(found.id))
-        except LockHeld as exc:
-            held = clarity.foundation_run(server.db, found)
-            detail = (
-                clarity.foundation_refusal(found, held.id, held.workflow_id, held.status)
-                if held is not None
-                else f"Repo {found.name} already has an active foundation run ({exc.info.run_id})"
-            )
-            raise HTTPException(409, detail) from exc
-        reservation.keep_alive()
-        held = clarity.foundation_run(server.db, found)
-        if held is not None:
-            reservation.release()
-            raise HTTPException(
-                409, clarity.foundation_refusal(found, held.id, held.workflow_id, held.status)
-            )
-        return reservation
-
-    def latest_brainstorm(server: Server, found: Repo) -> Run | None:
-        runs = store.select(
-            server.db,
-            Run,
-            "repo_id = ? AND workflow_id = ? AND parent_run_id IS NULL",
-            (found.id, clarity.BRAINSTORM),
-            "created_at DESC, id DESC",
-        )
-        return runs[0] if runs else None
-
-    def archive_current_brainstorm(
-        server: Server, found: Repo, workdir: Path, *, current: Run | None = None
-    ) -> None:
-        run = current or latest_brainstorm(server, found)
-        if run is not None:
-            brainstorm_sessions.archive_working_summary(server.home.run_dir(run.id), workdir)
-
     async def claimable(server: Server, found: Repo) -> Run | None:
         """The repo's brainstorm, once a task here that has just paused it has returned.
 
@@ -1024,31 +994,6 @@ def create_app(
         if held is not None:
             await server.settle(held.id)
         return brainstorm_run(server, found)
-
-    async def send(
-        server: Server, run: Run, message: str, by: str | None, can_approve: bool
-    ) -> int:
-        """Give a paused or failed brainstorm its next message and run it; the turn the
-        message starts. A failed one reruns its failed turn first: the message is queued
-        for the turn after it. 409 when a task here is still executing it. ``can_approve``:
-        whether the speaker may approve the design summary on that turn."""
-        if server.busy(run.id):
-            raise HTTPException(409, NONE_WAITING)
-        runner = server.runner()
-        if run.status is RunStatus.FAILED:
-            state = RunFiles(server.home.run_dir(run.id)).read_state()
-            rerun = int((state.conversations.get(TALK) or {}).get("turn") or 0) + 1
-            runner.queue_message(run.id, message, by, can_approve=can_approve)
-            runner.prepare_resume(run.id)
-            turn = rerun + 1
-        else:
-            waiting = views.waiting_message(server.home, run)
-            if waiting is None:
-                raise HTTPException(409, NONE_WAITING)
-            runner.prepare_resume(run.id, message=message, by=by, can_approve=can_approve)
-            turn = int(waiting.get("turn") or 0) + 1
-        await server.launch(runner, run.id)
-        return turn
 
     @app.post(
         "/repos/{repo}/brainstorm",
@@ -1075,11 +1020,6 @@ def create_app(
             reservation = reserve_brainstorm(server, found)
             transferred = False
             try:
-                workdir = clarity.workdir(server.home, found, clarity_branch(server), create=True)
-                assert workdir is not None
-                archive_current_brainstorm(server, found, workdir)
-                design.reset_working_summary(workdir)
-                runner = server.runner()
                 inputs = {
                     "sources": " ".join(body.sources),
                     "opening": body.message or "",
@@ -1087,9 +1027,7 @@ def create_app(
                     "then_clarity": body.then_clarity,
                     "clarity_mode": body.clarity_mode,
                 }
-                run = runner.create_run(
-                    found, clarity.BRAINSTORM, inputs, started_by=by, repo_lock=reservation
-                )
+                runner, run = create_brainstorm(server, found, inputs, by, reservation)
                 extra = {"then_clarity": True, "clarity_mode": body.clarity_mode}
                 done(
                     server, p, "start_brainstorm", found, run.id, message=body.message,

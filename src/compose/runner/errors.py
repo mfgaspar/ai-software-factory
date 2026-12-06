@@ -44,6 +44,14 @@ class RunAborted(Exception):
         self.reason = reason
 
 
+class RunStopped(Exception):
+    """A person stopped the step's engine turn: the step fails (the run can be resumed)."""
+
+    def __init__(self, by: str) -> None:
+        super().__init__(f"stopped by {by}")
+        self.by = by
+
+
 class LimitExceeded(Exception):
     def __init__(self, message: str) -> None:
         super().__init__(f"limit_exceeded: {message}")

@@ -3,7 +3,7 @@
 On a terminal, each pending question is asked and the answers are recorded with
 ``answered_by`` set to the git user name. Otherwise the run pauses while a question of a
 holding kind is pending (approvals don't hold a run by default); answers written into the
-file meanwhile are picked up on resume.
+file meanwhile are picked up on resume. A message given on resume is kept as a note.
 """
 
 from __future__ import annotations
@@ -40,7 +40,20 @@ def _counts(path: Path, holding: set[str]) -> tuple[list[questions.Question], in
     return pending, sum(1 for q in pending if q.kind in holding)
 
 
+def _take_note(rc: RunContext, row: StepExec, key: str) -> None:
+    """A message given on resume is a note for the open questions, not an answer: kept in
+    the run's ``notes`` and logged as the person's message (``turn``: its number)."""
+    note = rc.state.messages.pop(key, None)
+    if note is None:
+        return
+    rc.state.notes.append(note)
+    rc.save_state()
+    turn = len(rc.state.notes)
+    rc.emit("person_message", exec_id=row.id, turn=turn, by=note.get("by"), text=note["text"])
+
+
 async def execute(rc: RunContext, step: QuestionsStep, row: StepExec, scope: Scope) -> Outcome:
+    _take_note(rc, row, scope.key(step.id))
     file = rc.render_text(step.file, scope)
     path = rc.worktree / file
     try:

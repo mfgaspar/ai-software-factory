@@ -54,6 +54,7 @@ from compose.runner.errors import (
     RunError,
     RunHookFailed,
     RunPaused,
+    RunStopped,
     StepFailed,
 )
 from compose.runner.state import CompletedStep, RunFiles, RunState, check_transition
@@ -154,6 +155,7 @@ class Shared:
     root_run_id: str
     run_limits: Limits
     abort_event: asyncio.Event = field(default_factory=asyncio.Event)
+    stop_by: str | None = None  # set with abort_event when a person stopped the run instead
     spent_usd: float = 0.0
     call_stack: list[str] = field(default_factory=list)
 
@@ -401,7 +403,8 @@ class RunContext:
     # ---------------------------------------------------------------- execution
 
     async def guard(self, coro: Awaitable[Outcome], timeout: float | None) -> Outcome:
-        """Run ``coro``, cancelling it on abort (RunAborted) or timeout (TimeoutError)."""
+        """Run ``coro``, cancelling it on abort (RunAborted), a person's stop (RunStopped) or
+        timeout (TimeoutError)."""
         task = asyncio.ensure_future(coro)
         abort = asyncio.ensure_future(self.shared.abort_event.wait())
         try:
@@ -414,6 +417,8 @@ class RunContext:
             with suppress(asyncio.CancelledError, Exception):
                 await task
             if abort in done:
+                if self.shared.stop_by is not None:
+                    raise RunStopped(self.shared.stop_by)
                 raise RunAborted("aborted by request")
             raise TimeoutError
         finally:
@@ -425,8 +430,9 @@ class RunContext:
 
     async def run_step(self, step: BaseStep, scope: Scope) -> dict[str, Any]:
         """Execute one step (or replay it on resume); return what ``steps.<id>`` is."""
-        if self.shared.abort_event.is_set():
+        if self.shared.abort_event.is_set() and self.shared.stop_by is None:
             raise RunAborted("aborted by request")
+        # stopped between steps: the pause it also asked for stops the run before this one
         key = scope.key(step.id)
         done = self.state.completed.get(key)
         if done is not None:
@@ -564,6 +570,8 @@ class RunContext:
             return Outcome.failed(str(exc))
         except TimeoutError:
             return Outcome.failed(f"timeout after {step.timeout}s")
+        except RunStopped as exc:
+            return Outcome.failed(str(exc))
         except expressions.ExpressionError as exc:
             return Outcome.failed(f"expression error: {exc}")
 
@@ -1296,12 +1304,13 @@ class Runner:
             if raise_on_stop:
                 raise
         except (StepFailed, expressions.ExpressionError) as failed:
-            run.error = str(failed)
-            state.error = str(failed)
+            stopped = rc.shared.stop_by
+            run.error = f"stopped by {stopped}" if stopped is not None else str(failed)
+            state.error = run.error
             self._commit_clarity(rc, RunStatus.FAILED)
             self._commit_feature(rc, RunStatus.FAILED)
             self._set_status(run, state, files, RunStatus.FAILED)
-            rc.emit("run_finished", status="failed", error=str(failed))
+            rc.emit("run_finished", status="failed", error=run.error)
             self._notify(rc, f"failed at {run.current_step_id or 'a step'}")
 
     def _notify(self, rc: RunContext, what: str) -> None:
@@ -1392,9 +1401,19 @@ class Runner:
                 "SELECT abort_requested FROM runs WHERE id = ?", (run_id,)
             ).fetchone()
             if row is not None and row[0]:
+                shared.stop_by = self._stopped_by(run_id)
                 shared.abort_event.set()
                 return
             await asyncio.sleep(ABORT_POLL_SECONDS)
+
+    def _stopped_by(self, run_id: str) -> str | None:
+        """Who stopped the run, when its latest abort or stop request is a stop."""
+        for event in reversed(RunFiles(self.home.run_dir(run_id)).read_events()):
+            if event.get("type") == "abort_requested":
+                return None
+            if event.get("type") == "stop_requested":
+                return str(event.get("by") or "unknown")
+        return None
 
     # ------------------------------------------------------------ public verbs
 
@@ -1435,7 +1454,8 @@ class Runner:
     ) -> Run:
         """Check a run can be resumed and record new inputs, a gate choice or a message
         (no execution). ``can_approve`` False: the message's turn can't approve the design
-        summary (None: it can, as on a terminal)."""
+        summary (None: it can, as on a terminal). A run paused at a ``questions`` step takes
+        a message as a note: it answers nothing (see ``steps.questions``)."""
         run, files, state, definition = self._load(run_id)
         if run.parent_run_id is not None:
             raise RunError(f"{run_id} is a child run; resume its parent {run.parent_run_id}")
@@ -1451,7 +1471,7 @@ class Runner:
             if waits_for_message:
                 raise RunError(f"Run {run_id} is waiting for a message, not a gate choice")
         if message is not None:
-            if not waits_for_message:
+            if not (waits_for_message or self._waits_for_answers(run)):
                 raise RunError(f"Run {run_id} is not waiting for a message")
             if not message.strip():
                 raise RunError("A message can't be empty")
@@ -1509,6 +1529,14 @@ class Runner:
 
         return run.status is RunStatus.PAUSED and views.waiting_message(self.home, run) is not None
 
+    def _waits_for_answers(self, run: Run) -> bool:
+        """Whether a run is paused at a ``questions`` step, waiting for answers."""
+        from compose.tracking import views
+
+        if run.status is not RunStatus.PAUSED:
+            return False
+        return views.waiting_questions(self.home, run) is not None
+
     def _answerer(self, run: Run, state: RunState) -> str:
         """Who speaks when no one is named: the git user where the run works, else the OS
         user (as on a terminal)."""
@@ -1545,6 +1573,22 @@ class Runner:
             files.append_event({"type": "run_paused", "run_id": run.id, "by": by, "at": None})
             return run
         raise RunError(f"Run {run_id} is {run.status.value}; only a running run can be paused")
+
+    def request_stop(self, run_id: str, by: str) -> Run:
+        """A person stops a running run without discarding it: the engine turn in progress
+        is interrupted and its step fails, as a crashed turn would (the run fails and a
+        resume reruns that turn); between steps it pauses before the next one instead."""
+        run, files, _, _ = self._load(run_id)
+        if run.status is not RunStatus.RUNNING:
+            raise RunError(f"Run {run_id} is {run.status.value}; only a running run can be stopped")
+        # only the flags: the runner writes the rest of this row as it goes
+        self.db.execute(
+            "UPDATE runs SET abort_requested = 1, pause_requested = 1 WHERE id = ?", (run.id,)
+        )
+        run.abort_requested = run.pause_requested = True
+        files.append_event({"type": "pause_requested", "run_id": run.id, "by": by})
+        files.append_event({"type": "stop_requested", "run_id": run.id, "by": by})
+        return run
 
     def request_abort(self, run_id: str) -> Run:
         """Abort a run: a running one stops between engine events; a paused or failed one

@@ -1,4 +1,5 @@
-"""Read a repo's foundation session thread: pages, past sessions, and a live stream."""
+"""A repo's foundation session thread: pages, past sessions and a live stream; messages
+(queued while Compose is busy), Stop, New session and Restore."""
 
 import asyncio
 import json
@@ -7,17 +8,24 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from compose.access.principal import Action, require
-from compose.api.deps import P, S
+from compose.access import audit
+from compose.access.principal import Action, Principal, require
+from compose.api.deps import P, S, speaker
+from compose.clarity import service as clarity
 from compose.core import store
 from compose.core.db import Database
 from compose.core.home import Home
-from compose.core.models import Repo
+from compose.core.models import Repo, RunStatus
 from compose.repos import registry
+from compose.runner.errors import RunError
+from compose.session import delivery
 from compose.session import store as sessions
-from compose.session.models import FoundationSession, ItemKind, SessionItem
+from compose.session.models import FoundationSession, ItemKind, SessionItem, SessionStatus
 from compose.session.state import compute_state
+from compose.tracking import views
+from compose.workitems import service as work_items
 
 router = APIRouter(prefix="/repos/{repo}", tags=["session"])
 PAGE = 200
@@ -248,3 +256,175 @@ def stream_session(
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
+
+
+# ------------------------------------------------------------------ writes
+
+FOUNDATION_BUSY = "A foundation run is active for this repo; stop it or let it finish first"
+
+
+class SessionMessage(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    text: str = Field(min_length=1, description="What the person says.")
+    attachments: list[str] = Field(
+        default_factory=list, description="Paths of files the reply should read first."
+    )
+
+    @field_validator("text")
+    @classmethod
+    def not_blank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("must not be blank")
+        return value
+
+
+def _member(server: S, p: Principal, name: str) -> Repo:
+    found = registry.get_repo(server.db, name)
+    require(server.db, p, Action.WORK, found)
+    return found
+
+
+def _done(
+    server: S,
+    p: Principal,
+    action: str,
+    repo: Repo,
+    run_id: str | None = None,
+    **detail: Any,
+) -> None:
+    """The audit row for a change made through the session (as the app's other routes)."""
+    item = work_items.for_run(server.db, run_id) if run_id is not None else None
+    audit.record(
+        server.db,
+        actor_id=p.id,
+        actor_name=p.name,
+        action=action,
+        repo_id=repo.id,
+        work_item_id=item.id if item is not None else None,
+        run_id=run_id,
+        detail=detail,
+    )
+
+
+def _sender(p: Principal) -> str:
+    return speaker(p, None) or p.name
+
+
+def _active(server: S, repo: Repo, by: str) -> FoundationSession:
+    session = sessions.active_session(server.db, repo, by=by)
+    assert session is not None
+    return session
+
+
+def _queued_message(server: S, repo: Repo, by: str, item_id: str) -> SessionItem:
+    """A message of the active session (404 otherwise) that is still queued (409)."""
+    item = store.get(server.db, SessionItem, item_id)
+    session = _active(server, repo, by)
+    if item is None or item.session_id != session.id or item.kind is not ItemKind.MESSAGE:
+        raise HTTPException(404, f"message {item_id!r} not found")
+    if item.payload.get("delivery") != "queued":
+        raise HTTPException(409, "The message is no longer queued")
+    return item
+
+
+def _fresh(server: S, item: SessionItem) -> dict[str, Any]:
+    current = store.get(server.db, SessionItem, item.id)
+    return {"item": item_json(current or item)}
+
+
+def _refuse_while_active(server: S, repo: Repo) -> None:
+    if clarity.active_run(server.db, repo) is not None:
+        raise HTTPException(409, FOUNDATION_BUSY)
+
+
+@router.post("/session/messages", status_code=202)
+async def post_message(server: S, p: P, repo: str, body: SessionMessage) -> dict[str, Any]:
+    """Add a person's message. Delivered at once when no foundation run is working (a new
+    brainstorm, the brainstorm's next turn, or a note to a paused Fidelity Review); else
+    ``queued`` and delivered with any others when the run is free. Member."""
+    found = _member(server, p, repo)
+    by = _sender(p)
+    session = _active(server, found, by)
+    payload = {"text": body.text, "attachments": body.attachments, "delivery": "queued"}
+    item = sessions.append(server.db, session, ItemKind.MESSAGE, payload, by=by)
+    _done(server, p, "session_message", found, item_id=item.id)
+    await delivery.deliver(server, found)
+    return _fresh(server, item)
+
+
+@router.delete("/session/messages/{item_id}")
+def cancel_message(server: S, p: P, repo: str, item_id: str) -> dict[str, Any]:
+    """Take a queued message out of the queue (``delivery: cancelled``). Only its sender,
+    only while it is queued (409 after)."""
+    found = _member(server, p, repo)
+    by = _sender(p)
+    item = _queued_message(server, found, by, item_id)
+    if item.by != by:
+        raise HTTPException(403, "Only the person who sent a message can cancel it")
+    updated = sessions.update_payload(server.db, item, delivery="cancelled")
+    _done(server, p, "session_message_cancel", found, item_id=item.id)
+    return {"item": item_json(updated)}
+
+
+@router.post("/session/messages/{item_id}/send", status_code=202)
+async def send_now(server: S, p: P, repo: str, item_id: str) -> dict[str, Any]:
+    """Send now: deliver the queued messages (this one with them), continuing a stopped or
+    failed run. They stay queued while a run is still working. Member."""
+    found = _member(server, p, repo)
+    item = _queued_message(server, found, _sender(p), item_id)
+    _done(server, p, "session_send_now", found, item_id=item.id)
+    await delivery.deliver(server, found)
+    return _fresh(server, item)
+
+
+@router.post("/session/stop")
+def stop(server: S, p: P, repo: str) -> dict[str, Any]:
+    """Stop the working foundation run without discarding it: the engine turn in progress
+    is interrupted and the run fails, resumable (the next message or Retry continues it);
+    between steps it pauses instead. Queued messages stay queued. 409 when nothing is
+    working. Member."""
+    found = _member(server, p, repo)
+    by = _sender(p)
+    run = clarity.active_run(server.db, found)
+    if run is None or run.status not in (RunStatus.CREATED, RunStatus.RUNNING):
+        raise HTTPException(409, "No foundation run is working")
+    runner = server.runner()
+    try:
+        if run.status is RunStatus.RUNNING:
+            runner.request_stop(run.id, by)
+        else:
+            runner.request_pause(run.id, by)
+    except RunError as exc:  # it has just stopped on its own
+        raise HTTPException(409, str(exc)) from exc
+    _done(server, p, "session_stop", found, run.id)
+    return views.run_brief(server.db, views.get_run(server.db, run.id), server.home)
+
+
+@router.post("/session/new")
+def new_session(server: S, p: P, repo: str) -> dict[str, Any]:
+    """Archive the active session (it stays readable in History) and start an empty one.
+    409 while a foundation run is active. Member."""
+    found = _member(server, p, repo)
+    _refuse_while_active(server, found)
+    by = _sender(p)
+    old = sessions.active_session(server.db, found, create=False)
+    session = sessions.archive_and_create(server.db, found, by)
+    _done(server, p, "session_new", found, archived=old.id if old else None, session=session.id)
+    return _page(server, found, session, None)
+
+
+@router.post("/sessions/{session_id}/restore")
+def restore_session(server: S, p: P, repo: str, session_id: str) -> dict[str, Any]:
+    """Make an archived session active again; the active one is archived. 409 while a
+    foundation run is active. Member."""
+    found = _member(server, p, repo)
+    chosen = store.get(server.db, FoundationSession, session_id)
+    if chosen is None or chosen.repo_id != found.id:
+        raise HTTPException(404, f"session {session_id!r} not found")
+    if chosen.status is not SessionStatus.ARCHIVED:
+        raise HTTPException(409, "Only an archived session can be restored")
+    _refuse_while_active(server, found)
+    session = sessions.restore(server.db, found, session_id)
+    _done(server, p, "session_restore", found, session=session.id, replaced=session.restored_from)
+    return _page(server, found, session, None)
