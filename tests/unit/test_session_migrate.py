@@ -138,7 +138,7 @@ def test_one_failing_repo_does_not_stop_the_others(
 
     real = migrate._migrate_repo
 
-    def flaky(db: Database, home: Home, repo: Repo) -> bool:
+    def flaky(db: Database, home: Home, repo: Repo) -> int:
         if repo.name == "bad":
             raise RuntimeError("boom")
         return real(db, home, repo)
@@ -147,3 +147,30 @@ def test_one_failing_repo_does_not_stop_the_others(
     assert migrate_brainstorm_history(db, home) == 1
     assert archived(db, bad) == []
     assert len(archived(db, good)) == 1
+    assert db.execute("SELECT 1 FROM meta").fetchone() is None  # not done: retried next start
+
+    monkeypatch.setattr(migrate, "_migrate_repo", real)  # fixed
+    assert migrate_brainstorm_history(db, home) == 1
+    assert len(archived(db, bad)) == 1
+    assert len(archived(db, good)) == 1
+    assert db.execute("SELECT 1 FROM meta").fetchone() is not None
+    assert migrate_brainstorm_history(db, home) == 0
+
+
+def test_branched_restores_share_their_ancestry_once(db: Database, home: Home) -> None:
+    repo = make_repo(db, "app")
+    source = make_run(db, home, repo, [("person", "root"), ("agent", "r")], day=1)
+    make_run(db, home, repo, [("person", "left")], restored_from=source, day=2)
+    make_run(db, home, repo, [("person", "right")], restored_from=source, day=3)
+    assert migrate_brainstorm_history(db, home) == 1
+    [session] = archived(db, repo)
+    got = sessions.items(db, session.id)
+    # the shared ancestry is shown in the first chapter only; each branch adds its own turns
+    assert [(i.chapter, i.payload["text"]) for i in got if "text" in i.payload] == [
+        (1, "root"),
+        (1, "r"),
+        (1, "left"),
+        (2, "right"),
+    ]
+    assert len({i.key for i in got}) == len(got)
+    assert db.execute("SELECT 1 FROM meta").fetchone() is not None

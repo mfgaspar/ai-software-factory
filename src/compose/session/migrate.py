@@ -72,7 +72,7 @@ def _migrate_repo(db: Database, home: Home, repo: Repo) -> int:
     if store.select(db, FoundationSession, "repo_id = ?", (repo.id,)):
         return 0
     seen: set[tuple[Any, ...]] = set()
-    chapters: list[tuple[Run, list[dict[str, Any]]]] = []
+    chapters: list[tuple[Run, Run, list[dict[str, Any]]]] = []
     for lineage in _chapters(db, repo):
         newest = lineage[-1]
         said = []
@@ -84,7 +84,7 @@ def _migrate_repo(db: Database, home: Home, repo: Repo) -> int:
                 seen.add(identity)
                 said.append(message)
         if said:
-            chapters.append((lineage[0], said))
+            chapters.append((lineage[0], newest, said))
     if not chapters:
         return 0
     with db.transaction():
@@ -119,17 +119,17 @@ def _migrate_repo(db: Database, home: Home, repo: Repo) -> int:
                 ),
             )
 
-        for number, (first, said) in enumerate(chapters, 1):
+        for number, (first, newest, said) in enumerate(chapters, 1):
             add(
                 number,
                 ItemKind.CHAPTER_STARTED,
                 {"phase": Phase.BRAINSTORM.value},
-                f"{first.id}:chapter",
+                f"{newest.id}:chapter",
                 at=first.created_at,
-                run_id=first.id,
+                run_id=newest.id,
             )
             for index, message in enumerate(said, 1):
-                key = f"{first.id}:{index}"
+                key = f"{newest.id}:{index}"
                 at = {"at": message["at"]} if message.get("at") else {}
                 if message["from"] == "person":
                     payload = {"text": message["text"] or "", "attachments": [], "delivery": "sent"}
@@ -139,11 +139,11 @@ def _migrate_repo(db: Database, home: Home, repo: Repo) -> int:
                         payload,
                         key,
                         by=message.get("by"),
-                        run_id=first.id,
+                        run_id=newest.id,
                         **at,
                     )
                 else:
                     prose = parse_reply(message["text"] or "")[0]
-                    add(number, ItemKind.REPLY, {"text": prose}, key, run_id=first.id, **at)
+                    add(number, ItemKind.REPLY, {"text": prose}, key, run_id=newest.id, **at)
         db.execute("UPDATE foundation_sessions SET version = ? WHERE id = ?", (seq, session.id))
     return 1
