@@ -78,3 +78,30 @@ def test_only_last_block_counts() -> None:
 
 def test_text_without_blocks_is_plain_prose() -> None:
     assert parse_reply("Just talking.") == ("Just talking.", None, [])
+
+
+def test_text_after_the_block_is_kept_and_the_block_still_counts() -> None:
+    prose, block, warnings = parse_reply("Ready.\n\n```compose-handoff\n```\n\nOver to you!\n")
+    assert isinstance(block, HandoffBlock)
+    assert prose == "Ready.\n\nOver to you!"
+    assert len(warnings) == 1
+    prose, block, _ = parse_reply(SINGLE + "\nTake your time.")
+    assert isinstance(block, QuestionBlock) and prose == "Take your time."
+
+
+def test_single_choice_keeps_only_its_first_recommended_option() -> None:
+    text = (
+        "```compose-question\nselect: single\nprompt: p\noptions: [a, b, c]\n"
+        "recommended: [c, a]\n```"
+    )
+    _, block, warnings = parse_reply(text)
+    assert isinstance(block, QuestionBlock)
+    assert block.recommended == ["c"] and len(warnings) == 1
+
+
+def test_a_choice_with_no_options_is_asked_in_words() -> None:
+    for select in ("single", "multiple"):
+        text = f"```compose-question\nselect: {select}\nprompt: p\nallow_other: false\n```"
+        _, block, warnings = parse_reply(text)
+        assert isinstance(block, QuestionBlock)
+        assert block.select == "text" and len(warnings) == 1
