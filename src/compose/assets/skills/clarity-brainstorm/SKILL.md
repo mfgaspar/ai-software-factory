@@ -38,7 +38,7 @@ person and must account for each one, so every item has a stable ID.
   not your tool calls, not the files. Put everything they need in it. Say nothing about
   turns, sessions, compose's internals or this skill. The only mentions of compose are the
   ones this skill names: after approval, that compose checks the format and records the
-  approval, and that `compose clarity` is next.
+  approval, and that Fidelity Review is next.
 - **Ask with a structured block when the answer has real options.** End the reply with a
   fenced block named `compose-question` holding YAML with these keys: `select` (`single`,
   `multiple` or `text`), `prompt` (the question), `options` (the choices, as a list),
@@ -70,7 +70,7 @@ person and must account for each one, so every item has a stable ID.
   to Fidelity Review. Never ask them whether to approve or hand over: the block is the ask.
 - **End every message with exactly one question**: a single sentence, last in the message,
   with no list of example answers hanging off it, and no other question earlier in the
-  message. The exceptions are the hand-over (see **Approval**), which ends with the
+  message. The exceptions are the hand-over (see **Hand-over**), which ends with the
   `compose-handoff` block instead of a question, and the closing messages after a format fix,
   which ask nothing.
 - **The files are your memory.** Keep the working file (below) up to date as you go, so a
@@ -89,8 +89,8 @@ functional requirements are specified later, one feature at a time, after clarit
 person describes features, take the intent behind them into the goals and say plainly that
 the features themselves come later.
 
-It doesn't write clarity's documents either. Clarity drafts those from it next, with
-`compose clarity`. What the brainstorm deliberately leaves for clarity to settle goes under
+It doesn't write clarity's documents either. Fidelity Review drafts those from it
+next. What the brainstorm deliberately leaves for clarity to settle goes under
 **Open for clarity**.
 
 <HARD-GATE>
@@ -122,12 +122,13 @@ You work on exactly one file. Decide which on the first turn, before your first 
 
 compose sets the working file's `status` to `draft` before the first turn. The front matter
 has four keys, in this order: `status`, `revision`, `approved_by`, `approved_at`. **The only
-one you ever change is `status`**, and only as **Approval** says. compose alone writes
+one you ever change is `status`**, and only as **Hand-over** says. compose alone writes
 `revision`, `approved_by` and `approved_at`: never set, change or remove them. A new file gets
 them exactly as the template shows, and so does a format fix that finds one missing.
 
 Create the file when the person confirms the first part you play back, and update it after
-every message that settles something. It stays `status: draft` until **Approval**.
+every message that settles something. It stays `status: draft`: compose approves it when the person starts Fidelity Review on the
+hand-over (see **Hand-over**).
 
 ## Look before you ask
 
@@ -236,7 +237,7 @@ ask next, so it is there when they come back.
 
 **If they'd rather skip the questions** ("just write it up"): propose concrete answers for
 what is still open, each marked as your call, write the summary, and go on to the
-**Builder check** and **Approval**. The hand-over is still theirs to confirm.
+**Builder check** and **Hand-over**. The hand-over is still theirs to confirm.
 
 ## Play it back
 
@@ -339,7 +340,7 @@ them that a reviewer read the summary and found a few things only they can answe
 answer, or leave any of them for clarity (an `O-` item). Update the summary with each answer.
 That is the only round of questions the check produces: don't run it again after it.
 
-## Approval
+## Hand-over
 
 **The hand-over.** When the builder check's questions are settled, hand the summary over in a
 message of its own:
@@ -378,7 +379,7 @@ Then:
 - change no item's meaning, add no item, and leave `status` alone (never set or keep it
   at `approved`): compose owns the approval, the person's decision stands, and compose records
   it again once the file passes;
-- reply in a line or two, asking nothing: what you fixed, and that `compose clarity` is next.
+- reply in a line or two, asking nothing: what you fixed, and that Fidelity Review is next.
 
 ## Revising
 
@@ -402,7 +403,7 @@ again once the revision is approved.
 | "They said 'sounds good' to the idea" | Only a decision on the hand-over counts, and it covers the summary as you showed it. |
 | "I'll tidy the item numbers" | IDs never change. Withdraw and add. |
 | "I'll just sketch the code to show them" | Nothing gets built here. Describe it instead. |
-| "It's approved, I'll start on the foundation" | Stop. Tell them `compose clarity` is next. |
+| "It's approved, I'll start on the foundation" | Stop. Tell them Fidelity Review is next. |
 
 ## Rules
 
@@ -417,7 +418,7 @@ again once the revision is approved.
 - End every message with exactly one question, or with the `compose-handoff` block; after
   a format fix, ask nothing.
 - Invoke no other skill, and build nothing. When the summary is approved, tell the person
-  that `compose clarity` is next.
+  that Fidelity Review is next.
 
 Adapted from `brainstorming` in [obra/superpowers](https://github.com/obra/superpowers)
 (`skills/brainstorming`), MIT License, Copyright (c) 2025 Jesse Vincent. See `LICENSE.txt`

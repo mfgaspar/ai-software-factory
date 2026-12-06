@@ -644,15 +644,12 @@
             "type": "array"
           },
           "text": {
-            "description": "What the person says.",
-            "minLength": 1,
+            "default": "",
+            "description": "What the person says (may be empty when files are attached).",
             "title": "Text",
             "type": "string"
           }
         },
-        "required": [
-          "text"
-        ],
         "title": "SessionMessage",
         "type": "object"
       },
@@ -4101,7 +4098,7 @@
     },
     "/repos/{repo}/session/new": {
       "post": {
-        "description": "Archive the active session (it stays readable in History) and start an empty one.\n409 while a foundation run is active. Member.",
+        "description": "Archive the active session (it stays readable in History; its queued messages are\ncancelled) and start an empty one. A brainstorm waiting for a message or its handoff, or\nstopped or failed, is aborted, and its unapproved design summary archived and removed.\n409 while a foundation run is working or a Fidelity Review is in progress. Member.",
         "operationId": "new_session_repos__repo__session_new_post",
         "parameters": [
           {
@@ -4242,7 +4239,7 @@
     },
     "/repos/{repo}/session/retry/{run_id}": {
       "post": {
-        "description": "Retry a failed foundation run: the same run is resumed from the step that failed,\nnot started anew. 404 for no such foundation run of this repo, 409 when it is not\nfailed or another foundation run is active. Member.",
+        "description": "Retry a failed foundation run: the same run is resumed from the step that failed,\nnot started anew. For a brainstorm whose handoff Start could not start Fidelity Review,\nthat start is tried again. 404 for no such foundation run of this repo, 409 when it is\nnot failed or another foundation run is active. Member.",
         "operationId": "retry_repos__repo__session_retry__run_id__post",
         "parameters": [
           {
@@ -4373,7 +4370,7 @@
     },
     "/repos/{repo}/session/stream": {
       "get": {
-        "description": "Live changes to the active session: ``item_added``, ``item_updated``,\n``state_changed``. Ends when the client disconnects.",
+        "description": "Live changes to the active session: ``item_added``, ``item_updated``,\n``state_changed``. Ends when the client disconnects, or when the session is archived (by\nNew session or Restore): reconnect to follow the new active session.",
         "operationId": "stream_session_repos__repo__session_stream_get",
         "parameters": [
           {
@@ -4607,7 +4604,7 @@
     },
     "/repos/{repo}/sessions/{session_id}/restore": {
       "post": {
-        "description": "Make an archived session active again; the active one is archived. 409 while a\nfoundation run is active. Member.",
+        "description": "Make an archived session active again; the active one is archived (its queued\nmessages cancelled). A brainstorm that is not working is aborted, as for New session.\n409 while a foundation run is working or a Fidelity Review is in progress. Member.",
         "operationId": "restore_session_repos__repo__sessions__session_id__restore_post",
         "parameters": [
           {

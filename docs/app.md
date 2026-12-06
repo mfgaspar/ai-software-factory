@@ -40,11 +40,17 @@ working, Waiting for you, Done, Failed), with **Stop**, **New session** and **Hi
   approval.
 - **Fidelity Review** documents are highlighted in the Documents rail while it runs
   (**Updating...**, then **Changed** or **Added**); open one to see what changed against the
-  published version. A closing card lists what it produced and the next step, and a failed run
-  offers **Retry**.
+  published version. A closing card lists what it produced and the next step (its document
+  links open the published version once merged), and a failed run offers **Retry**.
+- **New session** (confirmed) archives the thread and starts an empty one. A brainstorm waiting
+  for you, stopped or failed ends there, with its unapproved design summary set aside, and
+  queued messages are cancelled; while Compose is working or Fidelity Review is in progress it
+  is refused.
 - **History** lists archived sessions (including earlier brainstorms, migrated); open one
-  to read it, or restore it as the active session. **Run history** keeps the individual run
-  details.
+  to read it, or **Restore** it (confirmed, as for New session) as the active session. **Run
+  history** shows the individual runs' details, read-only.
+- If live updates stop (for example when the sign-in has expired), the page says so above the
+  thread.
 
 ### Foundation workspace navigation
 

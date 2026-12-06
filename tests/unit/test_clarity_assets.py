@@ -844,9 +844,12 @@ def test_brainstorm_skill_documents_blocks() -> None:
     assert "ask for approval" not in lowered
     assert "asking them to approve" not in lowered
     assert "ends by asking" not in lowered
-    approval = text[text.index("## Approval") : text.index("## Format fixes")]
+    approval = text[text.index("## Hand-over") : text.index("## Format fixes")]
     assert "`compose-handoff` block" in approval
     assert "no question" in approval
+    # in the app Fidelity Review starts from the hand-over: no section is named Approval
+    assert "**Approval**" not in text and "## Approval" not in text
+    assert "`compose clarity` is next" not in text
 
 
 def test_clarity_skill_documents_consolidation() -> None:

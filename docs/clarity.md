@@ -92,8 +92,10 @@ post into the same thread.
   documents it produced and the next step; a failure shows **Retry** (the same run).
 - **Messages queue** while Compose is busy and are delivered together as one turn, in arrival
   order. **Stop** pauses and never discards.
-- **History.** **New session** archives the thread (readable under History, restorable);
-  earlier brainstorm runs were migrated into one archived session per project.
+- **History.** **New session** archives the thread (readable under History, restorable) and
+  ends a brainstorm that is not working, setting its unapproved design summary aside; queued
+  messages are cancelled, never sent later. Earlier brainstorm runs were migrated into one
+  archived session per project.
 
 ### How a brainstorm runs
 
