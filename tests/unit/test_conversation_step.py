@@ -141,7 +141,15 @@ async def test_person_approval_completes_the_step(env: Env) -> None:
     run = await runner.execute(run.id)
     assert run.status is RunStatus.COMPLETED, run.error
     output = env.exec_of(run, "talk")[-1].output
-    assert output == {"turn": 2, "approved": True, "session_id": "fake-session", "reply": "Done."}
+    assert output == {
+        "turn": 2,
+        "approved": True,
+        "session_id": "fake-session",
+        "reply": "Done.",
+        "file": design.DESIGN_FILE,
+        "handoff_requested": False,
+        "conversation": "",
+    }
     conv = env.files(run).read_state().conversations["talk"]
     assert conv["approved_by"] == "Rui"
 

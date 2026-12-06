@@ -5,7 +5,9 @@ working, else when the run's task returns. All queued messages go together, in a
 order, as one turn: to a brainstorm waiting for its next message (or a failed one, rerun
 first), as a note to a Fidelity Review (clarity) run waiting for answers, or as the opening
 of a new brainstorm when no foundation run is active. Each delivered message records the
-turn it starts (``turn_id`` ``run:turn``), which the event mapper marks it sent by.
+turn it starts (``turn_id`` ``run:turn``), which the event mapper marks it sent by. A
+brainstorm waiting on its handoff card takes none: a message never decides the handoff, and
+when the card's Start completes the brainstorm, Fidelity Review is started first.
 """
 
 from __future__ import annotations
@@ -16,6 +18,8 @@ from typing import TYPE_CHECKING, Any
 
 from fastapi import HTTPException
 
+from compose.access import audit
+from compose.access.models import AuditEntry
 from compose.api import brainstorms
 from compose.clarity import branch as clarity_branch
 from compose.clarity import design
@@ -38,6 +42,7 @@ if TYPE_CHECKING:
 log = logging.getLogger(__name__)
 
 CLARITY = "clarity"
+DEFAULT_MODE = "mixed"  # the mode of the Fidelity Review a handoff's Start starts
 TRANSCRIPT_LIMIT = 40  # the person/reply items a chapter's context carries
 ATTACHED = "\n\nAttached files (read them before you reply):\n"  # as the app's withAttachments
 
@@ -68,9 +73,7 @@ def _approved_summary(home: Home, repo: Repo) -> str | None:
     for base in (clarity_branch.worktree_path(home, repo), Path(repo.path)):
         path = base / design.DESIGN_FILE
         if path.is_file() and design.is_approved(path):
-            text = path.read_text(encoding="utf-8")
-            end = text.find("\n---", 4) if text.startswith("---") else -1
-            return (text[end + 4 :] if end != -1 else text).strip()
+            return design.body(path.read_text(encoding="utf-8"))
     return None
 
 
@@ -238,6 +241,8 @@ async def _deliver_to(
         await server.launch(runner, created.id, repo_lock=reservation)
         return
     if run.workflow_id == clarity.BRAINSTORM:
+        if run.status is RunStatus.PAUSED and views.waiting_handoff(server.home, run):
+            return  # a message never decides the handoff: they wait for the decision
         waiting = run.status is RunStatus.PAUSED and views.waiting_message(server.home, run)
         if waiting or (run.status is RunStatus.FAILED and retry):
             # a message never approves: the handoff card does
@@ -272,9 +277,73 @@ def _sent(server: Server, messages: list[SessionItem], turn_id: str) -> None:
         store.update_payload(server.db, message, delivery="sent", turn_id=turn_id)
 
 
+def _started_handoff(db: Any, repo: Repo, run: Run) -> SessionItem | None:
+    """The handoff card whose Start completed ``run``, unless its Fidelity Review has
+    already been started."""
+    session = store.active_session(db, repo, create=False)
+    if session is None:
+        return None
+    cards = core_store.select(
+        db,
+        SessionItem,
+        "session_id = ? AND run_id = ? AND kind = ?",
+        (session.id, run.id, ItemKind.HANDOFF.value),
+        order_by="seq DESC",
+    )
+    for card in cards:
+        decision = card.payload.get("decision") or {}
+        if decision.get("choice") == "start":
+            return None if decision.get("fidelity_run_id") else card
+    return None
+
+
+async def _start_fidelity_review(server: Server, repo: Repo, run: Run) -> None:
+    """A brainstorm completed by the handoff card's Start starts Fidelity Review (a clarity
+    run in ``mixed`` mode, started by the person who clicked). A brainstorm started with
+    ``then_clarity`` is left to the older path, so it never starts twice. A refusal is
+    logged and audited."""
+    if run.workflow_id != clarity.BRAINSTORM or run.status is not RunStatus.COMPLETED:
+        return
+    if run.inputs.get("then_clarity") is True:
+        return
+    card = _started_handoff(server.db, repo, run)
+    if card is None:
+        return
+    from compose.api.app import start_clarity_run  # the app imports this module
+
+    decision = dict(card.payload["decision"])
+    by = decision.get("by")
+    clicked = core_store.select(
+        server.db,
+        AuditEntry,
+        "run_id = ? AND action = ? AND result = ?",
+        (run.id, "session_handoff", "ok"),
+        "id DESC",
+    )
+    actor_id = clicked[0].actor_id if clicked else str(by or "compose")
+    actor_name = clicked[0].actor_name if clicked else str(by or "compose")
+    detail: dict[str, Any] = {"mode": DEFAULT_MODE, "after_handoff": card.id}
+    try:
+        runner, started = start_clarity_run(server, repo, [], DEFAULT_MODE, by)
+    except Exception as exc:
+        log.warning("Fidelity Review after brainstorm %s did not start: %s", run.id, exc)
+        audit.record(
+            server.db, actor_id=actor_id, actor_name=actor_name,
+            action="start_clarity_refused", repo_id=repo.id, run_id=run.id,
+            detail={**detail, "error": str(exc)},
+        )  # fmt: skip
+        return
+    store.update_payload(server.db, card, decision={**decision, "fidelity_run_id": started.id})
+    await server.launch(runner, started.id)
+    audit.record(
+        server.db, actor_id=actor_id, actor_name=actor_name, action="start_clarity",
+        repo_id=repo.id, run_id=started.id, detail=detail,
+    )  # fmt: skip
+
+
 async def after_run(server: Server, run_id: str) -> None:
-    """When a foundation run's task returns: deliver what was queued meanwhile. Logged,
-    never raised."""
+    """When a foundation run's task returns: start Fidelity Review after a handoff's Start,
+    then deliver what was queued meanwhile. Logged, never raised."""
     try:
         run = core_store.get(server.db, Run, run_id)
         if run is None or run.parent_run_id is not None:
@@ -283,6 +352,7 @@ async def after_run(server: Server, run_id: str) -> None:
             return
         repo = core_store.get(server.db, Repo, run.repo_id)
         if repo is not None:
+            await _start_fidelity_review(server, repo, run)
             await deliver(server, repo, retry=False)
     except Exception:
         log.exception("could not deliver queued messages after run %s", run_id)

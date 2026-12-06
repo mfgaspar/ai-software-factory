@@ -157,7 +157,11 @@ def waiting_gate(home: Home, run: Run) -> dict[str, Any] | None:
     if target is None:
         return None
     files, key, owner = target
-    asked = _questions_event(files, key) or _waiting_event(files, key, "message_waiting")
+    asked = (
+        _questions_event(files, key)
+        or _waiting_event(files, key, "message_waiting")
+        or _waiting_event(files, key, "handoff_waiting")
+    )
     waiting = (
         None
         if asked is not None
@@ -210,6 +214,19 @@ def waiting_message(home: Home, run: Run) -> dict[str, Any] | None:
         "turn": event.get("turn"),
         "reply": event.get("reply"),
     }
+
+
+def waiting_handoff(home: Home, run: Run) -> dict[str, Any] | None:
+    """What a brainstorm paused on its handoff card waits for: the decision on handoff
+    round ``handoff``. None when it waits for anything else."""
+    target = _paused_target(home, run)
+    if target is None:
+        return None
+    files, key, _ = target
+    event = _waiting_event(files, key, "handoff_waiting")
+    if event is None:
+        return None
+    return {"step_id": event.get("step_id"), "kind": "handoff", "handoff": event.get("round")}
 
 
 def conversation(home: Home, run: Run) -> list[dict[str, Any]]:
@@ -371,6 +388,7 @@ def _waiting(home: Home, run: Run) -> dict[str, Any] | None:
     if waiting is not None:
         waiting["questions"] = waiting_questions(home, run)
         waiting.update(waiting_message(home, run) or {})
+        waiting.update(waiting_handoff(home, run) or {})
     return waiting
 
 

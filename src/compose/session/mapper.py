@@ -39,6 +39,8 @@ def step_label(step_id: str | None) -> str | None:
     normalized = step_id.lower().replace("_", "-").replace(".", "-")
     if "question" in normalized:
         return "Reviewing grouped questions"
+    if normalized == "review":  # the brainstorm's reviewer
+        return "Reviewing the design"
     if "validat" in normalized:
         return "Validating foundation documents"
     if any(word in normalized for word in ("draft", "generat", "write")):
@@ -125,6 +127,10 @@ class SessionSink:
             self._person_message(session, run_id, event, key, by)
         elif kind == "agent_reply":
             self._agent_reply(session, run_id, event, key)
+        elif kind == "review_reply":
+            self._review_reply(session, run_id, event)
+        elif kind == "handoff_waiting":
+            self._handoff(session, run_id, event)
         elif kind == "step_started":
             self._step_started(session, run_id, event)
         elif kind == "step_finished":
@@ -204,7 +210,14 @@ class SessionSink:
             payload = {"text": event.get("text") or "", "attachments": [], "delivery": "sent"}
             store.append(self.db, session, ItemKind.MESSAGE, payload, by=by, run_id=run_id, key=key)
 
-    def _agent_reply(self, session: Any, run_id: str, event: dict[str, Any], key: str) -> None:
+    def _agent_reply(
+        self,
+        session: Any,
+        run_id: str,
+        event: dict[str, Any],
+        key: str,
+        question_id: str | None = None,
+    ) -> None:
         prose, block, warnings = parse_reply(event.get("text") or "")
         payload: dict[str, Any] = {"text": prose}
         if isinstance(block, HandoffBlock):
@@ -215,7 +228,7 @@ class SessionSink:
         store.append(self.db, session, ItemKind.REPLY, payload, run_id=run_id, key=key)
         if isinstance(block, QuestionBlock):
             question = {
-                "question_id": f"B-{event.get('turn')}",
+                "question_id": question_id or f"B-{event.get('turn')}",
                 "source": "brainstorm",
                 **block.model_dump(),
                 "required": True,
@@ -225,6 +238,25 @@ class SessionSink:
             store.append(
                 self.db, session, ItemKind.QUESTION, question, run_id=run_id, key=f"{key}:q"
             )
+
+    def _review_reply(self, session: Any, run_id: str, event: dict[str, Any]) -> None:
+        """What the reviewer said when it did not pass the summary: its prose, and its
+        question as a Brainstorm card (answered like any other)."""
+        round_ = event.get("round")
+        key = f"{run_id}:review:{round_}"
+        self._agent_reply(session, run_id, event, key, question_id=f"R-{round_}")
+
+    def _handoff(self, session: Any, run_id: str, event: dict[str, Any]) -> None:
+        """The handoff card, once per round (a resumed run that waits again adds none)."""
+        payload = {
+            "round": event.get("round"),
+            "recap_markdown": event.get("recap_markdown") or "",
+            "summary_revision": event.get("summary_revision"),
+            "fixes": list(event.get("fixes") or []),
+            "decision": None,
+        }
+        key = f"{run_id}:handoff:{event.get('round')}"
+        store.append(self.db, session, ItemKind.HANDOFF, payload, run_id=run_id, key=key)
 
     def _info(self, run_id: str) -> _RunInfo | None:
         if run_id not in self._runs:

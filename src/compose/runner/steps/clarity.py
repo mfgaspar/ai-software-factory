@@ -8,7 +8,8 @@ stamped with the fingerprint it came from;
 manifest's areas, and reports what it finds without ever failing the run;
 ``check-design-summary`` checks an approved design summary and, when it is clean, records the
 approval (a brainstorm's ``talk`` step gets a fix turn for the problems it reports; without a
-conversation, the summary goes back to draft);
+conversation, the summary goes back to draft); in a handoff round it checks the draft once
+the review is READY, and approves nothing;
 ``require-design-summary`` fails a brainstorm whose conversation ended (out of turns) before
 ``check-design-summary`` recorded an approval;
 ``commit`` commits the clarity paths on the clarity branch; ``merge`` fast-forwards the
@@ -34,6 +35,7 @@ from compose.clarity import (
 from compose.core.models import StepExec
 from compose.repos.git import GitError
 from compose.runner.context import Scope
+from compose.runner.steps import conversation
 from compose.runner.steps.base import Outcome
 from compose.runner.steps.questions import answerer
 from compose.workflows.schema import ClarityStep
@@ -120,12 +122,16 @@ def _check_design(rc: RunContext, row: StepExec) -> Outcome:
     talk = rc.state.conversations.get(TALK_STEP) or {}
     # the file the conversation works on (the one design.prepare gave it)
     path = workdir / talk["file"] if talk.get("file") else design.working_path(workdir)
+    if conversation.reviewing(talk):  # a handoff round: only the card's Start approves
+        if design.is_approved(path):
+            design.set_draft(path)
+        if not conversation.review_ready(rc):
+            return Outcome.ok(ok=False, approved=False, problems=[])
+        # problems get a fix turn; none, and the conversation waits for the handoff decision
+        return Outcome.ok(ok=False, approved=False, problems=_design_problems(rc, row, path))
     if not design.is_approved(path):
         return Outcome.ok(ok=False, approved=False, problems=[])
-    revising = path == workdir / design.NEXT_FILE
-    previous = design.load(workdir / design.DESIGN_FILE) if revising else None
-    problems = design.problems(path.read_bytes().decode("utf-8"), previous)
-    rc.emit("clarity_design_checks", exec_id=row.id, count=len(problems), problems=problems)
+    problems = _design_problems(rc, row, path)
     if problems:
         if TALK_STEP not in rc.state.conversations:
             # no conversation to fix it (brainstorm-check): the commit after this step must
@@ -137,6 +143,16 @@ def _check_design(rc: RunContext, row: StepExec) -> Outcome:
     at = datetime.fromisoformat(said) if said else datetime.now(UTC)
     design.approve(workdir, str(by), at)
     return Outcome.ok(ok=True, approved=True, problems=[])
+
+
+def _design_problems(rc: RunContext, row: StepExec, path: Path) -> list[str]:
+    """The format check of the working summary (against the approved one, in a revision)."""
+    workdir = rc.worktree
+    revising = path == workdir / design.NEXT_FILE
+    previous = design.load(workdir / design.DESIGN_FILE) if revising else None
+    problems = design.problems(path.read_bytes().decode("utf-8"), previous)
+    rc.emit("clarity_design_checks", exec_id=row.id, count=len(problems), problems=problems)
+    return problems
 
 
 def _require_design(rc: RunContext) -> Outcome:

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -18,6 +19,10 @@ from compose.engines.base import EngineOptions, EngineTask
 from compose.engines.fake import Act, Script, edit
 from compose.repos import git
 from compose.runner.errors import RunError
+from compose.runner.runner import Runner
+from compose.session import store as sessions
+from compose.session.mapper import SessionSink
+from compose.session.models import ItemKind, SessionItem
 from compose.tracking import views
 from compose.workflows import loader
 from tests.unit.clarity_helpers import skills
@@ -563,3 +568,137 @@ async def test_an_aborted_revision_keeps_the_recorded_summary_and_commits_next(
     assert "recorded_summary_restored" in events
     subject = git.git(workdir, "log", "-1", "--format=%s", "clarity")
     assert subject == f"clarity: brainstorm run {run.id} (aborted)"
+
+
+# ------------------------------------------------------------------ review and handoff
+
+REVIEW = "clarity-brainstorm-review"
+HANDOFF = "The summary is ready.\n\n```compose-handoff\n```"
+READY = "Tightened two items.\n\nREVIEW: READY\n- Reworded G-1\n- Added N-1\n"
+REVIEWED = "\n## Non-goals\n\n- **N-1** No GUI.\n"
+
+
+def _with_sink(env: Env) -> Runner:
+    """A runner whose events also go into the repo's session thread."""
+    runner = env.runner()
+    sink = SessionSink(env.db, env.home)
+
+    def both(event: dict[str, Any]) -> None:
+        env.events.append(event)
+        sink(event)
+
+    runner.on_event = both
+    return runner
+
+
+def _thread(env: Env, kind: ItemKind) -> list[SessionItem]:
+    session = sessions.active_session(env.db, env.repo, create=False)
+    assert session is not None
+    return [i for i in sessions.items(env.db, session.id) if i.kind is kind]
+
+
+def _review_scripts(review: Script, fix: Script | None = None) -> Any:
+    def scripts(task: EngineTask, cwd: Path, options: EngineOptions) -> Script:
+        if task.text == SKILL:
+            return Script(edit(design.DESIGN_FILE, _summary("draft")), final_text="What else?")
+        if task.text == REVIEW:
+            return review
+        if task.text.startswith("Fix only the format") and fix is not None:
+            return fix
+        if task.text == "ready":
+            return Script(final_text=HANDOFF)
+        return Script(final_text=f"Noted: {task.text}.")
+
+    return scripts
+
+
+async def _to_review(env: Env, runner: Runner) -> str:
+    """A brainstorm whose second turn (Rui's "ready") proposes the handoff; its run id."""
+    run = await runner.start(env.repo, _brainstorm())
+    assert run.status is RunStatus.PAUSED, run.error
+    runner.prepare_resume(run.id, message="ready", by="Rui")
+    run = await runner.execute(run.id)
+    assert run.status is RunStatus.PAUSED, run.error
+    return run.id
+
+
+async def test_handoff_block_runs_review_then_posts_handoff_card(env: Env) -> None:
+    review = Script(edit(design.DESIGN_FILE, _summary("draft", REVIEWED)), final_text=READY)
+    env.fake.scripts = _review_scripts(review)
+    runner = _with_sink(env)
+    run = views.get_run(env.db, await _to_review(env, runner))
+
+    assert _prompts(env) == [SKILL, "ready", REVIEW]
+    args = env.fake.calls[2][0].args or ""
+    assert args.startswith(design.DESIGN_FILE)  # the working file it reviews
+    assert "Rui: ready" in args and HANDOFF in args  # the conversation so far
+    assert views.waiting_message(env.home, run) is None
+    assert views.waiting_handoff(env.home, run) == {
+        "step_id": "talk",
+        "kind": "handoff",
+        "handoff": 1,
+    }
+    summary = design.load(env.worktree(run) / design.DESIGN_FILE)
+    assert summary is not None and summary.status == "draft"  # only the card's Start approves
+    (card,) = _thread(env, ItemKind.HANDOFF)
+    assert card.run_id == run.id
+    assert card.payload["decision"] is None
+    assert card.payload["summary_revision"] == 1
+    assert card.payload["recap_markdown"].startswith("# Demo: design summary")
+    assert "**N-1** No GUI." in card.payload["recap_markdown"]
+    assert "status:" not in card.payload["recap_markdown"]
+    replies = _thread(env, ItemKind.REPLY)
+    assert replies[-1].payload["handoff_requested"] is True
+    labels = [i.payload["label"] for i in _thread(env, ItemKind.ACTIVITY)]
+    assert "Reviewing the design" in labels
+
+    runner.prepare_resume(run.id)  # resumed without a decision: it waits again, no new card
+    run = await runner.execute(run.id)
+    assert run.status is RunStatus.PAUSED
+    assert len(_thread(env, ItemKind.HANDOFF)) == 1
+    with pytest.raises(RunError, match="not waiting for a message"):
+        runner.prepare_resume(run.id, message="start it", by="Rui")  # a message never decides
+
+
+async def test_review_question_returns_to_brainstorm(env: Env) -> None:
+    asked = (
+        "One thing only you can say.\n\n"
+        "```compose-question\nselect: text\nprompt: Who uses it?\n```"
+    )
+    env.fake.scripts = _review_scripts(Script(final_text=asked))
+    runner = _with_sink(env)
+    run = views.get_run(env.db, await _to_review(env, runner))
+
+    waiting = views.waiting_message(env.home, run)
+    assert waiting is not None and waiting["turn"] == 2  # back to the conversation
+    assert views.waiting_handoff(env.home, run) is None
+    assert _thread(env, ItemKind.HANDOFF) == []
+    card = _thread(env, ItemKind.QUESTION)[-1]
+    assert card.payload["source"] == "brainstorm" and card.payload["prompt"] == "Who uses it?"
+    assert _thread(env, ItemKind.REPLY)[-1].payload["text"] == "One thing only you can say."
+
+    runner.prepare_resume(run.id, message="Teachers", by="Rui")
+    run = await runner.execute(run.id)
+    assert run.status is RunStatus.PAUSED, run.error
+    told = _prompts(env)[-1]
+    assert "Who uses it?" in told and "Teachers" in told  # the talk sees what was asked
+    waiting = views.waiting_message(env.home, run)
+    assert waiting is not None and waiting["turn"] == 3
+
+
+async def test_review_fixes_are_listed_on_card(env: Env) -> None:
+    broken = _summary("draft", "- **G-1** Count lines too.\n")  # a duplicate ID
+    review = Script(edit(design.DESIGN_FILE, broken), final_text=READY)
+    fix = Script(edit(design.DESIGN_FILE, _summary("draft", REVIEWED)), final_text="Fixed.")
+    env.fake.scripts = _review_scripts(review, fix)
+    runner = _with_sink(env)
+    run = views.get_run(env.db, await _to_review(env, runner))
+
+    prompts = _prompts(env)
+    assert prompts[:3] == [SKILL, "ready", REVIEW]
+    assert prompts[3].startswith("Fix only the format") and "G-1 is a duplicate ID" in prompts[3]
+    assert len(prompts) == 4  # the clean check after the fix posts the card
+    assert views.waiting_handoff(env.home, run) is not None
+    (card,) = _thread(env, ItemKind.HANDOFF)
+    assert card.payload["fixes"] == ["Reworded G-1", "Added N-1"]
+    assert "Count lines too" not in card.payload["recap_markdown"]

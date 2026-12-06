@@ -1331,6 +1331,8 @@ class Runner:
         try:
             if views.waiting_message(self.home, rc.run) is not None:
                 return "is waiting for your message"
+            if views.waiting_handoff(self.home, rc.run) is not None:
+                return "is waiting for the decision to start Fidelity Review"
             asked = views.waiting_questions(self.home, rc.run)
             if asked:
                 return f"is waiting for your answers ({', '.join(q['id'] for q in asked)})"
@@ -1451,11 +1453,14 @@ class Runner:
         message: str | None = None,
         by: str | None = None,
         can_approve: bool | None = None,
+        handoff: str | None = None,
     ) -> Run:
-        """Check a run can be resumed and record new inputs, a gate choice or a message
-        (no execution). ``can_approve`` False: the message's turn can't approve the design
-        summary (None: it can, as on a terminal). A run paused at a ``questions`` step takes
-        a message as a note: it answers nothing (see ``steps.questions``)."""
+        """Check a run can be resumed and record new inputs, a gate choice, a message or a
+        handoff decision (no execution). ``can_approve`` False: the message's turn can't
+        approve the design summary (None: it can, as on a terminal). A run paused at a
+        ``questions`` step takes a message as a note: it answers nothing (see
+        ``steps.questions``). ``handoff`` (``start`` or ``keep_talking``, by ``by``): the
+        decision a brainstorm waiting on its handoff card takes (see ``steps.conversation``)."""
         run, files, state, definition = self._load(run_id)
         if run.parent_run_id is not None:
             raise RunError(f"{run_id} is a child run; resume its parent {run.parent_run_id}")
@@ -1465,11 +1470,19 @@ class Runner:
             )
         # check everything before recording anything
         waits_for_message = self._waits_for_message(run)
+        waits_for_handoff = self._waits_for_handoff(run)
         if choice is not None:
             if not state.paused_at or state.paused_by is not None:
                 raise RunError(f"Run {run_id} is not waiting at a gate")
             if waits_for_message:
                 raise RunError(f"Run {run_id} is waiting for a message, not a gate choice")
+            if waits_for_handoff:
+                raise RunError(f"Run {run_id} is waiting for a handoff decision, not a gate")
+        if handoff is not None:
+            if not waits_for_handoff:
+                raise RunError(f"Run {run_id} is not waiting for a handoff decision")
+            if handoff not in ("start", "keep_talking"):
+                raise RunError(f"A handoff decision is start or keep_talking, not {handoff!r}")
         if message is not None:
             if not (waits_for_message or self._waits_for_answers(run)):
                 raise RunError(f"Run {run_id} is not waiting for a message")
@@ -1490,6 +1503,14 @@ class Runner:
             target_state.messages[target_state.paused_at or ""] = _said(
                 message, speaker, can_approve
             )
+            target_files.write_state(target_state)
+        if handoff is not None:
+            target_files, target_state = self._deepest_paused(run_id, state)
+            target_state.messages[target_state.paused_at or ""] = {
+                "handoff": handoff,
+                "by": by or self._answerer(run, state),
+                "at": utcnow().isoformat(timespec="seconds"),
+            }
             target_files.write_state(target_state)
         return run
 
@@ -1528,6 +1549,12 @@ class Runner:
         from compose.tracking import views  # tracking reads the runner's files
 
         return run.status is RunStatus.PAUSED and views.waiting_message(self.home, run) is not None
+
+    def _waits_for_handoff(self, run: Run) -> bool:
+        """Whether a brainstorm is paused on its handoff card, waiting for the decision."""
+        from compose.tracking import views
+
+        return run.status is RunStatus.PAUSED and views.waiting_handoff(self.home, run) is not None
 
     def _waits_for_answers(self, run: Run) -> bool:
         """Whether a run is paused at a ``questions`` step, waiting for answers."""

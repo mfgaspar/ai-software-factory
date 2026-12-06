@@ -553,7 +553,7 @@ async def test_automated_rejected_skills_are_not_installed(builtin: Env, fake_np
 
 def test_brainstorm_loads_with_its_conversation_loop() -> None:
     definition = workflow("brainstorm").definition
-    assert (definition.workflow.scope, definition.workflow.version) == ("repo", "1.1.0")
+    assert (definition.workflow.scope, definition.workflow.version) == ("repo", "1.2.0")
     assert {name: spec.default for name, spec in definition.inputs.items()} == {
         "sources": "",
         "opening": "",
@@ -568,7 +568,7 @@ def test_brainstorm_loads_with_its_conversation_loop() -> None:
         500,
         "{{ not steps.check.output.ok }}",
     )
-    talk, check = loop.steps
+    talk, handoff, check = loop.steps
     assert (talk.id, talk.type, talk.command, talk.model) == (
         "talk",
         "conversation",
@@ -576,6 +576,14 @@ def test_brainstorm_loads_with_its_conversation_loop() -> None:
         "{{ inputs.reasoning }}",
     )
     assert talk.input.args == "{{ inputs.sources }} {{ inputs.opening }}\n\n{{ inputs.context }}"
+    assert (handoff.type, handoff.condition) == ("if", "{{ steps.talk.output.handoff_requested }}")
+    (review,) = handoff.then
+    assert (review.id, review.type, review.command) == (
+        "review",
+        "command",
+        "clarity-brainstorm-review",
+    )
+    assert review.input.args.startswith("{{ steps.talk.output.file }}")
     assert (check.id, check.type, check.action) == ("check", "clarity", "check-design-summary")
     assert (approved.type, approved.action) == ("clarity", "require-design-summary")
     assert (commit.type, commit.action) == ("clarity", "commit")

@@ -1,10 +1,11 @@
 """A repo's foundation session thread: pages, past sessions and a live stream; messages
-(queued while Compose is busy), Stop, New session and Restore."""
+(queued while Compose is busy), Stop, New session and Restore; question cards and the
+handoff card."""
 
 import asyncio
 import json
 from collections.abc import AsyncIterator, Awaitable, Callable
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
@@ -12,12 +13,13 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from compose.access import audit
 from compose.access.principal import Action, Principal, require
+from compose.api import brainstorms
 from compose.api.deps import P, S, speaker
 from compose.clarity import service as clarity
 from compose.core import store
 from compose.core.db import Database, utcnow
 from compose.core.home import Home
-from compose.core.models import Repo, RunStatus
+from compose.core.models import Repo, Run, RunStatus
 from compose.repos import registry
 from compose.runner.errors import InputError, RunError
 from compose.session import delivery
@@ -555,3 +557,55 @@ async def answer_question(
         question=payload.get("question_id"),
     )
     return {"item": item_json(updated), "resumed_run": resumed}
+
+
+# ------------------------------------------------------------------ the handoff card
+
+
+class HandoffDecision(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    choice: Literal["start", "keep_talking"] = Field(
+        description="start: approve the design summary and start Fidelity Review;"
+        " keep_talking: go on with the Brainstorm."
+    )
+
+
+@router.post("/session/handoff/{item_id}")
+async def decide_handoff(
+    server: S, p: P, repo: str, item_id: str, body: HandoffDecision
+) -> dict[str, Any]:
+    """Decide the handoff card. ``start`` approves the design summary (by whoever clicks)
+    and, once the brainstorm has recorded it, starts Fidelity Review; ``keep_talking`` lets
+    the Brainstorm go on with the next message. Any project member. 404 for no such card,
+    409 when it is already decided or its brainstorm no longer waits for it."""
+    found = _member(server, p, repo)
+    by = _sender(p)
+    session = _active(server, found, by)
+    item = store.get(server.db, SessionItem, item_id)
+    if item is None or item.session_id != session.id or item.kind is not ItemKind.HANDOFF:
+        raise HTTPException(404, f"handoff {item_id!r} not found")
+    if item.run_id is not None:
+        await server.settle(item.run_id)  # the task that paused it may not have returned
+    item = store.get(server.db, SessionItem, item_id) or item
+    if item.payload.get("decision") is not None:
+        raise HTTPException(409, "The handoff is already decided")
+    run = store.get(server.db, Run, item.run_id) if item.run_id is not None else None
+    waiting = views.waiting_handoff(server.home, run) if run is not None else None
+    if (
+        run is None
+        or waiting is None
+        or waiting.get("handoff") != item.payload.get("round")
+        or brainstorms.busy_elsewhere(server, run.id)
+    ):
+        raise HTTPException(409, "The brainstorm is not waiting for this handoff")
+    runner = server.runner()
+    try:
+        runner.prepare_resume(run.id, handoff=body.choice, by=by)
+    except RunError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    decision = {"choice": body.choice, "by": by, "at": utcnow().isoformat()}
+    updated = sessions.update_payload(server.db, item, decision=decision)
+    _done(server, p, "session_handoff", found, run.id, item_id=item.id, choice=body.choice)
+    await server.launch(runner, run.id)
+    return {"item": item_json(updated), "run_id": run.id}

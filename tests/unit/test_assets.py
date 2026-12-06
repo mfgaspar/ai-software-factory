@@ -38,6 +38,7 @@ CLARITY_SKILLS = [
     "clarity-approve",
     "clarity-architecture",
     "clarity-brainstorm",
+    "clarity-brainstorm-review",
     "clarity-configure",
     "clarity-conventions",
     "clarity-data-model",

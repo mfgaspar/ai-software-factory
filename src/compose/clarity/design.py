@@ -347,6 +347,18 @@ def set_draft(path: Path) -> None:
     _set_front(path, {"status": "draft"})
 
 
+def set_approved(path: Path) -> None:
+    """Set ``status: approved`` (a person started Fidelity Review on the handoff card); the
+    ``check`` step records who and when."""
+    _set_front(path, {"status": "approved"})
+
+
+def body(text: str) -> str:
+    """A summary's text without its front matter."""
+    match = _FRONT.match(text)
+    return (text[match.end() :] if match else text).strip()
+
+
 def approve(workdir: Path, by: str, at: datetime) -> Summary:
     """Record the approval, promote a revision over the recorded file and return the result.
 
