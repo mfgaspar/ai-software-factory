@@ -7,8 +7,8 @@ import type { CanAnswer } from './QuestionCard'
 type Handoff = Extract<SessionItem, { kind: 'handoff' }>
 
 function decisionText(decision: NonNullable<Handoff['payload']['decision']>): string {
-  const who = decision.by ?? 'someone'
-  return decision.choice === 'start' ? `Fidelity Review started by ${who}` : `${who} chose to keep talking`
+  if (decision.choice === 'start') return `Fidelity Review started by ${decision.by ?? 'someone'}`
+  return `${decision.by ?? 'Someone'} chose to keep talking`
 }
 
 /**

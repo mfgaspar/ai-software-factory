@@ -6,8 +6,8 @@ import { useCancelMessage } from '../api'
 
 type Message = Extract<SessionItem, { kind: 'message' }>
 
-/** What a person said; while queued it can be cancelled by whoever sent it. */
-export function MessageItem({ repo, item }: { repo: string; item: Message }) {
+/** What a person said; while queued it can be cancelled by whoever sent it (not when read-only). */
+export function MessageItem({ repo, item, readOnly = false }: { repo: string; item: Message; readOnly?: boolean }) {
   const me = useMe().data
   const cancel = useCancelMessage(repo)
   const { delivery, text } = item.payload
@@ -29,7 +29,7 @@ export function MessageItem({ repo, item }: { repo: string; item: Message }) {
       >
         {text}
       </div>
-      {delivery === 'queued' && own && (
+      {delivery === 'queued' && own && !readOnly && (
         <Button size="sm" variant="ghost" loading={cancel.isPending} onClick={() => cancel.mutate(item.id)}>
           Cancel
         </Button>

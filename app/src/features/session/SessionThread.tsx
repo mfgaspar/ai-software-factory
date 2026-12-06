@@ -21,6 +21,8 @@ export interface SessionThreadProps {
   renderCard: (item: Extract<SessionItem, { kind: 'question' | 'handoff' }>) => ReactNode
   onOpenDocument?: (path: string) => void
   renderClosingActions?: (item: Extract<SessionItem, { kind: 'closing' }>) => ReactNode
+  /** A past session: no Cancel on queued messages, no Retry on failed runs. */
+  readOnly?: boolean
 }
 
 type Block = { key: string; item: SessionItem } | { key: string; activity: ActivityItem[] }
@@ -47,6 +49,7 @@ export function SessionThread({
   renderCard,
   onOpenDocument,
   renderClosingActions,
+  readOnly = false,
 }: SessionThreadProps) {
   const ref = useRef<HTMLDivElement>(null)
   const stuck = useRef(true)
@@ -133,14 +136,14 @@ export function SessionThread({
       case 'chapter_started':
         return <ChapterDivider phase={item.payload.phase} />
       case 'message':
-        return <MessageItem repo={repo} item={item} />
+        return <MessageItem repo={repo} item={item} readOnly={readOnly} />
       case 'reply':
         return <ReplyItem item={item} />
       case 'question':
       case 'handoff':
         return renderCard(item)
       case 'run_status':
-        return <RunStatusItem repo={repo} item={item} />
+        return <RunStatusItem repo={repo} item={item} readOnly={readOnly} />
       case 'closing':
         return <ClosingCard item={item} onOpenDocument={onOpenDocument} actions={renderClosingActions?.(item)} />
       case 'activity':

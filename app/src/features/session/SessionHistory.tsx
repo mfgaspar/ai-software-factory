@@ -132,6 +132,7 @@ export function ArchivedSession({
           hasMore={session.data.has_more}
           onLoadOlder={() => older.mutate()}
           renderCard={renderCard}
+          readOnly
         />
       )}
     </section>

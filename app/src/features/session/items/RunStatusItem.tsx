@@ -11,8 +11,8 @@ const STATE: Record<RunStatus['payload']['state'], { label: string; variant: Bad
   completed: { label: 'Completed', variant: 'positive' },
 }
 
-/** A run's pause, failure or end, with Retry for a failed Fidelity Review. */
-export function RunStatusItem({ repo, item }: { repo: string; item: RunStatus }) {
+/** A run's pause, failure or end, with Retry for a failed Fidelity Review (not when read-only). */
+export function RunStatusItem({ repo, item, readOnly = false }: { repo: string; item: RunStatus; readOnly?: boolean }) {
   const retry = useRetryRun(repo)
   const { state, reason, error, retry: canRetry } = item.payload
   const { label, variant } = STATE[state]
@@ -21,7 +21,7 @@ export function RunStatusItem({ repo, item }: { repo: string; item: RunStatus })
     <div className="flex flex-wrap items-center gap-3 rounded-control border border-line bg-card px-3 py-2 text-sm">
       <Badge variant={variant}>{label}</Badge>
       {note && <span className="text-muted">{note}</span>}
-      {state === 'failed' && canRetry && item.run_id && (
+      {!readOnly && state === 'failed' && canRetry && item.run_id && (
         <Button size="sm" variant="secondary" loading={retry.isPending} onClick={() => retry.mutate(item.run_id as string)}>
           Retry
         </Button>

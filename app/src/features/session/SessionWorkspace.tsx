@@ -88,6 +88,7 @@ export function SessionWorkspace({ repo }: { repo: string }) {
           state={view.state}
           canStartNew={work}
           startingNew={newSession.isPending}
+          viewingHistory={viewing !== null}
           onNewSession={async () => {
             await newSession.mutateAsync()
             setViewing(null)

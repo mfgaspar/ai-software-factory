@@ -30,6 +30,7 @@ function startingPoint(state: HeaderState): string {
 /**
  * The session at a glance: the chapter stepper (Brainstorm → Fidelity Review) with the state
  * chip on the current one, what Compose works from, and New session (confirmed) / History.
+ * While a past session is open it only says so (the chips describe the current session).
  */
 export function SessionHeader({
   state,
@@ -37,6 +38,7 @@ export function SessionHeader({
   onOpenHistory,
   canStartNew = { allowed: true, reason: null },
   startingNew = false,
+  viewingHistory = false,
 }: {
   state: HeaderState
   /** Called once the person confirmed. */
@@ -44,6 +46,8 @@ export function SessionHeader({
   onOpenHistory: () => void
   canStartNew?: Access
   startingNew?: boolean
+  /** A past session is open: the current session's chapter, state and New session are hidden. */
+  viewingHistory?: boolean
 }) {
   const [confirming, setConfirming] = useState(false)
   const chapter: SessionPhase = state.chapter ?? 'brainstorm'
@@ -66,23 +70,31 @@ export function SessionHeader({
 
   return (
     <section aria-label="Session" className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line px-4 py-3">
-      <ol aria-label="Chapters" className="flex flex-wrap items-center gap-2">
-        <StageItem name="Brainstorm" stage={stage('brainstorm')} current={chapter === 'brainstorm'} live={chapter === 'brainstorm'} />
-        <li aria-hidden="true" className="hidden h-px w-6 bg-line-strong sm:block" />
-        <StageItem
-          name="Fidelity Review"
-          stage={stage('fidelity_review')}
-          current={chapter === 'fidelity_review'}
-          live={chapter === 'fidelity_review'}
-        />
-      </ol>
-      <span className="font-mono text-xs text-muted">{startingPoint(state)}</span>
+      {viewingHistory ? (
+        <span className="text-sm font-semibold">Viewing a past session</span>
+      ) : (
+        <>
+          <ol aria-label="Chapters" className="flex flex-wrap items-center gap-2">
+            <StageItem name="Brainstorm" stage={stage('brainstorm')} current={chapter === 'brainstorm'} live={chapter === 'brainstorm'} />
+            <li aria-hidden="true" className="hidden h-px w-6 bg-line-strong sm:block" />
+            <StageItem
+              name="Fidelity Review"
+              stage={stage('fidelity_review')}
+              current={chapter === 'fidelity_review'}
+              live={chapter === 'fidelity_review'}
+            />
+          </ol>
+          <span className="font-mono text-xs text-muted">{startingPoint(state)}</span>
+        </>
+      )}
       <div className="ml-auto flex items-center gap-2">
-        <Tip content={canStartNew.allowed ? undefined : canStartNew.reason}>
-          <Button size="sm" variant="tertiary" disabled={!canStartNew.allowed} onClick={() => setConfirming(true)}>
-            <PlusIcon aria-hidden /> New session
-          </Button>
-        </Tip>
+        {!viewingHistory && (
+          <Tip content={canStartNew.allowed ? undefined : canStartNew.reason}>
+            <Button size="sm" variant="tertiary" disabled={!canStartNew.allowed} onClick={() => setConfirming(true)}>
+              <PlusIcon aria-hidden /> New session
+            </Button>
+          </Tip>
+        )}
         <Button size="sm" variant="tertiary" onClick={onOpenHistory}>
           <CounterClockwiseClockIcon aria-hidden /> History
         </Button>

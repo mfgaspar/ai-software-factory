@@ -66,6 +66,7 @@ beforeEach(() => {
     ),
     http.post(`${DEMO_URL}/repos/:repo/session/messages`, record('item')),
     http.post(`${DEMO_URL}/repos/:repo/session/stop`, record('item')),
+    http.post(`${DEMO_URL}/repos/:repo/session/messages/:id/send`, record('item')),
     http.post(`${DEMO_URL}/repos/:repo/session/handoff/:id`, record('item')),
     http.post(`${DEMO_URL}/repos/:repo/session/new`, record('view')),
     http.post(`${DEMO_URL}/repos/:repo/sessions/:id/restore`, record('view')),
@@ -105,6 +106,7 @@ describe('SessionWorkspace', () => {
       expect(posts).toEqual([{ path: '/session/messages', body: { text: 'First line\nsecond line', attachments: [] } }]),
     )
     expect(await screen.findByText('1 queued · sends when Compose is free')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Send now' })).not.toBeInTheDocument()
     expect(within(screen.getByRole('log')).getByText('queued')).toBeInTheDocument()
     expect(box).toHaveValue('')
     expect(box).toBeEnabled()
@@ -130,6 +132,17 @@ describe('SessionWorkspace', () => {
     )
     expect(uploads).toEqual([1])
     await waitFor(() => expect(screen.queryByRole('list', { name: 'Attached files' })).not.toBeInTheDocument())
+  })
+
+  it('a held queue says so and send now delivers it', async () => {
+    current = withState({ state: 'idle', queued: 1 }, [...base.items, queuedMessage('held note')])
+    const user = userEvent.setup()
+    renderWorkspace()
+    await composer()
+    expect(screen.getByText('1 queued · held — Send now to deliver')).toBeInTheDocument()
+    expect(screen.queryByText('1 queued · sends when Compose is free')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Send now' }))
+    await waitFor(() => expect(posts.map((p) => p.path)).toEqual(['/session/messages/itm_q/send']))
   })
 
   it('stop is shown only while working', async () => {
@@ -174,6 +187,13 @@ describe('SessionWorkspace', () => {
     expect(within(card).queryByRole('button')).not.toBeInTheDocument()
   })
 
+  it('a decision with no name says someone made it', async () => {
+    current = withState({}, [...base.items, handoff({ choice: 'keep_talking', by: null, at })])
+    renderWorkspace()
+    const card = await screen.findByRole('region', { name: 'Ready for Fidelity Review?' })
+    expect(within(card).getByText('Someone chose to keep talking')).toBeInTheDocument()
+  })
+
   it('new session asks for confirmation then archives', async () => {
     const user = userEvent.setup()
     renderWorkspace()
@@ -184,11 +204,18 @@ describe('SessionWorkspace', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     expect(posts).toEqual([])
 
+    const log = screen.getByRole('log')
+    expect(within(log).getByText('We want a billing engine for invoices.')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'New session' }))
     dialog = await screen.findByRole('dialog', { name: 'Start a new session?' })
+    current = { ...withState({ chapter: null, state: 'idle' }, []), session: { ...base.session, id: 'ses_new', version: 0 } }
     await user.click(within(dialog).getByRole('button', { name: 'Start new session' }))
     await waitFor(() => expect(posts.map((p) => p.path)).toEqual(['/session/new']))
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    await waitFor(() =>
+      expect(within(screen.getByRole('log')).queryByText('We want a billing engine for invoices.')).not.toBeInTheDocument(),
+    )
+    expect(within(screen.getByRole('region', { name: 'Session' })).getByText('Idle')).toBeInTheDocument()
   })
 
   it('history lists archived sessions and opens one read-only', async () => {
@@ -201,7 +228,15 @@ describe('SessionWorkspace', () => {
       ),
       http.get(`${DEMO_URL}/repos/:repo/sessions/:id`, () =>
         HttpResponse.json({
-          ...withState({}, [...base.items, handoff()]),
+          ...withState({}, [
+            ...base.items,
+            handoff(),
+            queuedMessage('left in the queue'),
+            {
+              id: 'itm_f', seq: 12, chapter: 2, kind: 'run_status', at, by: null, run_id: 'run_c1',
+              payload: { state: 'failed', error: 'engine crashed', retry: true },
+            },
+          ]),
           session: { ...base.session, id: 'ses_old', status: 'archived' },
         }),
       ),
@@ -220,6 +255,14 @@ describe('SessionWorkspace', () => {
     expect(within(archived).getByText('Archived sessions are read-only.', { selector: 'span' })).toBeInTheDocument()
     const card = within(archived).getByRole('region', { name: 'Ready for Fidelity Review?' })
     expect(within(card).queryByRole('button', { name: 'Start Fidelity Review' })).not.toBeInTheDocument()
+    expect(within(archived).getByText('left in the queue')).toBeInTheDocument()
+    expect(within(archived).getByText('engine crashed')).toBeInTheDocument()
+    expect(within(archived).queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument()
+    expect(within(archived).queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument()
+    const header = screen.getByRole('region', { name: 'Session' })
+    expect(within(header).getByText('Viewing a past session')).toBeInTheDocument()
+    expect(within(header).queryByText('Waiting for you')).not.toBeInTheDocument()
+    expect(within(header).queryByRole('button', { name: 'New session' })).not.toBeInTheDocument()
 
     await user.click(within(archived).getByRole('button', { name: 'Back to current session' }))
     expect(await composer()).toBeInTheDocument()
@@ -231,11 +274,18 @@ describe('SessionWorkspace', () => {
     await user.click(await screen.findByRole('button', { name: 'History' }))
     await user.click(await screen.findByRole('button', { name: /An earlier idea/ }))
     const archived = await screen.findByRole('region', { name: 'Archived session' })
-    current = { ...current, session: { ...current.session, id: 'ses_old' } }
+    const restoredReply: SessionItem = {
+      id: 'itm_r', seq: 1, chapter: 1, kind: 'reply', at, by: null, run_id: null,
+      payload: { text: 'Back where we left off' },
+    }
+    current = { ...withState({}, [restoredReply]), session: { ...base.session, id: 'ses_old' } }
     await user.click(within(archived).getByRole('button', { name: 'Restore' }))
     await waitFor(() => expect(posts.map((p) => p.path)).toEqual(['/sessions/ses_old/restore']))
     expect(await composer()).toBeInTheDocument()
     expect(screen.queryByRole('region', { name: 'Archived session' })).not.toBeInTheDocument()
+    const log = screen.getByRole('log')
+    expect(await within(log).findByText('Back where we left off')).toBeInTheDocument()
+    expect(within(log).queryByText('We want a billing engine for invoices.')).not.toBeInTheDocument()
   })
 
   it('header shows new project vs published count', async () => {

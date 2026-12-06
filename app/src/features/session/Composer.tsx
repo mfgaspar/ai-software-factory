@@ -68,7 +68,9 @@ export function Composer({ repo, state }: { repo: string; state: HeaderState }) 
     <div className="flex flex-col gap-2 border-t border-line p-4">
       {state.queued > 0 && (
         <div role="status" className="flex flex-wrap items-center gap-2 font-mono text-xs text-muted">
-          <span>{`${state.queued} queued · sends when Compose is free`}</span>
+          <span>
+            {working ? `${state.queued} queued · sends when Compose is free` : `${state.queued} queued · held — Send now to deliver`}
+          </span>
           {!working && firstQueued && (
             <Button
               size="sm"
