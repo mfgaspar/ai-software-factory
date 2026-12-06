@@ -40,6 +40,12 @@ export function awaitingReply(items: SessionItem[], state: HeaderState | undefin
 
 type Block = { key: string; item: SessionItem } | { key: string; activity: ActivityItem[] }
 
+/**
+ * A lone step that has not failed says nothing the thread doesn't: each turn of the chat is
+ * one "Discussing the design" step, and the working row already shows what is running.
+ */
+const worthShowing = (b: Block) => !('activity' in b) || b.activity.length > 1 || b.activity[0].payload.state === 'failed'
+
 /** Consecutive activity items become one group. */
 function toBlocks(items: SessionItem[]): Block[] {
   const blocks: Block[] = []
@@ -127,7 +133,9 @@ export function SessionThread({
             Load earlier messages
           </Button>
         )}
-        {toBlocks(items.filter((i) => !(i.kind === 'run_status' && isQuietRunStatus(i)))).map((b) => (
+        {toBlocks(items.filter((i) => !(i.kind === 'run_status' && isQuietRunStatus(i))))
+          .filter(worthShowing)
+          .map((b) => (
           <Fragment key={b.key}>
             {'activity' in b ? (
               <ActivityGroup items={b.activity} />

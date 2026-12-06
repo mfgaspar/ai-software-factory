@@ -130,14 +130,22 @@ describe('SessionThread', () => {
       item('reply', { text: 'Done looking' }),
       activity('Checked sections', 'done'),
     ])
+    // the lone "Checked sections" step is not worth a card of its own
     const toggles = screen.getAllByRole('button', { name: /step/i })
-    expect(toggles).toHaveLength(2)
+    expect(toggles).toHaveLength(1)
+    expect(screen.queryByText('Checked sections')).not.toBeInTheDocument()
     expect(toggles[0]).toHaveAttribute('aria-expanded', 'false')
     expect(screen.queryByText('Read product/prd.md')).not.toBeInTheDocument()
     await user.click(toggles[0])
     expect(toggles[0]).toHaveAttribute('aria-expanded', 'true')
     expect(screen.getByText('Read product/prd.md')).toBeInTheDocument()
     expect(screen.getByText('Searched the code')).toBeInTheDocument()
+  })
+
+  it('hides a lone finished step but shows a lone failed one', () => {
+    renderThread([activity('Discussing the design', 'done'), item('reply', { text: 'Hi' }), activity('Broken', 'failed')])
+    expect(screen.queryByText('Discussing the design')).not.toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: /step/i })).toHaveLength(1)
   })
 
   it('opens a group while a step runs and marks failures', () => {
