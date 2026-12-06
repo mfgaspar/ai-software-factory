@@ -1,0 +1,232 @@
+import { act, renderHook, waitFor } from '@testing-library/react'
+import { http, HttpResponse } from 'msw'
+import type { ReactNode } from 'react'
+import { describe, expect, it } from 'vitest'
+import { Providers } from '@/app/Providers'
+import { createQueryClient, qk } from '@/api/queries'
+import { ServerStore } from '@/api/servers'
+import type { HeaderState, SessionItem, SessionView } from '@/api/types'
+import { DEMO_URL, fixtures } from '@/test/msw/handlers'
+import { server } from '@/test/msw/server'
+import { memoryPlatform } from '@/test/memoryPlatform'
+import { demoServer } from '@/test/render'
+import {
+  mergeSessionItems,
+  useAnswerCard,
+  useArchivedSession,
+  useCancelMessage,
+  useDecideHandoff,
+  useNewSession,
+  useOlderItems,
+  useRestoreSession,
+  useRetryRun,
+  useSendMessage,
+  useSendNow,
+  useSession,
+  useSessionHistory,
+  useSessionStream,
+  useStopSession,
+} from '../api'
+
+const REPO = 'billing-engine-v2'
+
+function setup() {
+  const store = new ServerStore({ platform: memoryPlatform({ servers: [demoServer], activeId: demoServer.id }) })
+  void store.init()
+  const queryClient = createQueryClient({ test: true })
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <Providers queryClient={queryClient} store={store}>
+      {children}
+    </Providers>
+  )
+  return { wrapper, queryClient }
+}
+
+const view = fixtures.session as SessionView
+const sse = (event: string, data: unknown) => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`
+const stream = (...parts: string[]) => new HttpResponse(parts.join(''), { headers: { 'Content-Type': 'text/event-stream' } })
+const message = (seq: number, text: string): SessionItem => ({
+  id: `itm_${seq}`,
+  seq,
+  chapter: 1,
+  kind: 'message',
+  at: '2026-12-06T09:01:00Z',
+  by: 'Ana Demo',
+  run_id: null,
+  payload: { text, attachments: [], delivery: 'queued' },
+})
+
+function useBoth() {
+  const session = useSession(REPO)
+  const live = useSessionStream(REPO)
+  return { session, live }
+}
+
+describe('useSession', () => {
+  it('loads the active session page', async () => {
+    const { wrapper } = setup()
+    const { result } = renderHook(() => useSession(REPO), { wrapper })
+    await waitFor(() => expect(result.current.data).toBeDefined())
+    expect(result.current.data?.items.map((i) => i.seq)).toEqual([1, 2, 3, 4])
+    expect(result.current.data?.state.state).toBe('waiting_for_you')
+  })
+})
+
+describe('mergeSessionItems', () => {
+  it('inserts sorted and replaces the same seq', () => {
+    const merged = mergeSessionItems([message(1, 'a'), message(3, 'c')], [message(2, 'b'), message(3, 'C')])
+    expect(merged.map((i) => i.seq)).toEqual([1, 2, 3])
+    expect(merged[2].payload).toMatchObject({ text: 'C' })
+  })
+})
+
+describe('useSessionStream', () => {
+  it('merges streamed items in seq order', async () => {
+    server.use(
+      http.get(`${DEMO_URL}/repos/:repo/session/stream`, () =>
+        stream(sse('item_added', message(7, 'seven')), sse('item_added', message(5, 'five')), sse('item_added', message(5, 'five'))),
+      ),
+    )
+    const { wrapper } = setup()
+    const { result } = renderHook(useBoth, { wrapper })
+    await waitFor(() => expect(result.current.session.data?.items.map((i) => i.seq)).toEqual([1, 2, 3, 4, 5, 7]))
+  })
+
+  it('updates an item in place on item_updated and applies state_changed', async () => {
+    const answered = {
+      ...view.items[3],
+      payload: { ...view.items[3].payload, answer: { values: ['Finance'], other: null, by: 'Ana Demo', at: '2026-12-06T09:02:00Z' } },
+    }
+    const state: HeaderState = { ...view.state, state: 'working', activity_label: 'Discussing the design' }
+    server.use(
+      http.get(`${DEMO_URL}/repos/:repo/session/stream`, () => stream(sse('item_updated', answered), sse('state_changed', { state }))),
+    )
+    const { wrapper } = setup()
+    const { result } = renderHook(useBoth, { wrapper })
+    await waitFor(() => expect(result.current.session.data?.state.state).toBe('working'))
+    const items = result.current.session.data!.items
+    expect(items.map((i) => i.seq)).toEqual([1, 2, 3, 4])
+    expect(items[3].payload).toMatchObject({ answer: { values: ['Finance'] } })
+    expect(result.current.session.data?.state.activity_label).toBe('Discussing the design')
+  })
+
+  it('refetches after the stream reconnects', async () => {
+    let streams = 0
+    let loads = 0
+    const params: (string | null)[] = []
+    server.use(
+      http.get(`${DEMO_URL}/repos/:repo/session`, () => {
+        loads++
+        return HttpResponse.json(view)
+      }),
+      http.get(`${DEMO_URL}/repos/:repo/session/stream`, ({ request }) => {
+        streams++
+        params.push(new URL(request.url).searchParams.get('after_seq'))
+        return stream() // the connection ends at once: a drop
+      }),
+    )
+    const { wrapper } = setup()
+    const { result } = renderHook(useBoth, { wrapper })
+    await waitFor(() => expect(streams).toBeGreaterThanOrEqual(2), { timeout: 4000 })
+    await waitFor(() => expect(loads).toBeGreaterThanOrEqual(2))
+    expect(result.current.session.data).toBeDefined()
+    expect(params[0]).toBe('4')
+  })
+})
+
+describe('reading', () => {
+  it('pages in older items before the first one', async () => {
+    const older = { ...view, items: [message(1, 'one')], has_more: false }
+    let before: string | null = null
+    server.use(
+      http.get(`${DEMO_URL}/repos/:repo/session`, ({ request }) => {
+        before = new URL(request.url).searchParams.get('before_seq')
+        return HttpResponse.json(before ? older : { ...view, items: view.items.slice(1), has_more: true })
+      }),
+    )
+    const { wrapper } = setup()
+    const { result } = renderHook(() => ({ s: useSession(REPO), o: useOlderItems(REPO) }), { wrapper })
+    await waitFor(() => expect(result.current.s.data?.has_more).toBe(true))
+    await act(async () => {
+      await result.current.o.mutateAsync()
+    })
+    expect(before).toBe('2')
+    await waitFor(() => expect(result.current.s.data?.items.map((i) => i.seq)).toEqual([1, 2, 3, 4]))
+    expect(result.current.s.data?.has_more).toBe(false)
+  })
+
+  it('lists past sessions and reads an archived one', async () => {
+    const { wrapper } = setup()
+    const { result } = renderHook(() => ({ h: useSessionHistory(REPO), a: useArchivedSession(REPO, 'ses_old') }), { wrapper })
+    await waitFor(() => expect(result.current.h.data).toHaveLength(1))
+    await waitFor(() => expect(result.current.a.data?.session.id).toBe('ses_old'))
+  })
+})
+
+describe('writes', () => {
+  it('sends to the exact routes and bodies', async () => {
+    const calls: string[] = []
+    const rec = (method: string) => async ({ request }: { request: Request }) => {
+      const url = new URL(request.url)
+      const text = await request.text()
+      calls.push(`${method} ${url.pathname} ${text}`)
+      return HttpResponse.json({ item: view.items[1], session: view.session, items: [], has_more: false, state: view.state })
+    }
+    server.use(
+      http.post(`${DEMO_URL}/repos/:repo/session/messages`, rec('POST')),
+      http.delete(`${DEMO_URL}/repos/:repo/session/messages/:id`, rec('DELETE')),
+      http.post(`${DEMO_URL}/repos/:repo/session/messages/:id/send`, rec('POST')),
+      http.post(`${DEMO_URL}/repos/:repo/session/questions/:id/answer`, rec('POST')),
+      http.post(`${DEMO_URL}/repos/:repo/session/handoff/:id`, rec('POST')),
+      http.post(`${DEMO_URL}/repos/:repo/session/stop`, rec('POST')),
+      http.post(`${DEMO_URL}/repos/:repo/session/new`, rec('POST')),
+      http.post(`${DEMO_URL}/repos/:repo/session/retry/:run`, rec('POST')),
+      http.post(`${DEMO_URL}/repos/:repo/sessions/:id/restore`, rec('POST')),
+    )
+    const { wrapper } = setup()
+    const { result } = renderHook(
+      () => ({
+        loaded: useSession(REPO),
+        send: useSendMessage(REPO),
+        cancel: useCancelMessage(REPO),
+        now: useSendNow(REPO),
+        answer: useAnswerCard(REPO),
+        decide: useDecideHandoff(REPO),
+        stop: useStopSession(REPO),
+        fresh: useNewSession(REPO),
+        retry: useRetryRun(REPO),
+        restore: useRestoreSession(REPO),
+      }),
+      { wrapper },
+    )
+    await waitFor(() => expect(result.current.loaded.data).toBeDefined())
+    await act(async () => {
+      await result.current.send.mutateAsync({ text: 'hi', attachments: ['a.md'] })
+      await result.current.cancel.mutateAsync('itm_9')
+      await result.current.now.mutateAsync('itm_9')
+      await result.current.answer.mutateAsync({ itemId: 'itm_4', values: ['Finance'], other: null })
+      await result.current.decide.mutateAsync({ itemId: 'itm_5', choice: 'start' })
+      await result.current.stop.mutateAsync()
+      await result.current.fresh.mutateAsync()
+      await result.current.retry.mutateAsync('run_f1')
+      await result.current.restore.mutateAsync('ses_old')
+    })
+    const base = `/repos/${REPO}`
+    expect(calls).toEqual([
+      `POST ${base}/session/messages {"text":"hi","attachments":["a.md"]}`,
+      `DELETE ${base}/session/messages/itm_9 `,
+      `POST ${base}/session/messages/itm_9/send {}`,
+      `POST ${base}/session/questions/itm_4/answer {"values":["Finance"],"other":null}`,
+      `POST ${base}/session/handoff/itm_5 {"choice":"start"}`,
+      `POST ${base}/session/stop {}`,
+      `POST ${base}/session/new {}`,
+      `POST ${base}/session/retry/run_f1 {}`,
+      `POST ${base}/sessions/ses_old/restore {}`,
+    ])
+  })
+
+  it('has session keys under the repo', () => {
+    expect(qk.session('s', REPO).slice(0, 4)).toEqual(['srv', 's', 'repo', REPO])
+    expect(qk.sessions('s', REPO, 'x')).toEqual(['srv', 's', 'repo', REPO, 'sessions', 'x'])
+  })
+})

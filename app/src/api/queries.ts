@@ -164,6 +164,11 @@ export const qk = {
   members: (s: string, repo: string) => ['srv', s, 'repo', repo, 'members'] as const,
   brainstorm: (s: string, repo: string) => ['srv', s, 'repo', repo, 'brainstorm'] as const,
   brainstormMessages: (s: string, repo: string) => ['srv', s, 'repo', repo, 'brainstorm', 'messages'] as const,
+  /** The repo's active foundation session (items, header state). */
+  session: (s: string, repo: string) => ['srv', s, 'repo', repo, 'session'] as const,
+  /** Past sessions: the list, and (with an id) one archived session. */
+  sessions: (s: string, repo: string, id?: string) =>
+    (id ? ['srv', s, 'repo', repo, 'sessions', id] : ['srv', s, 'repo', repo, 'sessions']) as QueryKey,
   clarity: (s: string, repo: string) => ['srv', s, 'repo', repo, 'clarity'] as const,
   clarityQuestions: (s: string, repo: string, includeAnswered = false) =>
     [...qk.clarity(s, repo), 'questions', ...(includeAnswered ? ['history'] : [])] as const,
@@ -193,7 +198,7 @@ export interface RunFilters {
 
 // ------------------------------------------------------------------ plumbing
 
-interface Conn {
+export interface Conn {
   serverId: string
   api: ApiClient
 }
@@ -208,11 +213,11 @@ export function useConn(): { conn: Conn | null; enabled: boolean } {
 const live = { refetchInterval: LIVE_INTERVAL, refetchIntervalInBackground: false } as const
 const NO_SERVER = ['srv', null] as const
 
-function noConn(): never {
+export function noConn(): never {
   throw new Error('No server connection')
 }
 
-function useApiQuery<T>(
+export function useApiQuery<T>(
   key: (s: string) => QueryKey,
   path: string,
   opts: { query?: Record<string, string | number | boolean | null | undefined>; enabled?: boolean; live?: boolean } = {},
@@ -233,7 +238,7 @@ interface MutationOptions<TVars, TData> {
   silent?: boolean
 }
 
-function useApiMutation<TVars, TData>(
+export function useApiMutation<TVars, TData>(
   fn: (api: ApiClient, vars: TVars) => Promise<TData>,
   opts: MutationOptions<TVars, TData> = {},
 ) {

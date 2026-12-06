@@ -24,6 +24,8 @@ import type {
   WorkItem,
   WorkItemDetail,
   AuditPage,
+  SessionSummary,
+  SessionView,
 } from '@/api/types'
 import auditJson from '../../../dev/fixtures/audit.json'
 import backlogJson from '../../../dev/fixtures/backlog-jira.json'
@@ -40,6 +42,7 @@ import repoDashboardJson from '../../../dev/fixtures/repo-dashboard.json'
 import reposJson from '../../../dev/fixtures/repos.json'
 import runCompletedJson from '../../../dev/fixtures/run-completed.json'
 import runGateJson from '../../../dev/fixtures/run-gate.json'
+import sessionJson from '../../../dev/fixtures/session.json'
 import serverJson from '../../../dev/fixtures/server.json'
 import settingsRepoJson from '../../../dev/fixtures/settings-repo.json'
 import settingsServerJson from '../../../dev/fixtures/settings-server.json'
@@ -113,6 +116,17 @@ export const fixtures = {
   clarity: clarityJson as unknown as ClarityStatus,
   costs: costsJson as unknown as Costs,
   sseSample: sseSample as string,
+  session: sessionJson as unknown as SessionView,
+  sessions: [
+    {
+      id: 'ses_old',
+      status: 'archived',
+      created_at: '2026-12-01T09:00:00Z',
+      archived_at: '2026-12-02T09:00:00Z',
+      items: 12,
+      first_message: 'An earlier idea',
+    },
+  ] as SessionSummary[],
 }
 
 const runs: Record<string, RunDetail> = {
@@ -269,6 +283,17 @@ export function createHandlers(base = DEMO_URL): HttpHandler[] {
     http.delete(u('/repos/:repo/members/:who'), ({ params }) => HttpResponse.json({ removed: params.who })),
     http.get(u('/repos/:repo/brainstorm'), () => HttpResponse.json(fixtures.brainstorm)),
     http.get(u('/repos/:repo/brainstorm/messages'), () => HttpResponse.json([])),
+    http.get(u('/repos/:repo/session'), () => HttpResponse.json(fixtures.session)),
+    // no live changes in the demo: the stream says where the header is and stays quiet
+    http.get(u('/repos/:repo/session/stream'), () =>
+      new HttpResponse(`event: state_changed\ndata: ${JSON.stringify({ state: fixtures.session.state })}\n\n`, {
+        headers: { 'Content-Type': 'text/event-stream' },
+      }),
+    ),
+    http.get(u('/repos/:repo/sessions'), () => HttpResponse.json(fixtures.sessions)),
+    http.get(u('/repos/:repo/sessions/:id'), ({ params }) =>
+      HttpResponse.json({ ...fixtures.session, session: { ...fixtures.session.session, id: String(params.id), status: 'archived' } }),
+    ),
     http.get(u('/repos/:repo/clarity'), () => HttpResponse.json(fixtures.clarity)),
     http.get(u('/repos/:repo/clarity/questions'), () => HttpResponse.json([])),
     http.get(u('/runs/:run'), ({ params }) => {

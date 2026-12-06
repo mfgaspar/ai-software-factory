@@ -980,3 +980,167 @@ export interface ProjectDocuments {
 export interface UploadedDocuments {
   documents: { path: string; size: number }[]
 }
+
+// ------------------------------------------------------------------ foundation session
+
+export type SessionPhase = 'brainstorm' | 'fidelity_review'
+export type SessionHeaderStatus = 'idle' | 'working' | 'waiting_for_you' | 'done' | 'failed'
+export type SessionStatusValue = 'active' | 'archived'
+
+/** A document a Fidelity Review chapter is tracking (`state`: updating, changed or added). */
+export interface SessionDocument {
+  path: string
+  state: string
+}
+
+export interface SessionItemBase {
+  id: string
+  /** Position in the session; items are ordered by it. */
+  seq: number
+  chapter: number
+  at: IsoDate
+  by: string | null
+  run_id: string | null
+}
+
+export type MessageDelivery = 'queued' | 'sent' | 'cancelled'
+
+export interface QuestionAnswerValue {
+  values: string[]
+  other: string | null
+  by: string
+  at: IsoDate
+}
+
+export interface HandoffDecision {
+  choice: 'start' | 'keep_talking'
+  by: string | null
+  actor_id?: string | null
+  at: IsoDate | null
+}
+
+export type SessionItem =
+  | (SessionItemBase & { kind: 'chapter_started'; payload: { phase: SessionPhase; documents?: SessionDocument[] } })
+  | (SessionItemBase & {
+      kind: 'message'
+      payload: { text: string; attachments: string[]; delivery: MessageDelivery; turn_id?: string }
+    })
+  | (SessionItemBase & {
+      kind: 'reply'
+      payload: { text: string; handoff_requested?: boolean; warnings?: string[] }
+    })
+  | (SessionItemBase & {
+      kind: 'activity'
+      payload: {
+        label: string
+        state: 'running' | 'done' | 'failed' | 'skipped'
+        detail: string | null
+        step_id: string | null
+      }
+    })
+  | (SessionItemBase & {
+      kind: 'question'
+      payload: {
+        question_id: string
+        source: 'brainstorm' | 'fidelity'
+        select: 'single' | 'multiple' | 'text'
+        prompt: string
+        details: string[]
+        options: string[]
+        recommended: string[]
+        allow_other: boolean
+        required: boolean
+        answer: QuestionAnswerValue | null
+        obsolete: boolean
+        /** Fidelity cards: `approval` cards keep their `approver` role check. */
+        kind?: string
+        approver?: string | null
+      }
+    })
+  | (SessionItemBase & {
+      kind: 'handoff'
+      payload: {
+        round: number | null
+        recap_markdown: string
+        summary_revision: number | string | null
+        fixes: string[]
+        decision: HandoffDecision | null
+      }
+    })
+  | (SessionItemBase & {
+      kind: 'run_status'
+      payload: {
+        state: 'paused' | 'failed' | 'aborted' | 'completed'
+        reason?: string | null
+        step_id?: string | null
+        error?: string | null
+        /** A failed Fidelity Review run: the card shows Retry. */
+        retry?: boolean
+      }
+    })
+  | (SessionItemBase & {
+      kind: 'closing'
+      payload: {
+        documents: { path: string; change: 'changed' | 'added' }[]
+        verdict: 'PASS' | 'FAIL' | null
+        next_step: 'merge' | 'fix' | null
+      }
+    })
+
+export type SessionItemKind = SessionItem['kind']
+
+export interface SessionInfo {
+  id: string
+  status: SessionStatusValue
+  version: number
+  created_at: IsoDate
+  created_by: string | null
+}
+
+/** The header's state (`compute_state`). */
+export interface HeaderState {
+  chapter: SessionPhase | null
+  state: SessionHeaderStatus
+  activity_label: string | null
+  queued: number
+  starting_point: 'new_project' | 'existing_project'
+  published_documents: number
+  documents: SessionDocument[]
+}
+
+/** GET /repos/{repo}/session (and a past session, new, restore): a page of items. */
+export interface SessionView {
+  session: SessionInfo
+  /** Oldest first. */
+  items: SessionItem[]
+  /** There are older items than the first one here. */
+  has_more: boolean
+  state: HeaderState
+}
+
+/** GET /repos/{repo}/sessions. */
+export interface SessionSummary {
+  id: string
+  status: SessionStatusValue
+  created_at: IsoDate
+  archived_at: IsoDate | null
+  items: number
+  first_message: string | null
+}
+
+export interface SendSessionMessageBody {
+  text: string
+  attachments?: string[]
+}
+
+export interface AnswerCardBody {
+  values: string[]
+  other?: string | null
+}
+
+export type HandoffChoice = 'start' | 'keep_talking'
+
+/** A write that changed one item. */
+export interface SessionItemResult {
+  item: SessionItem
+}
