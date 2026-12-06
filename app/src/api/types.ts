@@ -1019,7 +1019,15 @@ export type SessionItem =
   | (SessionItemBase & { kind: 'chapter_started'; payload: { phase: SessionPhase; documents?: SessionDocument[] } })
   | (SessionItemBase & {
       kind: 'message'
-      payload: { text: string; attachments: string[]; delivery: MessageDelivery; turn_id?: string }
+      payload: {
+        text: string
+        attachments: string[]
+        delivery: MessageDelivery
+        turn_id?: string
+        /** Who sent it (the principal id): only they may cancel it while it is queued. */
+        actor_id?: string
+        can_approve?: boolean
+      }
     })
   | (SessionItemBase & {
       kind: 'reply'
@@ -1070,8 +1078,9 @@ export type SessionItem =
         reason?: string | null
         step_id?: string | null
         error?: string | null
-        /** A failed Fidelity Review run: the card shows Retry. */
+        /** A failed run (or a Fidelity Review that did not start): the card shows Retry. */
         retry?: boolean
+        fidelity_start?: boolean
       }
     })
   | (SessionItemBase & {

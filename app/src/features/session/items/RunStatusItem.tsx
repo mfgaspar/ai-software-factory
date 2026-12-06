@@ -11,7 +11,17 @@ const STATE: Record<RunStatus['payload']['state'], { label: string; variant: Bad
   completed: { label: 'Completed', variant: 'positive' },
 }
 
-/** A run's pause, failure or end, with Retry for a failed Fidelity Review (not when read-only). */
+/**
+ * Pauses that only wait for the person (their next message, or the handoff card already shown)
+ * and a run's completion are not notable: the header state says so. Not shown in the thread.
+ */
+export function isQuietRunStatus(item: RunStatus): boolean {
+  const { state, reason } = item.payload
+  if (state === 'completed') return true
+  return state === 'paused' && (reason === 'waiting for your message' || reason === 'waiting for the handoff decision')
+}
+
+/** A run's pause, failure or end, with Retry for a failed run (not when read-only). */
 export function RunStatusItem({ repo, item, readOnly = false }: { repo: string; item: RunStatus; readOnly?: boolean }) {
   const retry = useRetryRun(repo)
   const { state, reason, error, retry: canRetry } = item.payload

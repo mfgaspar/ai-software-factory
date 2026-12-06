@@ -1,10 +1,12 @@
 import { ArrowLeftIcon } from '@radix-ui/react-icons'
+import { useState } from 'react'
 import { errorMessage } from '@/api/client'
 import { useCan } from '@/api/access'
 import type { SessionItem } from '@/api/types'
-import { Button, Sheet, SheetContent, Skeleton, Tip } from '@/ui'
-import { useArchivedSession, useOlderArchivedItems, useRestoreSession, useSessionHistory } from './api'
+import { Button, Dialog, DialogClose, DialogContent, DialogFooter, Sheet, SheetContent, Skeleton, Tip } from '@/ui'
+import { useArchivedSession, useOlderArchivedItems, useRestoreSession, useSession, useSessionHistory } from './api'
 import { HandoffCard } from './HandoffCard'
+import { newSessionNote } from './SessionHeader'
 import { QuestionCard } from './QuestionCard'
 import { SessionThread } from './SessionThread'
 
@@ -64,7 +66,10 @@ export function SessionHistory({
   )
 }
 
-/** A past session, read-only: no composer and no answerable cards. Restore makes it current. */
+/**
+ * A past session, read-only: no composer and no answerable cards. Restore (confirmed: it
+ * says what happens to the current session) makes it current.
+ */
 export function ArchivedSession({
   repo,
   id,
@@ -81,13 +86,16 @@ export function ArchivedSession({
   const session = useArchivedSession(repo, id)
   const older = useOlderArchivedItems(repo, id)
   const restore = useRestoreSession(repo)
+  const current = useSession(repo).data?.state
+  const [confirming, setConfirming] = useState(false)
 
   const doRestore = async () => {
     try {
       await restore.mutateAsync(id)
+      setConfirming(false)
       onRestored()
     } catch {
-      // Shown as a toast.
+      // Shown as a toast; the dialog stays open to try again.
     }
   }
 
@@ -110,12 +118,31 @@ export function ArchivedSession({
         </p>
         <div className="ml-auto">
           <Tip content={work.allowed ? undefined : work.reason}>
-            <Button size="sm" variant="primary" disabled={!work.allowed} loading={restore.isPending} onClick={() => void doRestore()}>
+            <Button size="sm" variant="primary" disabled={!work.allowed} onClick={() => setConfirming(true)}>
               Restore
             </Button>
           </Tip>
         </div>
       </div>
+      <Dialog open={confirming} onOpenChange={(open) => !restore.isPending && setConfirming(open)}>
+        <DialogContent
+          size="sm"
+          title="Restore this session?"
+          description={current ? newSessionNote(current) : 'The current one moves to history.'}
+          showClose={!restore.isPending}
+        >
+          <DialogFooter>
+            <DialogClose asChild>
+              <Button variant="secondary" disabled={restore.isPending}>
+                Cancel
+              </Button>
+            </DialogClose>
+            <Button variant="primary" loading={restore.isPending} onClick={() => void doRestore()}>
+              Restore session
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       {session.isError ? (
         <p role="alert" className="px-4 py-3 font-mono text-xs text-critical-ink">
           {errorMessage(session.error)}

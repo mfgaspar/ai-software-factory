@@ -60,14 +60,14 @@ describe('SessionThread', () => {
       item('message', { text: 'Hello there', attachments: [], delivery: 'sent' }, { by: 'Ana' }),
       item('reply', { text: 'Tell me **more**' }),
       item('chapter_started', { phase: 'fidelity_review' }),
-      item('run_status', { state: 'completed' }),
+      item('run_status', { state: 'failed', error: 'engine crashed' }),
     ])
     expect(screen.getByRole('log')).toHaveAttribute('aria-live', 'polite')
     const dividers = screen.getAllByRole('separator')
     expect(dividers.map((d) => d.textContent)).toEqual(['Brainstorm', 'Fidelity Review'])
     const text = screen.getByRole('log').textContent ?? ''
     expect(text.indexOf('Hello there')).toBeLessThan(text.indexOf('Tell me'))
-    expect(text.indexOf('Tell me')).toBeLessThan(text.indexOf('Completed'))
+    expect(text.indexOf('Tell me')).toBeLessThan(text.indexOf('engine crashed'))
     expect(screen.getByText('more').tagName).toBe('STRONG')
   })
 
@@ -133,6 +133,14 @@ describe('SessionThread', () => {
     await waitFor(() => expect(cancelled).toEqual([mine.id]))
   })
 
+  it('knows its sender by id, not by a name someone else may share', async () => {
+    const mine = item('message', { text: 'mine', attachments: [], delivery: 'queued', actor_id: fixtures.me.id }, { by: 'Ana' })
+    const namesake = item('message', { text: 'a namesake', attachments: [], delivery: 'queued', actor_id: 'someone-else' }, { by: ME })
+    renderThread([mine, namesake])
+    await screen.findByRole('button', { name: 'Cancel' })
+    expect(screen.getAllByRole('button', { name: 'Cancel' })).toHaveLength(1)
+  })
+
   it('shows jump to latest when scrolled up', async () => {
     const user = userEvent.setup()
     renderThread([item('reply', { text: 'one' })])
@@ -174,6 +182,19 @@ describe('SessionThread', () => {
     expect(screen.getByRole('button', { name: 'Merge now' })).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: /product\/prd\.md/ }))
     expect(onOpenDocument).toHaveBeenCalledWith('product/prd.md')
+  })
+
+  it('leaves out pauses that only wait for the person, and completions', () => {
+    renderThread([
+      item('run_status', { state: 'paused', reason: 'waiting for your message' }),
+      item('run_status', { state: 'paused', reason: 'waiting for the handoff decision' }),
+      item('run_status', { state: 'completed' }),
+      item('run_status', { state: 'paused', reason: 'stopped by Ana' }),
+    ])
+    expect(screen.queryByText('Completed')).not.toBeInTheDocument()
+    expect(screen.queryByText('waiting for your message')).not.toBeInTheDocument()
+    expect(screen.queryByText('waiting for the handoff decision')).not.toBeInTheDocument()
+    expect(screen.getByText('stopped by Ana')).toBeInTheDocument()
   })
 
   it('shows retry on a failed run', async () => {

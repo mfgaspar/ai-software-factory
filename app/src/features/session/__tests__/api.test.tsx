@@ -11,6 +11,7 @@ import { server } from '@/test/msw/server'
 import { memoryPlatform } from '@/test/memoryPlatform'
 import { demoServer } from '@/test/render'
 import {
+  mergeRefetched,
   mergeSessionItems,
   useAnswerCard,
   useArchivedSession,
@@ -46,6 +47,12 @@ function setup() {
 const view = fixtures.session as SessionView
 const sse = (event: string, data: unknown) => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`
 const stream = (...parts: string[]) => new HttpResponse(parts.join(''), { headers: { 'Content-Type': 'text/event-stream' } })
+/** A stream that sends ``parts`` and stays open (the server has not ended it). */
+const openStream = (...parts: string[]) =>
+  new HttpResponse(
+    new ReadableStream<Uint8Array>({ start: (c) => c.enqueue(new TextEncoder().encode(parts.join(''))) }),
+    { headers: { 'Content-Type': 'text/event-stream' } },
+  )
 const message = (seq: number, text: string): SessionItem => ({
   id: `itm_${seq}`,
   seq,
@@ -100,7 +107,7 @@ describe('useSessionStream', () => {
     }
     const state: HeaderState = { ...view.state, state: 'working', activity_label: 'Discussing the design' }
     server.use(
-      http.get(`${DEMO_URL}/repos/:repo/session/stream`, () => stream(sse('item_updated', answered), sse('state_changed', { state }))),
+      http.get(`${DEMO_URL}/repos/:repo/session/stream`, () => openStream(sse('item_updated', answered), sse('state_changed', { state }))),
     )
     const { wrapper } = setup()
     const { result } = renderHook(useBoth, { wrapper })
@@ -111,27 +118,74 @@ describe('useSessionStream', () => {
     expect(result.current.session.data?.state.activity_label).toBe('Discussing the design')
   })
 
-  it('refetches after the stream reconnects', async () => {
-    let streams = 0
-    let loads = 0
-    const params: (string | null)[] = []
+  it('refetches before reconnecting when the server ends the stream', async () => {
+    const order: string[] = []
     server.use(
       http.get(`${DEMO_URL}/repos/:repo/session`, () => {
-        loads++
+        order.push('load')
         return HttpResponse.json(view)
       }),
       http.get(`${DEMO_URL}/repos/:repo/session/stream`, ({ request }) => {
-        streams++
-        params.push(new URL(request.url).searchParams.get('after_seq'))
-        return stream() // the connection ends at once: a drop
+        order.push(`stream:${new URL(request.url).searchParams.get('after_seq')}`)
+        return stream() // the server ends it at once (as when its session is archived)
       }),
     )
     const { wrapper } = setup()
     const { result } = renderHook(useBoth, { wrapper })
-    await waitFor(() => expect(streams).toBeGreaterThanOrEqual(2), { timeout: 4000 })
-    await waitFor(() => expect(loads).toBeGreaterThanOrEqual(2))
+    await waitFor(() => expect(order.filter((o) => o.startsWith('stream')).length).toBeGreaterThanOrEqual(2), { timeout: 4000 })
+    expect(order.slice(0, 4)).toEqual(['load', 'stream:4', 'load', 'stream:4'])
     expect(result.current.session.data).toBeDefined()
-    expect(params[0]).toBe('4')
+  })
+
+  it('follows the new session when New session or Restore changes it', async () => {
+    const fresh: SessionView = { ...view, session: { ...view.session, id: 'ses_new', version: 1 }, items: [message(1, 'new start')] }
+    let active = view
+    const asked: (string | null)[] = []
+    server.use(
+      http.get(`${DEMO_URL}/repos/:repo/session`, () => HttpResponse.json(active)),
+      http.get(`${DEMO_URL}/repos/:repo/session/stream`, ({ request }) => {
+        asked.push(new URL(request.url).searchParams.get('after_seq'))
+        if (active === view) {
+          active = fresh // archived meanwhile, by a teammate: this stream ends
+          return stream()
+        }
+        return stream(sse('item_added', message(2, 'live in the new one')))
+      }),
+    )
+    const { wrapper } = setup()
+    const { result } = renderHook(useBoth, { wrapper })
+    await waitFor(() => expect(result.current.session.data?.session.id).toBe('ses_new'))
+    await waitFor(() => expect(result.current.session.data?.items.map((i) => i.seq)).toEqual([1, 2]), { timeout: 4000 })
+    expect(result.current.session.data?.items[0].payload).toMatchObject({ text: 'new start' })
+    expect(asked[0]).toBe('4')
+    expect(asked).toContain('1') // the new session's stream starts from its own newest item
+  })
+
+  it('says why when the server refuses the stream', async () => {
+    let streams = 0
+    server.use(
+      http.get(`${DEMO_URL}/repos/:repo/session/stream`, () => {
+        streams++
+        return HttpResponse.json({ detail: 'Sign in again' }, { status: 401 })
+      }),
+    )
+    const { wrapper } = setup()
+    const { result } = renderHook(useBoth, { wrapper })
+    await waitFor(() => expect(result.current.live.stopped).toBe('Sign in again'))
+    expect(result.current.live.live).toBe(false)
+    expect(streams).toBeLessThanOrEqual(2) // the client's own sign-in retry, then it stops
+  })
+})
+
+describe('mergeRefetched', () => {
+  it('keeps items streamed in while the refetch was in flight', () => {
+    const page: SessionView = { ...view, items: [message(3, 'c'), message(4, 'd')], has_more: true }
+    const cached: SessionView = { ...view, items: [message(1, 'a'), message(3, 'c'), message(4, 'd'), message(5, 'streamed')], has_more: false }
+    const merged = mergeRefetched(cached, page)
+    expect(merged.items.map((i) => i.seq)).toEqual([1, 3, 4, 5])
+    expect(merged.has_more).toBe(false)
+    const other = { ...page, session: { ...page.session, id: 'ses_other' } }
+    expect(mergeRefetched(cached, other)).toBe(other)
   })
 })
 

@@ -199,7 +199,12 @@ describe('SessionWorkspace', () => {
     renderWorkspace()
     await user.click(await screen.findByRole('button', { name: 'New session' }))
     let dialog = await screen.findByRole('dialog', { name: 'Start a new session?' })
-    expect(within(dialog).getByText('The current one moves to history.')).toBeInTheDocument()
+    // the brainstorm waits for an answer: New session ends it, and says so
+    expect(
+      within(dialog).getByText(
+        'The current one moves to history. The brainstorm in progress is ended there, and its unapproved design summary set aside.',
+      ),
+    ).toBeInTheDocument()
     await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     expect(posts).toEqual([])
@@ -280,12 +285,22 @@ describe('SessionWorkspace', () => {
     }
     current = { ...withState({}, [restoredReply]), session: { ...base.session, id: 'ses_old' } }
     await user.click(within(archived).getByRole('button', { name: 'Restore' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Restore this session?' })
+    expect(within(dialog).getByText(/The brainstorm in progress is ended there/)).toBeInTheDocument()
+    expect(posts).toEqual([])
+    await user.click(within(dialog).getByRole('button', { name: 'Restore session' }))
     await waitFor(() => expect(posts.map((p) => p.path)).toEqual(['/sessions/ses_old/restore']))
     expect(await composer()).toBeInTheDocument()
     expect(screen.queryByRole('region', { name: 'Archived session' })).not.toBeInTheDocument()
     const log = screen.getByRole('log')
     expect(await within(log).findByText('Back where we left off')).toBeInTheDocument()
     expect(within(log).queryByText('We want a billing engine for invoices.')).not.toBeInTheDocument()
+  })
+
+  it('says so when live updates stop on a refusal', async () => {
+    server.use(http.get(`${DEMO_URL}/repos/:repo/session/stream`, () => HttpResponse.json({ detail: 'Sign in again' }, { status: 401 })))
+    renderWorkspace()
+    expect(await screen.findByText(/Live updates stopped: Sign in again/)).toBeInTheDocument()
   })
 
   it('header shows new project vs published count', async () => {
@@ -466,6 +481,32 @@ describe('SessionWorkspace', () => {
       expect(within(screen.getByRole('region', { name: 'Session' })).queryByRole('button', { name: 'Validate' })).not.toBeInTheDocument()
       await user.click(validate)
       await waitFor(() => expect(validations()).toBe(1))
+    })
+
+    it('once merged, the closing card opens the published document', async () => {
+      const asked: string[] = []
+      server.use(
+        http.get(`${DEMO_URL}/repos/:repo/clarity`, () =>
+          HttpResponse.json({ ...fixtures.clarity, started: true, verdict: PASS, build: { ok: true, warnings: [], problems: [] } }),
+        ),
+        http.get(`${DEMO_URL}/repos/:repo/foundation/documents`, () =>
+          HttpResponse.json({ working: [], published: [{ path: 'goal/problem.md', size: 9 }], published_commit: 'abc' }),
+        ),
+        http.get(`${DEMO_URL}/repos/:repo/foundation/documents/content`, ({ request }) => {
+          const params = new URL(request.url).searchParams
+          asked.push(String(params.get('state')))
+          return HttpResponse.json({ path: params.get('path'), text: '# Problem', size: 9 })
+        }),
+      )
+      const done = { ...closing, payload: { ...closing.payload, documents: [{ path: '.clarity/goal/problem.md', change: 'added' as const }] } }
+      current = withState({ chapter: 'fidelity_review', state: 'done' }, [...base.items, done])
+      const user = userEvent.setup()
+      renderWorkspace()
+      const card = await screen.findByRole('region', { name: 'Fidelity Review finished' })
+      await within(card).findByText('Merged')
+      await user.click(within(card).getByRole('button', { name: '.clarity/goal/problem.md' }))
+      await waitFor(() => expect(asked).toContain('published'))
+      expect(asked).not.toContain('working')
     })
 
     it('a current PASS on the closing card offers only Merge', async () => {

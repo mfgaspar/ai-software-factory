@@ -7,7 +7,7 @@ import { ChapterDivider } from './items/ChapterDivider'
 import { ClosingCard } from './items/ClosingCard'
 import { MessageItem } from './items/MessageItem'
 import { ReplyItem } from './items/ReplyItem'
-import { RunStatusItem } from './items/RunStatusItem'
+import { isQuietRunStatus, RunStatusItem } from './items/RunStatusItem'
 
 /** Within this many pixels of the bottom counts as "at the bottom". */
 const STICK_PX = 48
@@ -112,7 +112,7 @@ export function SessionThread({
             Load earlier messages
           </Button>
         )}
-        {toBlocks(items).map((b) => (
+        {toBlocks(items.filter((i) => !(i.kind === 'run_status' && isQuietRunStatus(i)))).map((b) => (
           <Fragment key={b.key}>
             {'activity' in b ? (
               <ActivityGroup items={b.activity} />

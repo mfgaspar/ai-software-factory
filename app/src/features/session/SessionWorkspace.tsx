@@ -1,9 +1,11 @@
 import { useState } from 'react'
 import { useCan, type Access } from '@/api/access'
 import { errorMessage } from '@/api/client'
+import { useClarity } from '@/api/queries'
 import type { SessionItem } from '@/api/types'
 import { ClarityDocuments, documentChanges, railPath, type SelectedDocument } from '@/features/foundation/ClarityDocuments'
 import { FoundationSplitPane } from '@/features/foundation/FoundationSplitPane'
+import { clarityGate } from '@/features/project-new/clarity'
 import { Skeleton } from '@/ui'
 import {
   useAnswerCard,
@@ -44,7 +46,9 @@ export function SessionWorkspace({ repo }: { repo: string }) {
   const { can } = useCan()
   const work = can('work', repo)
   const session = useSession(repo)
-  useSessionStream(repo)
+  const stream = useSessionStream(repo)
+  // Once merged, a closing card's documents are the published ones (the working copy may be gone).
+  const merged = clarityGate(useClarity(repo).data).merged
   const older = useOlderItems(repo)
   const answer = useAnswerCard(repo)
   const decide = useDecideHandoff(repo)
@@ -117,6 +121,11 @@ export function SessionWorkspace({ repo }: { repo: string }) {
           <ArchivedSession repo={repo} id={viewing} onBack={() => setViewing(null)} onRestored={() => setViewing(null)} />
         ) : (
           <>
+            {stream.stopped && (
+              <p role="alert" className="border-b border-line px-4 py-2 font-mono text-xs text-critical-ink">
+                Live updates stopped: {stream.stopped} Reload the page to see new messages.
+              </p>
+            )}
             <SessionThread
               repo={repo}
               items={view.items}
@@ -124,7 +133,7 @@ export function SessionWorkspace({ repo }: { repo: string }) {
               onLoadOlder={() => older.mutate()}
               renderCard={renderCard}
               renderClosingActions={renderClosingActions}
-              onOpenDocument={(path) => setOpenDocument({ state: 'working', path: railPath(path) })}
+              onOpenDocument={(path) => setOpenDocument({ state: merged ? 'published' : 'working', path: railPath(path) })}
             />
             <Composer repo={repo} state={view.state} />
           </>

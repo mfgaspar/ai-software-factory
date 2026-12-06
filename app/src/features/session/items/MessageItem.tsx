@@ -11,7 +11,8 @@ export function MessageItem({ repo, item, readOnly = false }: { repo: string; it
   const me = useMe().data
   const cancel = useCancelMessage(repo)
   const { delivery, text } = item.payload
-  const own = !!me && !!item.by && item.by === me.name
+  const sender = item.payload.actor_id
+  const own = !!me && (sender ? sender === me.id : !!item.by && item.by === me.name)
   return (
     <div className={cn('flex flex-col gap-1', own ? 'items-end' : 'items-start')}>
       <div className="flex items-center gap-2 font-mono text-xs text-muted">

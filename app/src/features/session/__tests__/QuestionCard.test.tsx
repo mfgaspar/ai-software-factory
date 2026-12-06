@@ -65,6 +65,14 @@ describe('QuestionCard', () => {
     expect(onAnswer).toHaveBeenCalledWith({ values: ['Postgres'] })
   })
 
+  it('a pick-one card with several recommended options starts on the first one only', async () => {
+    const { onAnswer, user } = setup(question({ recommended: ['SQLite', 'Postgres'] }))
+    expect(screen.getByRole('radio', { name: /SQLite/ })).toBeChecked()
+    expect(screen.getByRole('radio', { name: /Postgres/ })).not.toBeChecked()
+    await user.click(screen.getByRole('button', { name: 'Answer' }))
+    expect(onAnswer).toHaveBeenCalledWith({ values: ['SQLite'] })
+  })
+
   it('other text is sent as other', async () => {
     const { onAnswer, user } = setup(question({ allow_other: true, recommended: ['Postgres'] }))
     await user.type(screen.getByRole('textbox', { name: 'Other…' }), 'MariaDB')

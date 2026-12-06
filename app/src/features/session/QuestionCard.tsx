@@ -24,7 +24,11 @@ export function QuestionCard({
 }) {
   const { select, prompt, details, options, recommended, allow_other, answer, obsolete, source } = item.payload
   const uid = useId()
-  const [values, setValues] = useState<string[]>(() => recommended.filter((r) => options.includes(r)))
+  // Start from the recommendation: a pick-one card takes its first recommended option only.
+  const [values, setValues] = useState<string[]>(() => {
+    const seeded = recommended.filter((r) => options.includes(r))
+    return select === 'single' ? seeded.slice(0, 1) : seeded
+  })
   const [other, setOther] = useState('')
   const [text, setText] = useState('')
 

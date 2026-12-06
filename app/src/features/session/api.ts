@@ -34,14 +34,21 @@ export function mergeSessionItems(current: SessionItem[], incoming: SessionItem[
 
 /**
  * A refetched page of the same session, with the older items already loaded (by
- * `useOlderItems`) kept, and their `has_more`.
+ * `useOlderItems`) kept, and their `has_more`, and the items streamed in while it was in
+ * flight (newer than its last item) kept too: the stream won't send those again.
  */
 export function mergeRefetched(cached: SessionView | undefined, page: SessionView): SessionView {
   const first = page.items[0]?.seq
-  if (!cached || cached.session.id !== page.session.id || first === undefined) return page
+  const last = page.items.at(-1)?.seq
+  if (!cached || cached.session.id !== page.session.id || first === undefined || last === undefined) return page
   const older = cached.items.filter((i) => i.seq < first)
-  if (!older.length) return page
-  return { ...page, items: [...older, ...page.items], has_more: cached.has_more }
+  const newer = cached.items.filter((i) => i.seq > last)
+  if (!older.length && !newer.length) return page
+  return {
+    ...page,
+    items: [...older, ...page.items, ...newer],
+    has_more: older.length ? cached.has_more : page.has_more,
+  }
 }
 
 /** The repo's active session: its newest items and the header state. */
@@ -117,17 +124,21 @@ export function useOlderArchivedItems(repo: string, id: string) {
  * Follow the active session live: `GET /repos/{repo}/session/stream` read with fetch (so the
  * bearer header goes along). `item_added` and `item_updated` are merged into the
  * `useSession` cache by seq, `state_changed` replaces its header state. After a drop it
- * reconnects (backing off) and refetches the session, so nothing missed is lost. It starts
- * once the session has loaded, from the newest item and version the cache holds.
+ * reconnects (backing off) and refetches the session, so nothing missed is lost; when the
+ * server ends the stream (its session was archived by New session or Restore, here or by a
+ * teammate) the session is refetched before reconnecting. It starts once the session has
+ * loaded, from the newest item and version the cache holds, and starts over when the session
+ * id changes. A refusal (4xx, e.g. an expired sign-in) stops it: `stopped` says why.
  */
-export function useSessionStream(repo: string): { live: boolean } {
+export function useSessionStream(repo: string): { live: boolean; stopped: string | null } {
   const { conn, enabled: connEnabled } = useConn()
   const qc = useQueryClient()
-  const loaded = !!useSession(repo).data
+  const sessionId = useSession(repo).data?.session.id
   const [live, setLive] = useState(false)
+  const [stopped, setStopped] = useState<string | null>(null)
   const api = conn?.api
   const serverId = conn?.serverId
-  const active = connEnabled && !!repo && !!api && !!serverId && loaded
+  const active = connEnabled && !!repo && !!api && !!serverId && !!sessionId
 
   useEffect(() => {
     if (!active || !api || !serverId) return
@@ -136,6 +147,7 @@ export function useSessionStream(repo: string): { live: boolean } {
     const { signal } = controller
     let attempt = 0
     let connections = 0
+    setStopped(null)
 
     const apply = (event: string, data: string) => {
       let parsed: unknown
@@ -157,6 +169,7 @@ export function useSessionStream(repo: string): { live: boolean } {
 
     const run = async () => {
       while (!signal.aborted) {
+        let ended = false
         try {
           const cur = qc.getQueryData<SessionView>(key)
           const res = await api.fetchRaw('GET', `${sessionPath(repo)}/stream`, {
@@ -173,7 +186,10 @@ export function useSessionStream(repo: string): { live: boolean } {
           const parser = new SseParser()
           while (!signal.aborted) {
             const { value, done } = await reader.read()
-            if (done) break
+            if (done) {
+              ended = true
+              break
+            }
             attempt = 0
             for (const msg of parser.push(decoder.decode(value, { stream: true }))) apply(msg.event, msg.data)
           }
@@ -181,11 +197,23 @@ export function useSessionStream(repo: string): { live: boolean } {
           if (signal.aborted) return
           if (err instanceof ApiError && err.status !== NETWORK_ERROR && err.status < 500) {
             setLive(false)
+            setStopped(err.message)
             return
           }
         }
         setLive(false)
         if (signal.aborted) return
+        if (ended) {
+          // The server ended it: its session may have been archived. Reload first: a new
+          // session id starts this effect over, following the new active session.
+          connections = 0
+          try {
+            await qc.refetchQueries({ queryKey: key, exact: true })
+          } catch {
+            // a failed reload is retried by the reconnect below
+          }
+          if (signal.aborted) return
+        }
         await abortableSleep(BACKOFF_MS[Math.min(attempt, BACKOFF_MS.length - 1)], signal)
         attempt++
       }
@@ -195,9 +223,9 @@ export function useSessionStream(repo: string): { live: boolean } {
       controller.abort()
       setLive(false)
     }
-  }, [active, api, serverId, repo, qc])
+  }, [active, api, serverId, repo, sessionId, qc])
 
-  return { live }
+  return { live, stopped }
 }
 
 /**

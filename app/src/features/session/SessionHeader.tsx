@@ -21,6 +21,20 @@ function currentStage({ state, activity_label }: HeaderState): Stage {
   }
 }
 
+/**
+ * What New session (and Restore) does to the current session: it moves to history; a
+ * brainstorm that is not working (waiting for you, stopped or failed) is ended, its
+ * unapproved design summary set aside; queued messages are cancelled.
+ */
+export function newSessionNote(state: HeaderState): string {
+  const parts = ['The current one moves to history.']
+  if ((state.chapter ?? 'brainstorm') === 'brainstorm' && state.state !== 'idle') {
+    parts.push('The brainstorm in progress is ended there, and its unapproved design summary set aside.')
+  }
+  if (state.queued > 0) parts.push(`${state.queued} queued ${state.queued === 1 ? 'message is' : 'messages are'} cancelled.`)
+  return parts.join(' ')
+}
+
 function startingPoint(state: HeaderState): string {
   if (state.starting_point === 'new_project') return 'New project'
   const n = state.published_documents
@@ -104,7 +118,12 @@ export function SessionHeader({
         </Button>
       </div>
       <Dialog open={confirming} onOpenChange={(open) => !startingNew && setConfirming(open)}>
-        <DialogContent size="sm" title="Start a new session?" description="The current one moves to history." showClose={!startingNew}>
+        <DialogContent
+          size="sm"
+          title="Start a new session?"
+          description={newSessionNote(state)}
+          showClose={!startingNew}
+        >
           <DialogFooter>
             <DialogClose asChild>
               <Button variant="secondary" disabled={startingNew}>
