@@ -87,7 +87,10 @@ export function FoundationSplitPane({
         onPointerCancel={stopDrag}
         className="group hidden cursor-col-resize touch-none items-center justify-center focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink xl:flex"
       >
-        <span aria-hidden="true" className="h-full w-px bg-line transition-colors group-hover:bg-ink/50 group-focus-visible:bg-ink" />
+        <span
+          aria-hidden="true"
+          className="h-full w-px bg-line transition-colors group-hover:bg-ink/50 group-focus-visible:bg-ink"
+        />
       </div>
       <div className="flex min-w-0 flex-col xl:min-h-0">{documents}</div>
     </div>

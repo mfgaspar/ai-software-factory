@@ -778,3 +778,39 @@ async def test_a_brainstorming_without_a_review_step_ignores_the_handoff_block(e
         "The summary is ready.",
     ]
     assert _thread(env, ItemKind.HANDOFF) == []
+
+
+async def test_a_fix_turn_after_start_keeps_the_approval_whoever_spoke_last(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Start is the approval. A fix turn after it, when the last message came from someone
+    who may not approve, must not put the summary back to draft (the run would wait for a
+    message instead of starting Fidelity Review)."""
+    from compose.runner.steps import consolidation as consolidation_step
+
+    review = Script(edit(design.DESIGN_FILE, _summary("draft", REVIEWED)), final_text=READY)
+    fix = Script(
+        edit(design.DESIGN_FILE, _summary("approved", REVIEWED)), final_text="Nothing to change."
+    )
+    env.fake.scripts = _review_scripts(review, fix)
+    real = consolidation_step._design_problems
+    seen: list[bool] = []
+
+    def problems(rc: Any, row: Any, path: Path) -> list[str]:
+        if design.is_approved(path) and not seen:
+            seen.append(True)
+            return ["G-1 is a duplicate ID"]
+        return real(rc, row, path)
+
+    monkeypatch.setattr(consolidation_step, "_design_problems", problems)
+    runner = _with_sink(env)
+    run = await runner.start(env.repo, _brainstorming())
+    runner.prepare_resume(run.id, message="ready", by="Ana", can_approve=False)
+    run = await runner.execute(run.id)
+    assert run.status is RunStatus.PAUSED, run.error
+    runner.prepare_resume(run.id, handoff="start", by="Rui")
+    run = await runner.execute(run.id)
+    assert run.status is RunStatus.COMPLETED, run.error
+    assert _prompts(env)[-1].startswith("Fix only the format")
+    summary = design.load(env.worktree(run) / design.DESIGN_FILE)
+    assert summary is not None and summary.status == "approved"

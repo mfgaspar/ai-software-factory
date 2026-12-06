@@ -9,9 +9,11 @@ import time
 from pathlib import Path
 
 import yaml
+from pydantic import AnyHttpUrl
+
+from compose.core.config import BacklogHook
 
 from .base import CORS
-from .webhook_fixture import DEMO_WEBHOOK_HOST, DEMO_WEBHOOK_PORT
 
 CONSTITUTION = """\
 # Billing Engine Constitution
@@ -278,21 +280,22 @@ def write_config(home: Path) -> None:
         "server": {
             "name": "compose demo",
             "cors_origins": CORS,
-            "backlog_hooks": [
-                {
-                    "id": "planning",
-                    "name": "Planning API",
-                    "url": f"http://{DEMO_WEBHOOK_HOST}:{DEMO_WEBHOOK_PORT}/api/issues",
-                    "items_path": "issues",
-                    "fields": {
-                        "source_key": "key",
-                        "title": "summary",
-                        "type": "kind",
-                        "spec": "description",
-                    },
-                }
-            ],
         },
         "notifications": {"enabled": False},
     }
     (home / "config.yml").write_text(yaml.safe_dump(config, sort_keys=False))
+
+
+def planning_hook(url: str) -> BacklogHook:
+    return BacklogHook(
+        id="planning",
+        name="Planning API",
+        url=AnyHttpUrl(url),
+        items_path="issues",
+        fields={
+            "source_key": "key",
+            "title": "summary",
+            "type": "kind",
+            "spec": "description",
+        },
+    )

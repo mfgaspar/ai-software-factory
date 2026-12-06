@@ -6,7 +6,6 @@ import json
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 DEMO_WEBHOOK_HOST = "127.0.0.1"
-DEMO_WEBHOOK_PORT = 8766
 
 _ISSUES = {
     "issues": [
@@ -50,8 +49,6 @@ class _FixtureServer(ThreadingHTTPServer):
     daemon_threads = True
 
 
-def create_fixture_server(
-    host: str = DEMO_WEBHOOK_HOST, port: int = DEMO_WEBHOOK_PORT
-) -> ThreadingHTTPServer:
+def create_fixture_server(host: str = DEMO_WEBHOOK_HOST, port: int = 0) -> ThreadingHTTPServer:
     """Create the local fixture server, binding its address immediately."""
     return _FixtureServer((host, port), _Handler)

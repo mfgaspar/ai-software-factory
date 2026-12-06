@@ -1,8 +1,9 @@
-import { ArrowLeftIcon, ChevronRightIcon, DesktopIcon } from '@radix-ui/react-icons'
+import { ArrowLeftIcon, DesktopIcon } from '@radix-ui/react-icons'
 import type { ReactNode } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { errorMessage } from '@/api/client'
 import { useWorkItem } from '@/api/queries'
+import { Breadcrumb, type Crumb } from '@/shell/Breadcrumb'
 import { useDateRange } from '@/shell/dateRange'
 import { projectPath } from '@/shell/format'
 import { Page, ScreenSkeleton } from '@/shell/Page'
@@ -46,36 +47,21 @@ function BackToQueue({ to }: { to: string }) {
 }
 
 function Header({
-  crumbs,
+  repo,
+  trail,
   eyebrow,
   title,
   queue,
 }: {
-  crumbs: { label: string; to?: string }[]
+  repo: string
+  trail: Crumb[]
   eyebrow: string
   title: ReactNode
   queue: string
 }) {
   return (
-    <header className="mb-1 flex flex-col gap-2">
-      <nav aria-label="Breadcrumb">
-        <ol className="flex flex-wrap items-center gap-1.5 font-mono text-xs text-muted">
-          {crumbs.map((c, i) => (
-            <li key={i} className="inline-flex items-center gap-1.5">
-              {i > 0 && <ChevronRightIcon aria-hidden className="size-3" />}
-              {c.to ? (
-                <Link to={c.to} className="transition-tone hover:text-ink">
-                  {c.label}
-                </Link>
-              ) : (
-                <span aria-current="page" className="text-ink">
-                  {c.label}
-                </span>
-              )}
-            </li>
-          ))}
-        </ol>
-      </nav>
+    <header className="mb-1 flex flex-col gap-4">
+      <Breadcrumb repo={repo} trail={trail} />
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="flex flex-col gap-2">
           <Eyebrow>{eyebrow}</Eyebrow>
@@ -102,9 +88,10 @@ function CreateView({ repo, queue }: { repo: string; queue: string }) {
     )
 
   return (
-    <Page fill className="desk:overflow-y-auto pt-0 pb-4 md:pt-0 md:pb-4">
+    <Page fill className="desk:overflow-y-auto pb-4 md:pb-4">
       <Header
-        crumbs={[{ label: 'Projects', to: '/' }, { label: repo, to: queue }, { label: 'New work item' }]}
+        repo={repo}
+        trail={[{ label: 'New work item' }]}
         eyebrow="New work item"
         title="New Feature / Bug"
         queue={queue}
@@ -133,7 +120,8 @@ function EditView({ repo, itemKey, queue }: { repo: string; itemKey: string; que
 
   const header = (
     <Header
-      crumbs={[{ label: 'Projects', to: '/' }, { label: repo, to: queue }, { label: itemKey, to: itemPath }, { label: 'Edit' }]}
+      repo={repo}
+      trail={[{ label: itemKey, to: itemPath }, { label: 'Edit' }]}
       eyebrow="Edit work item"
       title={
         <>

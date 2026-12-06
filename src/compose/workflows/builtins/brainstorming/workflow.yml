@@ -4,6 +4,10 @@ workflow:
   name: Design brainstorming
   version: 1.2.0
   scope: repo
+  # the Claude Agent SDK returns each turn's reply as structured messages, so the
+  # compose-question and compose-handoff blocks parse from the reply without a text scrape
+  engine_options:
+    transport: sdk
   description: >
     A conversation with a person, one engine turn per message, that writes the design
     summary (.consolidation/design-summary.md). When the conversation proposes the handoff, a

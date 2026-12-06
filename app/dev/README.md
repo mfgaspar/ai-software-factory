@@ -9,14 +9,14 @@ step context), `engine.py` (the fake engine and which script each skill gets), `
 two demo git repos and the server config) and `seed.py` (the work items it seeds).
 
 ```sh
-uv run python app/dev/demo_server.py                 # http://127.0.0.1:8765
+uv run python app/dev/demo_server.py                 # prefers 8765, prints both actual ports
 uv run python app/dev/demo_server.py --idle          # started items never finish (tests)
 uv run python app/dev/demo_server.py --sample-data   # sample backlogs, import and scores
 ```
 
 | flag | default | what it does |
 |---|---|---|
-| `--port N` | `8765` | port to listen on |
+| `--port N` | `8765` | preferred API port; if 8765 is occupied, the demo selects an available port. `0` explicitly requests an available port |
 | `--host H` | `127.0.0.1` | address to bind |
 | `--home DIR` | a temp dir | the `COMPOSE_HOME` to use. A temp home is deleted on exit; a `--home` is kept, and when it already holds a `config.yml` it is served as it is (no new repos, no seeding) |
 | `--no-seed` | off | register the repos (with settings and members) but create no work items |
@@ -32,8 +32,8 @@ it prints a table of keys and states, then `Ready`.
 ## What it sets up
 
 - `config.yml`: `defaults.engine: fake`, `server.cors_origins` for `http://localhost:5173`,
-  `http://127.0.0.1:5173` and `http://localhost:4173` (Vite dev and preview), notifications off,
-  and the local Planning API REST webhook.
+  `http://127.0.0.1:5173` and `http://localhost:4173` (Vite dev and preview), notifications off.
+  The local Planning API REST webhook is added in memory while the server runs.
   No `auth.issuer`, so there is no sign-in: every request acts as `local`, an Admin
   (`GET /server` says `auth.enabled: false`).
 - Two git repos in `<home>/demo-repos/`, registered as projects:
@@ -49,11 +49,11 @@ it prints a table of keys and states, then `Ready`.
   `ana.silva@example.com` is Superuser of `payments-api`.
 - The fake engine is registered as `fake`, `claude` and `copilot`.
 
-The `Planning API` webhook is a deterministic local fixture at
-`http://127.0.0.1:8766/api/issues`. The demo server starts it alongside the Compose API; it
-returns `PLN-1` (feature) and `PLN-2` (bug) for the import flow. `--seed-only` creates the
-provider configuration but does not start the fixture. The fixture port must be available when
-running the server.
+The `Planning API` webhook is a deterministic local fixture on an available port. The demo
+server prints its URL and starts it alongside the Compose API; it returns `PLN-1` (feature) and
+`PLN-2` (bug) for the import flow. `--seed-only` does not start the fixture; the provider is
+added when the server runs. Ctrl-C closes both listeners. Existing `config.yml` files with a
+stale `planning` hook are overridden in memory, not rewritten.
 
 ## Seeded work items
 
@@ -124,7 +124,7 @@ Each brainstorming turn takes 2 to 4 s, the draft about 15 s, apply about 8 s an
 With curl, on a fresh git repo (every request acts as `local`, so `by` is `local`):
 
 ```sh
-B=http://127.0.0.1:8765
+B='http://127.0.0.1:PORT'  # replace PORT with the API port printed by demo_server.py
 mkdir -p /tmp/portal && git -C /tmp/portal init -q -b main \
   && echo '# Customer portal' > /tmp/portal/README.md \
   && git -C /tmp/portal add -A && git -C /tmp/portal commit -qm init
@@ -173,7 +173,7 @@ the temp home are replaced with `/home/demo/.compose`). To regenerate them:
 
 ```sh
 uv run python app/dev/demo_server.py --idle --sample-data   # wait for "Ready"
-uv run python app/dev/capture_fixtures.py     # --url http://127.0.0.1:8765 --out app/dev/fixtures
+uv run python app/dev/capture_fixtures.py --url 'http://127.0.0.1:PORT'
 ```
 
 `sse-sample.txt` is the first 30 lines of `GET /runs/{run}/events?stream=true` for a started

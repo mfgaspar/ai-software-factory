@@ -23,7 +23,7 @@ export function Breadcrumb({ repo, trail = [] }: { repo?: string; trail?: Crumb[
   ]
   return (
     <nav aria-label="Breadcrumb">
-      <ol className="flex min-w-0 flex-wrap items-center gap-1.5 font-mono text-xs text-muted">
+      <ol className="flex min-w-0 flex-wrap items-center gap-2 font-mono text-xs text-muted">
         {crumbs.map((c, i) => (
           <Fragment key={`${i}-${c.label}`}>
             {i > 0 && (

@@ -185,6 +185,11 @@ of up to 500 turns, followed by `commit`:
   turn after the rerun one. Sources given to `compose brainstorming` when it continues a paused or
   failed brainstorming are ignored, with a warning: the run keeps the sources it started with.
 
+The `brainstorm` and `clarity` workflows run Claude Code through the Claude Agent SDK
+(`engine_options.transport: sdk`, set in each workflow). Their steps, the conversation turns
+included, get the same events and final reply as the CLI transport; a `config.yml` setting
+for `engines.claude.transport` applies only to the workflows that don't set one.
+
 The engine must be able to continue a session (Claude Code and Copilot both can); an engine
 that can't fails turn 1 and says to abort that run (`compose abort <run>`, since the failed
 run holds the foundation lock) and use `--mode interactive`.

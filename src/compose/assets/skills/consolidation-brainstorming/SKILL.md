@@ -39,7 +39,12 @@ person and must account for each one, so every item has a stable ID.
   turns, sessions, compose's internals or this skill. The only mentions of compose are the
   ones this skill names: after approval, that compose checks the format and records the
   approval, and that Fidelity Consolidation is next.
-- **Ask with a structured block when the answer has real options.** End the reply with a
+- **Every question is a `compose-question` block, never prose alone.** The person answers a
+  question card: they click an option (or several) or type their own words, so a question
+  asked only in plain text leaves them nothing to click. Give the options whenever there are
+  any worth offering (including yes/no, with `allow_other: true` so they can say more); use
+  `select: text` only when the answer is open. The prose before the block sets the question
+  up and asks nothing itself. End the reply with a
   fenced block named `compose-question` holding YAML with these keys: `select` (`single`,
   `multiple` or `text`), `prompt` (the question), `options` (the choices, as a list),
   `recommended` (the options you recommend, each one also in `options`) and `allow_other`
@@ -68,9 +73,9 @@ person and must account for each one, so every item has a stable ID.
 
   compose then offers the person the hand-over
   to Fidelity Consolidation. Never ask them whether to approve or hand over: the block is the ask.
-- **End every message with exactly one question**: a single sentence, last in the message,
-  with no list of example answers hanging off it, and no other question earlier in the
-  message. The exceptions are the hand-over (see **Hand-over**), which ends with the
+- **End every message with exactly one question**, as its `compose-question` block: a single
+  sentence as the `prompt`, with no list of example answers in it (they go in `options`), and
+  no other question earlier in the message. The exceptions are the hand-over (see **Hand-over**), which ends with the
   `compose-handoff` block instead of a question, and the closing messages after a format fix,
   which ask nothing.
 - **The files are your memory.** Keep the working file (below) up to date as you go, so a
@@ -358,6 +363,13 @@ If they answer with a change instead, make it, show the summary again and end wi
 `compose-handoff` block again. Agreement with an idea, an approach or a playback ("sounds
 good", "yes, that's it") is not a decision on the hand-over: carry on with the conversation.
 
+**Approval in the chat is not approval.** If they say "approved", "go ahead" or "start it" in
+a message before they have been shown the hand-over card, or in answer to one of your
+questions, nothing is approved and nothing has started: compose records an approval only
+when they press Start on the card. Never say the summary is approved, or that Fidelity
+Review is next or has started. Say the card is what starts it, and hand over now: show the
+summary and end with the `compose-handoff` block.
+
 **Never set `status: approved` yourself**: compose does that when the person decides on the
 hand-over. When they ask for a change after that, make it, set `status: draft` and hand over
 again.
@@ -404,6 +416,7 @@ again once the revision is approved.
 | "I'll tidy the item numbers" | IDs never change. Withdraw and add. |
 | "I'll just sketch the code to show them" | Nothing gets built here. Describe it instead. |
 | "It's approved, I'll start on the foundation" | Stop. Tell them Fidelity Consolidation is next. |
+| "They said approved in the chat, so it is" | No card was pressed. Hand over with the `compose-handoff` block. |
 
 ## Rules
 

@@ -62,6 +62,18 @@ describe('Create tab', () => {
     expect(bodies).toHaveLength(0)
   })
 
+  it('overlays Execution parameters in the Workflow row without expanding it', async () => {
+    renderApp(null, { route: NEW })
+    const workflow = await screen.findByRole('combobox', { name: 'Workflow' })
+    const workflowField = workflow.parentElement
+    const heading = await screen.findByRole('heading', { name: 'Execution parameters' })
+    const panel = heading.parentElement?.parentElement
+
+    expect(workflowField).toHaveClass('lg:col-start-1', 'lg:row-start-2')
+    expect(panel?.parentElement).toHaveClass('lg:col-start-2', 'lg:row-start-2', 'lg:h-0')
+    expect(panel).toHaveClass('lg:absolute', 'lg:top-6', 'lg:w-full')
+  })
+
   it('shows the branch label, preselects the type default workflow and its inputs', async () => {
     const user = userEvent.setup()
     renderApp(null, { route: NEW })
@@ -333,5 +345,36 @@ describe('Mobile', () => {
     expect(await screen.findByText('Create work items from the desktop or a wider window')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /Back to Queue/ })).toHaveAttribute('href', `/p/${REPO}`)
     expect(screen.queryByRole('textbox', { name: /Title/ })).not.toBeInTheDocument()
+  })
+})
+
+describe('Breadcrumb', () => {
+  it('uses shared spacing and preserves the create hierarchy', async () => {
+    renderApp(null, { route: NEW })
+    const breadcrumb = await screen.findByRole('navigation', { name: 'Breadcrumb' })
+    const header = breadcrumb.closest('header')
+    const page = header?.parentElement
+
+    expect(breadcrumb.querySelector('ol')).toHaveClass('gap-2')
+    expect(page).toHaveClass('py-6')
+    expect(page).not.toHaveClass('pt-0')
+    expect(header).toHaveClass('gap-4')
+    expect(within(breadcrumb).getByRole('link', { name: 'Projects' })).toHaveAttribute('href', '/')
+    expect(within(breadcrumb).getByRole('link', { name: REPO }).getAttribute('href')).toMatch(
+      new RegExp(`^/p/${REPO}(?:\\?.*)?$`),
+    )
+    expect(within(breadcrumb).getByText('New work item').closest('[aria-current="page"]')).not.toBeNull()
+  })
+
+  it('keeps the item link and current-page marker in edit mode', async () => {
+    const itemKey = fixtures.items.pending.key
+    renderApp(null, { route: `/p/${REPO}/items/${itemKey}/edit` })
+    const breadcrumb = await screen.findByRole('navigation', { name: 'Breadcrumb' })
+
+    expect(within(breadcrumb).getByRole('link', { name: itemKey })).toHaveAttribute(
+      'href',
+      `/p/${REPO}/items/${itemKey}`,
+    )
+    expect(within(breadcrumb).getByText('Edit').closest('[aria-current="page"]')).not.toBeNull()
   })
 })

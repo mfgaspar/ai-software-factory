@@ -329,7 +329,11 @@ async def execute(rc: RunContext, step: ConversationStep, row: StepExec, scope: 
                     f"the design summary still has problems after {fixes} fix turn(s):\n- {listed}"
                 )
             text, fixing = FIX_PROMPT + listed, True
-            can_approve = bool(conv.get("can_approve", True))  # the last person's say
+            # the last person's say; a Start on the handoff card is the approval, whoever
+            # spoke last, so a fix turn after it must not take the approval back
+            can_approve = bool(conv.get("can_approve", True)) or (
+                (conv.get("handoff") or {}).get("state") == "started"
+            )
             _log_said(rc, conv, row, turn, None, text)
         else:
             if reviewing(conv):

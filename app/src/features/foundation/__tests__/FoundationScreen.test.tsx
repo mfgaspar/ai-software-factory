@@ -115,6 +115,24 @@ it('opens Brainstorming from the dashboard and shows the session', async () => {
   expect(await screen.findByRole('heading', { name: 'Approved rules' })).toBeVisible()
 })
 
+it('shows a visible keyboard-resizable Documents grip and preserves per-project width', async () => {
+  const storageKey = `compose.foundation.documents-width.${REPO}`
+  window.localStorage.removeItem(storageKey)
+  const user = userEvent.setup()
+  renderApp(null, { route: ROUTE })
+  await user.click(await screen.findByRole('link', { name: 'Brainstorm' }))
+
+  const separator = await screen.findByRole('separator', { name: 'Resize Documents panel' })
+  const divider = separator.querySelector(':scope > span')
+  expect(divider).toHaveClass('h-full', 'w-px', 'bg-line')
+
+  expect(separator).toHaveAttribute('aria-valuenow', '260')
+  separator.focus()
+  await user.keyboard('{ArrowRight}')
+  expect(separator).toHaveAttribute('aria-valuenow', '276')
+  expect(window.localStorage.getItem(storageKey)).toBe('276')
+})
+
 it('merge is offered from the closing card', async () => {
   let status = consolidationStatus({ started: true, verdict: PASS, build: UNMERGED })
   let merges = 0
