@@ -273,3 +273,14 @@ def test_select_defaults(tmp_path: Path) -> None:
     )
     selects = [q.effective_select for q in questions.load(path)]
     assert selects == ["text", "single", "multiple", "single"]
+
+
+def test_closed_multiple_question_takes_options_joined(tmp_path: Path) -> None:
+    path = _write(
+        tmp_path, _q("Q-001", options=["a", "b", "c"], select="multiple", free_text=False)
+    )
+    with pytest.raises(InputError, match="one of"):
+        questions.record(path, {"Q-001": "a; d"}, "pat", AT)
+    with pytest.raises(InputError, match="one of"):
+        questions.record(path, {"Q-001": "a; a"}, "pat", AT)
+    assert questions.record(path, {"Q-001": "a; c"}, "pat", AT)[0].answer == "a; c"

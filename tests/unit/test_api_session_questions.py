@@ -45,6 +45,14 @@ ASKED = (
     "Which store?\n\n```compose-question\nselect: {select}\nprompt: Pick\n"
     "options: [sqlite, files, memory]\nrecommended: [sqlite]\n```"
 )
+MULTI = {
+    "id": "Q-004",
+    "kind": "gap",
+    "question": "Which extras?",
+    "options": ["x", "y", "z"],
+    "select": "multiple",
+    "free_text": False,
+}
 CHOICE = {"id": "Q-003", "kind": "gap", "question": "Which db?", "options": ["pg", "my"]}
 APPROVAL = {
     "id": "Q-009",
@@ -55,11 +63,13 @@ APPROVAL = {
     "approver": "Carol",
 }
 CLARITY = skills(drafted=[GAP, CHOICE, APPROVAL])
+CLARITY_MULTI = skills(drafted=[GAP, MULTI])
 
 
 class Scripts:
     def __init__(self) -> None:
         self.select = "single"
+        self.multi = False
 
     def __call__(self, task: EngineTask, cwd: Path, options: EngineOptions) -> Script:
         if task.text == SKILL:
@@ -67,7 +77,7 @@ class Scripts:
                 edit(design.DESIGN_FILE, SUMMARY), final_text=ASKED.format(select=self.select)
             )
         if task.text.startswith("clarity"):
-            return CLARITY(task, cwd, options)
+            return (CLARITY_MULTI if self.multi else CLARITY)(task, cwd, options)
         return Script(final_text=f"Noted: {task.text}.")
 
 
@@ -306,3 +316,20 @@ def test_fidelity_obsolete_question_marks_its_card(
     ok(answer(client, ana, card_for(client, ana, "Q-003"), values=["pg"]))  # resumes; pauses
     until(lambda: card_for(client, ana, "Q-001")["payload"]["obsolete"])
     assert answer(client, ana, first, other="3").status_code == 409
+
+
+def test_closed_multiple_fidelity_card_takes_two_values(
+    client: TestClient, scripts: Scripts, ana: dict[str, str], admin: dict[str, str]
+) -> None:
+    scripts.multi = True
+    fidelity(client, admin)
+    card = card_for(client, ana, "Q-004")
+    assert card["payload"]["select"] == "multiple" and card["payload"]["allow_other"] is False
+    assert answer(client, ana, card, values=["x", "w"]).status_code == 422
+    got = ok(answer(client, ana, card, values=["x", "z"]))
+    assert got["item"]["payload"]["answer"]["values"] == ["x", "z"]
+    server = client.app.state.server  # type: ignore[attr-defined]
+    recorded = clarity.question_list(
+        server.home, registry.get_repo(server.db, "app"), "clarity", include_answered=True
+    )
+    assert next(q for q in recorded if q.id == "Q-004").answer == "x; z"

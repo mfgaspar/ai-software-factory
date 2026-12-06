@@ -175,6 +175,16 @@ def pending(questions: Iterable[Question], *, exclude_kinds: Iterable[str] = ())
     return sorted(chosen, key=lambda q: KIND_ORDER[q.kind])  # stable: keeps file order
 
 
+def _in_options(q: Question, answer: str) -> bool:
+    """A closed question's answer is one option; a ``multiple`` one is options joined by "; "."""
+    if answer in q.options:
+        return True
+    if q.effective_select != "multiple":
+        return False
+    parts = answer.split("; ")
+    return len(set(parts)) == len(parts) and all(part in q.options for part in parts)
+
+
 def validate_answer(q: Question, answer: str, by: str) -> list[str]:
     """The problems with answering ``q`` with ``answer`` as ``by`` (empty when it's fine)."""
     if q.obsolete:
@@ -191,7 +201,7 @@ def validate_answer(q: Question, answer: str, by: str) -> list[str]:
             problems.append(f"{q.id}: only {q.approver} can answer this approval")
         if answer not in APPROVAL_OPTIONS:
             problems.append(f"{q.id}: an approval is answered with approve or reject")
-    elif not q.free_text and answer not in q.options:
+    elif not q.free_text and not _in_options(q, answer):
         choices = ", ".join(q.options) or "(none)"
         problems.append(f"{q.id}: the answer must be one of: {choices}")
     return problems
