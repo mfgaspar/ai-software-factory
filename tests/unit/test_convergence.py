@@ -111,15 +111,19 @@ async def test_verification_retry_policy(
             return Script(edit(str(tasks.relative_to(worktree)), "- [x] T001 Verify Safari\n"))
         task_id = "T002" if mode == "closed_id" else "T001"
         disposition = "blocked" if mode == "blocked" else "retryable"
-        return Script([], final_text=(
-            f'COMPOSE_VERIFICATION: [{{"task_id":"{task_id}","disposition":"{disposition}",'
-            '"reason":"Safari check unavailable","next_action":"Run the Safari quickstart"}]'
-        ))
+        return Script(
+            [],
+            final_text=(
+                f'COMPOSE_VERIFICATION: [{{"task_id":"{task_id}","disposition":"{disposition}",'
+                '"reason":"Safari check unavailable","next_action":"Run the Safari quickstart"}]'
+            ),
+        )
 
     if mode != "verify_only":
         env.fake.scripts = script
     retry = await env.runner().start(
-        env.repo, "automated-retry",
+        env.repo,
+        "automated-retry",
         {"verify_only": True} if mode == "verify_only" else {},
         feature=tasks.parent.name,
     )

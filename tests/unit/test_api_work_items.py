@@ -220,7 +220,8 @@ def test_archive_pending_preserves_status_and_blocks_work_until_unarchived(
     assert client.post(f"{BASE}/CB-1/unarchive", headers=admin).status_code == 409
     actions = audit.query(db_of(client), repo_ids=None, work_item_id="CB-1")
     assert [r.action for r in actions][:2] == [
-        "work_item_unarchive", "work_item_archive",
+        "work_item_unarchive",
+        "work_item_archive",
     ]
 
 

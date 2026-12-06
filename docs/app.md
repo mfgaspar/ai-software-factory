@@ -214,8 +214,8 @@ The look follows `design/DESIGN.md`: paper and ink colours, 1 px hairlines and n
 4 px radius on controls, Archivo for headings and prose, JetBrains Mono for controls, labels and
 numbers, one primary button per row, red only for destructive actions and errors.
 
-- **Tokens:** `app/src/styles/tokens.css` (from `design/css-variables.css`), exposed to
-  Tailwind v4 by `@theme` in `globals.css` as utilities (`bg-paper`, `text-ink`, `border-line`, …).
+- **Tokens:** `app/src/styles/tokens.css` is the canonical token source, exposed to Tailwind v4
+  by `@theme` in `globals.css` as utilities (`bg-paper`, `text-ink`, `border-line`, …).
 - **Components:** `app/src/ui/` wraps Radix primitives (dialog, dropdown menu, select, tabs,
   tooltip, popover, toast, …) with our styling and CVA variants; import them from `@/ui`.
   `Tip` explains disabled controls.

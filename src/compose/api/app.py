@@ -50,7 +50,7 @@ from compose.clarity import service as clarity
 from compose.clarity import sessions as brainstorm_sessions
 from compose.clarity.preflight import PreflightError
 from compose.core import locks, store
-from compose.core.config import Config, ConfigError, load_config
+from compose.core.config import BacklogHook, Config, ConfigError, load_config
 from compose.core.db import Database, open_database, utcnow
 from compose.core.home import Home, ensure_home
 from compose.core.locks import LockHeld
@@ -403,10 +403,12 @@ def create_app(
     engines: Callable[[], EngineRegistry] | EngineRegistry | None = None,
     verifier: TokenVerifier | None = None,
     sample_data: bool | None = None,
+    backlog_hook_override: BacklogHook | None = None,
 ) -> FastAPI:
     """Build the API. ``engines`` replaces the default engine registry (tests); ``verifier``
     replaces the token verifier built from ``auth.issuer`` (tests); ``sample_data``, when
-    given, replaces ``server.sample_data`` (``compose serve --sample-data``)."""
+    given, replaces ``server.sample_data`` (``compose serve --sample-data``).
+    ``backlog_hook_override`` replaces a configured hook with the same id for this process."""
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -416,6 +418,10 @@ def create_app(
         config = load_config(resolved_home)
         if sample_data is not None:
             config.server.sample_data = sample_data
+        if backlog_hook_override is not None:
+            config.server.backlog_hooks = [
+                hook for hook in config.server.backlog_hooks if hook.id != backlog_hook_override.id
+            ] + [backlog_hook_override]
         server = Server(resolved_home, db, registry_, config, verifier or _verifier(config))
         try:
             migrated = migrate_brainstorm_history(db, resolved_home)

@@ -4,6 +4,9 @@ workflow:
   name: Clarity foundation
   version: 1.2.0
   scope: repo
+  # the Claude Agent SDK transport, for structured replies from every clarity step
+  engine_options:
+    transport: sdk
   description: >
     Drafts the clarity foundation from the sources, asks and applies the questions it
     raises (mixed mode, up to 4 rounds), publishes it to .compose/memory/, validates,

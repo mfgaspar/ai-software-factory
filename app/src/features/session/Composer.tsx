@@ -5,7 +5,8 @@ import { useUploadDocuments } from '@/api/queries'
 import type { HeaderState } from '@/api/types'
 import { AttachmentPicker } from '@/features/project-new/AttachmentPicker'
 import { assessAttachments } from '@/features/project-new/attachments'
-import { Button, Textarea, Tip } from '@/ui'
+import { Button, Spinner, Textarea, Tip } from '@/ui'
+import { awaitingReply } from './SessionThread'
 import { useOptimisticMessage, useSendMessage, useSendNow, useSession, useStopSession } from './api'
 
 /**
@@ -31,6 +32,8 @@ export function Composer({ repo, state }: { repo: string; state: HeaderState }) 
   const working = state.state === 'working'
   const sending = send.isPending || upload.isPending
   const ready = work.allowed && !sending && (draft.trim() !== '' || files.length > 0) && (files.length === 0 || assessment.canUpload)
+  // The send icon is a spinner from the message until the reply is in; the box stays usable.
+  const busy = sending || (items ? awaitingReply(items, state) !== null : false)
   const firstQueued = items?.find((i) => i.kind === 'message' && i.payload.delivery === 'queued')
 
   const changeFiles = (next: File[]) => {
@@ -114,8 +117,8 @@ export function Composer({ repo, state }: { repo: string; state: HeaderState }) 
             </Button>
           )}
           <Tip content={work.allowed ? undefined : work.reason}>
-            <Button variant="primary" size="sm" loading={sending} disabled={!ready} onClick={() => void submit()}>
-              <PaperPlaneIcon aria-hidden /> Send
+            <Button variant="primary" size="sm" aria-busy={busy || undefined} disabled={!ready} onClick={() => void submit()}>
+              {busy ? <Spinner /> : <PaperPlaneIcon aria-hidden />} Send
             </Button>
           </Tip>
         </div>

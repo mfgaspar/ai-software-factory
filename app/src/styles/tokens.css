@@ -1,10 +1,9 @@
 /*
- * OFE design tokens (design/DESIGN.md, design/css-variables.css).
- * Components never use raw colour values: they use these through the Tailwind theme
- * (globals.css) or var(--…).
+ * Compose Build's canonical UI tokens.
+ * Components use these through the Tailwind theme (globals.css) or var(--…).
  */
 :root {
-  /* --- From design/css-variables.css (verbatim) --- */
+  /* --- Core palette and typography --- */
   --color-accent: #b938190f;
   --color-canvas: #06111f;
   --color-critical-red: #c63224;
@@ -46,7 +45,7 @@
   --attention-tint: #d4920a29; /* not in DESIGN.md: needs-attention tint */
   --neutral-tint: #0e0e140f;        /* ink at 6%: neutral badge fill */
 
-  /* Heatmap shades derived from the OFE paper, positive, attention, and critical colors. */
+  /* Heatmap shades derived from the paper, positive, attention, and critical colors. */
   --activity-green-soft: #c3dac9;
   --activity-green: #709b83;
   --activity-yellow: #e3be70;

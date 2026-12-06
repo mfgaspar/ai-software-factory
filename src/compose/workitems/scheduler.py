@@ -112,7 +112,8 @@ def _waiting(item: WorkItem) -> bool:
 def candidates(db: Database) -> list[WorkItem]:
     """Items the scheduler may start, in the order it starts them: priority, then age."""
     found = store.select(
-        db, WorkItem,
+        db,
+        WorkItem,
         "start_mode = ? AND queued = 1 AND start_error IS NULL AND archived = 0",
         ("auto",),
     )

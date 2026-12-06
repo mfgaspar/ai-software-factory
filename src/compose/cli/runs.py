@@ -316,7 +316,7 @@ def _action_note(note: str) -> Text:
     if match is None or note.startswith("»"):
         return Text(note, style="dim italic")
     action = Text(match.group(0), style="bold")
-    return Text.assemble(action, (note[match.end():], "dim italic"))
+    return Text.assemble(action, (note[match.end() :], "dim italic"))
 
 
 class _StatusLine:
@@ -845,10 +845,17 @@ def _print_verification_actions(detail: dict[str, Any], report: dict[str, Any]) 
     console.print(Text(f"Recommended action: {report['next_action']}"), soft_wrap=True)
     retry = None
     if detail.get("repo") and detail.get("feature"):
-        retry = shlex.join([
-            "compose", "run", "automated-retry", "--repo", detail["repo"],
-            "--feature", detail["feature"],
-        ])
+        retry = shlex.join(
+            [
+                "compose",
+                "run",
+                "automated-retry",
+                "--repo",
+                detail["repo"],
+                "--feature",
+                detail["feature"],
+            ]
+        )
     if report.get("legacy"):
         resume = shlex.join(["compose", "resume", detail["id"]])
         console.print(Text(f"After verification passes: {resume}"), soft_wrap=True)
@@ -859,7 +866,8 @@ def _print_verification_actions(detail: dict[str, Any], report: dict[str, Any]) 
         )
     if retry and report.get("code") == "open_tasks":
         console.print(
-            Text(f"If the remaining checks can run automatically: {retry}"), soft_wrap=True,
+            Text(f"If the remaining checks can run automatically: {retry}"),
+            soft_wrap=True,
         )
 
 

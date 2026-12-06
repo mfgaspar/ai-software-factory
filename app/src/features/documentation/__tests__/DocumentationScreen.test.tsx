@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { demoServer, renderApp } from '@/test/render'
@@ -45,6 +45,60 @@ describe('DocumentationScreen', () => {
 
     expect(await screen.findByRole('heading', { level: 2, name: 'Getting started' })).toBeInTheDocument()
     expect(screen.getByRole('navigation', { name: 'Documentation topics' })).toBeInTheDocument()
+  })
+
+  it('allows pointer and keyboard resizing and remembers the documentation navigation width', async () => {
+    const storageKey = 'compose.documentation.navigation-width'
+    localStorage.removeItem(storageKey)
+    const user = userEvent.setup()
+    const firstRender = renderApp(<DocumentationScreen />, { route: '/documentation' })
+
+    const separator = await screen.findByRole('separator', { name: 'Resize documentation navigation' })
+    const divider = separator.querySelector(':scope > span')
+    expect(divider).toHaveClass('h-full', 'w-px', 'bg-line')
+    expect(separator).toHaveAttribute('aria-valuemin', '180')
+    expect(separator).toHaveAttribute('aria-valuemax', '420')
+    expect(separator).toHaveAttribute('aria-valuenow', '230')
+
+    separator.focus()
+    await user.keyboard('{ArrowRight}')
+    expect(separator).toHaveAttribute('aria-valuenow', '246')
+
+    fireEvent.pointerDown(separator, { button: 0, clientX: 100, pointerId: 1 })
+    fireEvent.pointerMove(separator, { clientX: 132, pointerId: 1 })
+    fireEvent.pointerUp(separator, { pointerId: 1 })
+    expect(separator).toHaveAttribute('aria-valuenow', '278')
+    expect(localStorage.getItem(storageKey)).toBe('278')
+
+    firstRender.unmount()
+    renderApp(<DocumentationScreen />, { route: '/documentation' })
+    expect(await screen.findByRole('separator', { name: 'Resize documentation navigation' })).toHaveAttribute('aria-valuenow', '278')
+  })
+
+  it('clamps and recovers saved documentation navigation widths', async () => {
+    const storageKey = 'compose.documentation.navigation-width'
+    for (const [saved, expected] of [['not-a-width', '230'], ['999', '420'], ['-1', '180']]) {
+      localStorage.setItem(storageKey, saved)
+      const { unmount } = renderApp(<DocumentationScreen />, { route: '/documentation' })
+      expect(await screen.findByRole('separator', { name: 'Resize documentation navigation' })).toHaveAttribute(
+        'aria-valuenow',
+        expected,
+      )
+      unmount()
+    }
+  })
+
+  it('clamps keyboard resizing to the navigation width limits', async () => {
+    localStorage.removeItem('compose.documentation.navigation-width')
+    const user = userEvent.setup()
+    renderApp(<DocumentationScreen />, { route: '/documentation' })
+    const separator = await screen.findByRole('separator', { name: 'Resize documentation navigation' })
+
+    separator.focus()
+    for (let step = 0; step < 10; step++) await user.keyboard('{ArrowLeft}')
+    expect(separator).toHaveAttribute('aria-valuenow', '180')
+    for (let step = 0; step < 20; step++) await user.keyboard('{ArrowRight}')
+    expect(separator).toHaveAttribute('aria-valuenow', '420')
   })
 
   it('explains desktop action notifications and the web limitation', async () => {
@@ -94,6 +148,7 @@ describe('DocumentationScreen', () => {
 
     const selector = await screen.findByRole('combobox', { name: 'Documentation topic' })
     expect(screen.queryByRole('navigation', { name: 'Documentation topics' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('separator', { name: 'Resize documentation navigation' })).not.toBeInTheDocument()
     await user.click(selector)
     await user.click(await screen.findByRole('option', { name: 'Audit' }))
 

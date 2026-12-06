@@ -1,7 +1,7 @@
 """Save real API responses from a running demo server as JSON fixtures for the app's tests.
 
     uv run python app/dev/demo_server.py --idle --sample-data   # in one terminal, wait for "Ready"
-    uv run python app/dev/capture_fixtures.py [--url http://127.0.0.1:8765] [--out DIR]
+    uv run python app/dev/capture_fixtures.py --url URL_PRINTED_BY_DEMO_SERVER [--out DIR]
 
 Writes app/dev/fixtures/*.json (and sse-sample.txt, the first lines of a live event stream).
 """
@@ -24,7 +24,7 @@ PLACEHOLDER = "/home/demo/.compose"
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("--url", default="http://127.0.0.1:8765")
+    parser.add_argument("--url", required=True, help="URL printed by the running demo server")
     parser.add_argument("--out", type=Path, default=Path(__file__).parent / "fixtures")
     args = parser.parse_args()
     out: Path = args.out

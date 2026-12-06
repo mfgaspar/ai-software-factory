@@ -175,83 +175,92 @@ export function WorkItemForm({ repo, item }: WorkItemFormProps) {
 
   return (
     <form noValidate onSubmit={onSubmit} className="grid gap-2 lg:grid-cols-[minmax(0,1fr)_380px]">
-      <div className="flex min-w-0 flex-col gap-2">
-        <div className="flex flex-col gap-2">
-          <span id={`type-${uid}`} className="font-mono text-xs font-semibold text-ink">
-            Type
-          </span>
-          <ToggleGroup
-            aria-labelledby={`type-${uid}`}
-            value={type}
-            onValueChange={(v) => setType(v as WorkItemType)}
-            className="self-start"
-          >
-            <ToggleGroupItem value="feature">Feature</ToggleGroupItem>
-            <ToggleGroupItem value="bug">Bug</ToggleGroupItem>
-          </ToggleGroup>
-          <TypeHelper type={type} />
-        </div>
-
-        <Field
-          label="Workflow"
-          hint={choices.find((w) => w.id === workflow)?.description?.trim() || undefined}
+      <div className="flex min-w-0 flex-col gap-2 lg:col-start-1 lg:row-start-1">
+        <span id={`type-${uid}`} className="font-mono text-xs font-semibold text-ink">
+          Type
+        </span>
+        <ToggleGroup
+          aria-labelledby={`type-${uid}`}
+          value={type}
+          onValueChange={(v) => setType(v as WorkItemType)}
+          className="self-start"
         >
-          <Select value={workflow} onValueChange={(v) => setPicked(v === typeDefault ? null : v)}>
-            <SelectTrigger>
-              <span className="truncate">
-                {workflowName} <span className="font-mono text-xs text-muted">({workflow})</span>
-              </span>
-            </SelectTrigger>
-            <SelectContent>
-              {choices.map((w) => (
-                <SelectItem key={w.id} value={w.id}>
-                  {w.name} <span className="font-mono text-xs text-muted">({w.id}){w.id === typeDefault ? ' · project default' : ''}</span>
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </Field>
-
-        {noTestCommand && <NoTestCommandCallout repo={repo} />}
-
-        <Field label="Title" required error={errors.title} id={titleId}>
-          <Input
-            value={title}
-            onChange={(e) => {
-              setTitle(e.target.value)
-              if (errors.title) setErrors((x) => ({ ...x, title: undefined }))
-            }}
-            placeholder={type === 'feature' ? 'Password reset by email' : 'Checkout crashes when the cart is empty'}
-            autoComplete="off"
-          />
-        </Field>
-
-        <Field
-          label="Specification / Acceptance Criteria"
-          required
-          error={errors.spec}
-          id={specId}
-          hint="Sent as inputs.spec. Markdown is fine: what to build, the constraints, how to tell it's done."
-        >
-          <Textarea
-            value={spec}
-            onChange={(e) => {
-              setSpec(e.target.value)
-              if (errors.spec) setErrors((x) => ({ ...x, spec: undefined }))
-            }}
-            rows={6}
-            className="h-[clamp(6.5rem,16vh,22rem)] min-h-24 leading-relaxed"
-            placeholder={
-              type === 'feature'
-                ? '## Goal\n\n## Acceptance criteria\n- …'
-                : '## Steps to reproduce\n\n## Expected\n\n## Actual'
-            }
-          />
-        </Field>
+          <ToggleGroupItem value="feature">Feature</ToggleGroupItem>
+          <ToggleGroupItem value="bug">Bug</ToggleGroupItem>
+        </ToggleGroup>
+        <TypeHelper type={type} />
       </div>
 
-      <div className="flex flex-col gap-6">
-        <Panel title="Execution parameters" bodyClassName="flex flex-col gap-1">
+      <Field
+        className="min-w-0 lg:col-start-1 lg:row-start-2"
+        label="Workflow"
+        hint={choices.find((w) => w.id === workflow)?.description?.trim() || undefined}
+      >
+        <Select value={workflow} onValueChange={(v) => setPicked(v === typeDefault ? null : v)}>
+          <SelectTrigger>
+            <span className="truncate">
+              {workflowName} <span className="font-mono text-xs text-muted">({workflow})</span>
+            </span>
+          </SelectTrigger>
+          <SelectContent>
+            {choices.map((w) => (
+              <SelectItem key={w.id} value={w.id}>
+                {w.name} <span className="font-mono text-xs text-muted">({w.id}){w.id === typeDefault ? ' · project default' : ''}</span>
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </Field>
+
+      {noTestCommand && (
+        <div className="min-w-0 lg:col-start-1">
+          <NoTestCommandCallout repo={repo} />
+        </div>
+      )}
+
+      <Field className="min-w-0 lg:col-start-1" label="Title" required error={errors.title} id={titleId}>
+        <Input
+          value={title}
+          onChange={(e) => {
+            setTitle(e.target.value)
+            if (errors.title) setErrors((x) => ({ ...x, title: undefined }))
+          }}
+          placeholder={type === 'feature' ? 'Password reset by email' : 'Checkout crashes when the cart is empty'}
+          autoComplete="off"
+        />
+      </Field>
+
+      <Field
+        className="min-w-0 lg:col-start-1"
+        label="Specification / Acceptance Criteria"
+        required
+        error={errors.spec}
+        id={specId}
+        hint="Sent as inputs.spec. Markdown is fine: what to build, the constraints, how to tell it's done."
+      >
+        <Textarea
+          value={spec}
+          onChange={(e) => {
+            setSpec(e.target.value)
+            if (errors.spec) setErrors((x) => ({ ...x, spec: undefined }))
+          }}
+          rows={6}
+          className="h-[clamp(6.5rem,16vh,22rem)] min-h-24 leading-relaxed"
+          placeholder={
+            type === 'feature'
+              ? '## Goal\n\n## Acceptance criteria\n- …'
+              : '## Steps to reproduce\n\n## Expected\n\n## Actual'
+          }
+        />
+      </Field>
+
+      {/* Keep the panel out of grid sizing so its height cannot push later fields down. */}
+      <div className="lg:relative lg:col-start-2 lg:row-start-2 lg:h-0">
+        <Panel
+          className="lg:absolute lg:left-0 lg:top-6 lg:w-full"
+          title="Execution parameters"
+          bodyClassName="flex flex-col gap-1"
+        >
           <Field label="Coding Agent">
             <Select value={engine} onValueChange={(v) => setEngine(v as Engine)}>
               <SelectTrigger />

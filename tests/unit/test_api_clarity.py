@@ -141,9 +141,7 @@ def test_the_answers_endpoint_validates(client: TestClient, repo: str) -> None:
     assert ok(client.get(f"/runs/{run_id}"))["status"] == "paused"
 
 
-def test_clarity_questions_can_include_answered_history(
-    client: TestClient, repo: str
-) -> None:
+def test_clarity_questions_can_include_answered_history(client: TestClient, repo: str) -> None:
     run_id = ok(client.post(f"/repos/{repo}/clarity", json={}), 202)["run_id"]
     wait(client, run_id, "paused")
     assert [q["id"] for q in ok(client.get(f"/repos/{repo}/clarity/questions"))] == ["Q-001"]

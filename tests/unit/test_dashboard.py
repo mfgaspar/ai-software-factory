@@ -34,7 +34,14 @@ from tests.unit.test_api_work_items import (  # noqa: F401  (fixtures)
 )
 
 STATUS_NAMES = {
-    "pending", "queued", "started", "stopped", "needs_attention", "completed", "buggy", "archived",
+    "pending",
+    "queued",
+    "started",
+    "stopped",
+    "needs_attention",
+    "completed",
+    "buggy",
+    "archived",
 }
 
 
@@ -196,7 +203,10 @@ def test_rest_web_hook_lists_fetches_and_imports_features_and_bugs(
         ]
         sources = ok(client.get(f"/repos/{repo}/backlog/providers", headers=admin))
         assert [source["id"] for source in sources] == [
-            "jira", "azure_devops", "github", "planning",
+            "jira",
+            "azure_devops",
+            "github",
+            "planning",
         ]
         assert sources[-1] == {
             "id": "planning",
