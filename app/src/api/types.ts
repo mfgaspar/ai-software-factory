@@ -1022,7 +1022,6 @@ export type SessionItem =
         turn_id?: string
         /** Who sent it (the principal id): only they may cancel it while it is queued. */
         actor_id?: string
-        can_approve?: boolean
       }
     })
   | (SessionItemBase & {

@@ -70,7 +70,7 @@ describe('awaitingReply', () => {
   it('is set from the person\'s message until the reply shows up', () => {
     const working = headerState('working', 'Reading the design')
     expect(awaitingReply([said('sent')], working)).toBe('Reading the design')
-    expect(awaitingReply([said('sent')], headerState('waiting_for_you'))).toBe('Compose is working…')
+    expect(awaitingReply([said('sent')], headerState('waiting_for_you'))).toBe('Working on it ...')
     expect(awaitingReply([said('sent'), activity('Discussing', 'running')], working)).toBe('Reading the design')
     expect(awaitingReply([said('sent'), replied()], working)).toBeNull()
   })

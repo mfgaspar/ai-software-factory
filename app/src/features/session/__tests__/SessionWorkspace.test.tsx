@@ -112,6 +112,25 @@ describe('SessionWorkspace', () => {
     expect(box).toBeEnabled()
   })
 
+  it('Send is a spinner from the message until the reply, and the paper plane again after', async () => {
+    const sent = { ...queuedMessage('Hello'), payload: { text: 'Hello', attachments: [], delivery: 'sent' as const } }
+    current = withState({ state: 'working' }, [...base.items, sent])
+    renderWorkspace()
+    await composer()
+    const send = screen.getByRole('button', { name: 'Send' })
+    expect(send).toHaveAttribute('aria-busy', 'true')
+    expect(send.querySelector('svg')).toBeNull()
+  })
+
+  it('Send shows the paper plane while Compose waits for the person', async () => {
+    current = withState({ state: 'waiting_for_you' })
+    renderWorkspace()
+    await composer()
+    const send = screen.getByRole('button', { name: 'Send' })
+    expect(send).not.toHaveAttribute('aria-busy')
+    expect(send.querySelector('svg')).not.toBeNull()
+  })
+
   it('shows the message in the thread before the server answers, and the box is empty', async () => {
     let answer: () => void = () => {}
     const held = new Promise<void>((resolve) => (answer = resolve))
@@ -469,7 +488,7 @@ describe('SessionWorkspace', () => {
       await screen.findByRole('region', { name: 'Fidelity documents' })
       await waitFor(() => expect(reads).toBe(1))
       push({ state: 'working', activity_label: 'Checking conflicts' })
-      expect(await screen.findByText('Compose is working')).toBeInTheDocument()
+      expect(await screen.findByText('Working on it ...')).toBeInTheDocument()
       expect(reads).toBe(1)
     })
   })

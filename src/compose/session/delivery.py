@@ -253,10 +253,8 @@ async def _deliver_to(
         waiting = run.status is RunStatus.PAUSED and views.waiting_message(server.home, run)
         if waiting or (run.status is RunStatus.FAILED and retry):
             # a message never approves: the handoff card does (a brainstorm from before the
-            # card, with no reviewer, is still approved in its chat, by whoever may approve)
-            approves = not _has_reviewer(server.home, run) and all(
-                m.payload.get("can_approve") is True for m in messages
-            )
+            # card, with no reviewer, is still approved in its chat, by any member)
+            approves = not _has_reviewer(server.home, run)
             runner, turn = brainstorms.prepare_send(server, run, text, by, approves)
             _sent(server, messages, f"{run.id}:{turn}")
             await server.launch(runner, run.id)

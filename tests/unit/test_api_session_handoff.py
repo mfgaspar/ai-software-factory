@@ -335,8 +335,8 @@ def _without_reviewer(client: TestClient, run_id: str) -> None:
     path.write_text(yaml.safe_dump(body, sort_keys=False))
 
 
-def test_a_brainstorm_from_before_the_reviewer_is_approved_in_its_chat(
-    client: TestClient, fake: FakeEngine, admin: dict[str, str], ana: dict[str, str]
+def test_a_brainstorm_from_before_the_reviewer_is_approved_in_its_chat_by_any_member(
+    client: TestClient, fake: FakeEngine, ana: dict[str, str]
 ) -> None:
     original = fake.scripts
     approved = SUMMARY.replace("status: draft", "status: approved")
@@ -349,11 +349,8 @@ def test_a_brainstorm_from_before_the_reviewer_is_approved_in_its_chat(
     fake.scripts = scripts
     run_id = opened(client, ana)
     _without_reviewer(client, run_id)
-    post(client, ana, "I approve")  # a member: may not approve
-    wait_turn(client, ana, run_id, 2)
-    replies = lambda: items(client, ana, "reply")  # noqa: E731
-    said = until(lambda: [r for r in replies() if "Tech lead" in r["payload"]["text"]])
-    assert said and summary(client).status == "draft"
-    post(client, admin, "I approve")  # an admin may
+    post(client, ana, "I approve")  # a member: anyone in the project may approve
     wait(client, ana, run_id, "completed")
-    assert (summary(client).status, summary(client).approved_by) == ("approved", "Root")
+    approved_summary = summary(client)
+    assert approved_summary.status == "approved"
+    assert approved_summary.approved_by

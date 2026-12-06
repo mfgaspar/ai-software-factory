@@ -35,7 +35,7 @@ export function awaitingReply(items: SessionItem[], state: HeaderState | undefin
   const { delivery } = turn.payload
   // A queued message waits for Compose to be free; a held one is not being worked on.
   const waiting = delivery === 'sent' || (delivery === 'queued' && state.state === 'working')
-  return waiting ? (state.activity_label ?? 'Compose is working…') : null
+  return waiting ? (state.activity_label ?? 'Working on it ...') : null
 }
 
 type Block = { key: string; item: SessionItem } | { key: string; activity: ActivityItem[] }

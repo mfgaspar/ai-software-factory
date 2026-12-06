@@ -12,7 +12,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from compose.access import audit
-from compose.access.principal import Action, Principal, can, require
+from compose.access.principal import Action, Principal, require
 from compose.api import brainstorms
 from compose.api.deps import P, S, speaker
 from compose.clarity import design
@@ -360,8 +360,6 @@ async def _say(server: S, p: Principal, repo: Repo, text: str, attachments: list
         "attachments": attachments,
         "delivery": "queued",
         "actor_id": p.id,  # who may cancel it (names are not unique)
-        # a brainstorm from before the handoff card is still approved in its chat
-        "can_approve": can(server.db, p, Action.APPROVE, repo.id),
     }
     item = sessions.append(server.db, session, ItemKind.MESSAGE, payload, by=by)
     _done(server, p, "session_message", repo, item_id=item.id)

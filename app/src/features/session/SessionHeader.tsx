@@ -9,7 +9,7 @@ import { StageItem, type Stage } from './StageChip'
 function currentStage({ state, activity_label }: HeaderState): Stage {
   switch (state) {
     case 'working':
-      return { label: 'Compose is working', tone: 'info', busy: true, detail: activity_label }
+      return { label: 'Working on it ...', tone: 'info', busy: true, detail: activity_label }
     case 'waiting_for_you':
       return { label: 'Waiting for you', tone: 'attention', detail: 'Answer the card or send a message.' }
     case 'done':
