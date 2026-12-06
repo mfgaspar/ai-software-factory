@@ -32,47 +32,51 @@ def assets(tmp_path: Path) -> Path:
 
 
 @pytest.fixture
-def clarity_assets(assets: Path) -> Path:
-    skill = assets / "skills" / "clarity-validate"
+def consolidation_assets(assets: Path) -> Path:
+    skill = assets / "skills" / "consolidation-validate"
     skill.mkdir()
-    (skill / "SKILL.md").write_text("---\nname: clarity-validate\n---\nv1\n")
-    clarity = assets / "templates" / "clarity"
-    (clarity / "goal").mkdir(parents=True)
-    (clarity / "manifest.yml").write_text("version: 1\n")
-    (clarity / "goal" / "problem.md").write_text("# Problem\n")
+    (skill / "SKILL.md").write_text("---\nname: consolidation-validate\n---\nv1\n")
+    consolidation = assets / "templates" / "consolidation"
+    (consolidation / "goal").mkdir(parents=True)
+    (consolidation / "manifest.yml").write_text("version: 1\n")
+    (consolidation / "goal" / "problem.md").write_text("# Problem\n")
     return assets
 
 
-def test_clarity_skills_install_with_compose(git_repo: Path, clarity_assets: Path) -> None:
-    written = rel(installer.install(git_repo, assets=clarity_assets), git_repo)
-    assert ".claude/skills/clarity-validate/SKILL.md" in written
+def test_consolidation_skills_install_with_compose(
+    git_repo: Path, consolidation_assets: Path
+) -> None:
+    written = rel(installer.install(git_repo, assets=consolidation_assets), git_repo)
+    assert ".claude/skills/consolidation-validate/SKILL.md" in written
     assert ".claude/skills/compose-plan/SKILL.md" in written
     assert ".claude/skills/other-skill/SKILL.md" not in written
-    assert ".compose/templates/clarity/manifest.yml" in written
-    assert ".compose/templates/clarity/goal/problem.md" in written
+    assert ".compose/templates/consolidation/manifest.yml" in written
+    assert ".compose/templates/consolidation/goal/problem.md" in written
 
     # the manifest is refreshed like a skill; document templates keep local edits
-    (git_repo / ".compose/templates/clarity/goal/problem.md").write_text("# Ours\n")
-    (clarity_assets / "templates/clarity/manifest.yml").write_text("version: 2\n")
-    (clarity_assets / "templates/clarity/goal/problem.md").write_text("# Problem v2\n")
-    again = rel(installer.install(git_repo, assets=clarity_assets), git_repo)
-    assert again == [".compose/templates/clarity/manifest.yml"]
-    assert (git_repo / ".compose/templates/clarity/manifest.yml").read_text() == "version: 2\n"
-    assert (git_repo / ".compose/templates/clarity/goal/problem.md").read_text() == "# Ours\n"
+    (git_repo / ".compose/templates/consolidation/goal/problem.md").write_text("# Ours\n")
+    (consolidation_assets / "templates/consolidation/manifest.yml").write_text("version: 2\n")
+    (consolidation_assets / "templates/consolidation/goal/problem.md").write_text("# Problem v2\n")
+    again = rel(installer.install(git_repo, assets=consolidation_assets), git_repo)
+    assert again == [".compose/templates/consolidation/manifest.yml"]
+    assert (
+        git_repo / ".compose/templates/consolidation/manifest.yml"
+    ).read_text() == "version: 2\n"
+    assert (git_repo / ".compose/templates/consolidation/goal/problem.md").read_text() == "# Ours\n"
 
 
-def test_clarity_skills_install_into_a_run_worktree(
-    git_repo: Path, clarity_assets: Path, tmp_path: Path
+def test_consolidation_skills_install_into_a_run_worktree(
+    git_repo: Path, consolidation_assets: Path, tmp_path: Path
 ) -> None:
     worktree = tmp_path / "wt"
     git(git_repo, "worktree", "add", "-q", "-b", "002-x", str(worktree))
-    written = rel(installer.install(worktree, worktree=True, assets=clarity_assets), worktree)
-    assert ".claude/skills/clarity-validate/SKILL.md" in written
-    assert ".compose/templates/clarity/manifest.yml" in written
+    written = rel(installer.install(worktree, worktree=True, assets=consolidation_assets), worktree)
+    assert ".claude/skills/consolidation-validate/SKILL.md" in written
+    assert ".compose/templates/consolidation/manifest.yml" in written
     assert git(worktree, "status", "--porcelain") == ""
     exclude = Path(git(worktree, "rev-parse", "--git-path", "info/exclude").strip())
     exclude = exclude if exclude.is_absolute() else worktree / exclude
-    assert "/.claude/skills/clarity-validate/" in exclude.read_text()
+    assert "/.claude/skills/consolidation-validate/" in exclude.read_text()
 
 
 def rel(paths: list[Path], base: Path) -> list[str]:

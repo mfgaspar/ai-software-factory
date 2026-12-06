@@ -7,7 +7,7 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 
 from compose.api.app import create_app
-from compose.clarity import branch, constitution
+from compose.consolidation import branch, constitution
 from compose.core import store
 from compose.core.db import open_database
 from compose.core.home import Home
@@ -30,10 +30,10 @@ def _prepare_foundation_documents(client: TestClient, home: Home, git_repo: Path
     git.git(git_repo, "commit", "-m", "Publish foundation documents")
     published_commit = git.rev_parse(git_repo, "HEAD")
 
-    clarity = branch.ensure_worktree(home, repo) / ".clarity"
-    clarity.mkdir()
-    (clarity / "idea.md").write_text("# Working café", encoding="utf-8")
-    attachment = clarity / "attachments/source.md"
+    consolidation = branch.ensure_worktree(home, repo) / ".consolidation"
+    consolidation.mkdir()
+    (consolidation / "idea.md").write_text("# Working café", encoding="utf-8")
+    attachment = consolidation / "attachments/source.md"
     attachment.parent.mkdir()
     attachment.write_text("# Attachment", encoding="utf-8")
     return published_commit
@@ -64,11 +64,11 @@ def test_working_docs_do_not_replace_published_foundation(home: Home, git_repo: 
         published_commit = git.rev_parse(git_repo, "HEAD")
 
         worktree = branch.ensure_worktree(home, repo)
-        clarity = worktree / ".clarity"
-        clarity.mkdir()
-        (clarity / "design-summary.md").write_text("# Proposed design")
-        (clarity / "verdict.yml").write_text("result: PASS\n")
-        (clarity / "linked.md").symlink_to(git_repo / ".compose/memory/goal/rules.md")
+        consolidation = worktree / ".consolidation"
+        consolidation.mkdir()
+        (consolidation / "design-summary.md").write_text("# Proposed design")
+        (consolidation / "verdict.yml").write_text("result: PASS\n")
+        (consolidation / "linked.md").symlink_to(git_repo / ".compose/memory/goal/rules.md")
         (worktree / ".compose/memory/goal/rules.md").write_text("# Unmerged rules")
         # A dirty default checkout isn't what feature branches inherit.
         (git_repo / ".compose/memory/goal/rules.md").write_text("# Local edit")
@@ -91,9 +91,9 @@ def test_history_is_repo_scoped_and_reads_the_selected_run(
         with closing(open_database(home)) as db:
             repo = registry.get_repo(db, "todo")
             for day, run_id, workflow in [
-                (1, "run_old", "brainstorm"),
-                (2, "run_new", "brainstorm"),
-                (3, "run_check", "clarity-validate"),
+                (1, "run_old", "brainstorming"),
+                (2, "run_new", "brainstorming"),
+                (3, "run_check", "consolidation-validate"),
                 (4, "run_build", "automated"),
             ]:
                 store.insert(
@@ -111,7 +111,7 @@ def test_history_is_repo_scoped_and_reads_the_selected_run(
         for run_id, event in [
             ("run_old", {"type": "agent_reply", "turn": 1, "text": "Earlier decision"}),
             ("run_new", {"type": "agent_reply", "turn": 1, "text": "Later decision"}),
-            ("run_check", {"type": "clarity_verdict", "result": "FAIL"}),
+            ("run_check", {"type": "consolidation_verdict", "result": "FAIL"}),
         ]:
             files = RunFiles(home.run_dir(run_id))
             files.create("", {})

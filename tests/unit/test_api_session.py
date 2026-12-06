@@ -40,7 +40,7 @@ def _append(client: TestClient, kind: ItemKind, payload: dict[str, Any], **kw: A
 
 
 def _run(
-    client: TestClient, status: RunStatus, workflow: str = "brainstorm", *, posted: bool = True
+    client: TestClient, status: RunStatus, workflow: str = "brainstorming", *, posted: bool = True
 ) -> None:
     """A foundation run; ``posted``: it has said something in the active session."""
     run = store.insert(
@@ -103,7 +103,7 @@ def test_state_waiting_for_you_when_unanswered_card_is_newest(
     client: TestClient, repo: str, admin: dict[str, str]
 ) -> None:
     _append(client, ItemKind.MESSAGE, {"text": "hi", "delivery": "queued"})
-    _append(client, ItemKind.CHAPTER_STARTED, {"phase": "brainstorm"})
+    _append(client, ItemKind.CHAPTER_STARTED, {"phase": "brainstorming"})
     _append(client, ItemKind.ACTIVITY, {"label": "Reading", "state": "running"})
     question = _append(client, ItemKind.QUESTION, {"answer": None, "obsolete": False})
     state = _session(client, repo, admin)["state"]
@@ -111,7 +111,7 @@ def test_state_waiting_for_you_when_unanswered_card_is_newest(
     assert (state["queued"], state["activity_label"], state["chapter"]) == (
         1,
         "Reading",
-        "brainstorm",
+        "brainstorming",
     )
     sessions.update_payload(db_of(client), question, answer={"value": "x"})
     assert _session(client, repo, admin)["state"]["state"] == "idle"
@@ -142,7 +142,7 @@ def test_state_only_counts_the_runs_of_this_session(
     assert _session(client, repo, admin)["state"]["state"] == "failed"
     sessions.archive_and_create(db_of(client), _repo_row(client), "Ana")
     assert _session(client, repo, admin)["state"]["state"] == "idle"
-    _run(client, RunStatus.COMPLETED, "clarity", posted=False)  # not in this session either
+    _run(client, RunStatus.COMPLETED, "consolidation", posted=False)  # not in this session either
     assert _session(client, repo, admin)["state"]["state"] == "idle"
 
 

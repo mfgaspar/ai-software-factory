@@ -1,6 +1,6 @@
-"""One-time migration of existing brainstorm conversations into archived sessions.
+"""One-time migration of existing brainstorming conversations into archived sessions.
 
-Before foundation sessions, a brainstorm lived only in its runs. Each repo with brainstorm
+Before foundation sessions, a brainstorming lived only in its runs. Each repo with brainstorming
 runs and no migrated session gets one ``archived`` (read-only) session holding those
 conversations, one chapter per restore lineage, oldest first. It never becomes the active
 session. A session the repo already has (the CLI's runs post into one) doesn't count: only
@@ -24,7 +24,7 @@ from compose.tracking.views import conversation_lineage, conversation_lineage_ru
 log = logging.getLogger(__name__)
 
 # v2: the first version skipped a repo with any session, so it runs again where that ran
-MARKER = "brainstorm_history_migrated.v2"
+MARKER = "brainstorming_history_migrated.v2"
 
 
 def _done(db: Database) -> bool:
@@ -38,8 +38,8 @@ def _mark(db: Database) -> None:
     )
 
 
-def migrate_brainstorm_history(db: Database, home: Home) -> int:
-    """Archive each repo's brainstorm history as one session; returns sessions created.
+def migrate_brainstorming_history(db: Database, home: Home) -> int:
+    """Archive each repo's brainstorming history as one session; returns sessions created.
     Runs once (a ``meta`` row); a repo that fails is logged and retried next start."""
     if _done(db):
         return 0
@@ -50,19 +50,19 @@ def migrate_brainstorm_history(db: Database, home: Home) -> int:
             created += _migrate_repo(db, home, repo)
         except Exception:
             failed = True
-            log.exception("could not migrate brainstorm history of repo %s", repo.name)
+            log.exception("could not migrate brainstorming history of repo %s", repo.name)
     if not failed:
         _mark(db)
     return created
 
 
 def _chapters(db: Database, repo: Repo) -> list[list[Run]]:
-    """The conversations of the repo's brainstorm runs, one per restore lineage (its newest
+    """The conversations of the repo's brainstorming runs, one per restore lineage (its newest
     run's ancestry), ordered by when each began."""
     runs = store.select(
         db,
         Run,
-        "repo_id = ? AND workflow_id = 'brainstorm' AND parent_run_id IS NULL",
+        "repo_id = ? AND workflow_id = 'brainstorming' AND parent_run_id IS NULL",
         (repo.id,),
     )
     restored = {r.restored_from_run_id for r in runs if r.restored_from_run_id}
@@ -136,7 +136,7 @@ def _migrate_repo(db: Database, home: Home, repo: Repo) -> int:
             add(
                 number,
                 ItemKind.CHAPTER_STARTED,
-                {"phase": Phase.BRAINSTORM.value},
+                {"phase": Phase.BRAINSTORMING.value},
                 f"{newest.id}:chapter",
                 at=first.created_at,
                 run_id=newest.id,

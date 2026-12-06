@@ -16,6 +16,7 @@ import httpx
 import yaml
 from pydantic import ValidationError
 
+from compose.consolidation import compat
 from compose.core.home import home_root
 from compose.workflows.schema import BUILTIN_TRACKING_HOOKS, Workflow
 
@@ -69,6 +70,7 @@ def parse_workflow(text: str, origin: str) -> Workflow:
         raise WorkflowError(f"{origin}: invalid YAML: {exc}") from exc
     if not isinstance(data, dict):
         raise WorkflowError(f"{origin}: a workflow must be a YAML mapping")
+    compat.upgrade_definition(data)  # a run folder's definition from before the rename
     try:
         return Workflow.model_validate(data)
     except ValidationError as exc:
@@ -96,11 +98,11 @@ def load_path(path: Path, source: Source = "file") -> LoadedWorkflow:
     return LoadedWorkflow(definition, file, source)
 
 
-INTERNAL_STEP_KINDS = ("clarity", "conversation")
+INTERNAL_STEP_KINDS = ("consolidation", "conversation")
 
 
 def _reject_internal_steps(definition: Workflow, file: Path) -> None:
-    """``type: clarity`` and ``type: conversation`` steps are compose's own: only built-in
+    """``type: consolidation`` and ``type: conversation`` steps are compose's own: only built-in
     workflows may use them."""
     internal = [
         (where, step.kind)

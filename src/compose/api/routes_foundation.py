@@ -7,8 +7,8 @@ from fastapi import APIRouter, HTTPException, Query
 
 from compose.access.principal import Action, require
 from compose.api.deps import P, S
-from compose.clarity import branch, constitution, memory
-from compose.clarity.service import BRAINSTORM
+from compose.consolidation import branch, compat, constitution, memory
+from compose.consolidation.service import BRAINSTORMING
 from compose.core import store
 from compose.core.models import Repo, Run
 from compose.repos import git, registry
@@ -16,11 +16,11 @@ from compose.runner.state import RunFiles
 from compose.tracking import views
 
 router = APIRouter(prefix="/repos/{repo}/foundation", tags=["foundation"])
-WORKFLOWS = (BRAINSTORM, "clarity", "clarity-validate")
+WORKFLOWS = (BRAINSTORMING, "consolidation", "consolidation-validate")
 HISTORY_FILTER = (
     "repo_id = ? AND feature_id IS NULL AND parent_run_id IS NULL AND workflow_id IN (?, ?, ?)"
 )
-CLARITY_DIR = ".clarity"
+CONSOLIDATION_DIR = ".consolidation"
 
 
 def _project(server: S, p: P, name: str) -> Repo:
@@ -58,18 +58,18 @@ def _committed_docs(
 def _working_docs(
     server: S, repo: Repo, root: Path, base_commit: str | None
 ) -> list[dict[str, str]]:
-    clarity_branch = server.config.clarity.branch
+    consolidation_branch = server.config.consolidation.branch
     expected = branch.worktree_path(server.home, repo).resolve()
     cached = next(
         (
             wt.path
             for wt in git.worktree_list(root)
-            if wt.branch == clarity_branch and wt.path == expected
+            if wt.branch == consolidation_branch and wt.path == expected
         ),
         None,
     )
     if cached is not None and cached.is_dir():
-        directory = cached / CLARITY_DIR
+        directory = cached / compat.docs_dir(cached)
         if directory.is_symlink():
             return []
         return [
@@ -80,7 +80,9 @@ def _working_docs(
             for path in sorted(directory.rglob("*.md"))
             if not path.is_symlink() and path.is_file()
         ]
-    return _committed_docs(root, _ref(root, clarity_branch) or base_commit, CLARITY_DIR, (".md",))
+    commit = _ref(root, compat.branch_ref(root, consolidation_branch)) or base_commit
+    folder = compat.docs_dir_on_ref(root, commit) if commit else CONSOLIDATION_DIR
+    return _committed_docs(root, commit, folder, (".md",))
 
 
 @router.get("")
@@ -89,7 +91,7 @@ def documents(repo: str, server: S, p: P) -> dict[str, Any]:
     root = Path(found.path)
     base = _ref(root, branch.default_branch(found))
     # The committed default branch is what future feature worktrees inherit, not a dirty
-    # checkout or the Clarity worktree, which can have a newer PASS pending merge.
+    # checkout or the Fidelity Consolidation worktree, which can have a newer PASS pending merge.
     published = base if base and constitution.read_ref(root, base) else None
     return {
         "working": _working_docs(server, found, root, base),
@@ -186,13 +188,13 @@ def history(
 
 def _run_brief(server: S, run: Run) -> dict[str, Any]:
     verdict = None
-    if run.workflow_id != BRAINSTORM:
+    if run.workflow_id != BRAINSTORMING:
         files = RunFiles(server.home.run_dir(run.id))
         verdict = next(
             (
                 event["result"]
                 for event in reversed(files.read_events())
-                if event.get("type") == "clarity_verdict"
+                if event.get("type") == "consolidation_verdict"
                 and event.get("result") in ("PASS", "FAIL")
             ),
             None,
@@ -212,11 +214,13 @@ def run_history(repo: str, run_id: str, server: S, p: P) -> dict[str, Any]:
         or run.workflow_id not in WORKFLOWS
     ):
         raise HTTPException(404, "No such foundation run in this project")
-    brainstorm = run.workflow_id == BRAINSTORM
+    brainstorming = run.workflow_id == BRAINSTORMING
     return {
         **_run_brief(server, run),
-        "messages": views.conversation_lineage(server.db, server.home, run) if brainstorm else [],
+        "messages": views.conversation_lineage(server.db, server.home, run)
+        if brainstorming
+        else [],
         "steps": []
-        if brainstorm
+        if brainstorming
         else [views.step_summary(step) for step in views.step_execs(server.db, run.id)],
     }

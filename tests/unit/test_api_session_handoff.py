@@ -1,5 +1,5 @@
 """The handoff card: the reviewer has passed the design summary, and a project member
-either starts Fidelity Review (the approval) or keeps talking, over fake-engine runs
+either starts Fidelity Consolidation (the approval) or keeps talking, over fake-engine runs
 executing in a signed-in server."""
 
 from __future__ import annotations
@@ -15,8 +15,8 @@ from fastapi.testclient import TestClient
 from compose.access import audit
 from compose.access.oidc import TokenVerifier
 from compose.api.app import create_app
-from compose.clarity import design
-from compose.clarity import service as clarity
+from compose.consolidation import design
+from compose.consolidation import service as consolidation
 from compose.core import store
 from compose.core.home import Home
 from compose.core.models import Repo
@@ -24,7 +24,7 @@ from compose.engines.base import EngineOptions, EngineTask
 from compose.engines.fake import FakeEngine, Script, edit
 from compose.engines.registry import EngineRegistry
 from compose.runner.state import RunFiles
-from tests.unit.clarity_helpers import skills
+from tests.unit.consolidation_helpers import skills
 from tests.unit.oidc_helpers import FakeIssuer
 from tests.unit.test_api import DEMO, GATED
 from tests.unit.test_api_access import CONFIG, as_, db_of, grant, ok
@@ -40,11 +40,11 @@ from tests.unit.test_api_session_messages import (
     wait_turn,
 )
 
-SKILL = "clarity-brainstorm"
-REVIEW = "clarity-brainstorm-review"
+SKILL = "consolidation-brainstorming"
+REVIEW = "consolidation-brainstorming-review"
 HANDOFF = "That is everything.\n\n```compose-handoff\n```"
 READY = "REVIEW: READY\n- Reworded G-1\n"
-CLARITY = skills()
+CONSOLIDATION = skills()
 
 
 ASKED = "One thing.\n\n```compose-question\nselect: text\nprompt: Who uses it?\n```"
@@ -61,8 +61,8 @@ class Scripts:
             return Script(edit(design.DESIGN_FILE, SUMMARY), final_text="What should it count?")
         if task.text == REVIEW:
             return Script(final_text=self.review)
-        if task.text.startswith("clarity"):
-            return CLARITY(task, cwd, options)
+        if task.text.startswith("consolidation"):
+            return CONSOLIDATION(task, cwd, options)
         if task.text == "That's all":
             return Script(final_text=HANDOFF)
         return Script(final_text=f"Noted: {task.text}.")
@@ -120,7 +120,7 @@ def rui(client: TestClient, issuer: FakeIssuer, admin: dict[str, str], repo: str
 
 
 def card(client: TestClient, ana: dict[str, str]) -> tuple[str, dict[str, Any]]:
-    """A brainstorm Ana opened, whose second turn proposed the handoff and whose review
+    """A brainstorming Ana opened, whose second turn proposed the handoff and whose review
     passed: its run id and the handoff card."""
     run_id = opened(client, ana)
     post(client, ana, "That's all")
@@ -138,14 +138,14 @@ def decide(client: TestClient, who: dict[str, str], item: dict[str, Any], choice
 def summary(client: TestClient) -> design.Summary:
     server = client.app.state.server  # type: ignore[attr-defined]
     (found,) = store.select(db_of(client), Repo, "name = ?", ("app",))
-    workdir = clarity.workdir(server.home, found, server.config.clarity.branch)
+    workdir = consolidation.workdir(server.home, found, server.config.consolidation.branch)
     assert workdir is not None
     loaded = design.load(workdir / design.DESIGN_FILE)
     assert loaded is not None
     return loaded
 
 
-def test_start_fidelity_review_records_approval_by_clicker_and_starts_clarity(
+def test_start_fidelity_consolidation_records_approval_by_clicker_and_starts_consolidation(
     client: TestClient, ana: dict[str, str], rui: dict[str, str]
 ) -> None:
     run_id, item = card(client, ana)
@@ -161,28 +161,28 @@ def test_start_fidelity_review_records_approval_by_clicker_and_starts_clarity(
     approved = summary(client)
     assert (approved.status, approved.approved_by, approved.revision) == ("approved", "Rui", 1)
 
-    started = until(lambda: runs(client, "clarity"))
+    started = until(lambda: runs(client, "consolidation"))
     assert len(started) == 1 and started[0].started_by == "Rui"
     chapters = until(
         lambda: [
             i for i in items(client, rui, "chapter_started")
-            if i["payload"]["phase"] == "fidelity_review"
+            if i["payload"]["phase"] == "fidelity_consolidation"
         ]
     )  # fmt: skip
     assert chapters[-1]["run_id"] == started[0].id
     rows = audit.query(db_of(client), repo_ids=None, action="session_handoff")
     assert [(r.actor_name, r.detail["choice"]) for r in rows] == [("Rui", "start")]
-    assert len(runs(client, "clarity")) == 1  # started once, not by the older path as well
+    assert len(runs(client, "consolidation")) == 1  # started once, not by the older path as well
 
 
-def test_any_member_can_start_fidelity_review(
+def test_any_member_can_start_fidelity_consolidation(
     client: TestClient, ana: dict[str, str], rui: dict[str, str]
 ) -> None:
     _, item = card(client, ana)
     assert decide(client, rui, item, "start").status_code == 200  # a member, not a Tech lead
 
 
-def test_keep_talking_continues_brainstorm(
+def test_keep_talking_continues_brainstorming(
     client: TestClient, fake: FakeEngine, ana: dict[str, str]
 ) -> None:
     run_id, item = card(client, ana)
@@ -194,7 +194,7 @@ def test_keep_talking_continues_brainstorm(
     wait_turn(client, ana, run_id, 3)  # the queued message was the next turn
     assert prompts(fake)[-1] == "One more thing"
     assert summary(client).status == "draft"
-    assert runs(client, "clarity") == []
+    assert runs(client, "consolidation") == []
 
 
 def test_handoff_decided_twice_is_409(
@@ -216,9 +216,9 @@ def test_old_routes_refuse_a_handoff_paused_run_and_point_to_the_card(
     run_id, item = card(client, ana)
     pointer = f"/repos/app/session/handoff/{item['id']}"
     for path, body in (
-        ("/repos/app/brainstorm/messages", {"message": "hello", "by": "Ana"}),
-        ("/repos/app/brainstorm", {"message": "hello"}),
-        ("/repos/app/brainstorm", {}),
+        ("/repos/app/brainstorming/messages", {"message": "hello", "by": "Ana"}),
+        ("/repos/app/brainstorming", {"message": "hello"}),
+        ("/repos/app/brainstorming", {}),
     ):
         response = client.post(path, json=body, headers=ana)
         assert response.status_code == 409, (path, body, response.text)
@@ -246,19 +246,19 @@ def test_answering_a_reviewer_card_is_the_next_turn(
     assert "Who uses it?" in told and "Teachers" in told
 
 
-def test_start_on_a_revision_records_revision_2_and_starts_fidelity_review(
+def test_start_on_a_revision_records_revision_2_and_starts_fidelity_consolidation(
     client: TestClient, admin: dict[str, str], ana: dict[str, str]
 ) -> None:
     run_id, item = card(client, ana)
     ok(decide(client, ana, item, "start"))
     wait(client, ana, run_id, "completed")
     assert summary(client).revision == 1
-    [first_review] = until(lambda: runs(client, "clarity"))
+    [first_review] = until(lambda: runs(client, "consolidation"))
     wait(client, ana, first_review.id, "paused")
     ok(client.post(f"/runs/{first_review.id}/abort", headers=admin))  # it is finished with
     wait(client, ana, first_review.id, "aborted")
 
-    # an existing project: the next brainstorm revises the approved summary
+    # an existing project: the next brainstorming revises the approved summary
     post(client, ana, "Add a CSV export")
     second = until(lambda: [r for r in runs(client) if r.id != run_id])[0]
     wait_turn(client, ana, second.id, 1)
@@ -269,21 +269,21 @@ def test_start_on_a_revision_records_revision_2_and_starts_fidelity_review(
     wait(client, ana, second.id, "completed")
     revised = summary(client)
     assert (revised.status, revised.revision, revised.approved_by) == ("approved", 2, "Ana")
-    started = until(lambda: [r for r in runs(client, "clarity") if r.id != first_review.id])
+    started = until(lambda: [r for r in runs(client, "consolidation") if r.id != first_review.id])
     assert started[0].started_by == "Ana"
 
 
-def test_a_fidelity_review_that_does_not_start_says_so_and_retries(
+def test_a_fidelity_consolidation_that_does_not_start_says_so_and_retries(
     client: TestClient, ana: dict[str, str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from compose.api import app as app_module
 
-    real = app_module.start_clarity_run
+    real = app_module.start_consolidation_run
 
     def refuse(*args: Any, **kwargs: Any) -> Any:
-        raise RuntimeError("the clarity branch is checked out elsewhere")
+        raise RuntimeError("the consolidation branch is checked out elsewhere")
 
-    monkeypatch.setattr(app_module, "start_clarity_run", refuse)
+    monkeypatch.setattr(app_module, "start_consolidation_run", refuse)
     run_id, item = card(client, ana)
     ok(decide(client, ana, item, "start"))
     wait(client, ana, run_id, "completed")
@@ -291,22 +291,22 @@ def test_a_fidelity_review_that_does_not_start_says_so_and_retries(
         lambda: [s for s in items(client, ana, "run_status") if s["payload"].get("fidelity_start")]
     )
     assert failed[-1]["run_id"] == run_id and failed[-1]["payload"]["retry"] is True
-    assert "Fidelity Review did not start" in failed[-1]["payload"]["error"]
+    assert "Fidelity Consolidation did not start" in failed[-1]["payload"]["error"]
     assert ok(client.get("/repos/app/session", headers=ana))["state"]["state"] == "failed"
 
-    monkeypatch.setattr(app_module, "start_clarity_run", real)
+    monkeypatch.setattr(app_module, "start_consolidation_run", real)
     ok(client.post(f"/repos/app/session/retry/{run_id}", headers=ana), 202)
-    [started] = until(lambda: runs(client, "clarity"))
+    [started] = until(lambda: runs(client, "consolidation"))
     assert started.started_by == "Ana"
     assert client.post(f"/repos/app/session/retry/{run_id}", headers=ana).status_code == 409
 
 
-def test_a_message_after_a_failed_start_starts_the_pending_fidelity_review_first(
+def test_a_message_after_a_failed_start_starts_the_pending_fidelity_consolidation_first(
     client: TestClient, ana: dict[str, str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from compose.api import app as app_module
 
-    real = app_module.start_clarity_run
+    real = app_module.start_consolidation_run
     calls: list[int] = []
 
     def once(*args: Any, **kwargs: Any) -> Any:
@@ -315,14 +315,14 @@ def test_a_message_after_a_failed_start_starts_the_pending_fidelity_review_first
             raise RuntimeError("not now")
         return real(*args, **kwargs)
 
-    monkeypatch.setattr(app_module, "start_clarity_run", once)
+    monkeypatch.setattr(app_module, "start_consolidation_run", once)
     run_id, item = card(client, ana)
     ok(decide(client, ana, item, "start"))
     wait(client, ana, run_id, "completed")
     until(lambda: calls)
     post(client, ana, "Also roles")
-    [started] = until(lambda: runs(client, "clarity"))
-    assert [r.id for r in runs(client)] == [run_id]  # no new brainstorm before it
+    [started] = until(lambda: runs(client, "consolidation"))
+    assert [r.id for r in runs(client)] == [run_id]  # no new brainstorming session before it
 
 
 def _without_reviewer(client: TestClient, run_id: str) -> None:
@@ -335,7 +335,7 @@ def _without_reviewer(client: TestClient, run_id: str) -> None:
     path.write_text(yaml.safe_dump(body, sort_keys=False))
 
 
-def test_a_brainstorm_from_before_the_reviewer_is_approved_in_its_chat_by_any_member(
+def test_a_brainstorming_from_before_the_reviewer_is_approved_in_its_chat_by_any_member(
     client: TestClient, fake: FakeEngine, ana: dict[str, str]
 ) -> None:
     original = fake.scripts

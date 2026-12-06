@@ -1,13 +1,13 @@
 """Delivering a session's queued messages to the repo's foundation run.
 
-A person's message is stored ``queued`` and delivered at once when no foundation run is
-working, else when the run's task returns. All queued messages go together, in arrival
-order, as one turn: to a brainstorm waiting for its next message (or a failed one, rerun
-first), as a note to a Fidelity Review (clarity) run waiting for answers, or as the opening
-of a new brainstorm when no foundation run is active. Each delivered message records the
-turn it starts (``turn_id`` ``run:turn``), which the event mapper marks it sent by. A
-brainstorm waiting on its handoff card takes none: a message never decides the handoff, and
-when the card's Start completes the brainstorm, Fidelity Review is started first.
+A person's message is stored ``queued`` and delivered at once when no foundation run is working,
+else when the run's task returns. All queued messages go together, in arrival order, as one turn: to
+a brainstorming session waiting for its next message (or a failed one, rerun first), as a note to a
+Fidelity Consolidation (consolidation) run waiting for answers, or as the opening of a new
+brainstorming when no foundation run is active. Each delivered message records the turn it starts
+(``turn_id`` ``run:turn``), which the event mapper marks it sent by. A brainstorming waiting on its
+handoff card takes none: a message never decides the handoff, and when the card's Start completes
+the brainstorming, Fidelity Consolidation is started first.
 """
 
 from __future__ import annotations
@@ -19,11 +19,11 @@ from typing import TYPE_CHECKING, Any
 from fastapi import HTTPException
 
 from compose.access import audit
-from compose.api import brainstorms
-from compose.clarity import branch as clarity_branch
-from compose.clarity import design
-from compose.clarity import service as clarity
-from compose.clarity.memory import published_documents
+from compose.api import brainstorming
+from compose.consolidation import branch as consolidation_branch
+from compose.consolidation import design
+from compose.consolidation import service as consolidation
+from compose.consolidation.memory import published_documents
 from compose.core import store as core_store
 from compose.core.home import Home
 from compose.core.locks import LockHeld
@@ -42,8 +42,8 @@ if TYPE_CHECKING:
 
 log = logging.getLogger(__name__)
 
-CLARITY = "clarity"
-DEFAULT_MODE = "mixed"  # the mode of the Fidelity Review a handoff's Start starts
+CONSOLIDATION = "consolidation"
+DEFAULT_MODE = "mixed"  # the mode of the Fidelity Consolidation a handoff's Start starts
 TRANSCRIPT_LIMIT = 40  # the person/reply items a chapter's context carries
 ATTACHED = "\n\nAttached files (read them before you reply):\n"  # as the app's withAttachments
 
@@ -71,7 +71,7 @@ def _published(root: Path) -> list[str]:
 
 
 def _approved_summary(home: Home, repo: Repo) -> str | None:
-    for base in (clarity_branch.worktree_path(home, repo), Path(repo.path)):
+    for base in (consolidation_branch.worktree_path(home, repo), Path(repo.path)):
         path = base / design.DESIGN_FILE
         if path.is_file() and design.is_approved(path):
             return design.body(path.read_text(encoding="utf-8"))
@@ -92,8 +92,8 @@ def chapter_context(
     session: FoundationSession,
     exclude: tuple[str, ...] = (),
 ) -> str:
-    """What a Brainstorm chapter starts from, as markdown: the starting point (a new project
-    until a Fidelity Review has published the foundation), the approved design summary, the
+    """What a Brainstorming chapter starts from, as markdown: the starting point (a new project
+    until a Fidelity Consolidation has published the foundation), the approved design summary, the
     published documents with a line each, and the session so far: the last 40 messages and
     replies in order, and every answered question card whatever its age. ``exclude``: ids of
     messages left out of the transcript (the ones this turn delivers as its opening)."""
@@ -103,7 +103,8 @@ def chapter_context(
     parts = ["## Compose context"]
     if documents:
         parts.append(
-            "Starting point: existing project. A Fidelity Review has published its foundation."
+            "Starting point: existing project. A Fidelity Consolidation has published its "
+            "foundation."
         )
     else:
         parts.append("Starting point: new project. No foundation documents are published yet.")
@@ -171,8 +172,9 @@ def _speaker(messages: list[SessionItem]) -> str | None:
 
 def target(db: Any, repo: Repo) -> Run | None:
     """The foundation run messages go to: the one holding the foundation lock, else a failed
-    Fidelity Review that nothing has followed (it must finish before a new brainstorm)."""
-    held = clarity.foundation_run(db, repo)
+    Fidelity Consolidation that nothing has followed (it must finish before a new brainstorming
+    session)."""
+    held = consolidation.foundation_run(db, repo)
     if held is not None:
         return held
     newest = core_store.select(
@@ -182,7 +184,7 @@ def target(db: Any, repo: Repo) -> Run | None:
         (repo.id,),
         "created_at DESC, id DESC",
     )
-    if newest and newest[0].workflow_id == CLARITY and newest[0].status is RunStatus.FAILED:
+    if newest and newest[0].workflow_id == CONSOLIDATION and newest[0].status is RunStatus.FAILED:
         return newest[0]
     return None
 
@@ -195,7 +197,7 @@ async def deliver(server: Server, repo: Repo, *, retry: bool = True) -> None:
     forever. Never raises for a run that can't take them."""
     db = server.db
     run = target(db, repo)
-    if run is not None and brainstorms.busy_elsewhere(server, run.id):
+    if run is not None and brainstorming.busy_elsewhere(server, run.id):
         await server.settle(run.id)  # a task that has just paused it may not have returned
         run = target(db, repo)
     # no await from here until a launch has registered its task (see app's claimable)
@@ -205,15 +207,16 @@ async def deliver(server: Server, repo: Repo, *, retry: bool = True) -> None:
     if not messages:
         return
     if run is None and retry:
-        # a handoff's Start whose Fidelity Review has not started (the brainstorm's task is
-        # still returning, or the start failed): it goes first, the messages wait for it
-        latest = brainstorms.latest_brainstorm(server, repo)
-        if latest is not None and pending_fidelity_review(db, repo, latest):
-            await start_fidelity_review(server, repo, latest)
+        # a handoff's Start whose Fidelity Consolidation has not started (the brainstorming
+        # session's task is still returning, or the start failed): it goes first, the messages wait
+        # for it
+        latest = brainstorming.latest_brainstorming(server, repo)
+        if latest is not None and pending_fidelity_consolidation(db, repo, latest):
+            await start_fidelity_consolidation(server, repo, latest)
             return
     if run is not None and (
         run.status in (RunStatus.CREATED, RunStatus.RUNNING)
-        or brainstorms.busy_elsewhere(server, run.id)
+        or brainstorming.busy_elsewhere(server, run.id)
     ):
         return
     try:
@@ -228,7 +231,7 @@ async def _deliver_to(
 ) -> None:
     text, by = turn_text(messages), _speaker(messages)
     if run is None:
-        reservation = brainstorms.reserve_brainstorm(server, repo)
+        reservation = brainstorming.reserve_brainstorming(server, repo)
         try:
             session = store.active_session(server.db, repo)
             assert session is not None
@@ -240,27 +243,29 @@ async def _deliver_to(
                 ),
                 "reasoning": "",
             }
-            runner, created = brainstorms.create_brainstorm(server, repo, inputs, by, reservation)
+            runner, created = brainstorming.create_brainstorming(
+                server, repo, inputs, by, reservation
+            )
         except BaseException:
             reservation.release()
             raise
         _sent(server, messages, f"{created.id}:1")
         await server.launch(runner, created.id, repo_lock=reservation)
         return
-    if run.workflow_id == clarity.BRAINSTORM:
+    if run.workflow_id == consolidation.BRAINSTORMING:
         if run.status is RunStatus.PAUSED and views.waiting_handoff(server.home, run):
             return  # a message never decides the handoff: they wait for the decision
         waiting = run.status is RunStatus.PAUSED and views.waiting_message(server.home, run)
         if waiting or (run.status is RunStatus.FAILED and retry):
-            # a message never approves: the handoff card does (a brainstorm from before the
-            # card, with no reviewer, is still approved in its chat, by any member)
+            # a message never approves: the handoff card does (a brainstorming session from before
+            # the card, with no reviewer, is still approved in its chat, by any member)
             approves = not _has_reviewer(server.home, run)
-            runner, turn = brainstorms.prepare_send(server, run, text, by, approves)
+            runner, turn = brainstorming.prepare_send(server, run, text, by, approves)
             _sent(server, messages, f"{run.id}:{turn}")
             await server.launch(runner, run.id)
             return
     elif (
-        run.workflow_id == CLARITY
+        run.workflow_id == CONSOLIDATION
         and run.status is RunStatus.PAUSED
         and views.waiting_questions(server.home, run) is not None
     ):
@@ -276,8 +281,8 @@ async def _deliver_to(
 
 
 def _has_reviewer(home: Home, run: Run) -> bool:
-    """Whether the brainstorm's own workflow (the one stored with it) has the reviewer and
-    so the handoff card; one created before them has neither."""
+    """Whether the brainstorming session's own workflow (the one stored with it) has the
+    reviewer and so the handoff card; one created before them has neither."""
     files = RunFiles(home.run_dir(run.id))
     try:
         definition = loader.parse_workflow(files.definition.read_text(), str(files.definition))
@@ -298,7 +303,7 @@ def _sent(server: Server, messages: list[SessionItem], turn_id: str) -> None:
 
 
 def _started_handoff(db: Any, repo: Repo, run: Run) -> SessionItem | None:
-    """The handoff card whose Start completed ``run``, unless its Fidelity Review has
+    """The handoff card whose Start completed ``run``, unless its Fidelity Consolidation has
     already been started."""
     session = store.active_session(db, repo, create=False)
     if session is None:
@@ -317,26 +322,26 @@ def _started_handoff(db: Any, repo: Repo, run: Run) -> SessionItem | None:
     return None
 
 
-def pending_fidelity_review(db: Any, repo: Repo, run: Run) -> bool:
-    """Whether ``run`` is a brainstorm completed by a handoff's Start whose Fidelity Review
-    has not started yet."""
+def pending_fidelity_consolidation(db: Any, repo: Repo, run: Run) -> bool:
+    """Whether ``run`` is a brainstorming session completed by a handoff's Start whose Fidelity
+    Consolidation has not started yet."""
     return (
-        run.workflow_id == clarity.BRAINSTORM
+        run.workflow_id == consolidation.BRAINSTORMING
         and run.status is RunStatus.COMPLETED
         and _started_handoff(db, repo, run) is not None
     )
 
 
-async def start_fidelity_review(server: Server, repo: Repo, run: Run) -> None:
-    """A brainstorm completed by the handoff card's Start starts Fidelity Review (a clarity
-    run in ``mixed`` mode, started by the person who clicked). A refusal is logged, audited
-    and said in the thread, as a failure with Retry (which tries the start again)."""
-    if run.workflow_id != clarity.BRAINSTORM or run.status is not RunStatus.COMPLETED:
+async def start_fidelity_consolidation(server: Server, repo: Repo, run: Run) -> None:
+    """A brainstorming session completed by the handoff card's Start starts Fidelity Consolidation
+    (a consolidation run in ``mixed`` mode, started by the person who clicked). A refusal is logged,
+    audited and said in the thread, as a failure with Retry (which tries the start again)."""
+    if run.workflow_id != consolidation.BRAINSTORMING or run.status is not RunStatus.COMPLETED:
         return
     card = _started_handoff(server.db, repo, run)
     if card is None:
         return
-    from compose.api.app import start_clarity_run  # the app imports this module
+    from compose.api.app import start_consolidation_run  # the app imports this module
 
     decision = dict(card.payload["decision"])
     by = decision.get("by")
@@ -344,12 +349,12 @@ async def start_fidelity_review(server: Server, repo: Repo, run: Run) -> None:
     actor_id = str(decision.get("actor_id") or actor_name)  # who clicked (the CLI: a name)
     detail: dict[str, Any] = {"mode": DEFAULT_MODE, "after_handoff": card.id}
     try:
-        runner, started = start_clarity_run(server, repo, [], DEFAULT_MODE, by)
+        runner, started = start_consolidation_run(server, repo, [], DEFAULT_MODE, by)
     except Exception as exc:
-        log.warning("Fidelity Review after brainstorm %s did not start: %s", run.id, exc)
+        log.warning("Fidelity Consolidation after brainstorming %s did not start: %s", run.id, exc)
         audit.record(
             server.db, actor_id=actor_id, actor_name=actor_name,
-            action="start_clarity_refused", repo_id=repo.id, run_id=run.id,
+            action="start_consolidation_refused", repo_id=repo.id, run_id=run.id,
             detail={**detail, "error": str(exc)},
         )  # fmt: skip
         session = store.active_session(server.db, repo)
@@ -357,7 +362,7 @@ async def start_fidelity_review(server: Server, repo: Repo, run: Run) -> None:
             error = getattr(exc, "detail", None) or str(exc)
             payload = {
                 "state": "failed",
-                "error": f"Fidelity Review did not start: {error}",
+                "error": f"Fidelity Consolidation did not start: {error}",
                 "retry": True,  # the retry route starts it again
                 "fidelity_start": True,
             }
@@ -366,13 +371,13 @@ async def start_fidelity_review(server: Server, repo: Repo, run: Run) -> None:
     store.update_payload(server.db, card, decision={**decision, "fidelity_run_id": started.id})
     await server.launch(runner, started.id)
     audit.record(
-        server.db, actor_id=actor_id, actor_name=actor_name, action="start_clarity",
+        server.db, actor_id=actor_id, actor_name=actor_name, action="start_consolidation",
         repo_id=repo.id, run_id=started.id, detail=detail,
     )  # fmt: skip
 
 
 async def after_run(server: Server, run_id: str) -> None:
-    """When a foundation run's task returns: start Fidelity Review after a handoff's Start,
+    """When a foundation run's task returns: start Fidelity Consolidation after a handoff's Start,
     then deliver what was queued meanwhile. Logged, never raised."""
     try:
         run = core_store.get(server.db, Run, run_id)
@@ -382,7 +387,7 @@ async def after_run(server: Server, run_id: str) -> None:
             return
         repo = core_store.get(server.db, Repo, run.repo_id)
         if repo is not None:
-            await start_fidelity_review(server, repo, run)
+            await start_fidelity_consolidation(server, repo, run)
             await deliver(server, repo, retry=False)
     except Exception:
         log.exception("could not deliver queued messages after run %s", run_id)

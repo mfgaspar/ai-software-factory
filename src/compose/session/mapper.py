@@ -1,7 +1,7 @@
 """Map a foundation run's events into its repo's session thread.
 
-``SessionSink`` is a ``Runner.on_event`` callback: every event of a brainstorm or clarity
-run becomes (or updates) an item of the repo's active session. Items are keyed by the
+``SessionSink`` is a ``Runner.on_event`` callback: every event of a brainstorming session or
+consolidation run becomes (or updates) an item of the repo's active session. Items are keyed by the
 event's line number in the run's log, so replaying the log adds nothing twice.
 """
 
@@ -12,9 +12,9 @@ from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import Any
 
-from compose.clarity import memory, questions
-from compose.clarity import service as clarity
-from compose.clarity.summary import CLARITY_DIR
+from compose.consolidation import memory, questions
+from compose.consolidation import service as consolidation
+from compose.consolidation.summary import CONSOLIDATION_DIR
 from compose.core import store as core_store
 from compose.core.db import Database
 from compose.core.home import Home
@@ -26,7 +26,7 @@ from compose.session.models import ItemKind, Phase, SessionItem
 
 log = logging.getLogger(__name__)
 
-FOUNDATION_WORKFLOWS = frozenset({"brainstorm", "clarity", "clarity-validate"})
+FOUNDATION_WORKFLOWS = frozenset({"brainstorming", "consolidation", "consolidation-validate"})
 
 _READ_TOOLS = frozenset({"read", "read_file", "view", "cat"})
 _SEARCH_TOOLS = frozenset({"grep", "glob", "search", "find", "websearch", "web_search"})
@@ -45,7 +45,7 @@ def step_label(step_id: str | None) -> str | None:
     normalized = step_id.lower().replace("_", "-").replace(".", "-")
     if "question" in normalized:
         return "Reviewing grouped questions"
-    if normalized == "review":  # the brainstorm's reviewer
+    if normalized == "review":  # the brainstorming session's reviewer
         return "Reviewing the design"
     if "validat" in normalized:
         return "Validating foundation documents"
@@ -94,21 +94,21 @@ def activity_label(event: dict[str, Any]) -> str | None:
 
 
 def written_document(event: dict[str, Any]) -> str | None:
-    """The clarity document an engine tool call writes, as ``.clarity/<doc>.md`` (whether
-    the engine gave the path absolute or relative to its worktree), else None."""
+    """The consolidation document an engine tool call writes, as ``.consolidation/<doc>.md``
+    (whether the engine gave the path absolute or relative to its worktree), else None."""
     inner = event.get("event") or {}
     if inner.get("kind") != "tool_call":
         return None
     if str(inner.get("name") or "").lower() not in _WRITE_TOOLS:
         return None
     parts = PurePosixPath(_first(inner.get("input") or {}, _PATH_KEYS).replace("\\", "/")).parts
-    if CLARITY_DIR not in parts:
+    if CONSOLIDATION_DIR not in parts:
         return None
-    inside = parts[len(parts) - parts[::-1].index(CLARITY_DIR) :]
+    inside = parts[len(parts) - parts[::-1].index(CONSOLIDATION_DIR) :]
     relative = "/".join(inside)
     if not inside or ".." in inside or not memory.is_document(relative):
         return None
-    return f"{CLARITY_DIR}/{relative}"
+    return f"{CONSOLIDATION_DIR}/{relative}"
 
 
 @dataclass
@@ -120,10 +120,12 @@ class _RunInfo:
 class SessionSink:
     """Posts a foundation run's events into the repo's session. Never raises into the run."""
 
-    def __init__(self, db: Database, home: Home, clarity_branch: str = "clarity") -> None:
+    def __init__(
+        self, db: Database, home: Home, consolidation_branch: str = "consolidation"
+    ) -> None:
         self.db = db
         self.home = home
-        self.clarity_branch = clarity_branch
+        self.consolidation_branch = consolidation_branch
         self._runs: dict[str, _RunInfo | None] = {}
         self._cursor: dict[str, tuple[int, int]] = {}  # run id -> (bytes read, lines counted)
 
@@ -169,11 +171,13 @@ class SessionSink:
             self._step_started(session, run_id, event)
         elif kind == "step_finished":
             self._step_finished(session, run_id, event)
-            if info.phase is Phase.FIDELITY_REVIEW:
+            if info.phase is Phase.FIDELITY_CONSOLIDATION:
                 self._track(session, repo, {})
         elif kind == "engine_event":
             self._engine_event(session, run_id, event)
-            written = written_document(event) if info.phase is Phase.FIDELITY_REVIEW else None
+            written = (
+                written_document(event) if info.phase is Phase.FIDELITY_CONSOLIDATION else None
+            )
             if written is not None:
                 self._track(session, repo, {written: "updating"})
         elif kind == "run_paused":
@@ -184,7 +188,7 @@ class SessionSink:
             }
             store.append(self.db, session, ItemKind.RUN_STATUS, payload, run_id=run_id, key=key)
             self._close_running(session, run_id, "done")  # waiting, not working
-            if info.phase is Phase.FIDELITY_REVIEW:
+            if info.phase is Phase.FIDELITY_CONSOLIDATION:
                 self._sync_questions(session, repo, run_id)
         elif kind == "run_finished" and event.get("status") in ("failed", "aborted"):
             status = str(event["status"])
@@ -197,13 +201,13 @@ class SessionSink:
             payload = {"state": str(event.get("status") or "completed")}
             store.append(self.db, session, ItemKind.RUN_STATUS, payload, run_id=run_id, key=key)
             self._close_running(session, run_id, "done")
-            if info.phase is Phase.FIDELITY_REVIEW:
+            if info.phase is Phase.FIDELITY_CONSOLIDATION:
                 self._closing(session, repo, run_id, event)
 
     # ------------------------------------------------------------------ documents
 
     def _fidelity_chapter(self, session: Any) -> SessionItem | None:
-        """The current chapter's ``chapter_started`` item, when it is a Fidelity Review."""
+        """The current chapter's ``chapter_started`` item, when it is a Fidelity Consolidation."""
         found = core_store.select(
             self.db,
             SessionItem,
@@ -211,7 +215,7 @@ class SessionSink:
             (session.id, ItemKind.CHAPTER_STARTED.value),
             order_by="seq DESC LIMIT 1",
         )
-        if found and found[0].payload.get("phase") == Phase.FIDELITY_REVIEW.value:
+        if found and found[0].payload.get("phase") == Phase.FIDELITY_CONSOLIDATION.value:
             return found[0]
         return None
 
@@ -228,7 +232,7 @@ class SessionSink:
             root = Path(repo.path)
             for path, state in documents.items():
                 if state == "updating":
-                    relative = path.removeprefix(f"{CLARITY_DIR}/")
+                    relative = path.removeprefix(f"{CONSOLIDATION_DIR}/")
                     published = (root / memory.published_path(relative)).is_file()
                     updated[path] = "changed" if published else "added"
         listed = [{"path": path, "state": state} for path, state in updated.items()]
@@ -266,12 +270,12 @@ class SessionSink:
         return None
 
     def _sync_questions(self, session: Any, repo: Repo, run_id: str) -> None:
-        """Fidelity Review's questions as cards: each one not yet in the thread is added,
+        """Fidelity Consolidation's questions as cards: each one not yet in the thread is added,
         and the cards of questions that have become obsolete are marked so."""
-        where = clarity.workdir(self.home, repo, self.clarity_branch)
+        where = consolidation.workdir(self.home, repo, self.consolidation_branch)
         if where is None:
             return
-        for question in questions.load(where / clarity.QUESTIONS_PATH):
+        for question in questions.load(where / consolidation.QUESTIONS_PATH):
             key = f"fidelity:{question.id}"
             found = core_store.select(
                 self.db, SessionItem, "session_id = ? AND key = ?", (session.id, key)
@@ -293,7 +297,7 @@ class SessionSink:
                 "options": question.options,
                 "recommended": [question.recommended] if question.recommended else [],
                 "allow_other": question.free_text,
-                "required": question.kind not in clarity.NOT_HOLDING,
+                "required": question.kind not in consolidation.NOT_HOLDING,
                 "answer": None,
                 "obsolete": False,
             }
@@ -337,7 +341,7 @@ class SessionSink:
         if isinstance(block, QuestionBlock):
             question = {
                 "question_id": question_id or f"B-{event.get('turn')}",
-                "source": "brainstorm",
+                "source": "brainstorming",
                 **block.model_dump(),
                 "required": True,
                 "answer": None,
@@ -350,7 +354,7 @@ class SessionSink:
 
     def _review_reply(self, session: Any, run_id: str, event: dict[str, Any]) -> None:
         """What the reviewer said when it did not pass the summary: its prose, and its
-        question as a Brainstorm card (answered like any other)."""
+        question as a Brainstorming card (answered like any other)."""
         round_ = event.get("round")
         key = f"{run_id}:review:{round_}"
         self._agent_reply(session, run_id, event, key, question_id=f"R-{round_}")
@@ -369,12 +373,13 @@ class SessionSink:
         self._obsolete_open_cards(session)
 
     def _obsolete_open_cards(self, session: Any, keep: str | None = None) -> None:
-        """Brainstorm cards still open when a newer card or the handoff card is posted are
+        """Brainstorming cards still open when a newer card or the handoff card is posted are
         marked obsolete: an answer to one would reach a later turn out of place."""
         rows = core_store.select(
             self.db,
             SessionItem,
-            "session_id = ? AND kind = ? AND json_extract(payload_json, '$.source') = 'brainstorm'",
+            "session_id = ? AND kind = ? AND json_extract(payload_json, '$.source') = "
+            "'brainstorming'",
             (session.id, ItemKind.QUESTION.value),
         )
         for item in rows:
@@ -384,8 +389,8 @@ class SessionSink:
                 store.update_payload(self.db, item, obsolete=True)
 
     def _approval_refused(self, session: Any, run_id: str, key: str) -> None:
-        """A brainstorm turn's approval that its speaker may not give (a brainstorm from
-        before the handoff card, approved in its chat): said in the thread, not lost."""
+        """A brainstorming turn's approval that its speaker may not give (a brainstorming session
+        from before the handoff card, approved in its chat): said in the thread, not lost."""
         text = (
             "The design summary was not approved: approving it needs the Tech lead role."
             " It stays a draft; someone with that role can approve it."
@@ -415,7 +420,9 @@ class SessionSink:
                 self._runs[run_id] = None
             else:
                 phase = (
-                    Phase.BRAINSTORM if run.workflow_id == "brainstorm" else Phase.FIDELITY_REVIEW
+                    Phase.BRAINSTORMING
+                    if run.workflow_id == "brainstorming"
+                    else Phase.FIDELITY_CONSOLIDATION
                 )
                 self._runs[run_id] = _RunInfo(run.repo_id, phase)
         return self._runs[run_id]

@@ -1,4 +1,4 @@
-"""The ``questions`` step, the internal ``clarity`` step, and clarity commits on pause."""
+"""The ``questions`` step, the internal ``consolidation`` step and commits on pause."""
 
 from __future__ import annotations
 
@@ -8,8 +8,8 @@ from datetime import UTC, datetime
 import pytest
 import yaml
 
-from compose.clarity import questions
-from compose.clarity.questions import Question
+from compose.consolidation import questions
+from compose.consolidation.questions import Question
 from compose.core.models import Run, RunStatus
 from compose.engines.fake import Script, edit
 from compose.repos import git
@@ -18,7 +18,7 @@ from compose.workflows import loader
 from compose.workflows.loader import WorkflowError
 from tests.unit.runner_helpers import Env, interaction
 
-QFILE = ".clarity/questions.yml"
+QFILE = ".consolidation/questions.yml"
 
 
 def _questions(*items: dict[str, object]) -> str:
@@ -148,17 +148,17 @@ async def test_no_file_completes(env: Env) -> None:
     assert _output(env, run) == {"answered": 0, "pending": 0, "holding": 0}
 
 
-# ------------------------------------------------------------------ clarity step
+# ------------------------------------------------------------------ consolidation step
 
-CLARITY_STEPS = """
-workflow: {id: clarity, name: Clarity, scope: repo}
+CONSOLIDATION_STEPS = """
+workflow: {id: consolidation, name: Fidelity Consolidation, scope: repo}
 steps:
   - {id: write, prompt: write-docs}
-  - {id: memory, type: clarity, action: publish-memory}
+  - {id: memory, type: consolidation, action: publish-memory}
   - {id: validate, prompt: validate}
-  - {id: verdict, type: clarity, action: record-verdict, from_step: validate}
-  - {id: commit, type: clarity, action: commit}
-  - {id: merge, type: clarity, action: merge}
+  - {id: verdict, type: consolidation, action: record-verdict, from_step: validate}
+  - {id: commit, type: consolidation, action: commit}
+  - {id: merge, type: consolidation, action: merge}
 """
 
 
@@ -168,24 +168,24 @@ def _builtin(env: Env, body: str) -> loader.LoadedWorkflow:
     return loader.load_path(path, "builtin")
 
 
-def test_user_workflow_with_clarity_step_is_rejected(env: Env) -> None:
-    with pytest.raises(WorkflowError, match="type clarity is internal"):
-        env.workflow(CLARITY_STEPS)
-    assert _builtin(env, CLARITY_STEPS).id == "clarity"
+def test_user_workflow_with_consolidation_step_is_rejected(env: Env) -> None:
+    with pytest.raises(WorkflowError, match="type consolidation is internal"):
+        env.workflow(CONSOLIDATION_STEPS)
+    assert _builtin(env, CONSOLIDATION_STEPS).id == "consolidation"
 
 
-def _clarity_scripts(env: Env, last_line: str) -> None:
+def _consolidation_scripts(env: Env, last_line: str) -> None:
     env.fake.scripts = {
-        "write-docs": Script(edit(".clarity/product/prd.md", "# PRD\n")),
+        "write-docs": Script(edit(".consolidation/product/prd.md", "# PRD\n")),
         "validate": Script(final_text=f"All checked.\n{last_line}"),
     }
 
 
-async def test_clarity_step_records_commits_and_merges_on_pass(env: Env) -> None:
-    from compose.clarity import constitution, fingerprint, verdict
+async def test_consolidation_step_records_commits_and_merges_on_pass(env: Env) -> None:
+    from compose.consolidation import constitution, fingerprint, verdict
 
-    _clarity_scripts(env, "CLARITY: PASS")
-    run = await env.runner().start(env.repo, _builtin(env, CLARITY_STEPS))
+    _consolidation_scripts(env, "CONSOLIDATION: PASS")
+    run = await env.runner().start(env.repo, _builtin(env, CONSOLIDATION_STEPS))
     assert run.status is RunStatus.COMPLETED, run.error
     workdir = env.worktree(run)
     fp = fingerprint.of_dir(workdir)
@@ -199,42 +199,42 @@ async def test_clarity_step_records_commits_and_merges_on_pass(env: Env) -> None
     assert constitution.read_text(text) == fp
     sha = _output(env, run, "commit")["sha"]
     assert sha == git.rev_parse(workdir, "HEAD")
-    assert git.git(workdir, "log", "-1", "--format=%s") == f"clarity: mixed run {run.id}"
+    assert git.git(workdir, "log", "-1", "--format=%s") == f"consolidation: mixed run {run.id}"
     assert _output(env, run, "merge") == {"merged": True, "pending_reason": None}
     assert git.rev_parse(env.repo_path, "main") == sha
     recorded = verdict.read_ref(env.repo_path, "main")
     assert recorded is not None and recorded.verdict.passed and recorded.fingerprint == fp
 
 
-async def test_clarity_merge_pending_on_fail(env: Env) -> None:
-    _clarity_scripts(env, "CLARITY: FAIL (2 incomplete)")
+async def test_consolidation_merge_pending_on_fail(env: Env) -> None:
+    _consolidation_scripts(env, "CONSOLIDATION: FAIL (2 incomplete)")
     main = git.rev_parse(env.repo_path, "main")
-    run = await env.runner().start(env.repo, _builtin(env, CLARITY_STEPS))
+    run = await env.runner().start(env.repo, _builtin(env, CONSOLIDATION_STEPS))
     assert run.status is RunStatus.COMPLETED, run.error
     assert _output(env, run, "verdict")["incomplete"] == 2
     merge = _output(env, run, "merge")
     assert merge["merged"] is False and "no PASS" in str(merge["pending_reason"])
-    assert any(e["type"] == "clarity_merge_pending" for e in env.events)
+    assert any(e["type"] == "consolidation_merge_pending" for e in env.events)
     assert git.rev_parse(env.repo_path, "main") == main
 
 
 # ------------------------------------------------------- commit on pause, fail, abort
 
 
-async def test_clarity_run_commits_when_it_pauses(env: Env) -> None:
+async def test_consolidation_run_commits_when_it_pauses(env: Env) -> None:
     _script(env, GAP)
-    run = await env.runner().start(env.repo, _workflow(env, wf_id="clarity"))
+    run = await env.runner().start(env.repo, _workflow(env, wf_id="consolidation"))
     assert run.status is RunStatus.PAUSED
     workdir = env.worktree(run)
     subject = git.git(workdir, "log", "-1", "--format=%s")
-    assert subject == f"clarity: mixed run {run.id} (paused)"
-    assert git.changed_paths(workdir, ".clarity") == []
-    assert any(e["type"] == "clarity_committed" for e in env.events)
+    assert subject == f"consolidation: mixed run {run.id} (paused)"
+    assert git.changed_paths(workdir, ".consolidation") == []
+    assert any(e["type"] == "consolidation_committed" for e in env.events)
 
 
-async def test_clarity_run_commits_when_it_fails(env: Env) -> None:
+async def test_consolidation_run_commits_when_it_fails(env: Env) -> None:
     body = """
-    workflow: {id: clarity-validate, name: Validate, scope: repo}
+    workflow: {id: consolidation-validate, name: Validate, scope: repo}
     steps:
       - {id: draft, prompt: draft}
       - {id: boom, run: "exit 1"}
@@ -243,61 +243,63 @@ async def test_clarity_run_commits_when_it_fails(env: Env) -> None:
     run = await env.runner().start(env.repo, env.workflow(body, name="cv"))
     assert run.status is RunStatus.FAILED
     subject = git.git(env.worktree(run), "log", "-1", "--format=%s")
-    assert subject == f"clarity: validate run {run.id} (failed)"
+    assert subject == f"consolidation: validate run {run.id} (failed)"
 
 
 async def test_other_repo_runs_dont_commit(env: Env) -> None:
     _script(env, GAP)
     run = await env.runner().start(env.repo, _workflow(env))
     assert run.status is RunStatus.PAUSED
-    assert git.changed_paths(env.worktree(run), ".clarity") != []
+    assert git.changed_paths(env.worktree(run), ".consolidation") != []
 
 
-async def test_clarity_run_commits_when_it_aborts(env: Env) -> None:
+async def test_consolidation_run_commits_when_it_aborts(env: Env) -> None:
     body = """
-    workflow: {id: clarity, name: Clarity, scope: repo}
+    workflow: {id: consolidation, name: Fidelity Consolidation, scope: repo}
     inputs: {verdict: {type: string, default: reject}}
     steps:
       - {id: draft, prompt: draft}
       - {id: review, type: gate, message: "ok?", verdict_input: verdict}
     """
     _script(env, GAP)
-    run = await env.runner().start(env.repo, env.workflow(body, name="clarity"))
+    run = await env.runner().start(env.repo, env.workflow(body, name="consolidation"))
     assert run.status is RunStatus.ABORTED
     subject = git.git(env.worktree(run), "log", "-1", "--format=%s")
-    assert subject == f"clarity: mixed run {run.id} (aborted)"
+    assert subject == f"consolidation: mixed run {run.id} (aborted)"
 
 
 CHECK_STEPS = """
-workflow: {id: clarity, name: Clarity, scope: repo}
+workflow: {id: consolidation, name: Fidelity Consolidation, scope: repo}
 steps:
   - {id: write, prompt: write-docs}
-  - {id: check, type: clarity, action: check-questions}
+  - {id: check, type: consolidation, action: check-questions}
 """
 
 
 async def test_check_questions_reports_and_never_fails(env: Env) -> None:
-    from compose.clarity import coverage
+    from compose.consolidation import coverage
 
-    env.fake.scripts = {"write-docs": Script(edit(".clarity/product/prd.md", "# PRD\n"))}
+    env.fake.scripts = {"write-docs": Script(edit(".consolidation/product/prd.md", "# PRD\n"))}
     run = await env.runner().start(env.repo, _builtin(env, CHECK_STEPS))
     assert run.status is RunStatus.COMPLETED, run.error
     assert _output(env, run, "check") == {"count": 1, "problems": [coverage.MISSING]}
-    (event,) = [e for e in env.events if e["type"] == "clarity_question_checks"]
+    (event,) = [e for e in env.events if e["type"] == "consolidation_question_checks"]
     assert event["count"] == 1 and event["problems"] == [coverage.MISSING]
 
 
 async def test_check_questions_passes_a_record_that_follows_the_areas(env: Env) -> None:
     import yaml
 
-    from compose.clarity import coverage
+    from compose.consolidation import coverage
 
     areas = coverage.effective(env.tmp / "nowhere").areas
     record = {
         "areas": [{"area": a.id, "status": "settled", "basis": "README.md"} for a in areas],
         "documents": {},
     }
-    env.fake.scripts = {"write-docs": Script(edit(".clarity/coverage.yml", yaml.safe_dump(record)))}
+    env.fake.scripts = {
+        "write-docs": Script(edit(".consolidation/coverage.yml", yaml.safe_dump(record)))
+    }
     run = await env.runner().start(env.repo, _builtin(env, CHECK_STEPS))
     assert run.status is RunStatus.COMPLETED, run.error
     assert _output(env, run, "check") == {"count": 0, "problems": []}

@@ -1,4 +1,4 @@
-"""Answering question cards: Brainstorm cards become the person's next message, Fidelity
+"""Answering question cards: Brainstorming cards become the person's next message, Fidelity
 Review cards are recorded for their question and resume the paused run, over fake-engine
 runs executing in a signed-in server."""
 
@@ -15,8 +15,8 @@ from fastapi.testclient import TestClient
 from compose.access import audit
 from compose.access.oidc import TokenVerifier
 from compose.api.app import create_app
-from compose.clarity import design
-from compose.clarity import service as clarity
+from compose.consolidation import design
+from compose.consolidation import service as consolidation
 from compose.core import store
 from compose.core.home import Home
 from compose.engines.base import EngineOptions, EngineTask
@@ -25,7 +25,7 @@ from compose.engines.registry import EngineRegistry
 from compose.repos import registry
 from compose.session import store as sessions
 from compose.session.models import SessionItem
-from tests.unit.clarity_helpers import GAP, skills
+from tests.unit.consolidation_helpers import GAP, skills
 from tests.unit.oidc_helpers import FakeIssuer
 from tests.unit.test_api import DEMO, GATED
 from tests.unit.test_api_access import CONFIG, as_, db_of, grant, ok
@@ -40,7 +40,7 @@ from tests.unit.test_api_session_messages import (
     wait_turn,
 )
 
-SKILL = "clarity-brainstorm"
+SKILL = "consolidation-brainstorming"
 ASKED = (
     "Which store?\n\n```compose-question\nselect: {select}\nprompt: Pick\n"
     "options: [sqlite, files, memory]\nrecommended: [sqlite]\n```"
@@ -62,8 +62,8 @@ APPROVAL = {
     "free_text": False,
     "approver": "Carol",
 }
-CLARITY = skills(drafted=[GAP, CHOICE, APPROVAL])
-CLARITY_MULTI = skills(drafted=[GAP, MULTI])
+CONSOLIDATION = skills(drafted=[GAP, CHOICE, APPROVAL])
+CONSOLIDATION_MULTI = skills(drafted=[GAP, MULTI])
 
 
 class Scripts:
@@ -76,8 +76,8 @@ class Scripts:
             return Script(
                 edit(design.DESIGN_FILE, SUMMARY), final_text=ASKED.format(select=self.select)
             )
-        if task.text.startswith("clarity"):
-            return (CLARITY_MULTI if self.multi else CLARITY)(task, cwd, options)
+        if task.text.startswith("consolidation"):
+            return (CONSOLIDATION_MULTI if self.multi else CONSOLIDATION)(task, cwd, options)
         return Script(final_text=f"Noted: {task.text}.")
 
 
@@ -147,9 +147,9 @@ def answer(client: TestClient, who: dict[str, str], card: dict[str, Any], **body
 
 
 def fidelity(client: TestClient, who: dict[str, str]) -> str:
-    """A Fidelity Review run, paused asking its questions; its run id."""
-    ok(client.post("/repos/app/clarity", json={}, headers=who), 202)
-    run_id = until(lambda: runs(client, "clarity") and runs(client, "clarity")[-1].id)
+    """A Fidelity Consolidation run, paused asking its questions; its run id."""
+    ok(client.post("/repos/app/consolidation", json={}, headers=who), 202)
+    run_id = until(lambda: runs(client, "consolidation") and runs(client, "consolidation")[-1].id)
     wait(client, who, run_id, "paused")
     return str(run_id)
 
@@ -160,7 +160,7 @@ def card_for(client: TestClient, who: dict[str, str], qid: str) -> dict[str, Any
     )
 
 
-# ------------------------------------------------------------------ brainstorm cards
+# ------------------------------------------------------------------ brainstorming cards
 
 
 def test_single_choice_answer_posts_message_and_starts_turn(
@@ -168,7 +168,7 @@ def test_single_choice_answer_posts_message_and_starts_turn(
 ) -> None:
     run_id = opened(client, ana)
     card = cards(client, ana)[-1]
-    assert card["payload"]["source"] == "brainstorm" and card["payload"]["answer"] is None
+    assert card["payload"]["source"] == "brainstorming" and card["payload"]["answer"] is None
 
     done = ok(answer(client, ana, card, values=["sqlite"]))["item"]
     assert done["payload"]["answer"]["values"] == ["sqlite"]
@@ -258,7 +258,7 @@ def test_fidelity_card_answer_records_but_waits_for_last_blocking(
         "at": got["item"]["payload"]["answer"]["at"],
     }
     assert wait(client, ana, run_id, "paused")["status"] == "paused"
-    pending = ok(client.get("/repos/app/clarity/questions", headers=ana))
+    pending = ok(client.get("/repos/app/consolidation/questions", headers=ana))
     assert [q["id"] for q in pending] == ["Q-003", "Q-009"]
     # a value outside the options of a closed question is not an option of the card
     assert answer(client, ana, second, values=["oracle"]).status_code == 422
@@ -274,7 +274,7 @@ def test_last_fidelity_answer_resumes_run(
     wait(client, ana, run_id, "paused", "completed")
     asked = card_for(client, ana, "Q-001")  # still one card per question
     assert asked["payload"]["answer"]["other"] == "3"
-    pending = ok(client.get("/repos/app/clarity/questions", headers=ana))
+    pending = ok(client.get("/repos/app/consolidation/questions", headers=ana))
     assert "Q-003" not in [q["id"] for q in pending]
 
 
@@ -305,9 +305,9 @@ def test_fidelity_obsolete_question_marks_its_card(
     first = card_for(client, ana, "Q-001")
     assert first["payload"]["obsolete"] is False
     repo = registry.get_repo(server.db, "app")
-    where = clarity.workdir(server.home, repo, "clarity")
+    where = consolidation.workdir(server.home, repo, "consolidation")
     assert where is not None
-    path = where / clarity.QUESTIONS_PATH
+    path = where / consolidation.QUESTIONS_PATH
     data = yaml.safe_load(path.read_text())
     for q in data["questions"]:
         if q["id"] == "Q-001":
@@ -329,7 +329,7 @@ def test_closed_multiple_fidelity_card_takes_two_values(
     got = ok(answer(client, ana, card, values=["x", "z"]))
     assert got["item"]["payload"]["answer"]["values"] == ["x", "z"]
     server = client.app.state.server  # type: ignore[attr-defined]
-    recorded = clarity.question_list(
-        server.home, registry.get_repo(server.db, "app"), "clarity", include_answered=True
+    recorded = consolidation.question_list(
+        server.home, registry.get_repo(server.db, "app"), "consolidation", include_answered=True
     )
     assert next(q for q in recorded if q.id == "Q-004").answer == "x; z"

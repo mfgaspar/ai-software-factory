@@ -30,40 +30,40 @@ WORKFLOW_SKILLS = [
 ]
 # shipped skills that work outside workflows and don't touch features
 OTHER_SKILLS = ["compose-find-skills"]
-# the clarity family (see docs/clarity.md); independent of compose workflows
-CLARITY_SKILLS = [
-    "clarity",
-    "clarity-ai-behaviour",
-    "clarity-api-contracts",
-    "clarity-approve",
-    "clarity-architecture",
-    "clarity-brainstorm",
-    "clarity-brainstorm-review",
-    "clarity-configure",
-    "clarity-conventions",
-    "clarity-data-model",
-    "clarity-decision",
-    "clarity-delivery",
-    "clarity-discovery-prototype",
-    "clarity-discovery-research",
-    "clarity-failure-analysis",
-    "clarity-failure-brainstorm",
-    "clarity-failure-management",
-    "clarity-fmea",
-    "clarity-glossary",
-    "clarity-guardrails",
-    "clarity-integrations",
-    "clarity-message",
-    "clarity-prd",
-    "clarity-problem",
-    "clarity-security-standards",
-    "clarity-setup-guide",
-    "clarity-solution",
-    "clarity-test-strategy",
-    "clarity-ux-standards",
-    "clarity-validate",
+# the consolidation family (see docs/consolidation.md); independent of compose workflows
+CONSOLIDATION_SKILLS = [
+    "consolidation",
+    "consolidation-ai-behaviour",
+    "consolidation-api-contracts",
+    "consolidation-approve",
+    "consolidation-architecture",
+    "consolidation-brainstorming",
+    "consolidation-brainstorming-review",
+    "consolidation-configure",
+    "consolidation-conventions",
+    "consolidation-data-model",
+    "consolidation-decision",
+    "consolidation-delivery",
+    "consolidation-discovery-prototype",
+    "consolidation-discovery-research",
+    "consolidation-failure-analysis",
+    "consolidation-failure-brainstorming",
+    "consolidation-failure-management",
+    "consolidation-fmea",
+    "consolidation-glossary",
+    "consolidation-guardrails",
+    "consolidation-integrations",
+    "consolidation-message",
+    "consolidation-prd",
+    "consolidation-problem",
+    "consolidation-security-standards",
+    "consolidation-setup-guide",
+    "consolidation-solution",
+    "consolidation-test-strategy",
+    "consolidation-ux-standards",
+    "consolidation-validate",
 ]
-CLARITY_PENDING: set[str] = set()
+CONSOLIDATION_PENDING: set[str] = set()
 PLANNED: set[str] = set()
 
 
@@ -100,8 +100,8 @@ def referenced(body: str) -> set[str]:
 
 
 def test_all_skills_are_shipped() -> None:
-    shipped = [*WORKFLOW_SKILLS, *OTHER_SKILLS, "compose", *CLARITY_SKILLS]
-    expected = sorted(name for name in shipped if name not in CLARITY_PENDING)
+    shipped = [*WORKFLOW_SKILLS, *OTHER_SKILLS, "compose", *CONSOLIDATION_SKILLS]
+    expected = sorted(name for name in shipped if name not in CONSOLIDATION_PENDING)
     assert [p.name for p in SKILLS] == expected
 
 
@@ -157,7 +157,7 @@ def test_templates() -> None:
     names = sorted(p.name for p in (ASSETS / "templates" / "compose").iterdir() if p.is_file())
     assert names == [
         "checklist.md",
-        "clarity.md",
+        "consolidation.md",
         "constitution.md",
         "plan.md",
         "spec.md",

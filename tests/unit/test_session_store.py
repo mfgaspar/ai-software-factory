@@ -62,12 +62,12 @@ def test_chapter_follows_chapter_started_items(db: Database, repo: Repo) -> None
     assert sessions.current_chapter(db, session.id) == (0, None)
     before = sessions.append(db, session, ItemKind.MESSAGE, {})
     assert before.chapter == 0
-    c1 = sessions.append(db, session, ItemKind.CHAPTER_STARTED, {"phase": "brainstorm"})
+    c1 = sessions.append(db, session, ItemKind.CHAPTER_STARTED, {"phase": "brainstorming"})
     m = sessions.append(db, session, ItemKind.MESSAGE, {})
-    c2 = sessions.append(db, session, ItemKind.CHAPTER_STARTED, {"phase": "fidelity_review"})
+    c2 = sessions.append(db, session, ItemKind.CHAPTER_STARTED, {"phase": "fidelity_consolidation"})
     pinned = sessions.append(db, session, ItemKind.MESSAGE, {}, chapter=1)
     assert (c1.chapter, m.chapter, c2.chapter, pinned.chapter) == (1, 1, 2, 1)
-    assert sessions.current_chapter(db, session.id) == (2, Phase.FIDELITY_REVIEW)
+    assert sessions.current_chapter(db, session.id) == (2, Phase.FIDELITY_CONSOLIDATION)
 
 
 def test_archive_and_create_keeps_old_items_readable(db: Database, repo: Repo) -> None:

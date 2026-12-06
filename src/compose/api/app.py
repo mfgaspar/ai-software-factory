@@ -34,21 +34,21 @@ from compose.api import (
     routes_session,
     routes_work_items,
 )
-from compose.api.brainstorms import (
+from compose.api.brainstorming import (
     NONE_WAITING,
-    archive_current_brainstorm,
-    brainstorm_run,
-    create_brainstorm,
-    latest_brainstorm,
+    archive_current_brainstorming,
+    brainstorming_run,
+    create_brainstorming,
+    latest_brainstorming,
     refuse_for_handoff,
-    reserve_brainstorm,
+    reserve_brainstorming,
     send,
 )
 from compose.api.deps import P, S, current_principal, speaker
-from compose.clarity import design
-from compose.clarity import service as clarity
-from compose.clarity import sessions as brainstorm_sessions
-from compose.clarity.preflight import PreflightError
+from compose.consolidation import compat, design
+from compose.consolidation import service as consolidation
+from compose.consolidation import sessions as brainstorming_sessions
+from compose.consolidation.preflight import PreflightError
 from compose.core import locks, store
 from compose.core.config import Config, ConfigError, load_config
 from compose.core.db import Database, open_database, utcnow
@@ -67,7 +67,7 @@ from compose.runner.runner import Runner
 from compose.runner.state import RunFiles, TransitionError
 from compose.session import delivery
 from compose.session.mapper import SessionSink
-from compose.session.migrate import migrate_brainstorm_history
+from compose.session.migrate import migrate_brainstorming_history
 from compose.tracking import records, views
 from compose.workflows import loader
 from compose.workflows.loader import WorkflowError
@@ -116,25 +116,25 @@ class AbortRun(BaseModel):
     )
 
 
-ClarityMode = Literal["mixed", "auto"]
-DEFAULT_CLARITY_MODE: ClarityMode = "mixed"
+ConsolidationMode = Literal["mixed", "auto"]
+DEFAULT_CONSOLIDATION_MODE: ConsolidationMode = "mixed"
 
 
 def _no_interactive(value: Any) -> Any:
     if value == "interactive":
         raise ValueError(
             "interactive mode needs a person in a Claude Code session"
-            " (compose clarity --mode interactive); use mixed or auto"
+            " (compose consolidation --mode interactive); use mixed or auto"
         )
     return value
 
 
-class StartClarity(BaseModel):
+class StartConsolidation(BaseModel):
     sources: list[str] = Field(
-        default_factory=list, description="Paths or URLs to draft from, passed to /clarity."
+        default_factory=list, description="Paths or URLs to draft from, passed to /consolidation."
     )
-    mode: ClarityMode = Field(
-        DEFAULT_CLARITY_MODE,
+    mode: ConsolidationMode = Field(
+        DEFAULT_CONSOLIDATION_MODE,
         description="mixed pauses for answers; auto only drafts. No interactive here.",
     )
 
@@ -147,55 +147,55 @@ def _not_blank(value: str | None) -> str | None:
     return value
 
 
-class StartBrainstorm(BaseModel):
+class StartBrainstorming(BaseModel):
     model_config = ConfigDict(extra="forbid")  # no mode: interactive needs a terminal
 
     sources: list[str] = Field(
         default_factory=list,
-        description="Paths or URLs to start from, passed to /clarity-brainstorm. No"
+        description="Paths or URLs to start from, passed to /consolidation-brainstorming. No"
         " interactive mode here: a person in a Claude Code session uses"
-        " compose brainstorm --mode interactive.",
+        " compose brainstorming --mode interactive.",
     )
     message: str | None = Field(
         None,
-        description="A new brainstorm's opening message, sent with the skill on turn 1; for a"
-        " paused or failed one, the person's next message.",
+        description="A new brainstorming session's opening message, sent with the skill on"
+        " turn 1; for a paused or failed one, the person's next message.",
     )
     by: str | None = Field(
         None,
-        description="Who says the message (default: the git user). For a new brainstorm, who"
-        " starts it: the opening message and the run are credited to them.",
+        description="Who says the message (default: the git user). For a new brainstorming"
+        " session, who starts it: the opening message and the run are credited to them.",
     )
-    then_clarity: bool = Field(
+    then_consolidation: bool = Field(
         False,
-        description="Ignored: Fidelity Review starts from the session's handoff card. Kept so"
-        " older clients are not refused.",
+        description="Ignored: Fidelity Consolidation starts from the session's handoff card."
+        " Kept so older clients are not refused.",
     )
-    clarity_mode: ClarityMode = Field(
-        DEFAULT_CLARITY_MODE, description="Ignored (see then_clarity)."
+    consolidation_mode: ConsolidationMode = Field(
+        DEFAULT_CONSOLIDATION_MODE, description="Ignored (see then_consolidation)."
     )
 
     not_blank = field_validator("message", "by")(_not_blank)
-    no_interactive = field_validator("clarity_mode", mode="before")(_no_interactive)
+    no_interactive = field_validator("consolidation_mode", mode="before")(_no_interactive)
 
 
-class ResetBrainstorm(BaseModel):
+class ResetBrainstorming(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    then_clarity: bool = Field(
+    then_consolidation: bool = Field(
         False,
         description="Ignored: a reset starts no run. Kept so older clients are not refused;"
-        " Fidelity Review starts from the session's handoff card.",
+        " Fidelity Consolidation starts from the session's handoff card.",
     )
 
 
-class RestoreBrainstorm(BaseModel):
+class RestoreBrainstorming(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    run_id: str = Field(min_length=1, description="Terminal brainstorm run to continue from.")
+    run_id: str = Field(min_length=1, description="Terminal brainstorming run to continue from.")
 
 
-class BrainstormMessage(BaseModel):
+class BrainstormingMessage(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     message: str = Field(min_length=1, description="The person's next message.")
@@ -208,7 +208,7 @@ class Answers(BaseModel):
     answers: dict[str, str] = Field(description="Question id to answer.")
     by: str = Field(min_length=1, description="Who answers (an approval's approver).")
     resume: bool = Field(
-        True, description="Resume the paused clarity run when nothing it asked is pending."
+        True, description="Resume the paused consolidation run when nothing it asked is pending."
     )
 
 
@@ -284,7 +284,7 @@ class Server:
             self.home,
             engines=self.engines,
             config=self.config,
-            on_event=SessionSink(self.db, self.home, self.config.clarity.branch),
+            on_event=SessionSink(self.db, self.home, self.config.consolidation.branch),
         )
 
     async def launch(
@@ -359,17 +359,17 @@ class Server:
         _recover(self.db, self.home)
 
 
-def start_clarity_run(
+def start_consolidation_run(
     server: Server, repo: Repo, sources: list[str], mode: str, started_by: str | None
 ) -> tuple[Runner, Run]:
-    """Create a clarity run for ``repo`` (not launched yet). Notes on its sources go first in
+    """Create a consolidation run for ``repo`` (not launched yet). Notes on its sources go first in
     the runner's ``last_warnings``."""
     runner = server.runner()
-    given, notes = clarity.clarity_sources(
-        server.home, repo, server.config.clarity.branch, list(sources)
+    given, notes = consolidation.consolidation_sources(
+        server.home, repo, server.config.consolidation.branch, list(sources)
     )
     inputs = {"sources": " ".join(given), "mode": mode}
-    run = runner.create_run(repo, "clarity", inputs, started_by=started_by)
+    run = runner.create_run(repo, "consolidation", inputs, started_by=started_by)
     runner.last_warnings = [*notes, *runner.last_warnings]
     return runner, run
 
@@ -418,11 +418,17 @@ def create_app(
             config.server.sample_data = sample_data
         server = Server(resolved_home, db, registry_, config, verifier or _verifier(config))
         try:
-            migrated = migrate_brainstorm_history(db, resolved_home)
+            migrated = migrate_brainstorming_history(db, resolved_home)
             if migrated:
-                log.info("archived the brainstorm history of %d repo(s)", migrated)
+                log.info("archived the brainstorming history of %d repo(s)", migrated)
         except Exception:  # history is a nicety: never stop the server for it
-            log.exception("could not migrate brainstorm history")
+            log.exception("could not migrate brainstorming history")
+        for known in store.select(db, Repo):  # the legacy clarity branch, worktree, .clarity/
+            compat.migrate_repo(
+                Path(known.path),
+                resolved_home.worktrees / known.name,
+                config.consolidation.branch,
+            )
         recovered = _recover(db, resolved_home)
         if recovered:
             log.warning("marked %d interrupted run(s) failed", recovered)
@@ -716,7 +722,7 @@ def create_app(
         owned_inputs(server, p, found, body.inputs)
         runner = server.runner()
         loaded = loader.resolve(body.workflow or server.config.defaults.workflow, Path(found.path))
-        inputs = clarity.build_inputs(loaded.definition, body.spec, body.inputs)
+        inputs = consolidation.build_inputs(loaded.definition, body.spec, body.inputs)
         run = runner.create_run(
             found, loaded, inputs, feature=body.feature, started_by=speaker(p, None)
         )
@@ -846,51 +852,60 @@ def create_app(
         done(server, p, "abort_run", found, run_id, **({"reason": reason} if reason else {}))
         return views.run_brief(server.db, views.get_run(server.db, run_id), server.home)
 
-    # ----------------------------------------------------------- clarity
+    # ----------------------------------------------------------- consolidation
 
-    def clarity_branch(server: Server) -> str:
-        return server.config.clarity.branch
+    def consolidation_branch(server: Server) -> str:
+        return server.config.consolidation.branch
 
-    @app.post("/repos/{repo}/clarity", tags=["clarity"], dependencies=auth, status_code=202)
-    async def start_clarity(repo: str, body: StartClarity, server: S, p: P) -> dict[str, Any]:
-        """Start a clarity run (mixed or auto). 409 while another one is active."""
+    @app.post(
+        "/repos/{repo}/consolidation", tags=["consolidation"], dependencies=auth, status_code=202
+    )
+    async def start_consolidation(
+        repo: str, body: StartConsolidation, server: S, p: P
+    ) -> dict[str, Any]:
+        """Start a consolidation run (mixed or auto). 409 while another one is active."""
         found = registry.get_repo(server.db, repo)
         require(server.db, p, Action.WORK, found)
-        runner, run = start_clarity_run(server, found, body.sources, body.mode, speaker(p, None))
-        done(server, p, "start_clarity", found, run.id, mode=body.mode)
+        runner, run = start_consolidation_run(
+            server, found, body.sources, body.mode, speaker(p, None)
+        )
+        done(server, p, "start_consolidation", found, run.id, mode=body.mode)
         return await started(server, runner, run.id)
 
-    @app.get("/repos/{repo}/clarity", tags=["clarity"], dependencies=auth)
-    def clarity_status(repo: str, server: S) -> dict[str, Any]:
+    @app.get("/repos/{repo}/consolidation", tags=["consolidation"], dependencies=auth)
+    def consolidation_status(repo: str, server: S) -> dict[str, Any]:
         """Documents, verdict and whether it's current, questions, constitution currency and
         whether a build would start. No model call."""
         found = registry.get_repo(server.db, repo)
-        return clarity.status(server.db, server.home, found, clarity_branch(server))
+        return consolidation.status(server.db, server.home, found, consolidation_branch(server))
 
-    @app.get("/repos/{repo}/clarity/questions", tags=["clarity"], dependencies=auth)
-    def clarity_questions(
+    @app.get("/repos/{repo}/consolidation/questions", tags=["consolidation"], dependencies=auth)
+    def consolidation_questions(
         repo: str, server: S, include_answered: bool = False
     ) -> list[dict[str, Any]]:
         """The repo's questions, pending only unless answered history is requested."""
         found = registry.get_repo(server.db, repo)
-        listed = clarity.question_list(
-            server.home, found, clarity_branch(server), include_answered=include_answered
+        listed = consolidation.question_list(
+            server.home, found, consolidation_branch(server), include_answered=include_answered
         )
         return [q.model_dump(mode="json") for q in listed]
 
-    @app.post("/repos/{repo}/clarity/answers", tags=["clarity"], dependencies=auth)
-    async def clarity_answers(repo: str, body: Answers, server: S, p: P) -> dict[str, Any]:
+    @app.post("/repos/{repo}/consolidation/answers", tags=["consolidation"], dependencies=auth)
+    async def consolidation_answers(repo: str, body: Answers, server: S, p: P) -> dict[str, Any]:
         """Record answers, all or nothing (422 on any invalid one). Then resume the paused
-        clarity run when nothing it asked is pending. Answering an approval needs the Tech
+        consolidation run when nothing it asked is pending. Answering an approval needs the Tech
         lead role (and to be its named approver)."""
         found = registry.get_repo(server.db, repo)
         require(server.db, p, Action.WORK, found)
-        kinds = {q.id: q.kind for q in clarity.pending(server.home, found, clarity_branch(server))}
+        kinds = {
+            q.id: q.kind
+            for q in consolidation.pending(server.home, found, consolidation_branch(server))
+        }
         if any(kinds.get(qid) == "approval" for qid in body.answers):
             require(server.db, p, Action.APPROVE, found)
         by = speaker(p, body.by) or body.by
-        answered = clarity.answer(
-            server.db, server.home, found, clarity_branch(server), body.answers, by
+        answered = consolidation.answer(
+            server.db, server.home, found, consolidation_branch(server), body.answers, by
         )
         resumed = None
         if body.resume and answered.resumable is not None:
@@ -899,70 +914,75 @@ def create_app(
             await server.launch(runner, answered.resumable.id)
             resumed = answered.resumable.id
         recorded = [q.id for q in answered.recorded]
-        done(server, p, "clarity_answers", found, resumed, questions=recorded, by=by)
+        done(server, p, "consolidation_answers", found, resumed, questions=recorded, by=by)
         return {"recorded": recorded, "resumed_run": resumed}
 
     @app.post(
-        "/repos/{repo}/clarity/validate", tags=["clarity"], dependencies=auth, status_code=202
+        "/repos/{repo}/consolidation/validate",
+        tags=["consolidation"],
+        dependencies=auth,
+        status_code=202,
     )
-    async def clarity_validate(repo: str, server: S, p: P) -> dict[str, Any]:
-        """Start a clarity-validate run: records the verdict; on PASS refreshes the
+    async def consolidation_validate(repo: str, server: S, p: P) -> dict[str, Any]:
+        """Start a consolidation-validate run: records the verdict; on PASS refreshes the
         constitution and merges."""
         found = registry.get_repo(server.db, repo)
         require(server.db, p, Action.WORK, found)
         runner = server.runner()
-        run = runner.create_run(found, "clarity-validate", started_by=speaker(p, None))
-        done(server, p, "clarity_validate", found, run.id)
+        run = runner.create_run(found, "consolidation-validate", started_by=speaker(p, None))
+        done(server, p, "consolidation_validate", found, run.id)
         return await started(server, runner, run.id)
 
     @app.post(
-        "/repos/{repo}/clarity/merge",
-        tags=["clarity"],
+        "/repos/{repo}/consolidation/merge",
+        tags=["consolidation"],
         dependencies=auth,
         response_model=None,
         responses={409: {"description": "Not merged: `pending_reason` says why."}},
     )
-    def clarity_merge(repo: str, server: S, p: P) -> dict[str, Any] | JSONResponse:
-        """Retry merging a passing clarity branch into the default branch. Tech lead."""
+    def consolidation_merge(repo: str, server: S, p: P) -> dict[str, Any] | JSONResponse:
+        """Retry merging a passing consolidation branch into the default branch. Tech lead."""
         found = registry.get_repo(server.db, repo)
         require(server.db, p, Action.APPROVE, found)
-        outcome = clarity.merge(server.db, server.home, found, clarity_branch(server))
+        outcome = consolidation.merge(server.db, server.home, found, consolidation_branch(server))
         if not outcome.merged:
             reason = outcome.pending_reason
             return JSONResponse(
                 {"detail": reason, "merged": False, "pending_reason": reason}, status_code=409
             )
-        done(server, p, "clarity_merge", found)
+        done(server, p, "consolidation_merge", found)
         return {"merged": True}
 
-    # -------------------------------------------------------- brainstorm
+    # -------------------------------------------------------- brainstorming
 
     async def claimable(server: Server, found: Repo) -> Run | None:
-        """The repo's brainstorm, once a task here that has just paused it has returned.
+        """The repo's brainstorming, once a task here that has just paused it has returned.
 
         Callers decide and launch without awaiting anything after this: a handler runs on
         the event loop, so no other request can act on the run in between (a second one
         then sees the first's task and is refused)."""
-        held = brainstorm_run(server, found)
+        held = brainstorming_run(server, found)
         if held is not None:
             await server.settle(held.id)
-        return brainstorm_run(server, found)
+        return brainstorming_run(server, found)
 
     @app.post(
-        "/repos/{repo}/brainstorm",
-        tags=["brainstorm"],
+        "/repos/{repo}/brainstorming",
+        tags=["brainstorming"],
         deprecated=True,
         dependencies=auth,
         status_code=202,
         responses={
             409: {
-                "description": "Another foundation run is active, the brainstorm is running,"
+                "description": "Another foundation run is active, the brainstorming is running,"
                 " or a message is already queued for it."
             }
         },
     )
-    async def start_brainstorm(repo: str, body: StartBrainstorm, server: S, p: P) -> dict[str, Any]:
-        """Start a brainstorm, or continue the repo's paused or failed one: a failed one
+    async def start_brainstorming(
+        repo: str, body: StartBrainstorming, server: S, p: P
+    ) -> dict[str, Any]:
+        """Start a brainstorming session, or continue the repo's paused or failed one: a failed one
         reruns its failed turn; ``message`` is then the next turn (a new one's opening).
         409 while another foundation run is active."""
         found = registry.get_repo(server.db, repo)
@@ -971,7 +991,7 @@ def create_app(
         current = await claimable(server, found)
         # no await from here until a launch has registered its task
         if current is None:
-            reservation = reserve_brainstorm(server, found)
+            reservation = reserve_brainstorming(server, found)
             transferred = False
             try:
                 inputs = {
@@ -979,8 +999,8 @@ def create_app(
                     "opening": body.message or "",
                     "reasoning": "",
                 }
-                runner, run = create_brainstorm(server, found, inputs, by, reservation)
-                done(server, p, "start_brainstorm", found, run.id, message=body.message)
+                runner, run = create_brainstorming(server, found, inputs, by, reservation)
+                done(server, p, "start_brainstorming", found, run.id, message=body.message)
                 transferred = True
                 return await started(server, runner, run.id, repo_lock=reservation)
             finally:
@@ -999,13 +1019,13 @@ def create_app(
         elif views.waiting_message(server.home, current) is None:
             server.runner().prepare_resume(current.id)  # refuses a running one (409)
         # waiting for a message: nothing to run until one is given
-        done(server, p, "start_brainstorm", found, current.id, message=body.message)
+        done(server, p, "start_brainstorming", found, current.id, message=body.message)
         now = views.get_run(server.db, current.id)
         return {**views.run_brief(server.db, now, server.home), "run_id": now.id, "warnings": []}
 
     @app.post(
-        "/repos/{repo}/brainstorm/reset",
-        tags=["brainstorm"],
+        "/repos/{repo}/brainstorming/reset",
+        tags=["brainstorming"],
         deprecated=True,
         dependencies=auth,
         status_code=202,
@@ -1013,25 +1033,29 @@ def create_app(
             409: {"description": "Another foundation run is active for this repo."},
         },
     )
-    async def reset_brainstorm(repo: str, body: ResetBrainstorm, server: S, p: P) -> dict[str, Any]:
-        """Clear the brainstorm: archive and remove an unapproved working summary, so the
-        conversation starts over. No run is started: the next POST /repos/{repo}/brainstorm
-        starts the fresh brainstorm, with the person's own opening message. Member; 409
+    async def reset_brainstorming(
+        repo: str, body: ResetBrainstorming, server: S, p: P
+    ) -> dict[str, Any]:
+        """Clear the brainstorming: archive and remove an unapproved working summary, so the
+        conversation starts over. No run is started: the next POST /repos/{repo}/brainstorming
+        starts the fresh brainstorming, with the person's own opening message. Member; 409
         while another foundation run holds the repo lock."""
         found = registry.get_repo(server.db, repo)
         require(server.db, p, Action.WORK, found)
-        previous = latest_brainstorm(server, found)
+        previous = latest_brainstorming(server, found)
         if previous is not None:
             # a just-aborted turn's task may still hold the repo lock: let it return first
             await server.settle(previous.id)
-        reservation = reserve_brainstorm(server, found)
+        reservation = reserve_brainstorming(server, found)
         try:
-            workdir = clarity.workdir(server.home, found, clarity_branch(server), create=True)
+            workdir = consolidation.workdir(
+                server.home, found, consolidation_branch(server), create=True
+            )
             assert workdir is not None
-            archive_current_brainstorm(server, found, workdir)
+            archive_current_brainstorming(server, found, workdir)
             design.reset_working_summary(workdir)
             done(
-                server, p, "reset_brainstorm", found,
+                server, p, "reset_brainstorming", found,
                 previous.id if previous is not None else None,
             )  # fmt: skip
         finally:
@@ -1039,8 +1063,8 @@ def create_app(
         return {"run_id": None, "reset_from": previous.id if previous is not None else None}
 
     @app.post(
-        "/repos/{repo}/brainstorm/restore",
-        tags=["brainstorm"],
+        "/repos/{repo}/brainstorming/restore",
+        tags=["brainstorming"],
         deprecated=True,
         dependencies=auth,
         status_code=202,
@@ -1048,41 +1072,43 @@ def create_app(
             409: {"description": "Another foundation run is active for this repo."},
         },
     )
-    async def restore_brainstorm(
-        repo: str, body: RestoreBrainstorm, server: S, p: P
+    async def restore_brainstorming(
+        repo: str, body: RestoreBrainstorming, server: S, p: P
     ) -> dict[str, Any]:
-        """Create a linked continuation from a completed or aborted brainstorm."""
+        """Create a linked continuation from a completed or aborted brainstorming."""
         found = registry.get_repo(server.db, repo)
         require(server.db, p, Action.WORK, found)
         source = store.get(server.db, Run, body.run_id)
         if (
             source is None
             or source.repo_id != found.id
-            or source.workflow_id != clarity.BRAINSTORM
+            or source.workflow_id != consolidation.BRAINSTORMING
             or source.parent_run_id is not None
         ):
-            raise HTTPException(404, "No such brainstorm run in this repo")
+            raise HTTPException(404, "No such brainstorming run in this repo")
         if source.status not in (RunStatus.COMPLETED, RunStatus.ABORTED):
-            raise HTTPException(409, "Only a completed or aborted brainstorm can be restored")
+            raise HTTPException(409, "Only a completed or aborted brainstorming can be restored")
 
-        reservation = reserve_brainstorm(server, found)
+        reservation = reserve_brainstorming(server, found)
         transferred = False
         before: dict[Path, bytes | None] = {}
         continuation: Run | None = None
         try:
-            workdir = clarity.workdir(server.home, found, clarity_branch(server), create=True)
+            workdir = consolidation.workdir(
+                server.home, found, consolidation_branch(server), create=True
+            )
             assert workdir is not None
             summary_files = [
                 workdir / Path(name) for name in (design.DESIGN_FILE, design.NEXT_FILE)
             ]
             before = {path: path.read_bytes() if path.is_file() else None for path in summary_files}
-            archive_current_brainstorm(server, found, workdir)
+            archive_current_brainstorming(server, found, workdir)
 
             runner = server.runner()
-            continuation, warnings = runner.create_brainstorm_continuation(
+            continuation, warnings = runner.create_brainstorming_continuation(
                 found, source, repo_lock=reservation
             )
-            draft_status = brainstorm_sessions.restore_working_summary(
+            draft_status = brainstorming_sessions.restore_working_summary(
                 server.home.run_dir(source.id), workdir
             )
             if draft_status in ("no_draft", "missing_snapshot", "base_mismatch"):
@@ -1097,7 +1123,7 @@ def create_app(
             done(
                 server,
                 p,
-                "restore_brainstorm",
+                "restore_brainstorming",
                 found,
                 continuation.id,
                 source_run_id=source.id,
@@ -1133,51 +1159,58 @@ def create_app(
             if not transferred:
                 reservation.release()
 
-    @app.get("/repos/{repo}/brainstorm", tags=["brainstorm"], deprecated=True, dependencies=auth)
-    def brainstorm_status(repo: str, server: S) -> dict[str, Any]:
-        """The design summary, the brainstorm in progress (and its turn) and whether clarity
-        accounts for the summary. No model call."""
+    @app.get(
+        "/repos/{repo}/brainstorming", tags=["brainstorming"], deprecated=True, dependencies=auth
+    )
+    def brainstorming_status(repo: str, server: S) -> dict[str, Any]:
+        """The design summary, the brainstorming in progress (and its turn) and whether
+        consolidation accounts for the summary. No model call."""
         found = registry.get_repo(server.db, repo)
-        return clarity.brainstorm_status(server.db, server.home, found, clarity_branch(server))
+        return consolidation.brainstorming_status(
+            server.db, server.home, found, consolidation_branch(server)
+        )
 
     @app.get(
-        "/repos/{repo}/brainstorm/messages", tags=["brainstorm"], deprecated=True, dependencies=auth
+        "/repos/{repo}/brainstorming/messages",
+        tags=["brainstorming"],
+        deprecated=True,
+        dependencies=auth,
     )
-    def brainstorm_messages(repo: str, server: S) -> list[dict[str, Any]]:
-        """The conversation of the active brainstorm, else the latest one, in the order it
+    def brainstorming_messages(repo: str, server: S) -> list[dict[str, Any]]:
+        """The conversation of the active brainstorming, else the latest one, in the order it
         was said: ``[{turn, from: person|agent|compose, by?, text, at}]`` (compose: a fix
         turn's request). Replies stream through
         ``GET /runs/{run_id}/events?stream=true``."""
         found = registry.get_repo(server.db, repo)
-        run = brainstorm_run(server, found)
+        run = brainstorming_run(server, found)
         if run is None:
             latest = store.select(
                 server.db,
                 Run,
                 "repo_id = ? AND workflow_id = ? AND parent_run_id IS NULL",
-                (found.id, clarity.BRAINSTORM),
+                (found.id, consolidation.BRAINSTORMING),
                 "created_at DESC",
             )
             run = latest[0] if latest else None
-            if run is not None and clarity.brainstorm_cleared(server.db, found):
-                return []  # reset since: the next brainstorm starts with an empty conversation
+            if run is not None and consolidation.brainstorming_cleared(server.db, found):
+                return []  # reset since: the next brainstorming starts with an empty conversation
         return views.conversation_lineage(server.db, server.home, run) if run is not None else []
 
     @app.post(
-        "/repos/{repo}/brainstorm/messages",
-        tags=["brainstorm"],
+        "/repos/{repo}/brainstorming/messages",
+        tags=["brainstorming"],
         deprecated=True,
         dependencies=auth,
         status_code=202,
         responses={409: {"description": f"{NONE_WAITING}, or a message is already queued for it."}},
     )
-    async def brainstorm_message(
-        repo: str, body: BrainstormMessage, server: S, p: P
+    async def brainstorming_message(
+        repo: str, body: BrainstormingMessage, server: S, p: P
     ) -> dict[str, Any]:
-        """Send the next message to the brainstorm waiting for one: ``turn`` is the turn it
-        starts. A failed brainstorm reruns its failed turn first, then takes the message.
-        409 when no brainstorm is waiting for a message (none, or it is running), and when
-        it waits for the handoff decision (POST /repos/{repo}/session/handoff/{item_id})."""
+        """Send the next message to the brainstorming waiting for one: ``turn`` is the turn it
+        starts. A failed brainstorming reruns its failed turn first, then takes the message. 409
+        when no brainstorming session is waiting for a message (none, or it is running), and when it
+        waits for the handoff decision (POST /repos/{repo}/session/handoff/{item_id})."""
         found = registry.get_repo(server.db, repo)
         require(server.db, p, Action.WORK, found)
         approves = can(server.db, p, Action.APPROVE, found.id)
@@ -1187,7 +1220,7 @@ def create_app(
         if run is None or run.status not in (RunStatus.PAUSED, RunStatus.FAILED):
             raise HTTPException(409, NONE_WAITING)
         turn = await send(server, run, body.message, by, approves)
-        done(server, p, "brainstorm_message", found, run.id, turn=turn, by=by)
+        done(server, p, "brainstorming_message", found, run.id, turn=turn, by=by)
         return {"run_id": run.id, "turn": turn}
 
     # ------------------------------------------------------------- costs
@@ -1213,4 +1246,5 @@ def create_app(
             server.db, group_by, repo=found, feature=feat, run_id=run, since=from_, until=to
         )
 
+    compat.add_legacy_routes(app)  # /clarity* and /brainstorm*, deprecated
     return app

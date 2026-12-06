@@ -281,7 +281,7 @@ QUESTION_KINDS = ("setup", "gap", "conflict", "review", "approval")
 
 
 class QuestionsStep(BaseStep):
-    """Ask the pending questions in a questions file (``.clarity/questions.yml`` format).
+    """Ask the pending questions in a questions file (``.consolidation/questions.yml`` format).
 
     On a terminal they're asked and answered; otherwise the run pauses while a question
     of a holding kind is pending (by default every kind but ``approval``).
@@ -301,7 +301,7 @@ class QuestionsStep(BaseStep):
         return set(self.holding_kinds)
 
 
-CLARITY_ACTIONS = (
+CONSOLIDATION_ACTIONS = (
     "record-verdict",
     "publish-memory",
     "check-questions",
@@ -312,10 +312,10 @@ CLARITY_ACTIONS = (
 )
 
 
-class ClarityStep(BaseStep):
-    """compose's own clarity bookkeeping; allowed only in built-in workflows."""
+class ConsolidationStep(BaseStep):
+    """compose's own consolidation bookkeeping; allowed only in built-in workflows."""
 
-    type: Literal["clarity"] = "clarity"
+    type: Literal["consolidation"] = "consolidation"
     action: Literal[
         "record-verdict",
         "publish-memory",
@@ -328,9 +328,9 @@ class ClarityStep(BaseStep):
     from_step: str | None = None
 
     @model_validator(mode="after")
-    def _needs_from_step(self) -> ClarityStep:
+    def _needs_from_step(self) -> ConsolidationStep:
         if self.action == "record-verdict" and not self.from_step:
-            raise ValueError("a record-verdict clarity step needs 'from_step'")
+            raise ValueError("a record-verdict consolidation step needs 'from_step'")
         return self
 
 
@@ -430,7 +430,7 @@ Step = Annotated[
         | ShellStep
         | GateStep
         | QuestionsStep
-        | ClarityStep
+        | ConsolidationStep
         | IfStep
         | SwitchStep
         | WhileStep
@@ -551,7 +551,7 @@ class WorkflowMeta(EngineSettings):
     limits: Limits = Field(default_factory=Limits)
     tracking: bool = True
     verification_check: str | None = None
-    # feature: each run works on a feature branch; repo: on the repo's clarity branch
+    # feature: each run works on a feature branch; repo: on the repo's consolidation branch
     scope: Literal["feature", "repo"] = "feature"
 
 
@@ -624,7 +624,7 @@ class Workflow(_Model):
                 for target in step.wait_for:
                     if target not in ids:
                         errors.append(f"{where}.wait_for: unknown step {target!r}")
-            if isinstance(step, ClarityStep) and step.from_step and step.from_step not in ids:
+            if isinstance(step, ConsolidationStep) and step.from_step and step.from_step not in ids:
                 errors.append(f"{where}.from_step: unknown step {step.from_step!r}")
             if isinstance(step, WorkflowCallStep) and step.workflow == self.workflow.id:
                 errors.append(f"{where}.workflow: a workflow cannot call itself")

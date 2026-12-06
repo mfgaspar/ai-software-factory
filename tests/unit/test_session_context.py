@@ -1,4 +1,4 @@
-"""The chapter context a Brainstorm run starts from."""
+"""The chapter context a Brainstorming run starts from."""
 
 from __future__ import annotations
 
@@ -38,7 +38,7 @@ def publish(repo: Repo) -> None:
 
 
 def write_summary(repo: Repo) -> None:
-    design = Path(repo.path) / ".clarity" / "design-summary.md"
+    design = Path(repo.path) / ".consolidation" / "design-summary.md"
     design.parent.mkdir(exist_ok=True)
     design.write_text(
         "---\nstatus: approved\nrevision: 1\napproved_by: Ana\napproved_at: x\n---\n"
@@ -62,7 +62,7 @@ def test_chapter_context_existing_project_lists_published_docs(
     db: Database, home: Home, repo: Repo, session: FoundationSession
 ) -> None:
     publish(repo)
-    design = Path(repo.path) / ".clarity" / "design-summary.md"
+    design = Path(repo.path) / ".consolidation" / "design-summary.md"
     design.parent.mkdir()
     design.write_text(
         "---\nstatus: approved\nrevision: 1\napproved_by: Ana\n"

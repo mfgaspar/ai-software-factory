@@ -109,19 +109,19 @@ async def test_failure_stops_run(env: Env) -> None:
     assert env.exec_of(run, "never") == []
 
 
-async def test_brainstorm_continuation_copies_only_saved_conversation_state(env: Env) -> None:
+async def test_brainstorming_continuation_copies_only_saved_conversation_state(env: Env) -> None:
     runner = env.runner()
     source = runner.create_run(
         env.repo,
-        "brainstorm",
+        "brainstorming",
         {
             "sources": "docs/idea.md",
             "opening": "A word counter",
             "reasoning": "",
         },
     )
-    # a run started before Fidelity Review began from the handoff card still carries these
-    source.inputs = {**source.inputs, "then_clarity": True, "clarity_mode": "auto"}
+    # a run started before Fidelity Consolidation began from the handoff card still carries these
+    source.inputs = {**source.inputs, "then_consolidation": True, "consolidation_mode": "auto"}
     store.update(env.db, source)
     source_state = env.files(source).read_state()
     source_state.conversations["talk"] = {
@@ -129,7 +129,7 @@ async def test_brainstorm_continuation_copies_only_saved_conversation_state(env:
         "turn": 4,
         "reply": "Consider storage.",
         "fixes": 1,
-        "file": ".clarity/design-summary.md",
+        "file": ".consolidation/design-summary.md",
     }
     source_state.completed["unrelated"] = {
         "exec_id": "exec_old",
@@ -141,33 +141,35 @@ async def test_brainstorm_continuation_copies_only_saved_conversation_state(env:
     source.status = RunStatus.ABORTED
     store.update(env.db, source)
 
-    continuation, warnings = runner.create_brainstorm_continuation(env.repo, source)
+    continuation, warnings = runner.create_brainstorming_continuation(env.repo, source)
 
     assert continuation.restored_from_run_id == source.id
     assert continuation.inputs == {
-        k: v for k, v in source.inputs.items() if k not in ("then_clarity", "clarity_mode")
+        k: v
+        for k, v in source.inputs.items()
+        if k not in ("then_consolidation", "consolidation_mode")
     }
-    assert "then_clarity" not in continuation.inputs
+    assert "then_consolidation" not in continuation.inputs
     assert warnings == []
     continuation_state = env.files(continuation).read_state()
     assert {
         **continuation_state.conversations["talk"],
-        "file": ".clarity/design-summary.md",
+        "file": ".consolidation/design-summary.md",
     } == source_state.conversations["talk"]
     assert continuation_state.completed == {}
 
 
-async def test_brainstorm_transcript_and_history_share_cycle_safe_repo_lineage(env: Env) -> None:
+async def test_brainstorming_transcript_and_history_share_cycle_safe_repo_lineage(env: Env) -> None:
     runner = env.runner()
     inputs = {
         "sources": "",
         "opening": "A word counter",
         "reasoning": "",
     }
-    ancestor = runner.create_run(env.repo, "brainstorm", inputs)
+    ancestor = runner.create_run(env.repo, "brainstorming", inputs)
     ancestor.status = RunStatus.ABORTED
     store.update(env.db, ancestor)
-    selected = runner.create_run(env.repo, "brainstorm", inputs)
+    selected = runner.create_run(env.repo, "brainstorming", inputs)
     ancestor.restored_from_run_id = selected.id
     selected.restored_from_run_id = ancestor.id
     store.update(env.db, ancestor)
@@ -179,7 +181,7 @@ async def test_brainstorm_transcript_and_history_share_cycle_safe_repo_lineage(e
     assert [run.id for run in lineage] == [ancestor.id, selected.id]
     messages = views.conversation_lineage(env.db, env.home, selected)
     assert [message["text"] for message in messages] == ["Earlier context", "Latest context"]
-    assert runner._brainstorm_transcript(selected.id) == (
+    assert runner._brainstorming_transcript(selected.id) == (
         "Person: Earlier context\nAssistant: Latest context"
     )
 
@@ -188,7 +190,7 @@ async def test_brainstorm_transcript_and_history_share_cycle_safe_repo_lineage(e
     foreign = Run(
         id="run_foreign",
         repo_id=foreign_repo.id,
-        workflow_id="brainstorm",
+        workflow_id="brainstorming",
         workflow_version="1",
         status=RunStatus.ABORTED,
     )
@@ -198,7 +200,7 @@ async def test_brainstorm_transcript_and_history_share_cycle_safe_repo_lineage(e
 
     lineage = views.conversation_lineage_runs(env.db, selected)
     assert [run.id for run in lineage] == [ancestor.id, selected.id]
-    assert runner._brainstorm_transcript(selected.id) == (
+    assert runner._brainstorming_transcript(selected.id) == (
         "Person: Earlier context\nAssistant: Latest context"
     )
 

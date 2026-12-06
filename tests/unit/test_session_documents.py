@@ -1,5 +1,5 @@
-"""Fidelity Review in the thread: which documents it is writing (updating, then changed or
-added), the closing card, Retry of a failed run, and notes reaching the next clarity turn."""
+"""Fidelity Consolidation in the thread: which documents it is writing (updating, then changed or
+added), the closing card, Retry of a failed run, and notes reaching the next consolidation turn."""
 
 # ruff: noqa: F811  (fixtures imported from the session message tests)
 
@@ -22,7 +22,7 @@ from compose.engines.fake import FakeEngine, Script, edit
 from compose.session import store as sessions
 from compose.session.mapper import SessionSink
 from compose.session.state import compute_state
-from tests.unit.clarity_helpers import skills
+from tests.unit.consolidation_helpers import skills
 from tests.unit.oidc_helpers import FakeIssuer
 from tests.unit.test_api_access import as_, ok
 from tests.unit.test_api_session_messages import (  # noqa: F401  (fixtures)
@@ -40,12 +40,12 @@ from tests.unit.test_api_session_messages import (  # noqa: F401  (fixtures)
 )
 from tests.unit.test_api_session_questions import answer, card_for
 
-PRD = ".clarity/product/prd.md"
-PROBLEM = ".clarity/goal/problem.md"
+PRD = ".consolidation/product/prd.md"
+PROBLEM = ".consolidation/goal/problem.md"
 
 
 class Scripts:
-    """The fake clarity skills; ``drafted`` are the questions the draft raises, ``extra`` the
+    """The fake consolidation skills; ``drafted`` are the questions the draft raises, ``extra`` the
     documents it also writes, and ``fail_left`` the draft turns that fail first."""
 
     def __init__(self) -> None:
@@ -55,11 +55,11 @@ class Scripts:
 
     def __call__(self, task: EngineTask, cwd: Path, options: EngineOptions) -> Script:
         args = task.args or ""
-        if task.text == "clarity" and args.endswith("draft") and self.fail_left:
+        if task.text == "consolidation" and args.endswith("draft") and self.fail_left:
             self.fail_left -= 1
             return Script(fail="the engine broke")
         script = skills(drafted=self.drafted)(task, cwd, options)
-        if task.text == "clarity" and args.endswith("draft"):
+        if task.text == "consolidation" and args.endswith("draft"):
             for path, text in self.extra.items():
                 script.actions += edit(path, text)
         return script
@@ -76,14 +76,16 @@ def fake(scripts: Scripts) -> FakeEngine:
 
 
 def fidelity(client: TestClient, who: dict[str, str], *statuses: str, **body: Any) -> str:
-    run_id = str(ok(client.post("/repos/app/clarity", json=body, headers=who), 202)["run_id"])
+    run_id = str(ok(client.post("/repos/app/consolidation", json=body, headers=who), 202)["run_id"])
     wait(client, who, run_id, *statuses)
     return run_id
 
 
 def chapter_documents(client: TestClient, who: dict[str, str]) -> list[dict[str, str]]:
     chapters = items(client, who, "chapter_started")
-    fidelity_chapter = [c for c in chapters if c["payload"]["phase"] == "fidelity_review"][-1]
+    fidelity_chapter = [c for c in chapters if c["payload"]["phase"] == "fidelity_consolidation"][
+        -1
+    ]
     return list(fidelity_chapter["payload"].get("documents") or [])
 
 
@@ -129,11 +131,13 @@ def test_existing_project_changed_documents_marked_changed(
     assert by_path(state["documents"]) == {PRD: "changed", PROBLEM: "added"}
 
 
-def _clarity_run(db: Database, root: Path) -> Run:
+def _consolidation_run(db: Database, root: Path) -> Run:
     repo = store.insert(db, Repo(id=new_id("repo"), name="demo", path=str(root)))
     return store.insert(
         db,
-        Run(id=new_id("run"), repo_id=repo.id, workflow_id="clarity", workflow_version="1.0.0"),
+        Run(
+            id=new_id("run"), repo_id=repo.id, workflow_id="consolidation", workflow_version="1.0.0"
+        ),
     )
 
 
@@ -141,7 +145,7 @@ def test_documents_updating_while_written(db: Database, home: Home, tmp_path: Pa
     root = tmp_path / "checkout"
     (root / ".compose/memory/product").mkdir(parents=True)
     (root / ".compose/memory/product/prd.md").write_text("# PRD\n")
-    run = _clarity_run(db, root)
+    run = _consolidation_run(db, root)
     sink = SessionSink(db, home)
     worktree = tmp_path / "worktree"
 
@@ -153,9 +157,9 @@ def test_documents_updating_while_written(db: Database, home: Home, tmp_path: Pa
     sink({"type": "step_started", "run_id": run.id, "exec_id": "ex1", "step_id": "draft"})
     write(str(worktree / PRD))  # an engine writes absolute paths
     write(PROBLEM, tool="Edit")
-    write(".clarity/questions.yml")  # not a document
-    write(".clarity/design-summary.md")  # compose's own
-    write("src/app.py")  # not a clarity document
+    write(".consolidation/questions.yml")  # not a document
+    write(".consolidation/design-summary.md")  # compose's own
+    write("src/app.py")  # not a consolidation document
     repo = store.select(db, Repo)[0]
     active = sessions.active_session(db, repo, create=False)
     assert active is not None
@@ -198,7 +202,7 @@ def test_closing_card_after_a_failing_verdict_says_fix(
     assert closing[0]["payload"]["next_step"] == "fix"
 
 
-def test_failed_clarity_posts_retry_and_retry_resumes_same_run(
+def test_failed_consolidation_posts_retry_and_retry_resumes_same_run(
     client: TestClient, scripts: Scripts, admin: dict[str, str], ana: dict[str, str]
 ) -> None:
     scripts.fail_left = 1
@@ -212,7 +216,7 @@ def test_failed_clarity_posts_retry_and_retry_resumes_same_run(
     retried = ok(client.post(f"/repos/app/session/retry/{run_id}", headers=ana), 202)
     assert retried["id"] == run_id
     wait(client, ana, run_id, "completed")
-    assert [r.id for r in runs(client, "clarity")] == [run_id]  # the same run, rerun
+    assert [r.id for r in runs(client, "consolidation")] == [run_id]  # the same run, rerun
     assert until(lambda: items(client, ana, "closing"))[0]["run_id"] == run_id
     # a run that is no longer failed cannot be retried; an unknown one is not found
     again = client.post(f"/repos/app/session/retry/{run_id}", headers=ana)
@@ -230,7 +234,7 @@ def test_retry_needs_a_member(
 # ------------------------------------------------------------------ notes
 
 
-def test_note_while_paused_reaches_next_clarity_prompt(
+def test_note_while_paused_reaches_next_consolidation_prompt(
     client: TestClient, fake: FakeEngine, admin: dict[str, str], ana: dict[str, str]
 ) -> None:
     run_id = fidelity(client, admin, "paused")

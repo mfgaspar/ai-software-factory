@@ -27,7 +27,7 @@ class QuestionBlock(BaseModel):
 
 
 class HandoffBlock(BaseModel):
-    """The agent asks to hand the foundation over to Fidelity Review."""
+    """The agent asks to hand the foundation over to Fidelity Consolidation."""
 
 
 def parse_reply(text: str) -> tuple[str, QuestionBlock | HandoffBlock | None, list[str]]:

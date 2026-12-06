@@ -8,6 +8,7 @@ from typing import Any, ClassVar
 
 from pydantic import Field
 
+from compose.consolidation import compat
 from compose.core.db import utcnow
 from compose.core.models import Record
 
@@ -29,8 +30,14 @@ class ItemKind(StrEnum):
 
 
 class Phase(StrEnum):
-    BRAINSTORM = "brainstorm"
-    FIDELITY_REVIEW = "fidelity_review"
+    BRAINSTORMING = "brainstorming"
+    FIDELITY_CONSOLIDATION = "fidelity_consolidation"
+
+    @classmethod
+    def _missing_(cls, value: object) -> Phase | None:
+        """A phase stored under its legacy name (``brainstorm``, ``fidelity_review``)."""
+        current = compat.PHASES.get(value) if isinstance(value, str) else None
+        return cls(current) if current else None
 
 
 class FoundationSession(Record):

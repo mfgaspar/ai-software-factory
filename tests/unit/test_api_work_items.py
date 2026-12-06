@@ -220,7 +220,8 @@ def test_archive_pending_preserves_status_and_blocks_work_until_unarchived(
     assert client.post(f"{BASE}/CB-1/unarchive", headers=admin).status_code == 409
     actions = audit.query(db_of(client), repo_ids=None, work_item_id="CB-1")
     assert [r.action for r in actions][:2] == [
-        "work_item_unarchive", "work_item_archive",
+        "work_item_unarchive",
+        "work_item_archive",
     ]
 
 
@@ -539,14 +540,14 @@ def test_create_and_edit_with_a_workflow(
     created = audit.query(db_of(client), repo_ids=None, action="work_item_create")
     assert created[0].detail["workflow"] == "custom"
 
-    for refused in ("nope", "clarity", "automated-retry"):
+    for refused in ("nope", "consolidation", "automated-retry"):
         response = client.post(BASE, json={**NEW, "workflow": refused}, headers=admin)
         assert response.status_code == 422, (refused, response.text)
     pending = ok(client.post(BASE, json=NEW, headers=admin), 201)
     assert pending["workflow"] == "automated"
     key = pending["key"]
     assert (
-        client.patch(f"{BASE}/{key}", json={"workflow": "brainstorm"}, headers=admin).status_code
+        client.patch(f"{BASE}/{key}", json={"workflow": "brainstorming"}, headers=admin).status_code
         == 422
     )
     edited = ok(client.patch(f"{BASE}/{key}", json={"workflow": "quick"}, headers=admin))
@@ -571,7 +572,7 @@ def test_server_workflows_need_no_project(
     listed = {w["id"]: w for w in ok(client.get("/workflows", headers=admin))}
     assert listed["automated"]["source"] == "builtin"  # not the repo's own shadowing one
     assert {w["source"] for w in listed.values()} <= {"builtin", "user"}
-    assert listed["bugfix"]["work_item"] and not listed["clarity"]["work_item"]
+    assert listed["bugfix"]["work_item"] and not listed["consolidation"]["work_item"]
     bugfix = ok(client.get("/workflows/bugfix", headers=admin))
     assert bugfix["source"] == "builtin" and bugfix["definition"]["stages"]
     assert client.get("/workflows/nope", headers=admin).status_code == 404
@@ -582,7 +583,9 @@ def test_project_workflow_per_type_is_the_new_items_default(
 ) -> None:
     shown = ok(client.get("/repos/app/settings", headers=admin))
     assert (shown["feature_workflow"], shown["bug_workflow"]) == ("automated", "bugfix")
-    bad = client.put("/repos/app/settings", json={"feature_workflow": "clarity"}, headers=admin)
+    bad = client.put(
+        "/repos/app/settings", json={"feature_workflow": "consolidation"}, headers=admin
+    )
     assert bad.status_code == 422 and "feature_workflow" in bad.json()["detail"]
     ok(client.put("/repos/app/settings", json={"feature_workflow": "quick"}, headers=admin))
     made = ok(client.post(BASE, json=NEW, headers=admin), 201)
@@ -652,7 +655,10 @@ def test_documents_list_upload_and_content(
     ]
     saved = ok(client.post("/repos/app/documents", files=upload, headers=admin), 201)
     paths = [d["path"] for d in saved["documents"]]
-    assert paths == [".clarity/attachments/brief-notes.md", ".clarity/attachments/brief-notes-2.md"]
+    assert paths == [
+        ".consolidation/attachments/brief-notes.md",
+        ".consolidation/attachments/brief-notes-2.md",
+    ]
     (row,) = audit.query(db_of(client), repo_ids=None, action="document_upload")
     assert row.detail == {"paths": paths}
 

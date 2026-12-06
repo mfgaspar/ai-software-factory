@@ -6,7 +6,6 @@ from pathlib import Path
 
 import typer
 
-from compose.clarity import service
 from compose.cli.common import handle_errors, open_store
 from compose.cli.runs import (
     INPUT_HELP,
@@ -17,6 +16,7 @@ from compose.cli.runs import (
     follow,
     parse_inputs,
 )
+from compose.consolidation import service
 from compose.repos import registry
 from compose.workflows import loader
 
@@ -48,7 +48,7 @@ def build(
     as_json: bool = typer.Option(False, "--json", help=JSON_HELP),
 ) -> None:
     """Build a feature: the default workflow with DESCRIPTION as its spec (pre-run check
-    first: a repo that started clarity needs a current PASS)."""
+    first: a repo that started consolidation needs a current PASS)."""
     values = parse_inputs(inputs)
     ask = _is_interactive(interactive, as_json) and not detach
     progress = None if as_json or detach else Progress(verbose)

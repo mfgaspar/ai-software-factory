@@ -12,7 +12,7 @@ import unicodedata
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
-from compose.clarity import summary as clarity
+from compose.consolidation import summary as consolidation
 from compose.core import store
 from compose.core.db import Database
 from compose.core.ids import new_id
@@ -121,7 +121,7 @@ class FeaturePaths:
             k: str(v) if isinstance(v, Path) else v for k, v in asdict(self).items()
         }
         # The application-level rules every feature follows, when the repo has them.
-        data["clarity"] = clarity.summary(self.repo_root)
+        data["consolidation"] = consolidation.summary(self.repo_root)
         return data
 
 

@@ -91,9 +91,7 @@ def _normalize_item(hook: BacklogHook, raw: Any, index: int) -> dict[str, str]:
 
     item_type = mapped["type"].lower()
     if item_type not in {"feature", "bug"}:
-        raise BacklogHookError(
-            f"Web hook {hook.id!r} item {index} type must be 'feature' or 'bug'"
-        )
+        raise BacklogHookError(f"Web hook {hook.id!r} item {index} type must be 'feature' or 'bug'")
     mapped["type"] = item_type
     mapped.setdefault("engine", "auto")
     if mapped["engine"] not in {"auto", "claude", "copilot"}:

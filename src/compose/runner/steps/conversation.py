@@ -36,7 +36,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from compose.clarity import design
+from compose.consolidation import design
 from compose.core.models import StepExec
 from compose.engines.base import EngineTask
 from compose.runner.context import Scope
@@ -51,7 +51,7 @@ if TYPE_CHECKING:
     from compose.runner.runner import RunContext
 
 CHECK_STEP = "check"
-REVIEW_STEP = "review"  # the brainstorm workflow's reviewer, run on a handoff request
+REVIEW_STEP = "review"  # the brainstorming workflow's reviewer, run on a handoff request
 READY = "REVIEW: READY"
 FIX_PROMPT = "Fix only the format of the design summary; change no item's meaning:\n- "
 HANDOFF_CHOICES = ("start", "keep_talking")
@@ -196,7 +196,7 @@ def _recap(rc: RunContext, path: Path) -> tuple[str, int]:
 
 
 def has_review(steps: list[Any]) -> bool:
-    """Whether a workflow's steps hold the reviewer (a brainstorm created before it had none)."""
+    """Whether a workflow's steps hold the reviewer (a brainstorming created before it had none)."""
     for step in steps:
         if step.id == REVIEW_STEP:
             return True
@@ -306,7 +306,7 @@ async def execute(rc: RunContext, step: ConversationStep, row: StepExec, scope: 
             # the failed run holds the foundation lock: interactive mode needs it gone
             return Outcome.failed(
                 f"{settings.engine} can't continue a session; abort it with"
-                f" compose abort {rc.shared.root_run_id}, then use compose brainstorm"
+                f" compose abort {rc.shared.root_run_id}, then use compose brainstorming"
                 " --mode interactive"
             )
         path = design.prepare(rc.worktree)
@@ -358,7 +358,7 @@ async def execute(rc: RunContext, step: ConversationStep, row: StepExec, scope: 
             transcript = conv.get("restore_transcript")
             if transcript:
                 text = (
-                    "Continue this brainstorm using the saved conversation transcript as "
+                    "Continue this brainstorming using the saved conversation transcript as "
                     f"context:\n{transcript}\n\nNew message from {by}:\n{text}"
                 )
         rc.save_state()

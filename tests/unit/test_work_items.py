@@ -60,7 +60,7 @@ inputs:
   spec: {type: string, required: true}
 steps:
   - {id: draft, prompt: draft}
-  - {id: ask, type: questions, file: .clarity/questions.yml}
+  - {id: ask, type: questions, file: .consolidation/questions.yml}
 """
 
 SLOW = """
@@ -194,10 +194,13 @@ def test_status_pending_before_start(env: Env) -> None:
 
 def test_status_needs_attention_after_refused_auto_start(env: Env) -> None:
     item = _item(env, start_mode="auto")
-    item.start_error = "The clarity foundation doesn't pass"
+    item.start_error = "The consolidation foundation doesn't pass"
     store.update(env.db, item)
     got = _status(env, item)
-    assert (got.status, got.reason) == ("needs_attention", "The clarity foundation doesn't pass")
+    assert (got.status, got.reason) == (
+        "needs_attention",
+        "The consolidation foundation doesn't pass",
+    )
 
 
 async def test_status_started_while_running(env: Env, server: Server) -> None:
@@ -219,7 +222,7 @@ async def test_status_needs_attention_at_gate(env: Env, server: Server) -> None:
 
 async def test_status_needs_attention_at_question(env: Env, server: Server) -> None:
     _install(env, ASKS)
-    env.fake.scripts = {"draft": Script(edit(".clarity/questions.yml", _questions(GAP)))}
+    env.fake.scripts = {"draft": Script(edit(".consolidation/questions.yml", _questions(GAP)))}
     item = await _started(server, env)
     got = _status(env, item)
     assert got.status == "needs_attention", got.run and got.run.error
@@ -638,12 +641,12 @@ def test_workflow_must_be_a_work_item_workflow(env: Env) -> None:
     _install(env, CUSTOM, "custom")
     assert _item(env, workflow="custom").workflow == "custom"
     assert _item(env, workflow="quick").workflow == "quick"  # a built-in
-    for refused in ("nope", "clarity", "brainstorm", "automated-retry", "../x", ""):
+    for refused in ("nope", "consolidation", "brainstorming", "automated-retry", "../x", ""):
         with pytest.raises(ValueError):
             _item(env, workflow=refused)
     item = _item(env)
     with pytest.raises(ValueError, match="isn't a workflow a work item can run"):
-        service.edit(env.db, item, workflow="clarity-validate")
+        service.edit(env.db, item, workflow="consolidation-validate")
     assert service.edit(env.db, item, workflow="custom").workflow == "custom"
     assert _fresh(env, item).workflow == "custom"
 

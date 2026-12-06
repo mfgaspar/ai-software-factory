@@ -8,8 +8,8 @@ from pathlib import Path
 import pytest
 from typer.testing import Result
 
-from compose.clarity import constitution, fingerprint, preflight, verdict
 from compose.cli import runs
+from compose.consolidation import constitution, fingerprint, preflight, verdict
 from compose.core.db import open_database
 from compose.core.home import ensure_home
 from compose.core.models import RunStatus
@@ -28,7 +28,7 @@ steps:
 """
 
 
-def _commit(root: Path, files: dict[str, str], message: str = "clarity") -> None:
+def _commit(root: Path, files: dict[str, str], message: str = "consolidation") -> None:
     for rel, text in files.items():
         (root / rel).parent.mkdir(parents=True, exist_ok=True)
         (root / rel).write_text(text)
@@ -37,7 +37,7 @@ def _commit(root: Path, files: dict[str, str], message: str = "clarity") -> None
 
 
 def _record(root: Path, result: str = "PASS", *, fp: str | None = None) -> str:
-    """Commit verdict.yml for the committed ``.clarity/`` (or ``fp``); return its fingerprint."""
+    """Commit verdict.yml of the committed ``.consolidation/`` (or ``fp``); its fingerprint."""
     fp = fp or fingerprint.of_ref(root, "HEAD")
     found = verdict.Verdict("PASS", 0) if result == "PASS" else verdict.Verdict("FAIL", 2)
     verdict.write(root, found, fp, "run-x")
@@ -47,8 +47,8 @@ def _record(root: Path, result: str = "PASS", *, fp: str | None = None) -> str:
 
 
 def _foundation(root: Path, *, result: str = "PASS", stale_constitution: bool = False) -> None:
-    """A clarity foundation committed on the current branch, validated and stamped."""
-    _commit(root, {".clarity/product/prd.md": "# PRD\n"})
+    """A consolidation foundation committed on the current branch, validated and stamped."""
+    _commit(root, {".consolidation/product/prd.md": "# PRD\n"})
     fp = fingerprint.of_ref(root, "HEAD")
     stamp = "stale" if stale_constitution else fp
     _commit(root, {constitution.CONSTITUTION_FILE: f"{constitution.marker(stamp)}\n# C\n"})
@@ -73,48 +73,48 @@ def test_not_started_warns_and_starts(env: Env) -> None:
     run = runner.create_run(env.repo, env.workflow(FEATURE_WF), {"spec": "a thing"})
     assert run.status is RunStatus.CREATED
     assert runner.last_warnings == [preflight.NOT_STARTED]
-    assert "No clarity foundation" in preflight.NOT_STARTED
+    assert "No consolidation foundation" in preflight.NOT_STARTED
     created = env.files(run).read_events()[0]
     assert created["type"] == "run_created" and created["warnings"] == [preflight.NOT_STARTED]
 
 
-def test_started_on_the_clarity_branch_only_refuses(env: Env) -> None:
-    git.create_branch(env.repo_path, "clarity", "main")
+def test_started_on_the_consolidation_branch_only_refuses(env: Env) -> None:
+    git.create_branch(env.repo_path, "consolidation", "main")
     error = _refused(env)
-    assert _fixes(error) == ["compose clarity"]
-    assert "in progress on branch `clarity`" in str(error)
+    assert _fixes(error) == ["compose consolidation"]
+    assert "in progress on branch `consolidation`" in str(error)
 
 
-def test_unmerged_pass_on_the_clarity_branch_suggests_merge(env: Env) -> None:
+def test_unmerged_pass_on_the_consolidation_branch_suggests_merge(env: Env) -> None:
     root = env.repo_path
-    git.git(root, "switch", "-q", "-c", "clarity")
+    git.git(root, "switch", "-q", "-c", "consolidation")
     _foundation(root)
     git.git(root, "switch", "-q", "main")
     error = _refused(env)
-    assert _fixes(error) == ["compose clarity merge"]
+    assert _fixes(error) == ["compose consolidation merge"]
 
 
 def test_missing_verdict_refuses(env: Env) -> None:
     root = env.repo_path
-    _commit(root, {".clarity/product/prd.md": "# PRD\n"})
+    _commit(root, {".consolidation/product/prd.md": "# PRD\n"})
     fp = fingerprint.of_ref(root, "HEAD")
     _commit(root, {constitution.CONSTITUTION_FILE: f"{constitution.marker(fp)}\n# C\n"})
     error = _refused(env)
-    assert _fixes(error) == ["compose clarity validate"]
+    assert _fixes(error) == ["compose consolidation validate"]
     assert "doesn't pass" in str(error)
 
 
 def test_fail_verdict_refuses(env: Env) -> None:
     _foundation(env.repo_path, result="FAIL")
     error = _refused(env)
-    assert _fixes(error) == ["compose clarity validate"]
+    assert _fixes(error) == ["compose consolidation validate"]
     assert "doesn't pass" in error.problems[0].message
 
 
 def test_verdict_for_other_content_refuses(env: Env) -> None:
     root = env.repo_path
     _foundation(root)
-    _commit(root, {".clarity/product/prd.md": "# PRD, edited since\n"})
+    _commit(root, {".consolidation/product/prd.md": "# PRD, edited since\n"})
     error = _refused(env)
     messages = [p.message for p in error.problems]
     assert any("changed since it was validated" in m for m in messages)
@@ -124,8 +124,10 @@ def test_verdict_for_other_content_refuses(env: Env) -> None:
 def test_stale_constitution_refuses(env: Env) -> None:
     _foundation(env.repo_path, stale_constitution=True)
     error = _refused(env)
-    assert [p.message for p in error.problems] == ["The constitution is out of date with clarity."]
-    assert _fixes(error) == ["compose clarity validate"]
+    assert [p.message for p in error.problems] == [
+        "The constitution is out of date with consolidation."
+    ]
+    assert _fixes(error) == ["compose consolidation validate"]
 
 
 def test_all_current_and_pass_starts_without_warnings(env: Env) -> None:
@@ -139,7 +141,7 @@ def test_all_current_and_pass_starts_without_warnings(env: Env) -> None:
 
 def test_behind_upstream_says_pull_first(env: Env) -> None:
     root = env.repo_path
-    git.git(root, "switch", "-q", "-c", "clarity")
+    git.git(root, "switch", "-q", "-c", "consolidation")
     git.git(root, "switch", "-q", "main")
     _commit(root, {"later.txt": "x\n"}, "on the remote")
     git.git(root, "remote", "add", "origin", "https://example.invalid/repo.git")
@@ -151,22 +153,22 @@ def test_behind_upstream_says_pull_first(env: Env) -> None:
 
 
 def test_no_upstream_no_hint(env: Env) -> None:
-    git.create_branch(env.repo_path, "clarity", "main")
+    git.create_branch(env.repo_path, "consolidation", "main")
     assert "pull first" not in str(_refused(env))
 
 
 def test_repo_scoped_runs_skip_the_check(env: Env) -> None:
-    git.create_branch(env.repo_path, "clarity", "main")
+    git.create_branch(env.repo_path, "consolidation", "main")
     body = "workflow: {id: r, name: R, scope: repo}\nsteps:\n  - {id: a, run: echo}\n"
     run = env.runner().create_run(env.repo, env.workflow(body, name="r"))
     assert run.feature_id is None
 
 
-def test_custom_clarity_branch_counts_as_started(env: Env) -> None:
+def test_custom_consolidation_branch_counts_as_started(env: Env) -> None:
     git.create_branch(env.repo_path, "foundation", "main")
     assert preflight.check(env.repo).warnings == [preflight.NOT_STARTED]
-    found = preflight.check(env.repo, clarity_branch="foundation")
-    assert [p.fix for p in found.problems] == ["compose clarity"]
+    found = preflight.check(env.repo, consolidation_branch="foundation")
+    assert [p.fix for p in found.problems] == ["compose consolidation"]
 
 
 # ---------------------------------------------------------------------- CLI
@@ -181,11 +183,11 @@ def test_compose_run_refuses_with_the_fix(
     assert cli("repo", "add", str(git_repo)).exit_code == 0
     monkeypatch.chdir(git_repo)
     (git_repo / "wf.yml").write_text(FEATURE_WF)
-    git.create_branch(git_repo, "clarity", "main")
+    git.create_branch(git_repo, "consolidation", "main")
 
     result = cli("run", str(git_repo / "wf.yml"), "-i", "spec=a thing", "--no-interactive")
     assert result.exit_code == 1
-    assert "hasn't passed yet" in result.output and "Fix: compose clarity" in result.output
+    assert "hasn't passed yet" in result.output and "Fix: compose consolidation" in result.output
     home = ensure_home()
     db = open_database(home)
     try:
@@ -205,7 +207,7 @@ def test_compose_run_warns_when_not_started(
     (git_repo / "wf.yml").write_text(FEATURE_WF)
     result = cli("run", str(git_repo / "wf.yml"), "-i", "spec=a thing", "--no-interactive")
     assert result.exit_code == 0, result.output
-    assert "warning: No clarity foundation" in result.output
+    assert "warning: No consolidation foundation" in result.output
 
 
 def test_legacy_constitution_refuses_until_memory_is_published(env: Env) -> None:
@@ -216,5 +218,7 @@ def test_legacy_constitution_refuses_until_memory_is_published(env: Env) -> None
     legacy = f"<!-- generated-from-clarity: {fp} -->\n# Constitution\n"
     _commit(root, {constitution.CONSTITUTION_FILE: legacy})
     error = _refused(env)
-    assert [p.message for p in error.problems] == ["The constitution is out of date with clarity."]
-    assert _fixes(error) == ["compose clarity validate"]
+    assert [p.message for p in error.problems] == [
+        "The constitution is out of date with consolidation."
+    ]
+    assert _fixes(error) == ["compose consolidation validate"]

@@ -16,7 +16,7 @@ DOCS = [
     "docs/cli.md",
     "docs/api.md",
     "docs/custom-workflows.md",
-    "docs/clarity.md",
+    "docs/consolidation.md",
     "docs/app.md",
     "app/README.md",
 ]

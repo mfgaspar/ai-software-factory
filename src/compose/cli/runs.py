@@ -31,8 +31,8 @@ from rich.text import Text
 from rich.tree import Tree
 
 from compose import notify
-from compose.clarity.questions import Question
 from compose.cli.common import console, err_console, handle_errors, open_store, print_json
+from compose.consolidation.questions import Question
 from compose.core import procs, store
 from compose.core.config import load_config
 from compose.core.db import Database
@@ -316,7 +316,7 @@ def _action_note(note: str) -> Text:
     if match is None or note.startswith("»"):
         return Text(note, style="dim italic")
     action = Text(match.group(0), style="bold")
-    return Text.assemble(action, (note[match.end():], "dim italic"))
+    return Text.assemble(action, (note[match.end() :], "dim italic"))
 
 
 class _StatusLine:
@@ -583,7 +583,7 @@ class Progress:
                 f"[yellow]⏸[/yellow] Waiting for your decision at {event.get('step_id')}:"
                 f" {escape(str(event.get('message')))} [dim]({options})[/dim]"
             )
-        elif kind in ("feature_commit_failed", "clarity_commit_failed"):
+        elif kind in ("feature_commit_failed", "consolidation_commit_failed"):
             self.pause()
             self._print(
                 f"[yellow]warning:[/yellow] could not commit the work:"
@@ -608,7 +608,7 @@ def _make_runner(
 ) -> Runner:
     recover_stale_runs(db, home)
     config = load_config(home)
-    sink = SessionSink(db, home, config.clarity.branch)
+    sink = SessionSink(db, home, config.consolidation.branch)
 
     def on_event(event: dict[str, Any]) -> None:
         sink(event)  # never raises
@@ -808,7 +808,7 @@ def _print_outcome(detail: dict[str, Any]) -> None:
     elif detail.get("waiting") and detail["waiting"].get("kind") == "message":
         console.print(
             f"Waiting for your message (turn {detail['waiting'].get('turn')}):"
-            ' compose brainstorm say "…"',
+            ' compose brainstorming say "…"',
             highlight=False,
             soft_wrap=True,
         )
@@ -845,10 +845,17 @@ def _print_verification_actions(detail: dict[str, Any], report: dict[str, Any]) 
     console.print(Text(f"Recommended action: {report['next_action']}"), soft_wrap=True)
     retry = None
     if detail.get("repo") and detail.get("feature"):
-        retry = shlex.join([
-            "compose", "run", "automated-retry", "--repo", detail["repo"],
-            "--feature", detail["feature"],
-        ])
+        retry = shlex.join(
+            [
+                "compose",
+                "run",
+                "automated-retry",
+                "--repo",
+                detail["repo"],
+                "--feature",
+                detail["feature"],
+            ]
+        )
     if report.get("legacy"):
         resume = shlex.join(["compose", "resume", detail["id"]])
         console.print(Text(f"After verification passes: {resume}"), soft_wrap=True)
@@ -859,7 +866,8 @@ def _print_verification_actions(detail: dict[str, Any], report: dict[str, Any]) 
         )
     if retry and report.get("code") == "open_tasks":
         console.print(
-            Text(f"If the remaining checks can run automatically: {retry}"), soft_wrap=True,
+            Text(f"If the remaining checks can run automatically: {retry}"),
+            soft_wrap=True,
         )
 
 
@@ -882,7 +890,7 @@ def _print_questions(pending: list[dict[str, Any]]) -> None:
         for detail in q.get("details") or []:
             console.print(f"      • {detail}", highlight=False, soft_wrap=True)
     console.print(
-        'Answer with: compose clarity answer <ID> "<answer>" (an option or your own words)',
+        'Answer with: compose consolidation answer <ID> "<answer>" (an option or your own words)',
         highlight=False,
     )
 
@@ -1037,7 +1045,7 @@ def status(
         for r in runs:
             table.add_row(
                 r["workflow_id"],
-                r["feature"] or "clarity",
+                r["feature"] or "consolidation",
                 styled(r["status"]),
                 r["current_step_id"] or "",
                 money(r["cost_usd"]),

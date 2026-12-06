@@ -7,7 +7,7 @@ from typing import Any
 
 import pytest
 
-from compose.clarity import design
+from compose.consolidation import design
 from compose.core.models import RunStatus, StepExec
 from compose.engines.fake import FakeEngine, Script, edit
 from compose.runner import runner as runner_module
@@ -20,7 +20,7 @@ from compose.workflows import loader
 from compose.workflows.loader import WorkflowError
 from tests.unit.runner_helpers import Env, interaction
 
-SKILL = "clarity-brainstorm"
+SKILL = "consolidation-brainstorming"
 BODY = """
 workflow:
   id: talk-test
@@ -35,7 +35,7 @@ steps:
     steps:
       - id: talk
         type: conversation
-        command: clarity-brainstorm
+        command: consolidation-brainstorming
         input: {args: "{{ inputs.opening }}"}
 """
 
@@ -212,7 +212,7 @@ async def test_engine_without_resume_refuses_at_start(env: Env) -> None:
     env.fake = FakeEngine(resumes_sessions=False)
     with pytest.raises(RunError, match="fake can't continue a session") as raised:
         await env.runner().start(env.repo, _builtin(env))
-    assert "compose brainstorm --mode interactive" in str(raised.value)
+    assert "compose brainstorming --mode interactive" in str(raised.value)
     assert env.fake.calls == []
     assert env.db.execute("SELECT COUNT(*) FROM runs").fetchone()[0] == 0  # nothing written
 
@@ -260,7 +260,7 @@ steps:
     steps:
       - id: talk
         type: conversation
-        command: clarity-brainstorm
+        command: consolidation-brainstorming
         max_fix_turns: MAX
       - {id: check, run: "true"}
 """

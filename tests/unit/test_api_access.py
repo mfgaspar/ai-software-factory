@@ -14,7 +14,7 @@ from fastapi.testclient import TestClient
 from compose.access import audit
 from compose.access.oidc import TokenVerifier
 from compose.api.app import create_app
-from compose.clarity import design
+from compose.consolidation import design
 from compose.core import store
 from compose.core.db import Database, format_ts, utcnow
 from compose.core.home import Home
@@ -22,7 +22,7 @@ from compose.core.models import Run
 from compose.engines.base import EngineOptions, EngineTask
 from compose.engines.fake import FakeEngine, Script, edit
 from compose.engines.registry import EngineRegistry
-from tests.unit.clarity_helpers import APPROVAL, GAP, skills
+from tests.unit.consolidation_helpers import APPROVAL, GAP, skills
 from tests.unit.oidc_helpers import FakeIssuer
 from tests.unit.test_api import DEMO, GATED
 
@@ -47,16 +47,16 @@ approved_at: null
 
 - **G-1** Count words.
 """
-CLARITY = skills(drafted=[GAP, APPROVAL])
+CONSOLIDATION = skills(drafted=[GAP, APPROVAL])
 
 
 def _script(task: EngineTask, cwd: Path, options: EngineOptions) -> Script:
-    if task.text == "clarity-brainstorm":
+    if task.text == "consolidation-brainstorming":
         return Script(edit(design.DESIGN_FILE, SUMMARY.replace("{status}", "draft")))
     if task.text == "approve":
         return Script(edit(design.DESIGN_FILE, SUMMARY.replace("{status}", "approved")))
-    if task.text.startswith("clarity"):
-        return CLARITY(task, cwd, options)
+    if task.text.startswith("consolidation"):
+        return CONSOLIDATION(task, cwd, options)
     return Script(final_text=f"Noted: {task.text}.")
 
 
@@ -368,16 +368,18 @@ def test_person_by_field_ignored(
     client: TestClient, repo: str, issuer: FakeIssuer, admin: dict[str, str]
 ) -> None:
     headers = grant(client, issuer, admin, "bob", "member")
-    started = ok(client.post("/repos/app/brainstorm", json={"by": "mallory"}, headers=headers), 202)
+    started = ok(
+        client.post("/repos/app/brainstorming", json={"by": "mallory"}, headers=headers), 202
+    )
     run_id = started["run_id"]
     assert started_by(client, run_id) == "Bob"
     wait_turn(client, run_id, 1)
     body = {"message": "Postgres", "by": "mallory"}
-    ok(client.post("/repos/app/brainstorm/messages", json=body, headers=headers), 202)
+    ok(client.post("/repos/app/brainstorming/messages", json=body, headers=headers), 202)
     wait_turn(client, run_id, 2)
-    said = ok(client.get("/repos/app/brainstorm/messages", headers=headers))
+    said = ok(client.get("/repos/app/brainstorming/messages", headers=headers))
     assert [m.get("by") for m in said if m["from"] == "person"] == ["Bob"]
-    sent = audit.query(db_of(client), repo_ids=None, action="brainstorm_message")
+    sent = audit.query(db_of(client), repo_ids=None, action="brainstorming_message")
     assert [(r.actor_name, r.detail["by"]) for r in sent] == [("Bob", "Bob")]
 
 
@@ -402,31 +404,33 @@ def test_member_cannot_answer_approval_question(
     client: TestClient, repo: str, issuer: FakeIssuer, admin: dict[str, str]
 ) -> None:
     headers = grant(client, issuer, admin, "bob", "member")
-    run_id = ok(client.post("/repos/app/clarity", json={}, headers=headers), 202)["run_id"]
+    run_id = ok(client.post("/repos/app/consolidation", json={}, headers=headers), 202)["run_id"]
     wait(client, run_id, "paused")
     approval = {"answers": {APPROVAL["id"]: "approve"}, "by": "someone-else"}
-    refused = client.post("/repos/app/clarity/answers", json=approval, headers=headers)
+    refused = client.post("/repos/app/consolidation/answers", json=approval, headers=headers)
     assert refused.status_code == 403
     assert refused.json() == {"detail": "Approving needs the Tech lead role on app"}
     gap = {"answers": {GAP["id"]: "3"}, "by": "x", "resume": False}
-    ok(client.post("/repos/app/clarity/answers", json=gap, headers=headers))
-    pending = ok(client.get("/repos/app/clarity/questions", headers=headers))
+    ok(client.post("/repos/app/consolidation/answers", json=gap, headers=headers))
+    pending = ok(client.get("/repos/app/consolidation/questions", headers=headers))
     assert [q["id"] for q in pending] == [APPROVAL["id"]]
 
 
-# -------------------------------------------------- brainstorm approval
+# -------------------------------------------------- brainstorming approval
 
 
 def approve_turn(client: TestClient, headers: dict[str, str]) -> str:
-    """A brainstorm whose turn 2 (by ``headers``' person) writes an approved summary."""
-    run_id = str(ok(client.post("/repos/app/brainstorm", json={}, headers=headers), 202)["run_id"])
+    """A brainstorming session whose turn 2 (by ``headers``' person) writes an approved summary."""
+    run_id = str(
+        ok(client.post("/repos/app/brainstorming", json={}, headers=headers), 202)["run_id"]
+    )
     wait_turn(client, run_id, 1)
     body = {"message": "approve", "by": "x"}
-    ok(client.post("/repos/app/brainstorm/messages", json=body, headers=headers), 202)
+    ok(client.post("/repos/app/brainstorming/messages", json=body, headers=headers), 202)
     return run_id
 
 
-def test_member_brainstorm_approval_refused(
+def test_member_brainstorming_approval_refused(
     client: TestClient, repo: str, issuer: FakeIssuer, admin: dict[str, str]
 ) -> None:
     headers = grant(client, issuer, admin, "bob", "member")
@@ -435,19 +439,19 @@ def test_member_brainstorm_approval_refused(
     assert detail["status"] == "paused"
     refused = [e for e in events(client, run_id) if e["type"] == "approval_refused"]
     assert [(e["by"], e["needs"], e["turn"]) for e in refused] == [("Bob", "tech_lead", 2)]
-    status = ok(client.get("/repos/app/brainstorm", headers=headers))
+    status = ok(client.get("/repos/app/brainstorming", headers=headers))
     assert status["active_run"]["id"] == run_id
     assert status["summary"] is None or status["summary"]["status"] == "draft"
 
 
-def test_tech_lead_brainstorm_approval_accepted(
+def test_tech_lead_brainstorming_approval_accepted(
     client: TestClient, repo: str, issuer: FakeIssuer, admin: dict[str, str]
 ) -> None:
     headers = grant(client, issuer, admin, "carol", "tech_lead")
     run_id = approve_turn(client, headers)
     wait(client, run_id, "completed")
     assert not [e for e in events(client, run_id) if e["type"] == "approval_refused"]
-    status = ok(client.get("/repos/app/brainstorm", headers=headers))
+    status = ok(client.get("/repos/app/brainstorming", headers=headers))
     assert status["summary"]["status"] == "approved"
     assert status["summary"]["approved_by"] == "Carol"
 

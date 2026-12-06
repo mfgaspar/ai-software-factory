@@ -20,6 +20,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
+from compose.consolidation import compat
 from compose.core.blobs import BlobStore, LocalBlobStore
 from compose.core.db import utcnow
 from compose.core.models import RunStatus
@@ -171,7 +172,8 @@ class RunFiles:
     def read_events(self) -> list[dict[str, Any]]:
         if not self.log.exists():
             return []
-        return [json.loads(line) for line in self.log.read_text().splitlines() if line]
+        lines = self.log.read_text().splitlines()
+        return [compat.upgrade_event(json.loads(line)) for line in lines if line]
 
     def transcript(self, exec_id: str) -> Path:
         """The engine's whole session for one step or hook execution."""

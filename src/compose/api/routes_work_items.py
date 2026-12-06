@@ -10,7 +10,7 @@ from compose.access import audit
 from compose.access.principal import Action, Principal, require
 from compose.api import gates
 from compose.api.deps import P, S, speaker
-from compose.clarity.preflight import PreflightError
+from compose.consolidation.preflight import PreflightError
 from compose.core.models import Repo
 from compose.repos import registry
 from compose.repos.files import FileError

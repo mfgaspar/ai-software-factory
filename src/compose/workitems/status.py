@@ -109,7 +109,7 @@ def unconverged(db: Database, run: Run) -> bool:
 
 
 def waiting_for(home: Home, run: Run) -> dict[str, Any] | None:
-    """What a paused run waits for: a brainstorm message or a clarity question (a Member
+    """What a paused run waits for: a brainstorming message or a consolidation question (a Member
     answers) or a gate (a Tech lead decides)."""
     message = views.waiting_message(home, run)
     if message is not None:

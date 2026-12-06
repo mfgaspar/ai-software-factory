@@ -1,10 +1,10 @@
-"""A project's documents, as the brainstorm agent sees them, and files people attach.
+"""A project's documents, as the brainstorming agent sees them, and files people attach.
 
-The documents are read where Brainstorm and Clarity work: the clarity worktree, or the
-default branch while there is none. They are the files at the top of the repo and under
-``docs/``, ``specs/``, ``.clarity/`` and ``.compose/memory/`` with a document extension.
-Attachments are saved in the clarity worktree under ``.clarity/attachments/``, where the
-agent can read them; they are committed with the clarity documents.
+The documents are read where Brainstorming and Fidelity Consolidation work: the consolidation
+worktree, or the default branch while there is none. They are the files at the top of the repo and
+under ``docs/``, ``specs/``, ``.consolidation/`` and ``.compose/memory/`` with a document extension.
+Attachments are saved in the consolidation worktree under ``.consolidation/attachments/``, where the
+agent can read them; they are committed with the consolidation documents.
 """
 
 from __future__ import annotations
@@ -20,16 +20,16 @@ from fastapi import APIRouter, HTTPException, Query, UploadFile
 from compose.access import audit
 from compose.access.principal import Action, require
 from compose.api.deps import P, S
-from compose.clarity import branch
-from compose.clarity import service as clarity
+from compose.consolidation import branch, compat
+from compose.consolidation import service as consolidation
 from compose.core.models import Repo
 from compose.repos import files as repo_files
 from compose.repos import git, registry
 
 router = APIRouter(prefix="/repos/{repo}/documents", tags=["documents"])
 
-ATTACHMENTS_DIR = ".clarity/attachments"
-FOLDERS = ("docs/", "specs/", ".clarity/", ".compose/memory/")
+ATTACHMENTS_DIR = ".consolidation/attachments"
+FOLDERS = ("docs/", "specs/", ".consolidation/", f"{compat.LEGACY_DIR}/", ".compose/memory/")
 EXTENSIONS = (
     ".md", ".markdown", ".txt", ".rst", ".adoc", ".pdf", ".docx", ".csv", ".json", ".yaml",
     ".yml", ".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp",
@@ -47,16 +47,20 @@ def _is_document(path: str) -> bool:
 def _group(path: str) -> str:
     if path.startswith(f"{ATTACHMENTS_DIR}/"):
         return "attachment"
-    if path.startswith((".clarity/", ".compose/memory/")):
+    if path.startswith((".consolidation/", f"{compat.LEGACY_DIR}/", ".compose/memory/")):
         return "foundation"
     return "project"
 
 
 def _checkout(server: S, repo: Repo) -> Path | None:
-    """The clarity worktree when it is checked out, else None (read the default branch)."""
+    """The consolidation worktree when it is checked out, else None (read the default branch)."""
     expected = branch.worktree_path(server.home, repo).resolve()
     for wt in git.worktree_list(Path(repo.path)):
-        if wt.branch == server.config.clarity.branch and wt.path == expected and expected.is_dir():
+        if (
+            wt.branch == server.config.consolidation.branch
+            and wt.path == expected
+            and expected.is_dir()
+        ):
             return expected
     return None
 
@@ -162,10 +166,10 @@ def _free(folder: Path, name: str) -> Path:
 
 @router.post("", status_code=201)
 async def upload_documents(repo: str, files: list[UploadFile], server: S, p: P) -> dict[str, Any]:
-    """Attach files (multipart, field ``files``, up to 10 of 10 MB each): saved in the
-    clarity worktree under ``.clarity/attachments/`` (made from the default branch when there
-    is none), a taken name getting ``-2``, ``-3``…. Answers ``{documents: [{path, size}]}``,
-    the paths to point the brainstorm at. Member; audited as ``document_upload``."""
+    """Attach files (multipart, field ``files``, up to 10 of 10 MB each): saved in the consolidation
+    worktree under ``.consolidation/attachments/`` (made from the default branch when there is
+    none), a taken name getting ``-2``, ``-3``…. Answers ``{documents: [{path, size}]}``, the paths
+    to point the brainstorming at. Member; audited as ``document_upload``."""
     found = registry.get_repo(server.db, repo)
     require(server.db, p, Action.WORK, found)
     if not files:
@@ -183,7 +187,9 @@ async def upload_documents(repo: str, files: list[UploadFile], server: S, p: P) 
         if len(data) > MAX_UPLOAD_BYTES:
             raise HTTPException(413, f"{name} is larger than 10 MB")
         blobs.append(data)
-    workdir = clarity.workdir(server.home, found, server.config.clarity.branch, create=True)
+    workdir = consolidation.workdir(
+        server.home, found, server.config.consolidation.branch, create=True
+    )
     assert workdir is not None  # create=True makes it
     folder = workdir / ATTACHMENTS_DIR
     folder.mkdir(parents=True, exist_ok=True)

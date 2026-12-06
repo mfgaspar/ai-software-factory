@@ -1,4 +1,4 @@
-"""Existing brainstorm conversations become one archived, read-only session per repo."""
+"""Existing brainstorming conversations become one archived, read-only session per repo."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from compose.core.ids import new_id
 from compose.core.models import Repo, Run
 from compose.runner.state import RunFiles
 from compose.session import store as sessions
-from compose.session.migrate import migrate_brainstorm_history
+from compose.session.migrate import migrate_brainstorming_history
 from compose.session.models import FoundationSession, ItemKind, Phase, SessionStatus
 
 
@@ -26,7 +26,7 @@ def make_run(
     said: list[tuple[str, str]],
     *,
     restored_from: Run | None = None,
-    workflow: str = "brainstorm",
+    workflow: str = "brainstorming",
     day: int = 1,
 ) -> Run:
     run = store.insert(
@@ -61,7 +61,7 @@ def test_migrates_each_repo_into_one_archived_session(db: Database, home: Home) 
     make_run(db, home, app, [("person", "more"), ("agent", "ok")], restored_from=first, day=2)
     make_run(db, home, api, [("person", "an api")], day=3)
 
-    assert migrate_brainstorm_history(db, home) == 2
+    assert migrate_brainstorming_history(db, home) == 2
 
     [session] = archived(db, app)
     assert session.status is SessionStatus.ARCHIVED
@@ -74,7 +74,7 @@ def test_migrates_each_repo_into_one_archived_session(db: Database, home: Home) 
         ItemKind.MESSAGE,
         ItemKind.REPLY,
     ]
-    assert got[0].payload["phase"] == Phase.BRAINSTORM.value
+    assert got[0].payload["phase"] == Phase.BRAINSTORMING.value
     assert [i.payload["text"] for i in got[1:]] == ["hi", "hello", "more", "ok"]
     assert [i.seq for i in got] == [1, 2, 3, 4, 5]
     assert len({i.key for i in got}) == 5
@@ -87,7 +87,7 @@ def test_separate_conversations_are_chapters_in_time_order(db: Database, home: H
     repo = make_repo(db, "app")
     make_run(db, home, repo, [("person", "later")], day=5)
     make_run(db, home, repo, [("person", "earlier")], day=2)
-    migrate_brainstorm_history(db, home)
+    migrate_brainstorming_history(db, home)
     [session] = archived(db, repo)
     got = sessions.items(db, session.id)
     assert [i.payload.get("text") for i in got if i.kind is ItemKind.MESSAGE] == [
@@ -100,11 +100,11 @@ def test_separate_conversations_are_chapters_in_time_order(db: Database, home: H
 def test_migration_runs_once(db: Database, home: Home) -> None:
     repo = make_repo(db, "app")
     make_run(db, home, repo, [("person", "hi")])
-    assert migrate_brainstorm_history(db, home) == 1
-    assert migrate_brainstorm_history(db, home) == 0
-    other = make_repo(db, "later")  # brainstormed after the migration ran: left alone
+    assert migrate_brainstorming_history(db, home) == 1
+    assert migrate_brainstorming_history(db, home) == 0
+    other = make_repo(db, "later")  # started brainstorming after the migration ran: left alone
     make_run(db, home, other, [("person", "new")])
-    assert migrate_brainstorm_history(db, home) == 0
+    assert migrate_brainstorming_history(db, home) == 0
     assert archived(db, other) == []
     assert len(archived(db, repo)) == 1
 
@@ -115,7 +115,7 @@ def test_repo_with_an_active_session_is_still_migrated(db: Database, home: Home)
     make_run(db, home, repo, [("person", "hi")])
     active = sessions.active_session(db, repo)
     assert active is not None
-    assert migrate_brainstorm_history(db, home) == 1
+    assert migrate_brainstorming_history(db, home) == 1
     [migrated] = [s for s in archived(db, repo) if s.id != active.id]
     assert migrated.status is SessionStatus.ARCHIVED
     assert [i.payload.get("text") for i in sessions.items(db, migrated.id)] == [None, "hi"]
@@ -127,17 +127,17 @@ def test_repo_with_an_active_session_is_still_migrated(db: Database, home: Home)
 def test_a_repo_already_migrated_is_not_migrated_again(db: Database, home: Home) -> None:
     repo = make_repo(db, "app")
     make_run(db, home, repo, [("person", "hi")])
-    assert migrate_brainstorm_history(db, home) == 1
+    assert migrate_brainstorming_history(db, home) == 1
     db.execute("DELETE FROM meta")  # as after the first version of the migration
-    assert migrate_brainstorm_history(db, home) == 0
+    assert migrate_brainstorming_history(db, home) == 0
     assert len(archived(db, repo)) == 1
 
 
-def test_repo_without_brainstorms_gets_no_session(db: Database, home: Home) -> None:
+def test_repo_without_brainstorming_sessions_gets_no_session(db: Database, home: Home) -> None:
     repo = make_repo(db, "app")
-    make_run(db, home, repo, [("person", "x")], workflow="clarity")
+    make_run(db, home, repo, [("person", "x")], workflow="consolidation")
     make_repo(db, "empty")
-    assert migrate_brainstorm_history(db, home) == 0
+    assert migrate_brainstorming_history(db, home) == 0
     assert store.select(db, FoundationSession) == []
     assert archived(db, repo) == []
 
@@ -158,17 +158,17 @@ def test_one_failing_repo_does_not_stop_the_others(
         return real(db, home, repo)
 
     monkeypatch.setattr(migrate, "_migrate_repo", flaky)
-    assert migrate_brainstorm_history(db, home) == 1
+    assert migrate_brainstorming_history(db, home) == 1
     assert archived(db, bad) == []
     assert len(archived(db, good)) == 1
     assert db.execute("SELECT 1 FROM meta").fetchone() is None  # not done: retried next start
 
     monkeypatch.setattr(migrate, "_migrate_repo", real)  # fixed
-    assert migrate_brainstorm_history(db, home) == 1
+    assert migrate_brainstorming_history(db, home) == 1
     assert len(archived(db, bad)) == 1
     assert len(archived(db, good)) == 1
     assert db.execute("SELECT 1 FROM meta").fetchone() is not None
-    assert migrate_brainstorm_history(db, home) == 0
+    assert migrate_brainstorming_history(db, home) == 0
 
 
 def test_branched_restores_share_their_ancestry_once(db: Database, home: Home) -> None:
@@ -176,7 +176,7 @@ def test_branched_restores_share_their_ancestry_once(db: Database, home: Home) -
     source = make_run(db, home, repo, [("person", "root"), ("agent", "r")], day=1)
     make_run(db, home, repo, [("person", "left")], restored_from=source, day=2)
     make_run(db, home, repo, [("person", "right")], restored_from=source, day=3)
-    assert migrate_brainstorm_history(db, home) == 1
+    assert migrate_brainstorming_history(db, home) == 1
     [session] = archived(db, repo)
     got = sessions.items(db, session.id)
     # the shared ancestry is shown in the first chapter only; each branch adds its own turns

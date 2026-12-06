@@ -66,11 +66,14 @@ def parse_verification_notes(text: str) -> dict[str, VerificationNote]:
         action = entry.get("next_action")
         if (
             (disposition == "retryable" or disposition == "blocked")
-            and isinstance(reason, str) and reason.strip()
-            and isinstance(action, str) and action.strip()
+            and isinstance(reason, str)
+            and reason.strip()
+            and isinstance(action, str)
+            and action.strip()
         ):
             notes[ident] = {
-                "disposition": disposition, "reason": " ".join(reason.split()),
+                "disposition": disposition,
+                "reason": " ".join(reason.split()),
                 "next_action": " ".join(action.split()),
             }
     return notes
@@ -83,10 +86,15 @@ def open_tasks(stdout: str) -> list[VerificationTask]:
         if match:
             text = match[2].strip()
             ident = _TASK_ID.match(text)
-            tasks.append({
-                "id": ident[1] if ident else None, "line": int(match[1]), "text": text,
-                "reason": "", "next_action": "",
-            })
+            tasks.append(
+                {
+                    "id": ident[1] if ident else None,
+                    "line": int(match[1]),
+                    "text": text,
+                    "reason": "",
+                    "next_action": "",
+                }
+            )
     return tasks
 
 
@@ -98,7 +106,8 @@ def verification_retry(text: str, before: str, after: str) -> bool:
     notes = parse_verification_notes(text)
     return {task["id"] or task["text"] for task in remaining} < prior or any(
         task["id"] in notes and notes[task["id"]]["disposition"] == "retryable"
-        for task in remaining if task["id"] is not None
+        for task in remaining
+        if task["id"] is not None
     )
 
 
@@ -106,12 +115,18 @@ def build_verification_report(check_stdout: str, notes_text: str) -> Verificatio
     code, _, lines = check_stdout.partition("\n")
     if code == "verified":
         return {
-            "kind": "compose-checklist", "outcome": "verified", "code": "verified",
-            "reason": "", "next_action": "", "tasks": [],
+            "kind": "compose-checklist",
+            "outcome": "verified",
+            "code": "verified",
+            "reason": "",
+            "next_action": "",
+            "tasks": [],
         }
     if code == "missing_tasks":
         return {
-            "kind": "compose-checklist", "outcome": "buggy", "code": "missing_tasks",
+            "kind": "compose-checklist",
+            "outcome": "buggy",
+            "code": "missing_tasks",
             "reason": "The verification checklist is missing.",
             "next_action": "Restore tasks.md in the feature folder and verify its tasks.",
             "tasks": [],
@@ -126,7 +141,9 @@ def build_verification_report(check_stdout: str, notes_text: str) -> Verificatio
             task["reason"] = notes[ident]["reason"]
             task["next_action"] = notes[ident]["next_action"]
     return {
-        "kind": "compose-checklist", "outcome": "buggy", "code": "open_tasks",
+        "kind": "compose-checklist",
+        "outcome": "buggy",
+        "code": "open_tasks",
         "reason": f"{len(tasks)} unfinished task(s) in tasks.md.",
         "next_action": "Complete the open tasks and record the results before rechecking.",
         "tasks": tasks,

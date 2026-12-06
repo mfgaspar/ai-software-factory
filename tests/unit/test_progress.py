@@ -41,7 +41,7 @@ def _finish(progress: Progress, exec_id: str = "e1", **data: Any) -> None:
 def test_a_step_is_one_line_with_its_files_and_cost(tmp_path: Path) -> None:
     progress, out = _progress()
     _start(progress, tmp_path)
-    target = tmp_path / ".clarity" / "goal" / "problem.md"
+    target = tmp_path / ".consolidation" / "goal" / "problem.md"
     for _ in range(3):  # the same file edited three times counts once
         progress(_engine("tool_call", name="Edit", input={"file_path": str(target)}))
     progress(_engine("tool_call", name="Write", input={"file_path": "/elsewhere/x.md"}))
@@ -125,11 +125,11 @@ def test_header_names_the_workflow(tmp_path: Path) -> None:
         {
             "type": "run_started",
             "run_id": "run_1",
-            "workflow": "Clarity foundation",
+            "workflow": "Fidelity Consolidation foundation",
             "worktree": str(tmp_path),
         }
     )
-    assert out.getvalue().startswith("Clarity foundation  run_1")
+    assert out.getvalue().startswith("Fidelity Consolidation foundation  run_1")
 
 
 def test_no_live_line_when_not_a_terminal(tmp_path: Path) -> None:

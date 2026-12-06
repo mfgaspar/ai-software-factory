@@ -10,7 +10,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from compose.clarity import questions
+from compose.consolidation import questions
 from compose.core import store
 from compose.core.db import Database
 from compose.core.home import Home
@@ -217,7 +217,7 @@ def waiting_message(home: Home, run: Run) -> dict[str, Any] | None:
 
 
 def waiting_handoff(home: Home, run: Run) -> dict[str, Any] | None:
-    """What a brainstorm paused on its handoff card waits for: the decision on handoff
+    """What a brainstorming session paused on its handoff card waits for: the decision on handoff
     round ``handoff``, with the card's recap and the reviewer's fixes. None when it waits
     for anything else."""
     target = _paused_target(home, run)

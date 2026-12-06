@@ -14,7 +14,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from compose.clarity import questions
+from compose.consolidation import questions
 from compose.core.models import StepExec
 from compose.repos import git
 from compose.runner.context import Scope

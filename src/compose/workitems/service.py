@@ -14,7 +14,7 @@ from pydantic import ValidationError
 
 from compose.access import settings
 from compose.access.models import RepoSettings
-from compose.clarity import service as clarity
+from compose.consolidation import service as consolidation
 from compose.core import store
 from compose.core.config import Config
 from compose.core.db import Database, format_ts, utcnow
@@ -23,7 +23,7 @@ from compose.core.models import ExecStatus, Feature, Repo, Run, RunStatus, StepE
 from compose.runner.errors import InputError
 from compose.runner.runner import Runner
 from compose.runner.state import RunFiles
-from compose.runner.steps.clarity import CLARITY_WORKFLOWS
+from compose.runner.steps.consolidation import CONSOLIDATION_WORKFLOWS
 from compose.tracking import aggregate
 from compose.workflows import loader
 from compose.workflows.loader import LoadedWorkflow, WorkflowError
@@ -88,15 +88,15 @@ def items(db: Database, repo_id: str) -> list[WorkItem]:
 def is_work_item_workflow(definition: Workflow) -> bool:
     """Whether a work item can run ``definition``: a feature workflow that takes the item's
     spec (a required string input, as ``compose build`` gives it), not a foundation
-    workflow (brainstorm, clarity) and not a ``-retry`` one."""
+    workflow (brainstorming, consolidation) and not a ``-retry`` one."""
     if (
-        definition.id in CLARITY_WORKFLOWS
+        definition.id in CONSOLIDATION_WORKFLOWS
         or definition.id.endswith(RETRY_SUFFIX)
         or definition.workflow.scope != "feature"
     ):
         return False
     try:
-        clarity.spec_input(definition)
+        consolidation.spec_input(definition)
     except InputError:
         return False
     return True
@@ -386,7 +386,7 @@ def _spec_inputs(
     inputs the repo's settings own."""
     given: dict[str, Any] = {k: v for k, v in item.inputs.items() if k in definition.inputs}
     given.update(_repo_inputs(definition, repo_settings))
-    return clarity.build_inputs(definition, item.spec, given)
+    return consolidation.build_inputs(definition, item.spec, given)
 
 
 async def start(server: Host, item: WorkItem, *, by: str) -> WorkItem:

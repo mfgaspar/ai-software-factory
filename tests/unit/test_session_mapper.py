@@ -1,6 +1,6 @@
 """Foundation run events become items of the repo's session thread."""
 
-# ruff: noqa: F811  (fixtures imported from the API and CLI brainstorm tests)
+# ruff: noqa: F811  (fixtures imported from the API and CLI brainstorming tests)
 
 from __future__ import annotations
 
@@ -23,19 +23,19 @@ from compose.runner.state import RunFiles
 from compose.session import store as sessions
 from compose.session.mapper import SessionSink, activity_label
 from compose.session.models import ItemKind, Phase, SessionItem
-from tests.unit.test_api_brainstorm import (  # noqa: F401  (fixtures)
+from tests.unit.test_api_brainstorming import (  # noqa: F401  (fixtures)
     FIRST_REPLY,
     client,
-    failed_brainstorm,
+    failed_brainstorming,
     fake,
     ok,
     repo,
     wait,
     wait_turn,
 )
-from tests.unit.test_cli_brainstorm import brainstorms
-from tests.unit.test_cli_brainstorm import fake as cli_fake  # noqa: F401  (fixture)
-from tests.unit.test_cli_brainstorm import repo as cli_repo  # noqa: F401  (fixture)
+from tests.unit.test_cli_brainstorming import brainstorming_runs
+from tests.unit.test_cli_brainstorming import fake as cli_fake  # noqa: F401  (fixture)
+from tests.unit.test_cli_brainstorming import repo as cli_repo  # noqa: F401  (fixture)
 
 
 def until(check: Callable[[], Any], timeout: float = 10) -> Any:
@@ -60,16 +60,16 @@ def kinds(items: list[SessionItem]) -> list[str]:
     return [item.kind.value for item in items]
 
 
-def test_brainstorm_turn_appends_chapter_message_and_reply(
+def test_brainstorming_turn_appends_chapter_message_and_reply(
     client: TestClient, repo: str, home: Home
 ) -> None:
-    run_id = ok(client.post(f"/repos/{repo}/brainstorm", json={"message": "A counter"}), 202)[
+    run_id = ok(client.post(f"/repos/{repo}/brainstorming", json={"message": "A counter"}), 202)[
         "run_id"
     ]
     wait_turn(client, run_id, 1)
     ok(
         client.post(
-            f"/repos/{repo}/brainstorm/messages", json={"message": "Postgres", "by": "Rui"}
+            f"/repos/{repo}/brainstorming/messages", json={"message": "Postgres", "by": "Rui"}
         ),
         202,
     )
@@ -77,7 +77,7 @@ def test_brainstorm_turn_appends_chapter_message_and_reply(
 
     items = thread(home)
     assert items[0].kind == ItemKind.CHAPTER_STARTED
-    assert items[0].payload == {"phase": "brainstorm"}
+    assert items[0].payload == {"phase": "brainstorming"}
     said = [
         (i.kind.value, i.by, i.payload["text"])
         for i in items
@@ -92,15 +92,15 @@ def test_brainstorm_turn_appends_chapter_message_and_reply(
     assert sum(1 for i in items if i.kind == ItemKind.CHAPTER_STARTED) == 1
 
 
-def test_clarity_run_appends_fidelity_chapter_and_activity(
+def test_consolidation_run_appends_fidelity_chapter_and_activity(
     client: TestClient, repo: str, home: Home
 ) -> None:
-    run_id = ok(client.post(f"/repos/{repo}/clarity", json={}), 202)["run_id"]
+    run_id = ok(client.post(f"/repos/{repo}/consolidation", json={}), 202)["run_id"]
     wait(client, run_id, "paused")
 
     items = thread(home)
     chapters = [i for i in items if i.kind == ItemKind.CHAPTER_STARTED]
-    assert [c.payload["phase"] for c in chapters] == ["fidelity_review"]
+    assert [c.payload["phase"] for c in chapters] == ["fidelity_consolidation"]
     activity = [i for i in items if i.kind == ItemKind.ACTIVITY]
     assert activity and all(i.run_id == run_id for i in activity)
     assert all(i.payload["label"] for i in activity)
@@ -110,7 +110,7 @@ def test_clarity_run_appends_fidelity_chapter_and_activity(
 def test_failed_run_marks_running_activity_failed(
     client: TestClient, repo: str, fake: FakeEngine, home: Home
 ) -> None:
-    run_id = failed_brainstorm(client, repo, fake)
+    run_id = failed_brainstorming(client, repo, fake)
     items = thread(home)
     status = [i for i in items if i.kind == ItemKind.RUN_STATUS]
     assert status and status[-1].payload["state"] == "failed"
@@ -140,8 +140,8 @@ def _run(db: Database, workflow: str, parent: str | None = None) -> Run:
 def test_non_foundation_runs_are_ignored(db: Database, home: Home) -> None:
     sink = SessionSink(db, home)
     other = _run(db, "feat")
-    foundation = _run(db, "brainstorm")
-    child = _run(db, "brainstorm", parent=foundation.id)
+    foundation = _run(db, "brainstorming")
+    child = _run(db, "brainstorming", parent=foundation.id)
     for run in (other, child):
         sink({"type": "run_started", "run_id": run.id})
         sink({"type": "agent_reply", "run_id": run.id, "text": "hi", "seq": 1})
@@ -156,31 +156,31 @@ def test_non_foundation_runs_are_ignored(db: Database, home: Home) -> None:
 
 
 def test_sink_swallows_errors(db: Database, home: Home) -> None:
-    run = _run(db, "brainstorm")
+    run = _run(db, "brainstorming")
     db.close()
     SessionSink(db, home)({"type": "run_started", "run_id": run.id})  # must not raise
 
 
-def test_second_brainstorm_run_stays_in_chapter(db: Database, home: Home) -> None:
+def test_second_brainstorming_run_stays_in_chapter(db: Database, home: Home) -> None:
     sink = SessionSink(db, home)
-    a, b = _run(db, "brainstorm"), _run(db, "brainstorm")
+    a, b = _run(db, "brainstorming"), _run(db, "brainstorming")
     sink({"type": "run_started", "run_id": a.id})
     sink({"type": "run_started", "run_id": b.id})
-    clarity = _run(db, "clarity-validate")
-    sink({"type": "run_started", "run_id": clarity.id})
+    consolidation = _run(db, "consolidation-validate")
+    sink({"type": "run_started", "run_id": consolidation.id})
     session = sessions.active_session(db, store.select(db, Repo)[0], create=False)
     assert session is not None
-    assert sessions.current_chapter(db, session.id) == (2, Phase.FIDELITY_REVIEW)
+    assert sessions.current_chapter(db, session.id) == (2, Phase.FIDELITY_CONSOLIDATION)
 
 
 def test_mapper_is_idempotent_on_replayed_events(client: TestClient, repo: str, home: Home) -> None:
-    run_id = ok(client.post(f"/repos/{repo}/brainstorm", json={"message": "A counter"}), 202)[
+    run_id = ok(client.post(f"/repos/{repo}/brainstorming", json={"message": "A counter"}), 202)[
         "run_id"
     ]
     wait_turn(client, run_id, 1)
     ok(
         client.post(
-            f"/repos/{repo}/brainstorm/messages", json={"message": "Postgres", "by": "Rui"}
+            f"/repos/{repo}/brainstorming/messages", json={"message": "Postgres", "by": "Rui"}
         ),
         202,
     )
@@ -205,7 +205,7 @@ def test_mapper_is_idempotent_on_replayed_events(client: TestClient, repo: str, 
 
 def test_events_without_seq_get_deterministic_keys(db: Database, home: Home) -> None:
     sink = SessionSink(db, home)
-    run = _run(db, "brainstorm")  # no log file: falls back to type/step/exec/turn
+    run = _run(db, "brainstorming")  # no log file: falls back to type/step/exec/turn
     event = {"type": "agent_reply", "run_id": run.id, "exec_id": "ex1", "turn": 1, "text": "a"}
     sink(event)
     sink(dict(event))
@@ -239,12 +239,12 @@ def test_activity_label() -> None:
     assert activity_label({"type": "run_paused"}) is None
 
 
-def test_cli_started_brainstorm_posts_into_session(
+def test_cli_started_brainstorming_posts_into_session(
     cli: Callable[..., Result], cli_fake: FakeEngine, cli_repo: Any, home: Home
 ) -> None:
-    result = cli("brainstorm", "docs/idea.md", "-d")
+    result = cli("brainstorming", "docs/idea.md", "-d")
     assert result.exit_code == 0, result.output
-    run = brainstorms()[0]
+    run = brainstorming_runs()[0]
     items = thread(home, cli_repo.name)
     assert items[0].kind == ItemKind.CHAPTER_STARTED
     replies = [i for i in items if i.kind == ItemKind.REPLY]
@@ -253,10 +253,10 @@ def test_cli_started_brainstorm_posts_into_session(
     assert json.dumps(items[0].payload)
 
 
-def test_paused_brainstorm_turn_leaves_no_running_activity(
+def test_paused_brainstorming_turn_leaves_no_running_activity(
     client: TestClient, repo: str, home: Home
 ) -> None:
-    run_id = ok(client.post(f"/repos/{repo}/brainstorm", json={"message": "A counter"}), 202)[
+    run_id = ok(client.post(f"/repos/{repo}/brainstorming", json={"message": "A counter"}), 202)[
         "run_id"
     ]
     wait_turn(client, run_id, 1)
@@ -286,11 +286,14 @@ def test_agent_reply_with_question_block_yields_reply_and_question(
         return original(task, cwd, options)
 
     fake.scripts = script
-    run_id = ok(client.post(f"/repos/{repo}/brainstorm", json={"message": "A counter"}), 202)[
+    run_id = ok(client.post(f"/repos/{repo}/brainstorming", json={"message": "A counter"}), 202)[
         "run_id"
     ]
     wait_turn(client, run_id, 1)
-    ok(client.post(f"/repos/{repo}/brainstorm/messages", json={"message": "ask", "by": "Rui"}), 202)
+    ok(
+        client.post(f"/repos/{repo}/brainstorming/messages", json={"message": "ask", "by": "Rui"}),
+        202,
+    )
     wait_turn(client, run_id, 2)
 
     items = thread(home)
@@ -300,7 +303,7 @@ def test_agent_reply_with_question_block_yields_reply_and_question(
     assert question.key == f"{reply.key}:q"
     assert question.payload == {
         "question_id": "B-2",
-        "source": "brainstorm",
+        "source": "brainstorming",
         "select": "single",
         "prompt": "Pick one",
         "details": [],
@@ -315,7 +318,7 @@ def test_agent_reply_with_question_block_yields_reply_and_question(
 
 def test_handoff_block_marks_reply_without_a_card(db: Database, home: Home) -> None:
     sink = SessionSink(db, home)
-    run = _run(db, "brainstorm")
+    run = _run(db, "brainstorming")
     text = "Ready.\n```compose-handoff\n```"
     sink({"type": "agent_reply", "run_id": run.id, "turn": 1, "text": text, "seq": 1})
     found = sessions.items(db, sessions.active_session(db, store.select(db, Repo)[0]).id)
@@ -328,11 +331,11 @@ def _ask(run_id: str, turn: int, prompt: str) -> dict[str, Any]:
     return {"type": "agent_reply", "run_id": run_id, "turn": turn, "text": text, "seq": turn}
 
 
-def test_a_newer_card_or_the_handoff_makes_open_brainstorm_cards_obsolete(
+def test_a_newer_card_or_the_handoff_makes_open_brainstorming_cards_obsolete(
     db: Database, home: Home
 ) -> None:
     sink = SessionSink(db, home)
-    run = _run(db, "brainstorm")
+    run = _run(db, "brainstorming")
     sink(_ask(run.id, 1, "First?"))
     sink(_ask(run.id, 2, "Second?"))
     session = sessions.active_session(db, store.select(db, Repo)[0])
@@ -351,7 +354,7 @@ def test_a_newer_card_or_the_handoff_makes_open_brainstorm_cards_obsolete(
 
 def test_a_refused_approval_is_said_in_the_thread(db: Database, home: Home) -> None:
     sink = SessionSink(db, home)
-    run = _run(db, "brainstorm")
+    run = _run(db, "brainstorming")
     sink({"type": "approval_refused", "run_id": run.id, "turn": 2, "by": "Ana", "seq": 4})
     found = sessions.items(db, sessions.active_session(db, store.select(db, Repo)[0]).id)
     assert kinds(found) == ["reply"]
@@ -360,7 +363,7 @@ def test_a_refused_approval_is_said_in_the_thread(db: Database, home: Home) -> N
 
 def test_any_failed_foundation_run_offers_retry(db: Database, home: Home) -> None:
     sink = SessionSink(db, home)
-    for workflow in ("brainstorm", "clarity"):
+    for workflow in ("brainstorming", "consolidation"):
         run = _run(db, workflow)
         sink({"type": "run_finished", "run_id": run.id, "status": "failed", "error": "x"})
     found = sessions.items(db, sessions.active_session(db, store.select(db, Repo)[0]).id)

@@ -1,4 +1,4 @@
-"""How the terminal asks one clarity question."""
+"""How the terminal asks one consolidation question."""
 
 from __future__ import annotations
 
@@ -8,8 +8,8 @@ from typing import Any
 import pytest
 from rich.console import Console
 
-from compose.clarity.questions import Question
 from compose.cli import runs
+from compose.consolidation.questions import Question
 
 
 def _ask(monkeypatch: pytest.MonkeyPatch, q: Question, *replies: str) -> tuple[str, str, list[str]]:

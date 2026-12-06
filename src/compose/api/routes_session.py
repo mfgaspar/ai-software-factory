@@ -13,10 +13,10 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from compose.access import audit
 from compose.access.principal import Action, Principal, require
-from compose.api import brainstorms
+from compose.api import brainstorming
 from compose.api.deps import P, S, speaker
-from compose.clarity import design
-from compose.clarity import service as clarity
+from compose.consolidation import design
+from compose.consolidation import service as consolidation
 from compose.core import store
 from compose.core.db import Database, utcnow
 from compose.core.home import Home
@@ -347,7 +347,7 @@ def _fresh(server: S, item: SessionItem) -> dict[str, Any]:
 
 
 def _refuse_while_active(server: S, repo: Repo) -> None:
-    if clarity.active_run(server.db, repo) is not None:
+    if consolidation.active_run(server.db, repo) is not None:
         raise HTTPException(409, FOUNDATION_BUSY)
 
 
@@ -370,8 +370,8 @@ async def _say(server: S, p: Principal, repo: Repo, text: str, attachments: list
 @router.post("/session/messages", status_code=202)
 async def post_message(server: S, p: P, repo: str, body: SessionMessage) -> dict[str, Any]:
     """Add a person's message. Delivered at once when no foundation run is working (a new
-    brainstorm, the brainstorm's next turn, or a note to a paused Fidelity Review); else
-    ``queued`` and delivered with any others when the run is free. Member."""
+    brainstorming, the brainstorming session's next turn, or a note to a paused Fidelity
+    Consolidation); else ``queued`` and delivered with any others when the run is free. Member."""
     found = _member(server, p, repo)
     item = await _say(server, p, found, body.text, body.attachments)
     return _fresh(server, item)
@@ -411,7 +411,7 @@ def stop(server: S, p: P, repo: str) -> dict[str, Any]:
     working. Member."""
     found = _member(server, p, repo)
     by = _sender(p)
-    run = clarity.active_run(server.db, found)
+    run = consolidation.active_run(server.db, found)
     if run is None or run.status not in (RunStatus.CREATED, RunStatus.RUNNING):
         raise HTTPException(409, "No foundation run is working")
     runner = server.runner()
@@ -426,48 +426,48 @@ def stop(server: S, p: P, repo: str) -> dict[str, Any]:
     return views.run_brief(server.db, views.get_run(server.db, run.id), server.home)
 
 
-FIDELITY_BUSY = "Fidelity Review is in progress; let it finish first"
+FIDELITY_BUSY = "Fidelity Consolidation is in progress; let it finish first"
 FOUNDATION_WORKING = "Compose is working; stop it or let it finish first"
 
 
-async def _end_brainstorm(server: S, repo: Repo) -> str | None:
-    """Make way for New session or Restore: a brainstorm that is not working (waiting for a
-    message or its handoff decision, stopped or failed) is aborted and its unapproved working
-    summary archived and removed, so the next session starts clean. 409 while a foundation
-    run is working or a Fidelity Review is in progress. The aborted run's id, if any."""
-    run = clarity.foundation_run(server.db, repo)
-    if run is not None and brainstorms.busy_elsewhere(server, run.id):
+async def _end_brainstorming(server: S, repo: Repo) -> str | None:
+    """Make way for New session or Restore: a brainstorming session that is not working (waiting for
+    a message or its handoff decision, stopped or failed) is aborted and its unapproved working
+    summary archived and removed, so the next session starts clean. 409 while a foundation run is
+    working or a Fidelity Consolidation is in progress. The aborted run's id, if any."""
+    run = consolidation.foundation_run(server.db, repo)
+    if run is not None and brainstorming.busy_elsewhere(server, run.id):
         await server.settle(run.id)  # a task that has just paused it may not have returned
-        run = clarity.foundation_run(server.db, repo)
+        run = consolidation.foundation_run(server.db, repo)
     # no await from here on: nothing can start a run in between
     if run is None:
         return None
-    if run.status in (RunStatus.CREATED, RunStatus.RUNNING) or brainstorms.busy_elsewhere(
+    if run.status in (RunStatus.CREATED, RunStatus.RUNNING) or brainstorming.busy_elsewhere(
         server, run.id
     ):
         raise HTTPException(409, FOUNDATION_WORKING)
-    if run.workflow_id != clarity.BRAINSTORM:
+    if run.workflow_id != consolidation.BRAINSTORMING:
         raise HTTPException(409, FIDELITY_BUSY)
     try:
         server.runner().request_abort(run.id)
     except RunError as exc:
         raise HTTPException(409, str(exc)) from exc
-    workdir = clarity.workdir(server.home, repo, server.config.clarity.branch)
+    workdir = consolidation.workdir(server.home, repo, server.config.consolidation.branch)
     if workdir is not None:
-        brainstorms.archive_current_brainstorm(server, repo, workdir, current=run)
+        brainstorming.archive_current_brainstorming(server, repo, workdir, current=run)
         design.reset_working_summary(workdir)
     return run.id
 
 
 @router.post("/session/new")
 async def new_session(server: S, p: P, repo: str) -> dict[str, Any]:
-    """Archive the active session (it stays readable in History; its queued messages are
-    cancelled) and start an empty one. A brainstorm waiting for a message or its handoff, or
-    stopped or failed, is aborted, and its unapproved design summary archived and removed.
-    409 while a foundation run is working or a Fidelity Review is in progress. Member."""
+    """Archive the active session (it stays readable in History; its queued messages are cancelled)
+    and start an empty one. A brainstorming session waiting for a message or its handoff, or stopped
+    or failed, is aborted, and its unapproved design summary archived and removed. 409 while a
+    foundation run is working or a Fidelity Consolidation is in progress. Member."""
     found = _member(server, p, repo)
     by = _sender(p)
-    aborted = await _end_brainstorm(server, found)
+    aborted = await _end_brainstorming(server, found)
     old = sessions.active_session(server.db, found, create=False)
     session = sessions.archive_and_create(server.db, found, by)
     _done(
@@ -480,15 +480,15 @@ async def new_session(server: S, p: P, repo: str) -> dict[str, Any]:
 @router.post("/sessions/{session_id}/restore")
 async def restore_session(server: S, p: P, repo: str, session_id: str) -> dict[str, Any]:
     """Make an archived session active again; the active one is archived (its queued
-    messages cancelled). A brainstorm that is not working is aborted, as for New session.
-    409 while a foundation run is working or a Fidelity Review is in progress. Member."""
+    messages cancelled). A brainstorming session that is not working is aborted, as for New session.
+    409 while a foundation run is working or a Fidelity Consolidation is in progress. Member."""
     found = _member(server, p, repo)
     chosen = store.get(server.db, FoundationSession, session_id)
     if chosen is None or chosen.repo_id != found.id:
         raise HTTPException(404, f"session {session_id!r} not found")
     if chosen.status is not SessionStatus.ARCHIVED:
         raise HTTPException(409, "Only an archived session can be restored")
-    aborted = await _end_brainstorm(server, found)
+    aborted = await _end_brainstorming(server, found)
     session = sessions.restore(server.db, found, session_id)
     _done(
         server, p, "session_restore", found, aborted,
@@ -499,10 +499,10 @@ async def restore_session(server: S, p: P, repo: str, session_id: str) -> dict[s
 
 @router.post("/session/retry/{run_id}", status_code=202)
 async def retry(server: S, p: P, repo: str, run_id: str) -> dict[str, Any]:
-    """Retry a failed foundation run: the same run is resumed from the step that failed,
-    not started anew. For a brainstorm whose handoff Start could not start Fidelity Review,
-    that start is tried again. 404 for no such foundation run of this repo, 409 when it is
-    not failed or another foundation run is active. Member."""
+    """Retry a failed foundation run: the same run is resumed from the step that failed, not started
+    anew. For a brainstorming session whose handoff Start could not start Fidelity Consolidation,
+    that start is tried again. 404 for no such foundation run of this repo, 409 when it is not
+    failed or another foundation run is active. Member."""
     found = _member(server, p, repo)
     run = store.get(server.db, Run, run_id)
     if (
@@ -514,12 +514,12 @@ async def retry(server: S, p: P, repo: str, run_id: str) -> dict[str, Any]:
         raise HTTPException(404, f"run {run_id!r} not found")
     await server.settle(run.id)  # the task that failed it may not have returned
     run = store.get(server.db, Run, run_id) or run
-    if delivery.pending_fidelity_review(server.db, found, run):
+    if delivery.pending_fidelity_consolidation(server.db, found, run):
         _refuse_while_active(server, found)
         _done(server, p, "session_retry", found, run.id)
-        await delivery.start_fidelity_review(server, found, run)
+        await delivery.start_fidelity_consolidation(server, found, run)
         return views.run_brief(server.db, views.get_run(server.db, run.id), server.home)
-    if run.status is not RunStatus.FAILED or brainstorms.busy_elsewhere(server, run.id):
+    if run.status is not RunStatus.FAILED or brainstorming.busy_elsewhere(server, run.id):
         raise HTTPException(409, f"Run {run_id} is {run.status.value}; only a failed one retries")
     _refuse_while_active(server, found)
     runner = server.runner()
@@ -595,8 +595,8 @@ def _require_approver(server: S, p: Principal, repo: Repo, payload: dict[str, An
 
 
 async def _resume_fidelity(server: S, repo: Repo) -> str | None:
-    """Resume the paused Fidelity Review run when everything it holds on is answered."""
-    run = clarity.resumable(server.db, server.home, repo)
+    """Resume the paused Fidelity Consolidation run when everything it holds on is answered."""
+    run = consolidation.resumable(server.db, server.home, repo)
     if run is None:
         return None
     runner = server.runner()
@@ -609,8 +609,8 @@ async def _resume_fidelity(server: S, repo: Repo) -> str | None:
 async def answer_question(
     server: S, p: P, repo: str, item_id: str, body: QuestionAnswer
 ) -> dict[str, Any]:
-    """Answer a question card. A Brainstorm card's answer is said as the person's next
-    message; a Fidelity Review card's is recorded for that question, and the run resumes once
+    """Answer a question card. A Brainstorming card's answer is said as the person's next
+    message; a Fidelity Consolidation card's is recorded for that question, and the run resumes once
     nothing it holds on is left unanswered. Member (an approval: its named approver, with the
     Tech lead role). 409 when answered or obsolete, 422 when it doesn't fit the card."""
     found = _member(server, p, repo)
@@ -625,11 +625,11 @@ async def answer_question(
     resumed = None
     if payload.get("source") == "fidelity":
         try:
-            clarity.answer(
+            consolidation.answer(
                 server.db,
                 server.home,
                 found,
-                server.config.clarity.branch,
+                server.config.consolidation.branch,
                 {str(payload["question_id"]): text},
                 by,
             )
@@ -660,8 +660,8 @@ class HandoffDecision(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     choice: Literal["start", "keep_talking"] = Field(
-        description="start: approve the design summary and start Fidelity Review;"
-        " keep_talking: go on with the Brainstorm."
+        description="start: approve the design summary and start Fidelity Consolidation;"
+        " keep_talking: go on with the Brainstorming."
     )
 
 
@@ -669,10 +669,10 @@ class HandoffDecision(BaseModel):
 async def decide_handoff(
     server: S, p: P, repo: str, item_id: str, body: HandoffDecision
 ) -> dict[str, Any]:
-    """Decide the handoff card. ``start`` approves the design summary (by whoever clicks)
-    and, once the brainstorm has recorded it, starts Fidelity Review; ``keep_talking`` lets
-    the Brainstorm go on with the next message. Any project member. 404 for no such card,
-    409 when it is already decided or its brainstorm no longer waits for it."""
+    """Decide the handoff card. ``start`` approves the design summary (by whoever clicks) and, once
+    the brainstorming has recorded it, starts Fidelity Consolidation; ``keep_talking`` lets the
+    Brainstorming go on with the next message. Any project member. 404 for no such card, 409 when it
+    is already decided or its brainstorming no longer waits for it."""
     found = _member(server, p, repo)
     by = _sender(p)
     session = _active(server, found, by)
@@ -690,9 +690,9 @@ async def decide_handoff(
         run is None
         or waiting is None
         or waiting.get("handoff") != item.payload.get("round")
-        or brainstorms.busy_elsewhere(server, run.id)
+        or brainstorming.busy_elsewhere(server, run.id)
     ):
-        raise HTTPException(409, "The brainstorm is not waiting for this handoff")
+        raise HTTPException(409, "The brainstorming is not waiting for this handoff")
     runner = server.runner()
     try:
         runner.prepare_resume(run.id, handoff=body.choice, by=by)

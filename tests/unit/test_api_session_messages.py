@@ -15,8 +15,8 @@ from fastapi.testclient import TestClient
 from compose.access import audit
 from compose.access.oidc import TokenVerifier
 from compose.api.app import create_app
-from compose.clarity import design
-from compose.clarity import service as clarity
+from compose.consolidation import design
+from compose.consolidation import service as consolidation
 from compose.core import store
 from compose.core.home import Home
 from compose.core.models import Repo, Run
@@ -26,12 +26,12 @@ from compose.engines.registry import EngineRegistry
 from compose.runner.state import RunFiles
 from compose.session import store as sessions
 from compose.session.models import FoundationSession
-from tests.unit.clarity_helpers import skills
+from tests.unit.consolidation_helpers import skills
 from tests.unit.oidc_helpers import FakeIssuer
 from tests.unit.test_api import DEMO, GATED
 from tests.unit.test_api_access import CONFIG, as_, db_of, grant, ok, put_member, uid
 
-SKILL = "clarity-brainstorm"
+SKILL = "consolidation-brainstorming"
 FIRST_REPLY = "What should it store?"
 SUMMARY = """---
 status: draft
@@ -45,7 +45,7 @@ approved_at: null
 
 - **G-1** Count words.
 """
-CLARITY = skills()
+CONSOLIDATION = skills()
 
 
 class Scripts:
@@ -59,8 +59,8 @@ class Scripts:
         if task.text == SKILL:
             pause = [Act(sleep=1.0)] if "slowly" in (task.args or "") else []
             return Script([*pause, *edit(design.DESIGN_FILE, SUMMARY)], final_text=FIRST_REPLY)
-        if task.text.startswith("clarity"):
-            return CLARITY(task, cwd, options)
+        if task.text.startswith("consolidation"):
+            return CONSOLIDATION(task, cwd, options)
         if task.text == "slow" and self.slow_left:
             self.slow_left -= 1
             return Script([Act(say="thinking"), Act(sleep=30), Act(say="never")])
@@ -142,7 +142,7 @@ def message(client: TestClient, who: dict[str, str], item_id: str) -> dict[str, 
     return next(i for i in items(client, who, "message") if i["id"] == item_id)
 
 
-def runs(client: TestClient, workflow: str = "brainstorm") -> list[Run]:
+def runs(client: TestClient, workflow: str = "brainstorming") -> list[Run]:
     return store.select(
         db_of(client), Run, "workflow_id = ? AND parent_run_id IS NULL", (workflow,), "created_at"
     )
@@ -173,7 +173,7 @@ def wait(client: TestClient, who: dict[str, str], run_id: str, *statuses: str) -
 
 
 def wait_turn(client: TestClient, who: dict[str, str], run_id: str, turn: int) -> dict[str, Any]:
-    """Until the brainstorm is paused for the message after ``turn``."""
+    """Until the brainstorming is paused for the message after ``turn``."""
 
     def waiting() -> dict[str, Any] | None:
         detail = run_detail(client, who, run_id)
@@ -190,7 +190,7 @@ def prompts(fake: FakeEngine) -> list[str]:
 
 
 def opened(client: TestClient, ana: dict[str, str], text: str = "Build a word counter") -> str:
-    """A brainstorm opened by Ana, paused for the message after turn 1; its run id."""
+    """A brainstorming opened by Ana, paused for the message after turn 1; its run id."""
     post(client, ana, text)
     run_id = until(lambda: runs(client) and runs(client)[-1].id)
     wait_turn(client, ana, run_id, 1)
@@ -207,14 +207,14 @@ def working(client: TestClient, fake: FakeEngine, ana: dict[str, str], run_id: s
 # ------------------------------------------------------------------ messages
 
 
-def test_message_when_idle_starts_brainstorm(
+def test_message_when_idle_starts_brainstorming(
     client: TestClient, fake: FakeEngine, ana: dict[str, str]
 ) -> None:
     item = post(client, ana, "Build a word counter", attachments=["docs/notes.md"])
     assert item["by"] == "Ana" and item["payload"]["delivery"] == "sent"
     [run] = runs(client)
     assert item["payload"]["turn_id"] == f"{run.id}:1"
-    assert run.started_by == "Ana" and "then_clarity" not in run.inputs
+    assert run.started_by == "Ana" and "then_consolidation" not in run.inputs
     assert run.inputs["opening"] == (
         "Build a word counter\n\nAttached files (read them before you reply):\n- docs/notes.md"
     )
@@ -313,13 +313,13 @@ def test_cannot_cancel_others_message(
     assert message(client, ana, item["id"])["payload"]["delivery"] == "queued"
 
 
-# ------------------------------------------------------------------ Fidelity Review
+# ------------------------------------------------------------------ Fidelity Consolidation
 
 
 def test_message_during_paused_fidelity_goes_to_fidelity(
     client: TestClient, admin: dict[str, str], ana: dict[str, str]
 ) -> None:
-    run_id = ok(client.post("/repos/app/clarity", json={}, headers=admin), 202)["run_id"]
+    run_id = ok(client.post("/repos/app/consolidation", json={}, headers=admin), 202)["run_id"]
     wait(client, ana, run_id, "paused")
     item = post(client, ana, "Roles: admin and viewer")
     assert item["payload"] == {**item["payload"], "delivery": "sent", "turn_id": f"{run_id}:1"}
@@ -327,25 +327,25 @@ def test_message_during_paused_fidelity_goes_to_fidelity(
     until(lambda: files.read_state().notes)
     wait(client, ana, run_id, "paused")  # still waiting: a note answers no question
     assert files.read_state().notes == [{"text": "Roles: admin and viewer", "by": "Ana"}]
-    assert runs(client) == []  # no brainstorm
-    pending = ok(client.get("/repos/app/clarity/questions", headers=ana))
+    assert runs(client) == []  # no brainstorming session
+    pending = ok(client.get("/repos/app/consolidation/questions", headers=ana))
     assert [q["id"] for q in pending] == ["Q-001"]
     assert len(items(client, ana, "message")) == 1
 
 
-def test_message_after_fidelity_finished_starts_new_brainstorm_chapter(
+def test_message_after_fidelity_finished_starts_new_brainstorming_chapter(
     client: TestClient, admin: dict[str, str], ana: dict[str, str]
 ) -> None:
     body = {"mode": "auto"}
-    run_id = ok(client.post("/repos/app/clarity", json=body, headers=admin), 202)["run_id"]
+    run_id = ok(client.post("/repos/app/consolidation", json=body, headers=admin), 202)["run_id"]
     wait(client, ana, run_id, "completed")
     statuses = until(lambda: items(client, ana, "run_status"))
     assert statuses[-1]["payload"]["state"] == "completed"
     post(client, ana, "Now add a CSV export")
-    [brainstorm] = until(lambda: runs(client))
-    wait_turn(client, ana, brainstorm.id, 1)
+    [brainstorming] = until(lambda: runs(client))
+    wait_turn(client, ana, brainstorming.id, 1)
     chapters = [i["payload"]["phase"] for i in items(client, ana, "chapter_started")]
-    assert chapters == ["fidelity_review", "brainstorm"]
+    assert chapters == ["fidelity_consolidation", "brainstorming"]
 
 
 # ------------------------------------------------------------------ Stop
@@ -444,15 +444,15 @@ def test_new_session_refused_while_running(
 def _workdir(client: TestClient) -> Path:
     server = client.app.state.server  # type: ignore[attr-defined]
     (found,) = store.select(db_of(client), Repo, "name = ?", ("app",))
-    where = clarity.workdir(server.home, found, server.config.clarity.branch)
+    where = consolidation.workdir(server.home, found, server.config.consolidation.branch)
     assert where is not None
     return where
 
 
-def test_new_session_ends_a_brainstorm_waiting_for_a_message(
+def test_new_session_ends_a_brainstorming_waiting_for_a_message(
     client: TestClient, ana: dict[str, str]
 ) -> None:
-    run_id = opened(client, ana)  # paused between turns: the brainstorm's resting state
+    run_id = opened(client, ana)  # paused between turns: the brainstorming session's resting state
     summary = _workdir(client) / design.DESIGN_FILE
     assert summary.is_file() and not design.is_approved(summary)
     fresh = ok(client.post("/repos/app/session/new", headers=ana))
@@ -463,14 +463,14 @@ def test_new_session_ends_a_brainstorm_waiting_for_a_message(
     assert (home.run_dir(run_id) / "working-summary.json").is_file()
     rows = audit.query(db_of(client), repo_ids=None, action="session_new")
     assert [r.run_id for r in rows] == [run_id]
-    # the next message starts a new brainstorm in the new session
+    # the next message starts a new brainstorming session in the new session
     post(client, ana, "Start over: a line counter")
     second = until(lambda: [r for r in runs(client) if r.id != run_id])
     wait_turn(client, ana, second[0].id, 1)
     assert [i["run_id"] for i in items(client, ana, "chapter_started")] == [second[0].id]
 
 
-def test_new_session_cancels_queued_messages_and_ends_a_stopped_brainstorm(
+def test_new_session_cancels_queued_messages_and_ends_a_stopped_brainstorming(
     client: TestClient, fake: FakeEngine, ana: dict[str, str]
 ) -> None:
     run_id = opened(client, ana)
@@ -489,13 +489,13 @@ def test_new_session_cancels_queued_messages_and_ends_a_stopped_brainstorm(
     assert "Count lines too" not in prompts(fake)
 
 
-def test_new_session_refused_while_fidelity_review_is_in_progress(
+def test_new_session_refused_while_fidelity_consolidation_is_in_progress(
     client: TestClient, admin: dict[str, str], ana: dict[str, str]
 ) -> None:
-    run_id = ok(client.post("/repos/app/clarity", json={}, headers=admin), 202)["run_id"]
+    run_id = ok(client.post("/repos/app/consolidation", json={}, headers=admin), 202)["run_id"]
     wait(client, ana, run_id, "paused")  # waiting for answers: still in progress
     refused = client.post("/repos/app/session/new", headers=ana)
-    assert refused.status_code == 409 and "Fidelity Review" in refused.json()["detail"]
+    assert refused.status_code == 409 and "Fidelity Consolidation" in refused.json()["detail"]
     first = session(client, ana)["session"]["id"]
     db = db_of(client)
     archived = sessions.archive_and_create(db, store.select(db, Repo)[0], "Ana")
@@ -505,7 +505,7 @@ def test_new_session_refused_while_fidelity_review_is_in_progress(
     assert run_detail(client, ana, run_id)["status"] == "paused"
 
 
-def test_restore_ends_a_brainstorm_waiting_for_a_message(
+def test_restore_ends_a_brainstorming_waiting_for_a_message(
     client: TestClient, ana: dict[str, str]
 ) -> None:
     first = session(client, ana)["session"]["id"]
@@ -559,30 +559,30 @@ def test_restore_makes_archived_session_active(client: TestClient, ana: dict[str
 def test_stop_before_a_run_starts_pauses_it(client: TestClient, ana: dict[str, str]) -> None:
     server = client.app.state.server  # type: ignore[attr-defined]
     (found,) = store.select(db_of(client), Repo, "name = ?", ("app",))
-    run = server.runner().create_run(found, "clarity")  # created, no step started yet
+    run = server.runner().create_run(found, "consolidation")  # created, no step started yet
     stopped = ok(client.post("/repos/app/session/stop", headers=ana))
     assert stopped["status"] == "paused"
     assert run_detail(client, ana, run.id)["status"] == "paused"
 
 
-def test_retry_reruns_a_failed_fidelity_review(
+def test_retry_reruns_a_failed_fidelity_consolidation(
     client: TestClient, fake: FakeEngine, admin: dict[str, str], ana: dict[str, str]
 ) -> None:
     original = fake.scripts
     failures = [1]
 
     def scripts(task: EngineTask, cwd: Path, options: EngineOptions) -> Script:
-        if task.text.startswith("clarity") and failures:
+        if task.text.startswith("consolidation") and failures:
             failures.pop()
             return Script(fail="engine crashed")
         return original(task, cwd, options)
 
     fake.scripts = scripts
-    run_id = ok(client.post("/repos/app/clarity", json={}, headers=admin), 202)["run_id"]
+    run_id = ok(client.post("/repos/app/consolidation", json={}, headers=admin), 202)["run_id"]
     wait(client, ana, run_id, "failed")
     status = until(lambda: [s for s in items(client, ana, "run_status") if s["run_id"] == run_id])
     assert status[-1]["payload"]["state"] == "failed" and status[-1]["payload"]["retry"] is True
     assert session(client, ana)["state"]["state"] == "failed"
     ok(client.post(f"/repos/app/session/retry/{run_id}", headers=ana), 202)
     wait(client, ana, run_id, "paused", "completed")  # the same run, rerun
-    assert [r.id for r in runs(client, "clarity")] == [run_id]
+    assert [r.id for r in runs(client, "consolidation")] == [run_id]

@@ -15,10 +15,10 @@ from pathlib import Path
 from typing import Any
 
 from compose import notify, telemetry
-from compose.clarity import branch as clarity_branch
-from compose.clarity import preflight
-from compose.clarity import service as clarity_service
-from compose.clarity.questions import Question
+from compose.consolidation import branch as consolidation_branch
+from compose.consolidation import compat, preflight
+from compose.consolidation import service as consolidation_service
+from compose.consolidation.questions import Question
 from compose.core import locks, store
 from compose.core.config import Config, load_config
 from compose.core.db import Database, utcnow
@@ -59,7 +59,7 @@ from compose.runner.errors import (
 )
 from compose.runner.state import CompletedStep, RunFiles, RunState, check_transition
 from compose.runner.steps import (
-    clarity,
+    consolidation,
     control,
     conversation,
     engine,
@@ -94,7 +94,7 @@ LEAF_EXECUTORS: dict[str, LeafExecutor] = {
     "shell": shell.execute,
     "gate": gate.execute,
     "questions": questions.execute,
-    "clarity": clarity.execute,
+    "consolidation": consolidation.execute,
     "conversation": conversation.execute,
 }
 CONTROL_EXECUTORS: dict[str, LeafExecutor] = {
@@ -207,7 +207,7 @@ class RunContext:
 
     @property
     def scope(self) -> str:
-        """``feature``, or ``repo`` for a run with no feature (e.g. clarity)."""
+        """``feature``, or ``repo`` for a run with no feature (e.g. consolidation)."""
         return "feature" if self.feature is not None else "repo"
 
     def env(self) -> dict[str, str]:
@@ -702,8 +702,8 @@ class RunContext:
 # ============================================================================ runner
 
 
-# brainstorm inputs of runs started before Fidelity Review began from the handoff card
-RETIRED_BRAINSTORM_INPUTS = frozenset({"then_clarity", "clarity_mode"})
+# brainstorming inputs of runs started before Fidelity Consolidation began from the handoff card
+RETIRED_BRAINSTORMING_INPUTS = compat.RETIRED_INPUTS
 
 
 class Runner:
@@ -793,8 +793,8 @@ class Runner:
         names none (``auto`` or None: the configured default).
 
         No workflow means the configured default (``defaults.workflow``). A feature run
-        passes the pre-run check first (:mod:`compose.clarity.preflight`): problems raise
-        :class:`~compose.clarity.preflight.PreflightError` before anything is written;
+        passes the pre-run check first (:mod:`compose.consolidation.preflight`): problems raise
+        :class:`~compose.consolidation.preflight.PreflightError` before anything is written;
         warnings go on the ``run_created`` event and in :attr:`last_warnings`.
         """
         self.last_warnings = []
@@ -833,7 +833,7 @@ class Runner:
                     repo_lock.release()
                 raise
         else:
-            checked = preflight.check(repo, clarity_branch=self.config.clarity.branch)
+            checked = preflight.check(repo, consolidation_branch=self.config.consolidation.branch)
             if checked.problems:
                 raise preflight.PreflightError(checked.problems)
             warnings = checked.warnings
@@ -876,7 +876,7 @@ class Runner:
             if owns_repo_lock:
                 repo_lock.release()
 
-    def create_brainstorm_continuation(
+    def create_brainstorming_continuation(
         self,
         repo: Repo,
         source_run: Run,
@@ -884,8 +884,8 @@ class Runner:
         repo_lock: locks.Lock | None = None,
         inputs: dict[str, Any] | None = None,
     ) -> tuple[Run, list[str]]:
-        """Create a new root run linked to a terminal brainstorm and seed its conversation.
-        ``inputs``: overrides on the source run's inputs."""
+        """Create a new root run linked to a terminal brainstorming session and seed its
+        conversation. ``inputs``: overrides on the source run's inputs."""
         source_state = RunFiles(self.home.run_dir(source_run.id)).read_state()
         conversation = source_state.conversations.get("talk")
         warnings: list[str] = []
@@ -905,17 +905,17 @@ class Runner:
             resumes_sessions = self.engines.get(engine_name).resumes_sessions
         except EngineError:
             resumes_sessions = False
-        transcript = self._brainstorm_transcript(source_run.id)
+        transcript = self._brainstorming_transcript(source_run.id)
         can_resume = bool(conversation and conversation.get("session_id") and resumes_sessions)
         allow_nonresumable = bool(conversation and not resumes_sessions and transcript)
         carried = {
             name: value
             for name, value in copy.deepcopy(source_run.inputs).items()
-            if name not in RETIRED_BRAINSTORM_INPUTS  # older runs started with them
+            if name not in RETIRED_BRAINSTORMING_INPUTS  # older runs started with them
         }
         continuation = self.create_run(
             repo,
-            clarity_service.BRAINSTORM,
+            consolidation_service.BRAINSTORMING,
             {**carried, **(inputs or {})},
             started_by=source_run.started_by,
             repo_lock=repo_lock,
@@ -966,7 +966,7 @@ class Runner:
             raise
         return continuation, warnings
 
-    def _brainstorm_transcript(self, run_id: str) -> str:
+    def _brainstorming_transcript(self, run_id: str) -> str:
         """Render the saved lineage for engines that cannot resume sessions."""
         current = store.get(self.db, Run, run_id)
         if current is None:
@@ -993,9 +993,9 @@ class Runner:
 
     def _check_no_repo_run(self, repo: Repo, *, repo_lock: locks.Lock | None = None) -> None:
         """One foundation run per repo: an active repo-scoped run (paused ones included) or
-        a failed brainstorm (:func:`compose.clarity.service.foundation_run`). A caller may
+        a failed brainstorming (:func:`compose.consolidation.service.foundation_run`). A caller may
         provide its own repo lock while creating the run it reserved."""
-        found = clarity_service.foundation_run(self.db, repo)
+        found = consolidation_service.foundation_run(self.db, repo)
         active = (found.id, found.workflow_id, found.status) if found is not None else None
         held = locks.read_lock(self.db, locks.repo_lock_key(repo.id))
         owns_lock = (
@@ -1006,7 +1006,7 @@ class Runner:
             workflow_id = holder.workflow_id if holder else "unknown"
             active = (str(held.run_id), workflow_id, RunStatus.RUNNING)
         if active is not None:
-            raise RunError(clarity_service.foundation_refusal(repo, *active))
+            raise RunError(consolidation_service.foundation_refusal(repo, *active))
 
     def _check_resumable(self, definition: Workflow, run_engine: str | None = None) -> None:
         """Refuse, before anything is written, a workflow whose conversation step runs on an
@@ -1023,7 +1023,7 @@ class Runner:
             if not engine.resumes_sessions:
                 raise RunError(
                     f"{name} can't continue a session, so {definition.id} can't hold a"
-                    " conversation on it; use compose brainstorm --mode interactive"
+                    " conversation on it; use compose brainstorming --mode interactive"
                 )
 
     def create_child_run(
@@ -1157,10 +1157,10 @@ class Runner:
             if feature is not None:
                 worktree = ensure_feature_worktree(self.db, self.home, repo, feature)
             else:
-                worktree = clarity_branch.ensure_worktree(
+                worktree = consolidation_branch.ensure_worktree(
                     self.home,
                     repo,
-                    branch=self.config.clarity.branch,
+                    branch=self.config.consolidation.branch,
                     update=run.status is RunStatus.CREATED,
                 )
             state.workdir = str(worktree)
@@ -1289,7 +1289,7 @@ class Runner:
             run.pause_requested = False
             person = paused if isinstance(paused, PausedByPerson) else None
             state.paused_by = person.by if person else None
-            self._commit_clarity(rc, RunStatus.PAUSED)
+            self._commit_consolidation(rc, RunStatus.PAUSED)
             self._commit_feature(rc, RunStatus.PAUSED)
             self._set_status(run, state, files, RunStatus.PAUSED)
             if person is not None:
@@ -1308,7 +1308,7 @@ class Runner:
         except RunAborted as aborted:
             run.error = aborted.reason
             state.error = aborted.reason
-            self._commit_clarity(rc, RunStatus.ABORTED)
+            self._commit_consolidation(rc, RunStatus.ABORTED)
             self._commit_feature(rc, RunStatus.ABORTED)
             self._set_status(run, state, files, RunStatus.ABORTED)
             rc.emit("run_finished", status="aborted", reason=aborted.reason)
@@ -1318,7 +1318,7 @@ class Runner:
             stopped = rc.shared.stop_by
             run.error = f"stopped by {stopped}" if stopped is not None else str(failed)
             state.error = run.error
-            self._commit_clarity(rc, RunStatus.FAILED)
+            self._commit_consolidation(rc, RunStatus.FAILED)
             self._commit_feature(rc, RunStatus.FAILED)
             self._set_status(run, state, files, RunStatus.FAILED)
             rc.emit("run_finished", status="failed", error=run.error)
@@ -1332,7 +1332,7 @@ class Runner:
 
     @staticmethod
     def run_label(rc: RunContext) -> str:
-        """``clarity on wc-lite`` or ``automated on wc-lite (001-word-count)``."""
+        """``consolidation on wc-lite`` or ``automated on wc-lite (001-word-count)``."""
         feature = f" ({rc.feature.name})" if rc.feature is not None else ""
         return f"{rc.run.workflow_id} on {rc.repo.name}{feature}"
 
@@ -1343,7 +1343,7 @@ class Runner:
             if views.waiting_message(self.home, rc.run) is not None:
                 return "is waiting for your message"
             if views.waiting_handoff(self.home, rc.run) is not None:
-                return "is waiting for the decision to start Fidelity Review"
+                return "is waiting for the decision to start Fidelity Consolidation"
             asked = views.waiting_questions(self.home, rc.run)
             if asked:
                 return f"is waiting for your answers ({', '.join(q['id'] for q in asked)})"
@@ -1354,23 +1354,23 @@ class Runner:
             return f"is waiting at gate {gate['step_id']}: {gate['message']}"
         return f"is paused: {paused.reason}"
 
-    def _commit_clarity(self, rc: RunContext, status: RunStatus) -> None:
-        """A clarity run that stops keeps what it wrote: commit the clarity paths on its
+    def _commit_consolidation(self, rc: RunContext, status: RunStatus) -> None:
+        """A consolidation run that stops keeps what it wrote: commit the consolidation paths on its
         branch. A failure is recorded as an event and never changes the run's outcome."""
         if (
             rc.feature is not None
             or rc.run.parent_run_id is not None
-            or rc.definition.id not in clarity.CLARITY_WORKFLOWS
+            or rc.definition.id not in consolidation.CONSOLIDATION_WORKFLOWS
         ):
             return
-        message = clarity.commit_message(rc, status.value)
+        message = consolidation.commit_message(rc, status.value)
         try:
-            sha = clarity_branch.commit_paths(rc.worktree, message)
+            sha = consolidation_branch.commit_paths(rc.worktree, message)
         except Exception as exc:  # never mask the run's own outcome
-            rc.emit("clarity_commit_failed", error=str(exc))
+            rc.emit("consolidation_commit_failed", error=str(exc))
             return
         if sha is not None:
-            rc.emit("clarity_committed", sha=sha, message=message)
+            rc.emit("consolidation_committed", sha=sha, message=message)
 
     def _commit_feature(self, rc: RunContext, status: RunStatus) -> bool:
         """A feature run that stops commits its worktree on the feature branch, so the work
@@ -1471,7 +1471,8 @@ class Runner:
         approve the design summary (None: it can, as on a terminal). A run paused at a
         ``questions`` step takes a message as a note: it answers nothing (see
         ``steps.questions``). ``handoff`` (``start`` or ``keep_talking``, by ``by``): the
-        decision a brainstorm waiting on its handoff card takes (see ``steps.conversation``)."""
+        decision a brainstorming session waiting on its handoff card takes (see
+        ``steps.conversation``)."""
         run, files, state, definition = self._load(run_id)
         if run.parent_run_id is not None:
             raise RunError(f"{run_id} is a child run; resume its parent {run.parent_run_id}")
@@ -1533,24 +1534,28 @@ class Runner:
         *,
         can_approve: bool | None = None,
     ) -> Run:
-        """Keep a person's message for a brainstorm's next person turn (no execution).
+        """Keep a person's message for a brainstorming session's next person turn (no execution).
 
-        For a failed brainstorm: its resume reruns the failed turn, then the turn after it
-        takes this message instead of pausing. A brainstorm paused for a message takes it on
-        resume, as ``prepare_resume(message=)`` would give it."""
+        For a failed brainstorming session: its resume reruns the failed turn, then the turn after
+        it takes this message instead of pausing. A brainstorming session paused for a message takes
+        it on resume, as ``prepare_resume(message=)`` would give it."""
         run, files, state, _ = self._load(run_id)
-        if run.parent_run_id is not None or run.workflow_id != clarity_service.BRAINSTORM:
-            raise RunError(f"Run {run_id} is not a brainstorm; only a brainstorm takes messages")
+        if run.parent_run_id is not None or run.workflow_id != consolidation_service.BRAINSTORMING:
+            raise RunError(
+                f"Run {run_id} is not a brainstorming session; only a brainstorming session "
+                f"takes messages"
+            )
         if not (run.status is RunStatus.FAILED or self._waits_for_message(run)):
             raise RunError(
-                f"Run {run_id} is {run.status.value}; only a failed brainstorm or one waiting"
+                f"Run {run_id} is {run.status.value}; only a failed brainstorming session or "
+                f"one waiting"
                 " for a message takes a message"
             )
         if not message.strip():
             raise RunError("A message can't be empty")
         if state.queued_message is not None:
             queued = state.queued_message["text"]
-            raise RunError(f'A message is already queued for brainstorm {run_id}: "{queued}"')
+            raise RunError(f'A message is already queued for brainstorming {run_id}: "{queued}"')
         state.queued_message = _said(message, by or self._answerer(run, state), can_approve)
         files.write_state(state)
         return run
@@ -1562,7 +1567,7 @@ class Runner:
         return run.status is RunStatus.PAUSED and views.waiting_message(self.home, run) is not None
 
     def _waits_for_handoff(self, run: Run) -> bool:
-        """Whether a brainstorm is paused on its handoff card, waiting for the decision."""
+        """Whether a brainstorming is paused on its handoff card, waiting for the decision."""
         from compose.tracking import views
 
         return run.status is RunStatus.PAUSED and views.waiting_handoff(self.home, run) is not None

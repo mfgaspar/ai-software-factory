@@ -6,8 +6,8 @@ import json
 from pathlib import Path
 from typing import Literal, TypedDict
 
-from compose.clarity.memory import published_documents
-from compose.clarity.service import BRAINSTORM
+from compose.consolidation.memory import published_documents
+from compose.consolidation.service import BRAINSTORMING
 from compose.core import store
 from compose.core.db import Database
 from compose.core.home import Home
@@ -15,7 +15,7 @@ from compose.core.models import Repo, Run, RunStatus
 from compose.session import store as sessions
 from compose.session.models import FoundationSession, ItemKind, Phase
 
-FOUNDATION_WORKFLOWS = (BRAINSTORM, "clarity", "clarity-validate")
+FOUNDATION_WORKFLOWS = (BRAINSTORMING, "consolidation", "consolidation-validate")
 State = Literal["idle", "working", "waiting_for_you", "done", "failed"]
 
 
@@ -51,7 +51,7 @@ def _documents(db: Database, session_id: str) -> list[dict[str, str]]:
     ).fetchall()
     for (raw,) in rows:
         payload = json.loads(raw)
-        if payload.get("phase") == Phase.FIDELITY_REVIEW.value:
+        if payload.get("phase") == Phase.FIDELITY_CONSOLIDATION.value:
             return list(payload.get("documents") or [])
     return []
 

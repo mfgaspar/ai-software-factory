@@ -20,10 +20,10 @@ def test_list_and_info(
         "automated-retry",
         "bugfix-retry",
         "quick",
-        "clarity",
-        "clarity-validate",
-        "brainstorm",
-        "brainstorm-check",
+        "consolidation",
+        "consolidation-validate",
+        "brainstorming",
+        "brainstorming-check",
     }
 
     result = cli("workflow", "info", "full-cycle", "--json")

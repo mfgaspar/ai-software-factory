@@ -551,8 +551,8 @@ async def test_automated_rejected_skills_are_not_installed(builtin: Env, fake_np
     assert "compose-implement" in called(builtin)
 
 
-def test_brainstorm_loads_with_its_conversation_loop() -> None:
-    definition = workflow("brainstorm").definition
+def test_brainstorming_loads_with_its_conversation_loop() -> None:
+    definition = workflow("brainstorming").definition
     assert (definition.workflow.scope, definition.workflow.version) == ("repo", "1.2.0")
     assert {name: spec.default for name, spec in definition.inputs.items()} == {
         "sources": "",
@@ -570,7 +570,7 @@ def test_brainstorm_loads_with_its_conversation_loop() -> None:
     assert (talk.id, talk.type, talk.command, talk.model) == (
         "talk",
         "conversation",
-        "clarity-brainstorm",
+        "consolidation-brainstorming",
         "{{ inputs.reasoning }}",
     )
     assert talk.input.args == "{{ inputs.sources }} {{ inputs.opening }}\n\n{{ inputs.context }}"
@@ -579,12 +579,16 @@ def test_brainstorm_loads_with_its_conversation_loop() -> None:
     assert (review.id, review.type, review.command) == (
         "review",
         "command",
-        "clarity-brainstorm-review",
+        "consolidation-brainstorming-review",
     )
     assert review.input.args.startswith("{{ steps.talk.output.file }}")
-    assert (check.id, check.type, check.action) == ("check", "clarity", "check-design-summary")
-    assert (approved.type, approved.action) == ("clarity", "require-design-summary")
-    assert (commit.type, commit.action) == ("clarity", "commit")
+    assert (check.id, check.type, check.action) == (
+        "check",
+        "consolidation",
+        "check-design-summary",
+    )
+    assert (approved.type, approved.action) == ("consolidation", "require-design-summary")
+    assert (commit.type, commit.action) == ("consolidation", "commit")
 
 
 AUTOMATED = {"spec": "Add login", "skip_clarify": "true", "with_skills": "false"}

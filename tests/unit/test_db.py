@@ -39,15 +39,15 @@ def _tables(db: Database) -> set[str]:
 
 def test_migrate_creates_schema(db: Database) -> None:
     assert _tables(db) == EXPECTED_TABLES
-    assert db.schema_version() == 14
+    assert db.schema_version() == 15
 
 
 def test_migrate_is_idempotent(db: Database, home: Home) -> None:
-    assert db.migrate() == 14
+    assert db.migrate() == 15
     again = open_database(home)
-    assert again.migrate() == 14
+    assert again.migrate() == 15
     count = again.execute("SELECT COUNT(*) FROM schema_migrations").fetchone()[0]
-    assert count == 14
+    assert count == 15
     again.close()
 
 
@@ -69,20 +69,20 @@ def test_migration_keeps_existing_unstarted_items_queued(tmp_path: Path) -> None
         "(id, number, repo_id, type, title, spec, created_by, created_at, updated_at) "
         "VALUES ('CB-1', 1, 'r', 'feature', 'Old item', 'Build it', 'Ana', 'now', 'now')"
     )
-    assert db.migrate() == 14
+    assert db.migrate() == 15
     assert db.execute("SELECT queued FROM work_items WHERE id = 'CB-1'").fetchone()[0] == 1
     db.close()
 
 
 def test_run_restored_from_lineage_round_trips(db: Database) -> None:
     insert(db, Repo(id="repo", name="repo", path="/repo"))
-    insert(db, Run(id="source", repo_id="repo", workflow_id="brainstorm", workflow_version="1"))
+    insert(db, Run(id="source", repo_id="repo", workflow_id="brainstorming", workflow_version="1"))
     insert(
         db,
         Run(
             id="continuation",
             repo_id="repo",
-            workflow_id="brainstorm",
+            workflow_id="brainstorming",
             workflow_version="1",
             restored_from_run_id="source",
         ),
