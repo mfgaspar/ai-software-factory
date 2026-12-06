@@ -98,17 +98,20 @@ test('new project wizard scrolls its content instead of clipping the bottom', as
   expect(finalBox!.y + finalBox!.height).toBeLessThanOrEqual(768)
 })
 
-test('foundation: a web-started brainstorm is saved in project history', async ({ page }) => {
+test('foundation: a Brainstorm started on the new project screen continues on the Brainstorm page', async ({ page }) => {
   await page.goto(`/new-project?repo=${REPO}`)
-  await page.getByRole('button', { name: 'Start Brainstorming' }).click()
-  await expect(page.getByText(/What are you building/)).toBeVisible()
+  const composer = page.getByRole('textbox', { name: 'Message Compose' })
+  await expect(composer).toBeEnabled()
+  await composer.fill('A billing engine for invoices')
+  await page.getByRole('button', { name: 'Send', exact: true }).click()
+  const thread = page.getByRole('log', { name: 'Session thread' })
+  await expect(thread.getByText(/Playing it back/)).toBeVisible()
   await page.getByRole('button', { name: 'Save & Exit' }).click()
 
-  await page.getByRole('link', { name: 'Foundation' }).click()
-  await expect(page.getByRole('heading', { name: 'Foundation' })).toBeVisible()
-  await page.getByRole('tab', { name: 'Run history' }).click()
-  await page.getByRole('button', { name: /Brainstorm/ }).click()
-  await expect(page.getByText(/What are you building/)).toBeVisible()
+  await page.getByRole('link', { name: 'Brainstorm' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Brainstorm' })).toBeVisible()
+  await expect(page.getByRole('log', { name: 'Session thread' }).getByText('A billing engine for invoices', { exact: true })).toBeVisible()
+  await expect(page.getByRole('log', { name: 'Session thread' }).getByText(/Playing it back/)).toBeVisible()
   await noHorizontalScroll(page)
 })
 

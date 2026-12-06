@@ -1,13 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ApiError, NETWORK_ERROR } from '@/api/client'
 import { qk, useApiMutation, useApiQuery, useConn, noConn } from '@/api/queries'
 import { abortableSleep, SseParser } from '@/api/sse'
+import { railPath } from '@/features/foundation/ClarityDocuments'
 import type {
   AnswerCardBody,
   HandoffChoice,
   HeaderState,
   SendSessionMessageBody,
+  SessionDocument,
   SessionItem,
   SessionItemResult,
   SessionSummary,
@@ -196,6 +198,33 @@ export function useSessionStream(repo: string): { live: boolean } {
   }, [active, api, serverId, repo, qc])
 
   return { live }
+}
+
+/**
+ * Keep the documents rail current with what Fidelity Review reports in the header's
+ * `documents`: when a path appears or its state changes (updating → changed / added), reload
+ * the document index (so an added document gets its row) and that document's working copy
+ * (so its content and diff are not stale). The first report is the page's starting point and
+ * reloads nothing.
+ */
+export function useRefreshReportedDocuments(repo: string, documents: SessionDocument[] | undefined) {
+  const { conn } = useConn()
+  const qc = useQueryClient()
+  const seen = useRef<Map<string, string> | null>(null)
+  const serverId = conn?.serverId
+
+  useEffect(() => {
+    if (!documents || !serverId) return
+    const previous = seen.current
+    seen.current = new Map(documents.map((d) => [d.path, d.state]))
+    if (!previous) return
+    const changed = documents.filter((d) => previous.get(d.path) !== d.state)
+    if (!changed.length) return
+    void qc.invalidateQueries({ queryKey: qk.foundationDocuments(serverId, repo), exact: true })
+    for (const d of changed) {
+      void qc.invalidateQueries({ queryKey: qk.foundationDocument(serverId, repo, 'working', railPath(d.path)), exact: true })
+    }
+  }, [documents, serverId, repo, qc])
 }
 
 // ------------------------------------------------------------------ writing

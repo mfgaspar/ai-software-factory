@@ -5,7 +5,7 @@ import { useCan } from '@/api/access'
 import { errorMessage } from '@/api/client'
 import { useAddRepo, useClarity, useRepo } from '@/api/queries'
 import type { AddRepoBody } from '@/api/types'
-import { FidelityFoundationWorkspace } from '@/features/foundation/FidelityFoundationWorkspace'
+import { SessionWorkspace } from '@/features/session/SessionWorkspace'
 import { projectPath } from '@/shell/format'
 import { Page } from '@/shell/Page'
 import { useIsMobile } from '@/shell/useIsMobile'
@@ -96,8 +96,8 @@ function ProjectNew() {
                 {exists ? repo.data?.name : 'Set up a project.'}
               </h1>
               <p className="max-w-2xl text-muted">
-                A project is a repo on the compose server. Register it, then discuss its design in Brainstorm and
-                automatically build the Fidelity Foundation before syncing the backlog.
+                A project is a repo on the compose server. Register it, then talk its design through in Brainstorm;
+                Fidelity Review turns what you agree into the project documents before you sync the backlog.
               </p>
             </div>
           </header>
@@ -183,9 +183,9 @@ function ProjectNew() {
             </form>
 
             {exists && repoName ? (
-              <FidelityFoundationWorkspace repo={repoName} />
+              <SessionWorkspace repo={repoName} />
             ) : (
-              <Placeholder title="Brainstorm" text="Create the project to start its Fidelity Foundation workspace." />
+              <Placeholder title="Brainstorm" text="Create the project to start its Brainstorm." />
             )}
           </div>
 

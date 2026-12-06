@@ -11,7 +11,7 @@ import { formatSize } from '@/features/files/FileViewer'
 import { DocumentDiff } from './DocumentDiff'
 
 type DocumentState = 'published' | 'working'
-type SelectedDocument = { state: DocumentState; path: string }
+export type SelectedDocument = { state: DocumentState; path: string }
 
 const STATES: { state: DocumentState; label: string; variant: 'positive' | 'info' }[] = [
   { state: 'published', label: 'Published', variant: 'positive' },
@@ -23,6 +23,11 @@ export type DocumentChanges = Record<string, DocumentChange>
 
 const CLARITY_PREFIX = '.clarity/'
 
+/** A path the session reports (`.clarity/<doc>.md`) as the rail's working path (`<doc>.md`). */
+export function railPath(path: string): string {
+  return path.startsWith(CLARITY_PREFIX) ? path.slice(CLARITY_PREFIX.length) : path
+}
+
 /**
  * The session header's `documents` (keyed `.clarity/<doc>.md`, as Fidelity Review wrote them)
  * as the rail's working paths (`<doc>.md`, relative to `.clarity/`).
@@ -31,7 +36,7 @@ export function documentChanges(documents: SessionDocument[]): DocumentChanges {
   const changes: DocumentChanges = {}
   for (const { path, state } of documents) {
     if (state !== 'updating' && state !== 'changed' && state !== 'added') continue
-    changes[path.startsWith(CLARITY_PREFIX) ? path.slice(CLARITY_PREFIX.length) : path] = state
+    changes[railPath(path)] = state
   }
   return changes
 }
@@ -48,11 +53,25 @@ function isAttachment(document: FoundationDocument) {
 
 /**
  * `changes` marks working documents Fidelity Review is writing (updating) or has written
- * (changed, added): they list first with a badge, and open on their diff.
+ * (changed, added): they list first with a badge, and open on their diff. The open document
+ * is the rail's own unless `selected` / `onSelect` hand it to the caller (to open one from
+ * elsewhere on the page).
  */
-export function ClarityDocuments({ repo, changes = {} }: { repo: string; changes?: DocumentChanges }) {
+export function ClarityDocuments({
+  repo,
+  changes = {},
+  selected: selectedProp,
+  onSelect,
+}: {
+  repo: string
+  changes?: DocumentChanges
+  selected?: SelectedDocument | null
+  onSelect?: (document: SelectedDocument | null) => void
+}) {
   const documents = useFoundationDocuments(repo)
-  const [selected, setSelected] = useState<SelectedDocument | null>(null)
+  const [ownSelected, setOwnSelected] = useState<SelectedDocument | null>(null)
+  const selected = selectedProp !== undefined ? selectedProp : ownSelected
+  const setSelected = onSelect ?? setOwnSelected
   const [view, setView] = useState<'markdown' | 'code'>('markdown')
   const content = useFoundationDocumentContent(repo, selected?.state ?? null, selected?.path ?? null)
   const allDocuments = STATES.flatMap(({ state, label, variant }) =>

@@ -1,4 +1,8 @@
+import { readFileSync } from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
+
+/** The demo session fixture the unit tests use: a Brainstorm waiting on one question card. */
+const SESSION_FIXTURE = JSON.parse(readFileSync(new URL('../dev/fixtures/session.json', import.meta.url), 'utf8'))
 
 async function installFoundationLayoutTestServer(page: Page) {
   const apiUrl = `http://127.0.0.1:${process.env.E2E_API_PORT ?? '8767'}`
@@ -148,15 +152,15 @@ test('server settings can scroll when the desktop window is short', async ({ pag
   expect((await roles.boundingBox())!.y + (await roles.boundingBox())!.height).toBeLessThanOrEqual(640)
 })
 
-test('Foundation stacked workspace keeps the design summary reachable', async ({ page }) => {
+test('Brainstorm stacked workspace keeps the composer reachable', async ({ page }) => {
   for (const { width, height } of [{ width: 1270, height: 738 }, { width: 1280, height: 640 }]) {
     await page.setViewportSize({ width, height })
     await page.goto('/p/billing-engine-v2/foundation')
-    const summary = page.getByRole('heading', { name: 'Design summary' })
-    await expect(summary).toBeVisible()
+    const composer = page.getByRole('textbox', { name: 'Message Compose' })
+    await expect(composer).toBeVisible()
     await page.locator('main > div').first().evaluate((element) => { element.scrollTop = element.scrollHeight })
-    expect((await summary.boundingBox())!.y).toBeGreaterThanOrEqual(0)
-    expect((await summary.boundingBox())!.y + (await summary.boundingBox())!.height).toBeLessThanOrEqual(height)
+    expect((await composer.boundingBox())!.y).toBeGreaterThanOrEqual(0)
+    expect((await composer.boundingBox())!.y + (await composer.boundingBox())!.height).toBeLessThanOrEqual(height)
   }
 })
 
@@ -186,7 +190,7 @@ test('Foundation desktop workspace has no outer or nested scrollbars', async ({ 
           .map(() => pane.getAttribute('aria-label')),
       )
     })
-    const chatViewport = panes[0].querySelector('[data-radix-scroll-area-viewport]')
+    const chatViewport = panes[0].querySelector('[aria-label="Session thread"]')
     return {
       pageClientHeight: pageContent.clientHeight,
       pageScrollHeight: pageContent.scrollHeight,
@@ -214,37 +218,76 @@ test('Foundation short desktop workspace allows page flow and keeps controls rea
   await expect(page.getByRole('heading', { level: 1, name: 'Brainstorm' })).toBeVisible()
 
   const pageContent = page.locator('main > div').first()
-  const chatViewport = page.locator('[aria-label="Brainstorm"] [data-radix-scroll-area-viewport]')
-  await expect(chatViewport).toBeVisible()
-  expect((await chatViewport.boundingBox())!.height).toBeGreaterThan(0)
+  const thread = page.getByRole('log', { name: 'Session thread' })
+  await expect(thread).toBeVisible()
+  expect((await thread.boundingBox())!.height).toBeGreaterThan(0)
 
-  const actions = page.getByRole('button', { name: 'Fidelity Foundation actions' })
+  const send = page.getByRole('button', { name: 'Send', exact: true })
   await pageContent.evaluate((element) => { element.scrollTop = element.scrollHeight })
-  await expect(actions).toBeInViewport()
-  await actions.click()
-  await expect(page.getByRole('button', { name: 'Validate', exact: true })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Merge', exact: true })).toBeVisible()
+  await expect(send).toBeInViewport()
+  await expect(page.getByRole('button', { name: 'Add files' })).toBeInViewport()
 })
 
-test('Brainstorm attachment controls align with the primary action on desktop', async ({ page }) => {
+test('Brainstorm attachment controls align with the send action on desktop', async ({ page }) => {
   await installFoundationLayoutTestServer(page)
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/p/billing-engine-v2/foundation')
 
   const addFiles = page.getByRole('button', { name: 'Add files' })
-  const start = page.getByRole('button', { name: 'Start Brainstorming' })
+  const send = page.getByRole('button', { name: 'Send', exact: true })
   await expect(addFiles).toBeVisible()
-  await expect(start).toBeVisible()
+  await expect(send).toBeVisible()
   const attachmentBounds = await addFiles.boundingBox()
-  const actionBounds = await start.boundingBox()
+  const actionBounds = await send.boundingBox()
   expect(attachmentBounds).toBeTruthy()
   expect(actionBounds).toBeTruthy()
   expect(Math.abs(attachmentBounds!.y - actionBounds!.y)).toBeLessThanOrEqual(8)
 
   await page.setViewportSize({ width: 390, height: 740 })
   await expect(addFiles).toBeVisible()
-  await expect(start).toBeVisible()
+  await expect(send).toBeVisible()
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+})
+
+test('Brainstorm page: the session with an open composer, and a card answered in place', async ({ page }) => {
+  await installFoundationLayoutTestServer(page)
+  // The demo session fixture stands in for the server's session; the answer round-trips through it.
+  let session = structuredClone(SESSION_FIXTURE)
+  const answers: unknown[] = []
+  await page.route(/\/repos\/billing-engine-v2\/session(\?.*)?$/, (route) => route.fulfill({ json: session }))
+  await page.route(/\/repos\/billing-engine-v2\/session\/stream/, (route) =>
+    route.fulfill({ contentType: 'text/event-stream', body: `event: state_changed\ndata: ${JSON.stringify({ state: session.state })}\n\n` }),
+  )
+  await page.route(/\/repos\/billing-engine-v2\/session\/questions\/itm_4\/answer$/, async (route) => {
+    const body = route.request().postDataJSON() as { values: string[]; other: string | null }
+    answers.push(body)
+    const question = session.items.find((item: { id: string }) => item.id === 'itm_4')
+    const answered = { ...question, payload: { ...question.payload, answer: { ...body, by: 'local', at: '2026-12-06T09:01:00Z' } } }
+    session = {
+      ...session,
+      session: { ...session.session, version: session.session.version + 1 },
+      items: session.items.map((item: { id: string }) => (item.id === 'itm_4' ? answered : item)),
+      state: { ...session.state, state: 'working' },
+    }
+    await route.fulfill({ json: { item: answered, resumed_run: null } })
+  })
+
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/p/billing-engine-v2/foundation')
+  await expect(page.getByRole('heading', { level: 1, name: 'Brainstorm' })).toBeVisible()
+  const composer = page.getByRole('textbox', { name: 'Message Compose' })
+  await expect(composer).toBeVisible()
+  await expect(composer).toBeEnabled()
+  await expect(page.getByRole('main')).not.toContainText('Clarity')
+
+  const thread = page.getByRole('log', { name: 'Session thread' })
+  await expect(thread.getByText('We want a billing engine for invoices.')).toBeVisible()
+  await thread.getByRole('radio', { name: /Customers/ }).check()
+  await thread.getByRole('button', { name: 'Answer' }).click()
+  await expect.poll(() => answers).toEqual([{ values: ['Customers'], other: null }])
+  await expect(thread.getByText('Answered by local')).toBeVisible()
+  await expect(thread.getByRole('button', { name: 'Answer' })).toHaveCount(0)
+  await expect(composer).toBeEnabled()
 })
 
 test('Foundation Documents rail resizes by pointer and keyboard and restores per project', async ({ page }) => {

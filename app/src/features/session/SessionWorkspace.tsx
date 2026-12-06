@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useCan, type Access } from '@/api/access'
 import { errorMessage } from '@/api/client'
 import type { SessionItem } from '@/api/types'
-import { ClarityDocuments, documentChanges } from '@/features/foundation/ClarityDocuments'
+import { ClarityDocuments, documentChanges, railPath, type SelectedDocument } from '@/features/foundation/ClarityDocuments'
 import { FoundationSplitPane } from '@/features/foundation/FoundationSplitPane'
 import { Skeleton } from '@/ui'
 import {
@@ -10,9 +10,11 @@ import {
   useDecideHandoff,
   useNewSession,
   useOlderItems,
+  useRefreshReportedDocuments,
   useSession,
   useSessionStream,
 } from './api'
+import { ClosingActions } from './ClosingActions'
 import { Composer } from './Composer'
 import { HandoffCard } from './HandoffCard'
 import { QuestionCard } from './QuestionCard'
@@ -33,9 +35,10 @@ function answerAccess(item: Question, can: (action: 'work' | 'approve', repo: st
 }
 
 /**
- * The foundation session: the header, the live thread (question and handoff cards answered
- * in place) and the composer, with the documents rail beside it. History opens a past
- * session read-only in place of the thread.
+ * The foundation session (the Brainstorm page): the header, the live thread (question and
+ * handoff cards answered in place, the latest closing card's next step) and the composer,
+ * with the documents rail beside it. History opens a past session read-only in place of the
+ * thread.
  */
 export function SessionWorkspace({ repo }: { repo: string }) {
   const { can } = useCan()
@@ -48,6 +51,8 @@ export function SessionWorkspace({ repo }: { repo: string }) {
   const newSession = useNewSession(repo)
   const [historyOpen, setHistoryOpen] = useState(false)
   const [viewing, setViewing] = useState<string | null>(null)
+  const [openDocument, setOpenDocument] = useState<SelectedDocument | null>(null)
+  useRefreshReportedDocuments(repo, session.data?.state.documents)
 
   const renderCard = (item: Extract<SessionItem, { kind: 'question' | 'handoff' }>) =>
     item.kind === 'question' ? (
@@ -66,6 +71,12 @@ export function SessionWorkspace({ repo }: { repo: string }) {
     )
 
   const view = session.data
+  const latestClosing = view?.items.findLast((item) => item.kind === 'closing')
+  const renderClosingActions = (item: Extract<SessionItem, { kind: 'closing' }>) =>
+    item.id === latestClosing?.id && item.payload.next_step ? (
+      <ClosingActions repo={repo} nextStep={item.payload.next_step} />
+    ) : null
+
   let conversation
   if (session.isError) {
     conversation = (
@@ -105,6 +116,8 @@ export function SessionWorkspace({ repo }: { repo: string }) {
               hasMore={view.has_more}
               onLoadOlder={() => older.mutate()}
               renderCard={renderCard}
+              renderClosingActions={renderClosingActions}
+              onOpenDocument={(path) => setOpenDocument({ state: 'working', path: railPath(path) })}
             />
             <Composer repo={repo} state={view.state} />
           </>
@@ -118,11 +131,21 @@ export function SessionWorkspace({ repo }: { repo: string }) {
       <FoundationSplitPane
         repo={repo}
         conversation={
-          <div className="flex min-h-[480px] min-w-0 flex-col rounded-sm border border-line bg-paper xl:min-h-0 xl:flex-1">
+          <section
+            aria-label="Brainstorm"
+            className="flex min-h-[480px] min-w-0 flex-col rounded-sm border border-line bg-paper xl:min-h-0 xl:flex-1"
+          >
             {conversation}
-          </div>
+          </section>
         }
-        documents={<ClarityDocuments repo={repo} changes={documentChanges(view?.state.documents ?? [])} />}
+        documents={
+          <ClarityDocuments
+            repo={repo}
+            changes={documentChanges(view?.state.documents ?? [])}
+            selected={openDocument}
+            onSelect={setOpenDocument}
+          />
+        }
       />
       <SessionHistory
         repo={repo}

@@ -11,10 +11,7 @@ import {
   useRestoreBrainstorm,
   useRun,
 } from '@/api/queries'
-import {
-  FidelityFoundationActivity,
-  FidelityFoundationWorkspace,
-} from '@/features/foundation/FidelityFoundationWorkspace'
+import { SessionWorkspace } from '@/features/session/SessionWorkspace'
 import { cn } from '@/lib/cn'
 import { Breadcrumb } from '@/shell/Breadcrumb'
 import { Page } from '@/shell/Page'
@@ -218,27 +215,24 @@ function FoundationPage({ repo }: { repo: string }) {
   return (
     <Page fill className="flex min-w-0 flex-col gap-5 desk:overflow-y-auto">
       <Breadcrumb repo={repo} trail={[{ label: 'Brainstorm' }]} />
-      <header className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between lg:gap-6">
-        <div className="flex min-w-0 flex-col gap-1">
-          <Eyebrow>Fidelity Foundation</Eyebrow>
-          <h1 className="text-display font-semibold">Brainstorm</h1>
-          <p className="max-w-3xl text-sm text-muted">
-            Talk the design through with the architect agent. Approving the design summary automatically starts the
-            Fidelity Foundation refresh.
-          </p>
-        </div>
-        <FidelityFoundationActivity repo={repo} variant="header" />
+      <header className="flex min-w-0 flex-col gap-1">
+        <Eyebrow>Fidelity Foundation</Eyebrow>
+        <h1 className="text-display font-semibold">Brainstorm</h1>
+        <p className="max-w-3xl text-sm text-muted">
+          Talk the project through with Compose. When you agree on the design, start Fidelity Review: it writes the
+          project documents and says what comes next.
+        </p>
       </header>
       <Tabs defaultValue="workspace" className="flex min-w-0 flex-col desk:min-h-0 desk:flex-1 desk:max-xl:flex-none">
         <TabsList aria-label="Project foundation" className="mb-4">
-          <TabsTrigger value="workspace">Fidelity Foundation</TabsTrigger>
+          <TabsTrigger value="workspace">Session</TabsTrigger>
           <TabsTrigger value="history">Run history</TabsTrigger>
         </TabsList>
         <TabsContent
           value="workspace"
           className={cn('pt-0 desk:flex desk:flex-col', fillTab)}
         >
-          <FidelityFoundationWorkspace repo={repo} showActivity={false} />
+          <SessionWorkspace repo={repo} />
         </TabsContent>
         <TabsContent value="history" className={cn('pt-0 desk:overflow-y-auto', fillTab)}>
           <RunHistory repo={repo} />

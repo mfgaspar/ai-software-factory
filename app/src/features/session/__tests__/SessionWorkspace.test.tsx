@@ -342,4 +342,87 @@ describe('SessionWorkspace', () => {
     expect(screen.getByText('Approving needs the Tech lead role on billing-engine-v2', { selector: 'span' })).toBeInTheDocument()
     expect(await composer()).toBeEnabled()
   })
+
+  describe('documents Fidelity Review reports', () => {
+    /** A stream the test writes events into, as the server would. */
+    function pushableStream() {
+      const encoder = new TextEncoder()
+      let controller!: ReadableStreamDefaultController<Uint8Array>
+      const body = new ReadableStream<Uint8Array>({ start: (c) => { controller = c } })
+      server.use(
+        http.get(`${DEMO_URL}/repos/:repo/session/stream`, () =>
+          new HttpResponse(body, { headers: { 'Content-Type': 'text/event-stream' } }),
+        ),
+      )
+      return (state: Partial<HeaderState>) =>
+        controller.enqueue(encoder.encode(`event: state_changed\ndata: ${JSON.stringify({ state: { ...current.state, ...state } })}\n\n`))
+    }
+
+    it('an added document appears in the rail with its badge', async () => {
+      let index = { working: [] as { path: string; size: number }[], published: [], published_commit: null }
+      let reads = 0
+      server.use(
+        http.get(`${DEMO_URL}/repos/:repo/foundation/documents`, () => {
+          reads += 1
+          return HttpResponse.json(index)
+        }),
+      )
+      const push = pushableStream()
+      renderWorkspace()
+      const rail = await screen.findByRole('region', { name: 'Fidelity documents' })
+      expect(await within(rail).findByText('No Fidelity documents yet.')).toBeInTheDocument()
+      await waitFor(() => expect(reads).toBe(1))
+
+      index = { ...index, working: [{ path: 'goal/problem.md', size: 20 }] }
+      push({ chapter: 'fidelity_review', state: 'working', documents: [{ path: '.clarity/goal/problem.md', state: 'added' }] })
+      const row = await within(rail).findByRole('button', { name: 'goal/problem.md' })
+      expect(within(row).getByText('Added')).toBeInTheDocument()
+      expect(reads).toBe(2)
+    })
+
+    it('an open document reloads when Fidelity Review finishes changing it', async () => {
+      let text = '# Draft one'
+      server.use(
+        http.get(`${DEMO_URL}/repos/:repo/foundation/documents`, () =>
+          HttpResponse.json({ working: [{ path: 'goal/problem.md', size: 20 }], published: [], published_commit: null }),
+        ),
+        http.get(`${DEMO_URL}/repos/:repo/foundation/documents/content`, ({ request }) => {
+          const params = new URL(request.url).searchParams
+          if (params.get('state') === 'published') return HttpResponse.json({ detail: 'not published' }, { status: 404 })
+          return HttpResponse.json({ path: params.get('path'), text, size: text.length })
+        }),
+      )
+      current = withState({ chapter: 'fidelity_review', state: 'working', documents: [{ path: '.clarity/goal/problem.md', state: 'updating' }] })
+      const push = pushableStream()
+      const user = userEvent.setup()
+      renderWorkspace()
+      const rail = await screen.findByRole('region', { name: 'Fidelity documents' })
+      await user.click(await within(rail).findByRole('button', { name: 'goal/problem.md' }))
+      const sheet = await screen.findByRole('dialog', { name: 'goal/problem.md' })
+      expect(await within(sheet).findByRole('heading', { name: 'Draft one' })).toBeInTheDocument()
+
+      text = '# Draft two'
+      push({ documents: [{ path: '.clarity/goal/problem.md', state: 'added' }] })
+      expect(await within(sheet).findByText(/Draft two/)).toBeInTheDocument()
+      expect(within(sheet).queryByText(/Draft one/)).not.toBeInTheDocument()
+    })
+
+    it('nothing reloads while the documents stay the same', async () => {
+      let reads = 0
+      server.use(
+        http.get(`${DEMO_URL}/repos/:repo/foundation/documents`, () => {
+          reads += 1
+          return HttpResponse.json({ working: [], published: [], published_commit: null })
+        }),
+      )
+      current = withState({ documents: [{ path: '.clarity/goal/problem.md', state: 'updating' }] })
+      const push = pushableStream()
+      renderWorkspace()
+      await screen.findByRole('region', { name: 'Fidelity documents' })
+      await waitFor(() => expect(reads).toBe(1))
+      push({ state: 'working', activity_label: 'Checking conflicts' })
+      expect(await screen.findByText('Compose is working')).toBeInTheDocument()
+      expect(reads).toBe(1)
+    })
+  })
 })

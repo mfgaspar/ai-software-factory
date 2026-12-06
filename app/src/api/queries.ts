@@ -20,13 +20,9 @@ import type {
   Backlog,
   BacklogProvider,
   BacklogProviderInfo,
-  BrainstormMessage,
   BrainstormStatus,
   Changes,
-  ClarityAnswersBody,
-  ClarityAnswersResult,
   ClarityMergeResult,
-  ClarityQuestion,
   ClarityStatus,
   CostFilters,
   Costs,
@@ -55,15 +51,11 @@ import type {
   RunEvent,
   RunListItem,
   RunStatus,
-  SendBrainstormBody,
-  SentBrainstormMessage,
   ServerInfo,
   ServerSettings,
   ServerSettingsBody,
   SetMemberArgs,
-  StartBrainstormBody,
   StartBuildBody,
-  StartClarityBody,
   StartedRun,
   StepRecord,
   Trace,
@@ -73,7 +65,6 @@ import type {
   FileContent,
   ItemFiles,
   ProjectDocuments,
-  ResetBrainstormBody,
   RestoreBrainstormBody,
   UploadedDocuments,
   WorkItem,
@@ -163,15 +154,12 @@ export const qk = {
   repoSettings: (s: string, repo: string) => ['srv', s, 'repo', repo, 'settings'] as const,
   members: (s: string, repo: string) => ['srv', s, 'repo', repo, 'members'] as const,
   brainstorm: (s: string, repo: string) => ['srv', s, 'repo', repo, 'brainstorm'] as const,
-  brainstormMessages: (s: string, repo: string) => ['srv', s, 'repo', repo, 'brainstorm', 'messages'] as const,
   /** The repo's active foundation session (items, header state). */
   session: (s: string, repo: string) => ['srv', s, 'repo', repo, 'session'] as const,
   /** Past sessions: the list, and (with an id) one archived session. */
   sessions: (s: string, repo: string, id?: string) =>
     (id ? ['srv', s, 'repo', repo, 'sessions', id] : ['srv', s, 'repo', repo, 'sessions']) as QueryKey,
   clarity: (s: string, repo: string) => ['srv', s, 'repo', repo, 'clarity'] as const,
-  clarityQuestions: (s: string, repo: string, includeAnswered = false) =>
-    [...qk.clarity(s, repo), 'questions', ...(includeAnswered ? ['history'] : [])] as const,
   runs: (s: string) => ['srv', s, 'runs'] as const,
   runList: (s: string, f: RunFilters = {}) => ['srv', s, 'runs', f] as const,
   run: (s: string, id: string) => ['srv', s, 'run', id] as const,
@@ -681,28 +669,6 @@ export const useBrainstorm = (repo: string | undefined) =>
     enabled: !!repo,
   })
 
-export const useBrainstormMessages = (repo: string | undefined) =>
-  useApiQuery<BrainstormMessage[]>((s) => qk.brainstormMessages(s, repo ?? ''), `${repoPath(repo ?? '')}/brainstorm/messages`, {
-    enabled: !!repo,
-  })
-
-export function useStartBrainstorm(repo: string) {
-  return useApiMutation((api, body: StartBrainstormBody) => api.post<StartedRun>(`${repoPath(repo)}/brainstorm`, body), {
-    errorTitle: "Couldn't start the brainstorm",
-    invalidate: (s) => [qk.brainstorm(s, repo), qk.clarity(s, repo)],
-  })
-}
-
-export function useResetBrainstorm(repo: string) {
-  return useApiMutation(
-    (api, body: ResetBrainstormBody) => api.post<StartedRun>(`${repoPath(repo)}/brainstorm/reset`, body),
-    {
-      errorTitle: "Couldn't reset the brainstorm",
-      invalidate: (s) => [qk.brainstorm(s, repo), qk.clarity(s, repo), qk.documents(s, repo)],
-    },
-  )
-}
-
 export function useRestoreBrainstorm(repo: string) {
   return useApiMutation(
     (api, body: RestoreBrainstormBody) =>
@@ -720,46 +686,10 @@ export function useRestoreBrainstorm(repo: string) {
   )
 }
 
-export function useSendBrainstormMessage(repo: string) {
-  return useApiMutation(
-    (api, body: SendBrainstormBody) => api.post<SentBrainstormMessage>(`${repoPath(repo)}/brainstorm/messages`, body),
-    { errorTitle: "Couldn't send the message", invalidate: (s) => [qk.brainstorm(s, repo)] },
-  )
-}
-
 export const useClarity = (repo: string | undefined) =>
   useApiQuery<ClarityStatus>((s) => qk.clarity(s, repo ?? ''), `${repoPath(repo ?? '')}/clarity`, { enabled: !!repo })
 
-export const useClarityQuestions = (
-  repo: string | undefined,
-  { includeAnswered = false }: { includeAnswered?: boolean } = {},
-) =>
-  useApiQuery<ClarityQuestion[]>(
-    (s) => qk.clarityQuestions(s, repo ?? '', includeAnswered),
-    `${repoPath(repo ?? '')}/clarity/questions${includeAnswered ? '?include_answered=true' : ''}`,
-    { enabled: !!repo },
-  )
-
-const clarityKeys = (s: string, repo: string) => [
-  qk.clarity(s, repo),
-  qk.brainstorm(s, repo),
-  qk.clarityQuestions(s, repo),
-  qk.clarityQuestions(s, repo, true),
-]
-
-export function useStartClarity(repo: string) {
-  return useApiMutation((api, body: StartClarityBody) => api.post<StartedRun>(`${repoPath(repo)}/clarity`, body), {
-    errorTitle: "Couldn't start clarity",
-    invalidate: (s) => clarityKeys(s, repo),
-  })
-}
-
-export function useAnswerClarity(repo: string) {
-  return useApiMutation(
-    (api, body: ClarityAnswersBody) => api.post<ClarityAnswersResult>(`${repoPath(repo)}/clarity/answers`, body),
-    { errorTitle: "Couldn't record the answers", invalidate: (s) => clarityKeys(s, repo) },
-  )
-}
+const clarityKeys = (s: string, repo: string) => [qk.clarity(s, repo), qk.brainstorm(s, repo)]
 
 export function useValidateClarity(repo: string) {
   return useApiMutation((api, _: void) => api.post<StartedRun>(`${repoPath(repo)}/clarity/validate`), {
@@ -770,7 +700,7 @@ export function useValidateClarity(repo: string) {
 
 export function useMergeClarity(repo: string) {
   return useApiMutation((api, _: void) => api.post<ClarityMergeResult>(`${repoPath(repo)}/clarity/merge`), {
-    errorTitle: "Couldn't merge clarity",
+    errorTitle: "Couldn't merge the documents",
     invalidate: (s) => clarityKeys(s, repo),
   })
 }
