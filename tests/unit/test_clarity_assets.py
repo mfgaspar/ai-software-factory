@@ -834,3 +834,10 @@ def test_configure_keeps_area_rules() -> None:
     assert "## Areas" in skill_body("clarity-configure")
     assert "Keep the `areas` the file already has" in body
     assert "never in `auto` or `draft`" in body
+
+
+def test_brainstorm_skill_documents_blocks() -> None:
+    text = (SKILLS / "clarity-brainstorm" / "SKILL.md").read_text()
+    assert "```compose-question" in text
+    assert "```compose-handoff" in text
+    assert "approve the design summary" not in text.lower()

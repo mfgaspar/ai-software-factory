@@ -11,20 +11,26 @@ turn it starts (``turn_id`` ``run:turn``), which the event mapper marks it sent 
 from __future__ import annotations
 
 import logging
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from fastapi import HTTPException
 
 from compose.api import brainstorms
+from compose.clarity import branch as clarity_branch
+from compose.clarity import design
 from compose.clarity import service as clarity
+from compose.clarity.constitution import CONSTITUTION_FILE
+from compose.clarity.memory import MEMORY_DIR
 from compose.core import store as core_store
+from compose.core.home import Home
 from compose.core.locks import LockHeld
 from compose.core.models import Repo, Run, RunStatus
 from compose.runner.errors import RunError
 from compose.runner.state import RunFiles
 from compose.session import store
 from compose.session.mapper import FOUNDATION_WORKFLOWS
-from compose.session.models import ItemKind, SessionItem
+from compose.session.models import FoundationSession, ItemKind, SessionItem
 from compose.tracking import views
 
 if TYPE_CHECKING:
@@ -33,6 +39,7 @@ if TYPE_CHECKING:
 log = logging.getLogger(__name__)
 
 CLARITY = "clarity"
+TRANSCRIPT_LIMIT = 40  # the person/reply items a chapter's context carries
 ATTACHED = "\n\nAttached files (read them before you reply):\n"  # as the app's withAttachments
 
 
@@ -41,6 +48,91 @@ def with_attachments(text: str, attachments: list[str]) -> str:
     if not attachments:
         return text
     return text + ATTACHED + "\n".join(f"- {path}" for path in attachments)
+
+
+def _title(path: Path) -> str:
+    """A document's first heading, else its file name."""
+    try:
+        for line in path.read_text(encoding="utf-8").splitlines():
+            if line.startswith("# "):
+                return line[2:].strip()
+    except (OSError, UnicodeDecodeError):
+        pass
+    return path.stem
+
+
+def _published(root: Path) -> list[str]:
+    folder = root / MEMORY_DIR
+    if not (root / CONSTITUTION_FILE).is_file():
+        return []
+    return [
+        f"- {path.relative_to(folder).as_posix()}: {_title(path)}"
+        for path in sorted(folder.rglob("*.md"))
+        if path.is_file() and not path.is_symlink()
+    ]
+
+
+def _approved_summary(home: Home, repo: Repo) -> str | None:
+    for base in (clarity_branch.worktree_path(home, repo), Path(repo.path)):
+        path = base / design.DESIGN_FILE
+        if path.is_file() and design.is_approved(path):
+            text = path.read_text(encoding="utf-8")
+            end = text.find("\n---", 4) if text.startswith("---") else -1
+            return (text[end + 4 :] if end != -1 else text).strip()
+    return None
+
+
+def _answered(item: SessionItem) -> str:
+    answer = item.payload.get("answer") or {}
+    given = [*(answer.get("values") or []), *([answer["other"]] if answer.get("other") else [])]
+    asked = f"{item.by or 'Compose'} asked: {item.payload.get('prompt') or ''}"
+    return f"{asked}\nAnswer: " + "; ".join(str(g) for g in given)
+
+
+def chapter_context(db: Any, home: Home, repo: Repo, session: FoundationSession) -> str:
+    """What a Brainstorm chapter starts from, as markdown: the starting point (a new project
+    until a Fidelity Review has published the foundation), the approved design summary, the
+    published documents with a line each, and the session so far: the last 40 messages and
+    replies in order, and every answered question card whatever its age."""
+    root = Path(repo.path)
+    documents = _published(root)
+    summary = _approved_summary(home, repo)
+    parts = ["## Compose context"]
+    if documents:
+        parts.append(
+            "Starting point: existing project. A Fidelity Review has published its foundation."
+        )
+    else:
+        parts.append("Starting point: new project. No foundation documents are published yet.")
+    if summary:
+        parts.append("### Approved design summary\n\n" + summary)
+    if documents:
+        parts.append("### Published documents\n\n" + "\n".join(documents))
+    recent = core_store.select(
+        db,
+        SessionItem,
+        "session_id = ? AND kind IN (?, ?)",
+        (session.id, ItemKind.MESSAGE.value, ItemKind.REPLY.value),
+        order_by=f"seq DESC LIMIT {TRANSCRIPT_LIMIT}",
+    )[::-1]
+    cards = core_store.select(
+        db,
+        SessionItem,
+        "session_id = ? AND kind = ? AND json_extract(payload_json, '$.answer') IS NOT NULL",
+        (session.id, ItemKind.QUESTION.value),
+        order_by="seq ASC",
+    )
+    lines = []
+    for item in sorted([*recent, *cards], key=lambda i: i.seq):
+        if item.kind is ItemKind.QUESTION:
+            lines.append(_answered(item))
+        elif item.kind is ItemKind.MESSAGE:
+            lines.append(f"{item.by or 'Person'}: {item.payload.get('text') or ''}")
+        else:
+            lines.append(f"Compose: {item.payload.get('text') or ''}")
+    if lines:
+        parts.append("### The session so far\n\n" + "\n\n".join(lines))
+    return "\n\n".join(parts) + "\n"
 
 
 def queued(db: Any, session_id: str) -> list[SessionItem]:
@@ -126,7 +218,15 @@ async def _deliver_to(
     if run is None:
         reservation = brainstorms.reserve_brainstorm(server, repo)
         try:
-            inputs = {"sources": "", "opening": text, "reasoning": "", "then_clarity": False}
+            session = store.active_session(server.db, repo)
+            assert session is not None
+            inputs = {
+                "sources": "",
+                "opening": text,
+                "context": chapter_context(server.db, server.home, repo, session),
+                "reasoning": "",
+                "then_clarity": False,
+            }
             runner, created = brainstorms.create_brainstorm(server, repo, inputs, by, reservation)
         except BaseException:
             reservation.release()

@@ -18,6 +18,13 @@ inputs:
     type: string
     default: ""
     description: The person's opening message, sent with the skill on turn 1.
+  context:
+    type: string
+    default: ""
+    description: >
+      What compose knows about the project and the session so far (starting point, approved
+      design summary, published documents, transcript), filled in by compose serve; the
+      skill reads it on turn 1.
   reasoning:
     type: string
     default: ""
@@ -47,7 +54,7 @@ steps:
         type: conversation
         command: clarity-brainstorm
         input:
-          args: "{{ inputs.sources }} {{ inputs.opening }}"
+          args: "{{ inputs.sources }} {{ inputs.opening }}\n\n{{ inputs.context }}"
         model: "{{ inputs.reasoning }}"
       # once approved: the format, the IDs and the IDs kept from the approved revision; when
       # clean, records the approval (approved_by, approved_at, revision); never fails

@@ -557,6 +557,7 @@ def test_brainstorm_loads_with_its_conversation_loop() -> None:
     assert {name: spec.default for name, spec in definition.inputs.items()} == {
         "sources": "",
         "opening": "",
+        "context": "",
         "reasoning": "",
         "then_clarity": False,
         "clarity_mode": "mixed",
@@ -574,7 +575,7 @@ def test_brainstorm_loads_with_its_conversation_loop() -> None:
         "clarity-brainstorm",
         "{{ inputs.reasoning }}",
     )
-    assert talk.input.args == "{{ inputs.sources }} {{ inputs.opening }}"
+    assert talk.input.args == "{{ inputs.sources }} {{ inputs.opening }}\n\n{{ inputs.context }}"
     assert (check.id, check.type, check.action) == ("check", "clarity", "check-design-summary")
     assert (approved.type, approved.action) == ("clarity", "require-design-summary")
     assert (commit.type, commit.action) == ("clarity", "commit")
