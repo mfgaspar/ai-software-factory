@@ -21,7 +21,7 @@ from fastapi import HTTPException
 from compose.access import audit
 from compose.api import brainstorming
 from compose.consolidation import branch as consolidation_branch
-from compose.consolidation import design
+from compose.consolidation import compat, design
 from compose.consolidation import service as consolidation
 from compose.consolidation.memory import published_documents
 from compose.core import store as core_store
@@ -72,7 +72,7 @@ def _published(root: Path) -> list[str]:
 
 def _approved_summary(home: Home, repo: Repo) -> str | None:
     for base in (consolidation_branch.worktree_path(home, repo), Path(repo.path)):
-        path = base / design.DESIGN_FILE
+        path = compat.on_disk(base, design.DESIGN_FILE)  # or under a legacy .clarity/
         if path.is_file() and design.is_approved(path):
             return design.body(path.read_text(encoding="utf-8"))
     return None

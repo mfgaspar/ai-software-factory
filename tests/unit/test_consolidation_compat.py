@@ -387,6 +387,67 @@ async def test_a_paused_brainstorming_survives_the_migration_at_server_start(
     assert git.current_branch(new) == "consolidation"
 
 
+async def test_a_paused_brainstorming_resumed_without_a_server_is_migrated_first(
+    env: Env,
+) -> None:
+    """A CLI-only user (``compose brainstorming say``/``compose resume``): the run itself
+    renames the branch and ``.clarity/`` under its repo lock before its next turn, keeps its
+    folder, and the turn finds the design summary; compose's fields are still put back."""
+
+    def scripts(task: EngineTask, cwd: Path, options: EngineOptions) -> Script:
+        if task.text == BRAINSTORMING_SKILL:
+            draft = SUMMARY.replace("{status}", "draft")
+            return Script(edit(design.DESIGN_FILE, draft), final_text="Approve?")
+        assert (cwd / design.DESIGN_FILE).is_file(), "the turn can't find the summary"
+        approved = SUMMARY.replace("{status}", "approved").replace("revision: 1", "revision: 5")
+        return Script(edit(design.DESIGN_FILE, approved), final_text="Done.")
+
+    env.fake.scripts = scripts
+    runner = env.runner()
+    run = await runner.start(env.repo, loader.resolve("brainstorming", None))
+    assert run.status is RunStatus.PAUSED, run.error
+    old = _to_legacy(env, run).resolve()
+    compat._migrated.clear()
+    # .clarity/ is still there: the stored path stays valid as it is
+    loaded = env.files(run).read_state().conversations["talk"]
+    assert loaded["file"] == ".clarity/design-summary.md"
+    assert compat.LEGACY_FILE_FLAG not in loaded
+
+    runner = env.runner()
+    runner.prepare_resume(run.id, message="approve", by="Rui")
+    run = await runner.execute(run.id)
+    assert run.status is RunStatus.COMPLETED, run.error
+    task, cwd, _ = env.fake.calls[-1]
+    assert cwd.resolve() == old
+    assert task.text.startswith("Note from compose: the .clarity/ folder has been renamed")
+    assert git.current_branch(old) == "consolidation"
+    assert not (old / ".clarity").exists()
+    summary_ = design.load(old / design.DESIGN_FILE)
+    assert summary_ is not None and summary_.status == "approved"
+    assert summary_.revision == 1  # the guard put compose's field back
+    state = env.files(run).read_state()
+    assert state.conversations["talk"]["file"] == design.DESIGN_FILE
+    assert compat.LEGACY_FILE_FLAG not in state.conversations["talk"]
+
+
+def test_the_handoff_guard_path_follows_the_rename(tmp_path: Path) -> None:
+    worktree = tmp_path / "worktrees" / "app" / "clarity"
+    (worktree / ".consolidation").mkdir(parents=True)
+    guard = {"path": f"{worktree}/.clarity/design-summary.md", "owned": "{}", "recorded": None}
+    data = {
+        "workdir": str(worktree),
+        "conversations": {"talk": {"file": None, "handoff": {"guard": guard}}},
+    }
+    compat.upgrade_state(data)
+    assert guard["path"] == f"{worktree}/.consolidation/design-summary.md"
+    kept = f"{worktree}/.clarity/design-summary.md"
+    (worktree / ".clarity").mkdir()
+    (worktree / ".clarity/design-summary.md").write_text("x\n")
+    guard["path"] = kept
+    compat.upgrade_state(data)
+    assert guard["path"] == kept  # still there: not renamed yet
+
+
 def test_state_paths_saved_under_clarity_load_in_their_current_place() -> None:
     data = {
         "conversations": {"talk": {"file": ".clarity/design-summary.md", "turn": 2}},

@@ -243,6 +243,7 @@ def _interactive(
         target = registry.resolve_repo(db, repo, Path.cwd())
         recover_stale_runs(db, home)
         refuse_foundation(db, target)
+        service.migrate(db, home, target, _branch(home))  # before the skill reads .clarity/
         worktree = consolidation_branch.ensure_worktree(home, target, branch=_branch(home))
         given, notes = service.consolidation_sources(home, target, _branch(home), sources)
         for note in notes:

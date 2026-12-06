@@ -65,14 +65,23 @@ def started(repo: Repo, consolidation_branch: str) -> bool:
 
 
 def workdir(
-    home: Home, repo: Repo, consolidation_branch: str, *, create: bool = False
+    home: Home,
+    repo: Repo,
+    consolidation_branch: str,
+    *,
+    create: bool = False,
+    locked: bool = False,
 ) -> Path | None:
     """Where the repo's consolidation documents are worked on: the consolidation worktree.
 
     Without a consolidation branch that's None, unless ``create`` (the branch is made from the
     default branch). The worktree is never brought up to date here: only runs do that.
+    ``locked``: the caller holds the repo lock and no foundation run exists, so what an older
+    compose made under the legacy names is renamed first (free once done).
     """
     root = Path(repo.path)
+    if locked:
+        compat.migrate_repo(root, home.worktrees / repo.name, consolidation_branch, in_use=False)
     if not create and not git.branch_exists(root, compat.branch_ref(root, consolidation_branch)):
         return None
     return branch.ensure_worktree(home, repo, branch=consolidation_branch, update=False)

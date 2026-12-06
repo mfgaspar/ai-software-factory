@@ -1165,12 +1165,16 @@ class Runner:
             if feature is not None:
                 worktree = ensure_feature_worktree(self.db, self.home, repo, feature)
             else:
+                # under this run's repo lock: finish renaming what an older compose made
+                # (a resumed run keeps its worktree folder: its engine session belongs there)
                 worktree = consolidation_branch.ensure_worktree(
                     self.home,
                     repo,
                     branch=self.config.consolidation.branch,
                     update=run.status is RunStatus.CREATED,
+                    migrate_in_use=run.status is not RunStatus.CREATED,
                 )
+                compat.upgrade_run_state(state, worktree)  # paths kept while .clarity/ was
             state.workdir = str(worktree)
             self._install_engines(definition, worktree, run.engine)
             run.abort_requested = False

@@ -179,31 +179,72 @@ RENAMED_NOTE = (
 )
 
 
-def _upgrade_paths(node: Any) -> Any:
+def _current(value: str, workdir: Path | None) -> str:
+    """A repo-relative path saved under ``.clarity/`` in its current place, unless the old
+    place is still there in ``workdir`` (the checkout isn't renamed yet: it stays valid)."""
+    current = path(value)
+    if current != value and workdir is not None and (workdir / value).exists():
+        return value
+    return current
+
+
+def _current_absolute(value: str) -> str:
+    """An absolute path to a file under a worktree's ``.clarity/``, as :func:`_current`."""
+    marker = f"/{LEGACY_DIR}/"
+    at = value.find(marker)
+    if at < 0 or Path(value).exists():
+        return value
+    return value[: at + 1] + path(value[at + 1 :])
+
+
+def _upgrade_paths(node: Any, workdir: Path | None) -> Any:
     if isinstance(node, str):
-        return path(node)
+        return _current(node, workdir)
     if isinstance(node, list):
-        return [_upgrade_paths(item) for item in node]
+        return [_upgrade_paths(item, workdir) for item in node]
     if isinstance(node, dict):
-        return {key: _upgrade_paths(value) for key, value in node.items()}
+        return {key: _upgrade_paths(value, workdir) for key, value in node.items()}
     return node
+
+
+def _upgrade_conversations(conversations: dict[str, Any], workdir: Path | None) -> None:
+    for conv in conversations.values():
+        if not isinstance(conv, dict):
+            continue
+        file = conv.get("file")
+        if isinstance(file, str):
+            current = _current(file, workdir)
+            if current != file:
+                conv["file"] = current
+                conv[LEGACY_FILE_FLAG] = True
+        handoff = conv.get("handoff")
+        guard = handoff.get("guard") if isinstance(handoff, dict) else None
+        if isinstance(guard, dict) and isinstance(guard.get("path"), str):
+            guard["path"] = _current_absolute(guard["path"])
 
 
 def upgrade_state(data: dict[str, Any]) -> dict[str, Any]:
     """A run's saved ``state.json`` with paths under the legacy ``.clarity/`` in their
     current place: each conversation's ``file`` (flagged :data:`LEGACY_FILE_FLAG` when it
-    changes) and the step outputs in ``completed`` (``{{ steps.talk.output.file }}``). Only
-    whole strings that are such a path change. Changes ``data``."""
-    for conv in (data.get("conversations") or {}).values():
-        if isinstance(conv, dict) and isinstance(conv.get("file"), str):
-            current = path(conv["file"])
-            if current != conv["file"]:
-                conv["file"] = current
-                conv[LEGACY_FILE_FLAG] = True
+    changes) and its handoff guard's path, and the step outputs in ``completed`` (``{{
+    steps.talk.output.file }}``). Only whole strings that are such a path change, and only
+    when the old place is gone from the run's working directory (``workdir``): until its
+    checkout is renamed (:func:`upgrade_run_state` then follows) they stay as they are.
+    Changes ``data``."""
+    workdir = Path(data["workdir"]) if isinstance(data.get("workdir"), str) else None
+    _upgrade_conversations(data.get("conversations") or {}, workdir)
     for step in (data.get("completed") or {}).values():
         if isinstance(step, dict) and "result" in step:
-            step["result"] = _upgrade_paths(step["result"])
+            step["result"] = _upgrade_paths(step["result"], workdir)
     return data
+
+
+def upgrade_run_state(state: Any, workdir: Path) -> None:
+    """:func:`upgrade_state` on a loaded :class:`~compose.runner.state.RunState`, once its
+    checkout ``workdir`` has been migrated (a run about to execute)."""
+    _upgrade_conversations(state.conversations, workdir)
+    for step in state.completed.values():
+        step.result = _upgrade_paths(step.result, workdir)
 
 
 _EVENT_PREFIXES = (("clarity_", "consolidation_"), ("brainstorm_", "brainstorming_"))
@@ -462,7 +503,14 @@ def migrate_repo(repo_path: Path, worktrees: Path, branch: str, *, in_use: bool)
         if workdir.is_dir():
             complete = migrate_checkout(workdir) and complete
         if in_use:
-            complete = complete and not (worktrees / LEGACY_BRANCH).is_dir()
+            held = (worktrees / LEGACY_BRANCH).is_dir() and not (worktrees / WORKTREE).exists()
+            if held:
+                log.info(
+                    "kept the worktree %s where it is while a paused or failed foundation run"
+                    " needs it; it moves to %s once that run has ended",
+                    worktrees / LEGACY_BRANCH, worktrees / WORKTREE,
+                )  # fmt: skip
+            complete = complete and not held
         else:
             complete = move_worktree(repo_path, worktrees) and complete
     except Exception:

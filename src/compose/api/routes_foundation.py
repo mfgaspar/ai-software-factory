@@ -58,7 +58,7 @@ def _committed_docs(
 def _working_docs(
     server: S, repo: Repo, root: Path, base_commit: str | None
 ) -> list[dict[str, str]]:
-    consolidation_branch = server.config.consolidation.branch
+    consolidation_branch = compat.branch_ref(root, server.config.consolidation.branch)
     expected = branch.worktree_path(server.home, repo).resolve()
     cached = next(
         (

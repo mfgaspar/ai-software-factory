@@ -44,15 +44,28 @@ def default_branch(repo: Repo) -> str:
 
 
 def ensure_worktree(
-    home: Home, repo: Repo, *, branch: str = DEFAULT_BRANCH, update: bool = True
+    home: Home,
+    repo: Repo,
+    *,
+    branch: str = DEFAULT_BRANCH,
+    update: bool = True,
+    migrate_in_use: bool | None = None,
 ) -> Path:
     """Return the consolidation worktree, creating the branch and/or worktree as needed.
 
     With ``update``, the default branch is merged into the consolidation branch first. A
     conflict aborts the merge (both branches stay as they were) and raises
     :class:`RunError` naming the conflicted files.
+
+    ``migrate_in_use`` (not None) is for a caller holding the repo lock: what an older
+    compose made under the legacy names is renamed first
+    (:func:`compose.consolidation.compat.migrate_repo`; the worktree folder stays where it is
+    when ``migrate_in_use``: a paused run's engine session belongs to it). Cached: free once
+    done.
     """
     repo_path = Path(repo.path)
+    if migrate_in_use is not None:
+        compat.migrate_repo(repo_path, home.worktrees / repo.name, branch, in_use=migrate_in_use)
     path = worktree_path(home, repo).resolve()
     base = default_branch(repo)
     branch = compat.branch_ref(repo_path, branch)  # the legacy clarity branch, not renamed yet

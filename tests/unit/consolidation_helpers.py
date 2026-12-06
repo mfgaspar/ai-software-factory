@@ -90,3 +90,46 @@ def foundation(root: Path) -> str:
     git.git(root, "add", "-A")
     git.git(root, "commit", "-q", "-m", "validated")
     return fp
+
+
+LEGACY_SUMMARY = """---
+status: approved
+revision: 1
+approved_by: Rui
+approved_at: 2026-01-01T00:00:00Z
+---
+# Demo: design summary
+
+## Goals
+
+- **G-1** Count words.
+"""
+
+
+def legacy_repo(repo: Path, worktrees: Path, files: dict[str, str] | None = None) -> Path:
+    """``repo`` as an older compose left it: a ``clarity`` branch checked out in
+    ``worktrees/<repo>/clarity`` with ``.clarity/`` committed on it (by default a document,
+    the questions file and a recorded design summary). Returns that worktree."""
+    import subprocess
+
+    def run(cwd: Path, *args: str) -> None:
+        subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True)
+
+    old = worktrees / repo.name / "clarity"
+    old.parent.mkdir(parents=True, exist_ok=True)
+    run(repo, "branch", "clarity")
+    run(repo, "worktree", "add", "-q", str(old), "clarity")
+    for name, text in (
+        files
+        or {
+            ".clarity/goal/problem.md": "---\nstatus: complete\n---\n# Problem\n",
+            ".clarity/questions.yml": "[]\n",
+            ".clarity/design-summary.md": LEGACY_SUMMARY,
+        }
+    ).items():
+        target = old / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(text)
+        run(old, "add", name)
+    run(old, "commit", "-q", "-m", "older compose")
+    return old

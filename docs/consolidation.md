@@ -44,8 +44,9 @@ under the old `clarity-*` names are removed when compose installs the new ones, 
 tracks them), `compose consolidation` and `compose brainstorming`, the API paths and the
 validator's `CONSOLIDATION: PASS` line. What was written before keeps working:
 
-- **The repo.** When the server starts, and before a repo-scoped run starts (from the server
-  or a terminal), compose renames the `clarity` branch to `consolidation` and `.clarity/` to
+- **The repo.** When the server starts, when a repo-scoped run is created or starts executing
+  (a resumed one too, from the server or a terminal, under that run's repo lock), and before
+  an interactive `compose brainstorming` or `compose consolidation` session, compose renames the `clarity` branch to `consolidation` and `.clarity/` to
   `.consolidation/` (and `failures/brainstorm/` to `failures/brainstorming/`) in its worktree,
   in one commit of exactly what was committed (uncommitted edits stay uncommitted), which
   reaches the default branch with the next merge. It never does while a run is executing in
@@ -53,7 +54,8 @@ validator's `CONSOLIDATION: PASS` line. What was written before keeps working:
   checked out in a checkout of their own. A brainstorming session or consolidation run that is
   paused (or failed and can be continued) keeps working in its old worktree folder
   `~/.compose/worktrees/<repo>/clarity/`, since its engine session belongs to that folder; its
-  next turn is told where the design summary is now, and the folder moves to `consolidation/`
+  next turn is told where the design summary is now (paths its saved state keeps under
+  `.clarity/` are read in their new place once the folder is renamed), and the folder moves to `consolidation/`
   once the run has ended. A commit that can't be made (staged changes, a held `index.lock`)
   puts the folders back and is tried again later. Nothing is overwritten: a `.clarity/` next
   to an existing `.consolidation/` is left as it is. Until that merge, a default branch (or

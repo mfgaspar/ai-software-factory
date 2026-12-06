@@ -381,6 +381,7 @@ def _interactive(
         target = registry.resolve_repo(db, repo, Path.cwd())
         recover_stale_runs(db, home)
         refuse_foundation(db, target)
+        service.migrate(db, home, target, _branch(home))  # before the skill reads .clarity/
         worktree = consolidation_branch.ensure_worktree(home, target, branch=_branch(home))
         installer.install(worktree, worktree=True)
         path = design.prepare(worktree)
@@ -391,7 +392,9 @@ def _interactive(
         runner = _make_runner(db, home, interactive=False, progress=progress)
         created = runner.create_run(target, CHECK_WORKFLOW)
         run_foreground(runner, created.id, progress)
-        _after_check(db, home, created.id, worktree, path, as_json)
+        moved = consolidation_branch.worktree_path(home, target).resolve()  # moved meanwhile?
+        path = moved / path.relative_to(worktree)
+        _after_check(db, home, created.id, moved, path, as_json)
 
 
 def _after_check(

@@ -113,8 +113,8 @@ def create_brainstorming(
 ) -> tuple[Runner, Run]:
     """A new brainstorming (not launched yet) on a fresh working summary, holding
     ``reservation``; the last one's summary is archived first."""
-    workdir = consolidation.workdir(
-        server.home, found, server.config.consolidation.branch, create=True
+    workdir = consolidation.workdir(  # the reservation is ours: migrate first
+        server.home, found, server.config.consolidation.branch, create=True, locked=True
     )
     assert workdir is not None
     archive_current_brainstorming(server, found, workdir)

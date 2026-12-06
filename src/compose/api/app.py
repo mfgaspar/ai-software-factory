@@ -1049,8 +1049,8 @@ def create_app(
             await server.settle(previous.id)
         reservation = reserve_brainstorming(server, found)
         try:
-            workdir = consolidation.workdir(
-                server.home, found, consolidation_branch(server), create=True
+            workdir = consolidation.workdir(  # the reservation is ours: migrate first
+                server.home, found, consolidation_branch(server), create=True, locked=True
             )
             assert workdir is not None
             archive_current_brainstorming(server, found, workdir)
@@ -1095,8 +1095,8 @@ def create_app(
         before: dict[Path, bytes | None] = {}
         continuation: Run | None = None
         try:
-            workdir = consolidation.workdir(
-                server.home, found, consolidation_branch(server), create=True
+            workdir = consolidation.workdir(  # the reservation is ours: migrate first
+                server.home, found, consolidation_branch(server), create=True, locked=True
             )
             assert workdir is not None
             summary_files = [

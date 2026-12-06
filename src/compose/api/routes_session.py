@@ -452,7 +452,9 @@ async def _end_brainstorming(server: S, repo: Repo) -> str | None:
         server.runner().request_abort(run.id)
     except RunError as exc:
         raise HTTPException(409, str(exc)) from exc
-    workdir = consolidation.workdir(server.home, repo, server.config.consolidation.branch)
+    branch = server.config.consolidation.branch
+    consolidation.migrate(server.db, server.home, repo, branch)  # the run is over now
+    workdir = consolidation.workdir(server.home, repo, branch)
     if workdir is not None:
         brainstorming.archive_current_brainstorming(server, repo, workdir, current=run)
         design.reset_working_summary(workdir)

@@ -29,6 +29,7 @@ from compose.repos import git
 from compose.runner.steps.questions import answerer
 from compose.session import store as sessions
 from compose.session.models import ItemKind
+from tests.unit.consolidation_helpers import legacy_repo
 
 SKILL = "consolidation-brainstorming"
 SUMMARY = """---
@@ -550,3 +551,36 @@ def test_chat_leaves_the_handoff_for_later_on_an_empty_answer(
     assert result.exit_code == 0, result.output
     assert "compose brainstorming handoff start" in result.output
     assert brainstorming_runs()[0].status.value == "paused"
+
+
+def test_interactive_on_a_repo_an_older_compose_left_revises_its_summary(
+    cli: Callable[..., Result],
+    fake: FakeEngine,
+    repo: Path,
+    compose_home: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The ``clarity`` branch, its worktree and ``.clarity/`` (with a recorded summary) are
+    renamed before the session starts: it revises the summary rather than starting over,
+    and nothing stays behind in ``.clarity/``."""
+    old = legacy_repo(repo, compose_home / "worktrees")
+    calls: list[Path] = []
+
+    def attached(argv: list[str], cwd: Path) -> int:
+        calls.append(cwd)
+        assert not (cwd / ".clarity").exists()
+        assert (cwd / design.NEXT_FILE).is_file()  # a revision of the recorded summary
+        (cwd / design.NEXT_FILE).write_text(_summary("approved"))
+        return 0
+
+    monkeypatch.setattr(brainstorming_cli, "_has_tty", lambda: True)
+    monkeypatch.setattr(installer, "cli_path", lambda: "/opt/bin/claude")
+    monkeypatch.setattr(brainstorming_cli, "_attached", attached)
+    result = cli("brainstorming", "--mode", "interactive")
+    assert result.exit_code == 0, result.output
+    where = worktree(compose_home, repo)
+    assert calls == [where] and not old.exists()
+    assert "revision 2" in result.output
+    assert (where / ".consolidation/goal/problem.md").is_file()
+    assert not (where / ".clarity").exists()
+    assert not git.branch_exists(repo, "clarity")

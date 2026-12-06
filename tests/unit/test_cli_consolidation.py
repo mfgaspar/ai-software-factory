@@ -23,7 +23,7 @@ from compose.engines.claude import install as installer
 from compose.engines.fake import FakeEngine
 from compose.engines.registry import EngineRegistry
 from compose.repos import git, registry
-from tests.unit.consolidation_helpers import QFILE, skills
+from tests.unit.consolidation_helpers import QFILE, legacy_repo, skills
 
 
 @pytest.fixture
@@ -457,3 +457,32 @@ def test_a_run_reports_question_checks_and_status_counts_areas(
     status = as_json(cli("consolidation", "status", "--json"))
     assert status["coverage"]["inferred"] == len(areas)
     assert f"Areas: 0 settled, {len(areas)} inferred" in cli("consolidation", "status").output
+
+
+def test_interactive_on_a_repo_an_older_compose_left_works_on_its_documents(
+    cli: Callable[..., Result],
+    fake: FakeEngine,
+    repo: Path,
+    compose_home: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    old = legacy_repo(repo, compose_home / "worktrees")
+    seen: list[tuple[Path, bool, bool]] = []
+
+    def attached(argv: list[str], cwd: Path) -> int:
+        seen.append(
+            (
+                cwd,
+                (cwd / ".consolidation/goal/problem.md").is_file(),
+                (cwd / ".clarity").exists(),
+            )
+        )
+        return 0
+
+    monkeypatch.setattr(consolidation_cli, "_has_tty", lambda: True)
+    monkeypatch.setattr(installer, "cli_path", lambda: "/opt/bin/claude")
+    monkeypatch.setattr(consolidation_cli, "_attached", attached)
+    cli("consolidation", "docs/", "--mode", "interactive", "--json")
+    where = (compose_home / "worktrees" / repo.name / "consolidation").resolve()
+    assert seen == [(where, True, False)]
+    assert not old.exists() and not git.branch_exists(repo, "clarity")
