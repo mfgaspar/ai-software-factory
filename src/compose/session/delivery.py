@@ -30,10 +30,12 @@ from compose.core.locks import LockHeld
 from compose.core.models import Repo, Run, RunStatus
 from compose.runner.errors import RunError
 from compose.runner.state import RunFiles
+from compose.runner.steps.conversation import has_review
 from compose.session import store
 from compose.session.mapper import FOUNDATION_WORKFLOWS
 from compose.session.models import FoundationSession, ItemKind, SessionItem
 from compose.tracking import views
+from compose.workflows import loader
 
 if TYPE_CHECKING:
     from compose.api.app import Server
@@ -202,6 +204,13 @@ async def deliver(server: Server, repo: Repo, *, retry: bool = True) -> None:
     messages = queued(db, session.id)
     if not messages:
         return
+    if run is None and retry:
+        # a handoff's Start whose Fidelity Review has not started (the brainstorm's task is
+        # still returning, or the start failed): it goes first, the messages wait for it
+        latest = brainstorms.latest_brainstorm(server, repo)
+        if latest is not None and pending_fidelity_review(db, repo, latest):
+            await start_fidelity_review(server, repo, latest)
+            return
     if run is not None and (
         run.status in (RunStatus.CREATED, RunStatus.RUNNING)
         or brainstorms.busy_elsewhere(server, run.id)
@@ -243,8 +252,12 @@ async def _deliver_to(
             return  # a message never decides the handoff: they wait for the decision
         waiting = run.status is RunStatus.PAUSED and views.waiting_message(server.home, run)
         if waiting or (run.status is RunStatus.FAILED and retry):
-            # a message never approves: the handoff card does
-            runner, turn = brainstorms.prepare_send(server, run, text, by, False)
+            # a message never approves: the handoff card does (a brainstorm from before the
+            # card, with no reviewer, is still approved in its chat, by whoever may approve)
+            approves = not _has_reviewer(server.home, run) and all(
+                m.payload.get("can_approve") is True for m in messages
+            )
+            runner, turn = brainstorms.prepare_send(server, run, text, by, approves)
             _sent(server, messages, f"{run.id}:{turn}")
             await server.launch(runner, run.id)
             return
@@ -262,6 +275,17 @@ async def _deliver_to(
         return
     if retry and run.status in (RunStatus.PAUSED, RunStatus.FAILED):
         await _resume(server, run)  # the messages wait for its next pause
+
+
+def _has_reviewer(home: Home, run: Run) -> bool:
+    """Whether the brainstorm's own workflow (the one stored with it) has the reviewer and
+    so the handoff card; one created before them has neither."""
+    files = RunFiles(home.run_dir(run.id))
+    try:
+        definition = loader.parse_workflow(files.definition.read_text(), str(files.definition))
+    except (OSError, loader.WorkflowError):
+        return True
+    return has_review(definition.steps)
 
 
 async def _resume(server: Server, run: Run) -> None:
@@ -295,9 +319,20 @@ def _started_handoff(db: Any, repo: Repo, run: Run) -> SessionItem | None:
     return None
 
 
-async def _start_fidelity_review(server: Server, repo: Repo, run: Run) -> None:
+def pending_fidelity_review(db: Any, repo: Repo, run: Run) -> bool:
+    """Whether ``run`` is a brainstorm completed by a handoff's Start whose Fidelity Review
+    has not started yet."""
+    return (
+        run.workflow_id == clarity.BRAINSTORM
+        and run.status is RunStatus.COMPLETED
+        and _started_handoff(db, repo, run) is not None
+    )
+
+
+async def start_fidelity_review(server: Server, repo: Repo, run: Run) -> None:
     """A brainstorm completed by the handoff card's Start starts Fidelity Review (a clarity
-    run in ``mixed`` mode, started by the person who clicked). A refusal is logged and audited."""
+    run in ``mixed`` mode, started by the person who clicked). A refusal is logged, audited
+    and said in the thread, as a failure with Retry (which tries the start again)."""
     if run.workflow_id != clarity.BRAINSTORM or run.status is not RunStatus.COMPLETED:
         return
     card = _started_handoff(server.db, repo, run)
@@ -319,6 +354,16 @@ async def _start_fidelity_review(server: Server, repo: Repo, run: Run) -> None:
             action="start_clarity_refused", repo_id=repo.id, run_id=run.id,
             detail={**detail, "error": str(exc)},
         )  # fmt: skip
+        session = store.active_session(server.db, repo)
+        if session is not None:
+            error = getattr(exc, "detail", None) or str(exc)
+            payload = {
+                "state": "failed",
+                "error": f"Fidelity Review did not start: {error}",
+                "retry": True,  # the retry route starts it again
+                "fidelity_start": True,
+            }
+            store.append(server.db, session, ItemKind.RUN_STATUS, payload, run_id=run.id)
         return
     store.update_payload(server.db, card, decision={**decision, "fidelity_run_id": started.id})
     await server.launch(runner, started.id)
@@ -339,7 +384,7 @@ async def after_run(server: Server, run_id: str) -> None:
             return
         repo = core_store.get(server.db, Repo, run.repo_id)
         if repo is not None:
-            await _start_fidelity_review(server, repo, run)
+            await start_fidelity_review(server, repo, run)
             await deliver(server, repo, retry=False)
     except Exception:
         log.exception("could not deliver queued messages after run %s", run_id)

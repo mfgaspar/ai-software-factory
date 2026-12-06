@@ -9,12 +9,13 @@ from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from compose.access import audit
-from compose.access.principal import Action, Principal, require
+from compose.access.principal import Action, Principal, can, require
 from compose.api import brainstorms
 from compose.api.deps import P, S, speaker
+from compose.clarity import design
 from compose.clarity import service as clarity
 from compose.core import store
 from compose.core.db import Database, utcnow
@@ -195,8 +196,10 @@ async def stream(
 ) -> AsyncIterator[str]:
     """Server-Sent Events ``item_added``, ``item_updated`` and ``state_changed``. Items past
     ``after_seq`` are sent as added; if the client's ``version`` is behind the session's, the
-    items it already has are sent again as updated. Stops when the client disconnects. Each
-    poll is one short read; nothing is held open while sleeping."""
+    items it already has are sent again as updated. Stops when the client disconnects, and
+    when the session is no longer the repo's active one (New session or Restore archived it):
+    the client reconnects and is given the new active session. Each poll is one short read;
+    nothing is held open while sleeping."""
     seen: dict[int, str] = {}
     known: tuple[int, int | None] | None = (after_seq, version)
     last_state: dict[str, Any] | None = None
@@ -206,6 +209,8 @@ async def stream(
         if disconnected is not None and await disconnected():
             return
         current = await asyncio.to_thread(_peek_version, db, session_id)
+        if current < 0:  # archived or gone: this stream has nothing more to say
+            return
         if current != last_version:
             changes, state, last_version = await asyncio.to_thread(
                 _read, db, home, repo, session_id, seen, known
@@ -226,10 +231,13 @@ async def stream(
 
 
 def _peek_version(db: Database, session_id: str) -> int:
+    """The session's version; -2 when it is missing or no longer active."""
     row = db.execute(
-        "SELECT version FROM foundation_sessions WHERE id = ?", (session_id,)
+        "SELECT version, status FROM foundation_sessions WHERE id = ?", (session_id,)
     ).fetchone()
-    return -2 if row is None else int(row[0])
+    if row is None or row[1] != SessionStatus.ACTIVE.value:
+        return -2
+    return int(row[0])
 
 
 @router.get("/session/stream")
@@ -242,7 +250,8 @@ def stream_session(
     version: Annotated[int | None, Query(ge=0)] = None,
 ) -> StreamingResponse:
     """Live changes to the active session: ``item_added``, ``item_updated``,
-    ``state_changed``. Ends when the client disconnects."""
+    ``state_changed``. Ends when the client disconnects, or when the session is archived (by
+    New session or Restore): reconnect to follow the new active session."""
     found = _repo(server, p, repo)
     session = sessions.active_session(server.db, found, by=p.name)
     assert session is not None
@@ -269,17 +278,18 @@ FOUNDATION_BUSY = "A foundation run is active for this repo; stop it or let it f
 class SessionMessage(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    text: str = Field(min_length=1, description="What the person says.")
+    text: str = Field(
+        default="", description="What the person says (may be empty when files are attached)."
+    )
     attachments: list[str] = Field(
         default_factory=list, description="Paths of files the reply should read first."
     )
 
-    @field_validator("text")
-    @classmethod
-    def not_blank(cls, value: str) -> str:
-        if not value.strip():
-            raise ValueError("must not be blank")
-        return value
+    @model_validator(mode="after")
+    def says_something(self) -> "SessionMessage":
+        if not self.text.strip() and not self.attachments:
+            raise ValueError("text must not be blank without attachments")
+        return self
 
 
 def _member(server: S, p: Principal, name: str) -> Repo:
@@ -345,7 +355,14 @@ async def _say(server: S, p: Principal, repo: Repo, text: str, attachments: list
     """Add the person's message to the thread and deliver it (or queue it while busy)."""
     by = _sender(p)
     session = _active(server, repo, by)
-    payload = {"text": text, "attachments": attachments, "delivery": "queued"}
+    payload = {
+        "text": text,
+        "attachments": attachments,
+        "delivery": "queued",
+        "actor_id": p.id,  # who may cancel it (names are not unique)
+        # a brainstorm from before the handoff card is still approved in its chat
+        "can_approve": can(server.db, p, Action.APPROVE, repo.id),
+    }
     item = sessions.append(server.db, session, ItemKind.MESSAGE, payload, by=by)
     _done(server, p, "session_message", repo, item_id=item.id)
     await delivery.deliver(server, repo)
@@ -369,7 +386,8 @@ def cancel_message(server: S, p: P, repo: str, item_id: str) -> dict[str, Any]:
     found = _member(server, p, repo)
     by = _sender(p)
     item = _queued_message(server, found, by, item_id)
-    if item.by != by:
+    sender = item.payload.get("actor_id")
+    if (sender != p.id) if sender is not None else (item.by != by):
         raise HTTPException(403, "Only the person who sent a message can cancel it")
     updated = sessions.update_payload(server.db, item, delivery="cancelled")
     _done(server, p, "session_message_cancel", found, item_id=item.id)
@@ -410,40 +428,83 @@ def stop(server: S, p: P, repo: str) -> dict[str, Any]:
     return views.run_brief(server.db, views.get_run(server.db, run.id), server.home)
 
 
+FIDELITY_BUSY = "Fidelity Review is in progress; let it finish first"
+FOUNDATION_WORKING = "Compose is working; stop it or let it finish first"
+
+
+async def _end_brainstorm(server: S, repo: Repo) -> str | None:
+    """Make way for New session or Restore: a brainstorm that is not working (waiting for a
+    message or its handoff decision, stopped or failed) is aborted and its unapproved working
+    summary archived and removed, so the next session starts clean. 409 while a foundation
+    run is working or a Fidelity Review is in progress. The aborted run's id, if any."""
+    run = clarity.foundation_run(server.db, repo)
+    if run is not None and brainstorms.busy_elsewhere(server, run.id):
+        await server.settle(run.id)  # a task that has just paused it may not have returned
+        run = clarity.foundation_run(server.db, repo)
+    # no await from here on: nothing can start a run in between
+    if run is None:
+        return None
+    if run.status in (RunStatus.CREATED, RunStatus.RUNNING) or brainstorms.busy_elsewhere(
+        server, run.id
+    ):
+        raise HTTPException(409, FOUNDATION_WORKING)
+    if run.workflow_id != clarity.BRAINSTORM:
+        raise HTTPException(409, FIDELITY_BUSY)
+    try:
+        server.runner().request_abort(run.id)
+    except RunError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    workdir = clarity.workdir(server.home, repo, server.config.clarity.branch)
+    if workdir is not None:
+        brainstorms.archive_current_brainstorm(server, repo, workdir, current=run)
+        design.reset_working_summary(workdir)
+    return run.id
+
+
 @router.post("/session/new")
-def new_session(server: S, p: P, repo: str) -> dict[str, Any]:
-    """Archive the active session (it stays readable in History) and start an empty one.
-    409 while a foundation run is active. Member."""
+async def new_session(server: S, p: P, repo: str) -> dict[str, Any]:
+    """Archive the active session (it stays readable in History; its queued messages are
+    cancelled) and start an empty one. A brainstorm waiting for a message or its handoff, or
+    stopped or failed, is aborted, and its unapproved design summary archived and removed.
+    409 while a foundation run is working or a Fidelity Review is in progress. Member."""
     found = _member(server, p, repo)
-    _refuse_while_active(server, found)
     by = _sender(p)
+    aborted = await _end_brainstorm(server, found)
     old = sessions.active_session(server.db, found, create=False)
     session = sessions.archive_and_create(server.db, found, by)
-    _done(server, p, "session_new", found, archived=old.id if old else None, session=session.id)
+    _done(
+        server, p, "session_new", found, aborted,
+        archived=old.id if old else None, session=session.id,
+    )  # fmt: skip
     return _page(server, found, session, None)
 
 
 @router.post("/sessions/{session_id}/restore")
-def restore_session(server: S, p: P, repo: str, session_id: str) -> dict[str, Any]:
-    """Make an archived session active again; the active one is archived. 409 while a
-    foundation run is active. Member."""
+async def restore_session(server: S, p: P, repo: str, session_id: str) -> dict[str, Any]:
+    """Make an archived session active again; the active one is archived (its queued
+    messages cancelled). A brainstorm that is not working is aborted, as for New session.
+    409 while a foundation run is working or a Fidelity Review is in progress. Member."""
     found = _member(server, p, repo)
     chosen = store.get(server.db, FoundationSession, session_id)
     if chosen is None or chosen.repo_id != found.id:
         raise HTTPException(404, f"session {session_id!r} not found")
     if chosen.status is not SessionStatus.ARCHIVED:
         raise HTTPException(409, "Only an archived session can be restored")
-    _refuse_while_active(server, found)
+    aborted = await _end_brainstorm(server, found)
     session = sessions.restore(server.db, found, session_id)
-    _done(server, p, "session_restore", found, session=session.id, replaced=session.restored_from)
+    _done(
+        server, p, "session_restore", found, aborted,
+        session=session.id, replaced=session.restored_from,
+    )  # fmt: skip
     return _page(server, found, session, None)
 
 
 @router.post("/session/retry/{run_id}", status_code=202)
 async def retry(server: S, p: P, repo: str, run_id: str) -> dict[str, Any]:
     """Retry a failed foundation run: the same run is resumed from the step that failed,
-    not started anew. 404 for no such foundation run of this repo, 409 when it is not
-    failed or another foundation run is active. Member."""
+    not started anew. For a brainstorm whose handoff Start could not start Fidelity Review,
+    that start is tried again. 404 for no such foundation run of this repo, 409 when it is
+    not failed or another foundation run is active. Member."""
     found = _member(server, p, repo)
     run = store.get(server.db, Run, run_id)
     if (
@@ -455,6 +516,11 @@ async def retry(server: S, p: P, repo: str, run_id: str) -> dict[str, Any]:
         raise HTTPException(404, f"run {run_id!r} not found")
     await server.settle(run.id)  # the task that failed it may not have returned
     run = store.get(server.db, Run, run_id) or run
+    if delivery.pending_fidelity_review(server.db, found, run):
+        _refuse_while_active(server, found)
+        _done(server, p, "session_retry", found, run.id)
+        await delivery.start_fidelity_review(server, found, run)
+        return views.run_brief(server.db, views.get_run(server.db, run.id), server.home)
     if run.status is not RunStatus.FAILED or brainstorms.busy_elsewhere(server, run.id):
         raise HTTPException(409, f"Run {run_id} is {run.status.value}; only a failed one retries")
     _refuse_while_active(server, found)

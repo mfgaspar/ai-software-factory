@@ -39,8 +39,11 @@ def _append(client: TestClient, kind: ItemKind, payload: dict[str, Any], **kw: A
     return sessions.append(db, session, kind, payload, **kw)
 
 
-def _run(client: TestClient, status: RunStatus, workflow: str = "brainstorm") -> None:
-    store.insert(
+def _run(
+    client: TestClient, status: RunStatus, workflow: str = "brainstorm", *, posted: bool = True
+) -> None:
+    """A foundation run; ``posted``: it has said something in the active session."""
+    run = store.insert(
         db_of(client),
         Run(
             id=f"run_{status.value}_{workflow}",
@@ -50,6 +53,8 @@ def _run(client: TestClient, status: RunStatus, workflow: str = "brainstorm") ->
             status=status,
         ),
     )
+    if posted:
+        _append(client, ItemKind.REPLY, {"text": "said"}, run_id=run.id)
 
 
 def test_get_session_creates_and_returns_empty_thread(
@@ -130,6 +135,17 @@ def test_state_working_while_run_running(
     assert _session(client, repo, admin)["state"]["state"] == "failed"
 
 
+def test_state_only_counts_the_runs_of_this_session(
+    client: TestClient, repo: str, admin: dict[str, str]
+) -> None:
+    _run(client, RunStatus.FAILED)  # the session before this one's run
+    assert _session(client, repo, admin)["state"]["state"] == "failed"
+    sessions.archive_and_create(db_of(client), _repo_row(client), "Ana")
+    assert _session(client, repo, admin)["state"]["state"] == "idle"
+    _run(client, RunStatus.COMPLETED, "clarity", posted=False)  # not in this session either
+    assert _session(client, repo, admin)["state"]["state"] == "idle"
+
+
 def test_starting_point_new_vs_existing(
     client: TestClient, repo: str, admin: dict[str, str], git_repo: Path
 ) -> None:
@@ -202,3 +218,17 @@ async def test_stream_sends_added_and_updated_items(db: Database, home: Home) ->
     gone = True
     assert [e async for e in gen] == []
     assert first.seq == 1
+
+
+async def test_stream_ends_when_its_session_is_archived(db: Database, home: Home) -> None:
+    repo_row = store.insert(db, Repo(id="r", name="r", path="/nonexistent"))
+    session = sessions.active_session(db, repo_row)
+    assert session is not None
+    gen = routes_session.stream(db, home, repo_row, session.id, poll=0.01)
+    assert (await gen.__anext__()).startswith("event: state_changed")
+    fresh = sessions.archive_and_create(db, repo_row, "Ana")  # New session
+    assert [e async for e in gen] == []  # it ends: the client reconnects to the new one
+    gen = routes_session.stream(db, home, repo_row, fresh.id, poll=0.01)
+    assert (await gen.__anext__()).startswith("event: state_changed")
+    sessions.restore(db, repo_row, session.id)  # Restore archives the fresh one
+    assert [e async for e in gen] == []

@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import json
+import time
 from collections.abc import Callable
 from typing import Any
 
@@ -35,6 +36,14 @@ from tests.unit.test_api_brainstorm import (  # noqa: F401  (fixtures)
 from tests.unit.test_cli_brainstorm import brainstorms
 from tests.unit.test_cli_brainstorm import fake as cli_fake  # noqa: F401  (fixture)
 from tests.unit.test_cli_brainstorm import repo as cli_repo  # noqa: F401  (fixture)
+
+
+def until(check: Callable[[], Any], timeout: float = 10) -> Any:
+    deadline = time.monotonic() + timeout
+    while not (found := check()):
+        assert time.monotonic() < deadline, "timed out"
+        time.sleep(0.05)
+    return found
 
 
 def thread(home: Home, repo_name: str = "app") -> list[SessionItem]:
@@ -245,8 +254,14 @@ def test_paused_brainstorm_turn_leaves_no_running_activity(
         "run_id"
     ]
     wait_turn(client, run_id, 1)
-    items = thread(home)
-    assert any(i.kind == ItemKind.RUN_STATUS and i.payload["state"] == "paused" for i in items)
+
+    def paused() -> list[SessionItem]:  # the run's pause is mapped as its task returns
+        found = thread(home)
+        if any(i.kind == ItemKind.RUN_STATUS and i.payload["state"] == "paused" for i in found):
+            return found
+        return []
+
+    items = until(paused)
     activity = [i for i in items if i.kind == ItemKind.ACTIVITY and i.run_id == run_id]
     assert activity
     assert not any(i.payload["state"] == "running" for i in activity)
@@ -300,3 +315,47 @@ def test_handoff_block_marks_reply_without_a_card(db: Database, home: Home) -> N
     found = sessions.items(db, sessions.active_session(db, store.select(db, Repo)[0]).id)
     assert kinds(found) == ["reply"]
     assert found[0].payload == {"text": "Ready.", "handoff_requested": True}
+
+
+def _ask(run_id: str, turn: int, prompt: str) -> dict[str, Any]:
+    text = f"```compose-question\nselect: text\nprompt: {prompt}\n```"
+    return {"type": "agent_reply", "run_id": run_id, "turn": turn, "text": text, "seq": turn}
+
+
+def test_a_newer_card_or_the_handoff_makes_open_brainstorm_cards_obsolete(
+    db: Database, home: Home
+) -> None:
+    sink = SessionSink(db, home)
+    run = _run(db, "brainstorm")
+    sink(_ask(run.id, 1, "First?"))
+    sink(_ask(run.id, 2, "Second?"))
+    session = sessions.active_session(db, store.select(db, Repo)[0])
+    assert session is not None
+
+    def cards() -> dict[str, bool]:
+        found = sessions.items(db, session.id)
+        return {i.payload["prompt"]: i.payload["obsolete"] for i in found if i.kind == "question"}
+
+    assert cards() == {"First?": True, "Second?": False}
+    sink({"type": "handoff_waiting", "run_id": run.id, "round": 1, "seq": 3})
+    assert cards() == {"First?": True, "Second?": True}
+    sink(_ask(run.id, 2, "Second?"))  # a replay adds nothing and reopens nothing
+    assert cards() == {"First?": True, "Second?": True}
+
+
+def test_a_refused_approval_is_said_in_the_thread(db: Database, home: Home) -> None:
+    sink = SessionSink(db, home)
+    run = _run(db, "brainstorm")
+    sink({"type": "approval_refused", "run_id": run.id, "turn": 2, "by": "Ana", "seq": 4})
+    found = sessions.items(db, sessions.active_session(db, store.select(db, Repo)[0]).id)
+    assert kinds(found) == ["reply"]
+    assert "Tech lead" in found[0].payload["text"]
+
+
+def test_any_failed_foundation_run_offers_retry(db: Database, home: Home) -> None:
+    sink = SessionSink(db, home)
+    for workflow in ("brainstorm", "clarity"):
+        run = _run(db, workflow)
+        sink({"type": "run_finished", "run_id": run.id, "status": "failed", "error": "x"})
+    found = sessions.items(db, sessions.active_session(db, store.select(db, Repo)[0]).id)
+    assert [i.payload.get("retry") for i in found if i.kind == "run_status"] == [True, True]

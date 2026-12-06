@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import yaml
 from fastapi.testclient import TestClient
 
 from compose.access import audit
@@ -22,6 +23,7 @@ from compose.core.models import Repo
 from compose.engines.base import EngineOptions, EngineTask
 from compose.engines.fake import FakeEngine, Script, edit
 from compose.engines.registry import EngineRegistry
+from compose.runner.state import RunFiles
 from tests.unit.clarity_helpers import skills
 from tests.unit.oidc_helpers import FakeIssuer
 from tests.unit.test_api import DEMO, GATED
@@ -242,3 +244,116 @@ def test_answering_a_reviewer_card_is_the_next_turn(
     wait_turn(client, ana, run_id, 3)
     told = prompts(fake)[-1]
     assert "Who uses it?" in told and "Teachers" in told
+
+
+def test_start_on_a_revision_records_revision_2_and_starts_fidelity_review(
+    client: TestClient, admin: dict[str, str], ana: dict[str, str]
+) -> None:
+    run_id, item = card(client, ana)
+    ok(decide(client, ana, item, "start"))
+    wait(client, ana, run_id, "completed")
+    assert summary(client).revision == 1
+    [first_review] = until(lambda: runs(client, "clarity"))
+    wait(client, ana, first_review.id, "paused")
+    ok(client.post(f"/runs/{first_review.id}/abort", headers=admin))  # it is finished with
+    wait(client, ana, first_review.id, "aborted")
+
+    # an existing project: the next brainstorm revises the approved summary
+    post(client, ana, "Add a CSV export")
+    second = until(lambda: [r for r in runs(client) if r.id != run_id])[0]
+    wait_turn(client, ana, second.id, 1)
+    post(client, ana, "That's all")
+    revision = until(lambda: [h for h in items(client, ana, "handoff") if h["run_id"] == second.id])
+    wait(client, ana, second.id, "paused")
+    ok(decide(client, ana, revision[-1], "start"))
+    wait(client, ana, second.id, "completed")
+    revised = summary(client)
+    assert (revised.status, revised.revision, revised.approved_by) == ("approved", 2, "Ana")
+    started = until(lambda: [r for r in runs(client, "clarity") if r.id != first_review.id])
+    assert started[0].started_by == "Ana"
+
+
+def test_a_fidelity_review_that_does_not_start_says_so_and_retries(
+    client: TestClient, ana: dict[str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from compose.api import app as app_module
+
+    real = app_module.start_clarity_run
+
+    def refuse(*args: Any, **kwargs: Any) -> Any:
+        raise RuntimeError("the clarity branch is checked out elsewhere")
+
+    monkeypatch.setattr(app_module, "start_clarity_run", refuse)
+    run_id, item = card(client, ana)
+    ok(decide(client, ana, item, "start"))
+    wait(client, ana, run_id, "completed")
+    failed = until(
+        lambda: [s for s in items(client, ana, "run_status") if s["payload"].get("fidelity_start")]
+    )
+    assert failed[-1]["run_id"] == run_id and failed[-1]["payload"]["retry"] is True
+    assert "Fidelity Review did not start" in failed[-1]["payload"]["error"]
+    assert ok(client.get("/repos/app/session", headers=ana))["state"]["state"] == "failed"
+
+    monkeypatch.setattr(app_module, "start_clarity_run", real)
+    ok(client.post(f"/repos/app/session/retry/{run_id}", headers=ana), 202)
+    [started] = until(lambda: runs(client, "clarity"))
+    assert started.started_by == "Ana"
+    assert client.post(f"/repos/app/session/retry/{run_id}", headers=ana).status_code == 409
+
+
+def test_a_message_after_a_failed_start_starts_the_pending_fidelity_review_first(
+    client: TestClient, ana: dict[str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from compose.api import app as app_module
+
+    real = app_module.start_clarity_run
+    calls: list[int] = []
+
+    def once(*args: Any, **kwargs: Any) -> Any:
+        calls.append(1)
+        if len(calls) == 1:
+            raise RuntimeError("not now")
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(app_module, "start_clarity_run", once)
+    run_id, item = card(client, ana)
+    ok(decide(client, ana, item, "start"))
+    wait(client, ana, run_id, "completed")
+    until(lambda: calls)
+    post(client, ana, "Also roles")
+    [started] = until(lambda: runs(client, "clarity"))
+    assert [r.id for r in runs(client)] == [run_id]  # no new brainstorm before it
+
+
+def _without_reviewer(client: TestClient, run_id: str) -> None:
+    """Make the run's stored workflow the one from before the reviewer (no handoff)."""
+    server = client.app.state.server  # type: ignore[attr-defined]
+    path = RunFiles(server.home.run_dir(run_id)).definition
+    body = yaml.safe_load(path.read_text())
+    loop = next(s for s in body["steps"] if s["id"] == "conversation")
+    loop["steps"] = [s for s in loop["steps"] if s["id"] != "handoff"]
+    path.write_text(yaml.safe_dump(body, sort_keys=False))
+
+
+def test_a_brainstorm_from_before_the_reviewer_is_approved_in_its_chat(
+    client: TestClient, fake: FakeEngine, admin: dict[str, str], ana: dict[str, str]
+) -> None:
+    original = fake.scripts
+    approved = SUMMARY.replace("status: draft", "status: approved")
+
+    def scripts(task: EngineTask, cwd: Path, options: EngineOptions) -> Script:
+        if task.text == "I approve":
+            return Script(edit(design.DESIGN_FILE, approved), final_text="Approved.")
+        return original(task, cwd, options)
+
+    fake.scripts = scripts
+    run_id = opened(client, ana)
+    _without_reviewer(client, run_id)
+    post(client, ana, "I approve")  # a member: may not approve
+    wait_turn(client, ana, run_id, 2)
+    replies = lambda: items(client, ana, "reply")  # noqa: E731
+    said = until(lambda: [r for r in replies() if "Tech lead" in r["payload"]["text"]])
+    assert said and summary(client).status == "draft"
+    post(client, admin, "I approve")  # an admin may
+    wait(client, ana, run_id, "completed")
+    assert (summary(client).status, summary(client).approved_by) == ("approved", "Root")

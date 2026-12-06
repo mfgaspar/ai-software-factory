@@ -1,8 +1,10 @@
 """One-time migration of existing brainstorm conversations into archived sessions.
 
 Before foundation sessions, a brainstorm lived only in its runs. Each repo with brainstorm
-runs and no session gets one ``archived`` (read-only) session holding those conversations,
-one chapter per restore lineage, oldest first. It never becomes the active session.
+runs and no migrated session gets one ``archived`` (read-only) session holding those
+conversations, one chapter per restore lineage, oldest first. It never becomes the active
+session. A session the repo already has (the CLI's runs post into one) doesn't count: only
+a migrated one, known by its chapters' ``<run>:chapter`` keys.
 """
 
 from __future__ import annotations
@@ -21,7 +23,8 @@ from compose.tracking.views import conversation_lineage, conversation_lineage_ru
 
 log = logging.getLogger(__name__)
 
-MARKER = "brainstorm_history_migrated"
+# v2: the first version skipped a repo with any session, so it runs again where that ran
+MARKER = "brainstorm_history_migrated.v2"
 
 
 def _done(db: Database) -> bool:
@@ -68,8 +71,18 @@ def _chapters(db: Database, repo: Repo) -> list[list[Run]]:
     return lineages
 
 
+def _migrated(db: Database, repo: Repo) -> bool:
+    """Whether the repo already has a migrated session (its chapters are keyed by run)."""
+    row = db.execute(
+        "SELECT 1 FROM session_items i JOIN foundation_sessions s ON s.id = i.session_id "
+        "WHERE s.repo_id = ? AND i.kind = ? AND i.key LIKE '%:chapter' LIMIT 1",
+        (repo.id, ItemKind.CHAPTER_STARTED.value),
+    ).fetchone()
+    return row is not None
+
+
 def _migrate_repo(db: Database, home: Home, repo: Repo) -> int:
-    if store.select(db, FoundationSession, "repo_id = ?", (repo.id,)):
+    if _migrated(db, repo):
         return 0
     seen: set[tuple[Any, ...]] = set()
     chapters: list[tuple[Run, Run, list[dict[str, Any]]]] = []

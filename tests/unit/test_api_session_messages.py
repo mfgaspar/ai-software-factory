@@ -12,21 +12,24 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
+from compose.access import audit
 from compose.access.oidc import TokenVerifier
 from compose.api.app import create_app
 from compose.clarity import design
+from compose.clarity import service as clarity
 from compose.core import store
 from compose.core.home import Home
-from compose.core.models import Run
+from compose.core.models import Repo, Run
 from compose.engines.base import EngineOptions, EngineTask
 from compose.engines.fake import Act, FakeEngine, Script, edit
 from compose.engines.registry import EngineRegistry
 from compose.runner.state import RunFiles
+from compose.session import store as sessions
 from compose.session.models import FoundationSession
 from tests.unit.clarity_helpers import skills
 from tests.unit.oidc_helpers import FakeIssuer
 from tests.unit.test_api import DEMO, GATED
-from tests.unit.test_api_access import CONFIG, as_, db_of, grant, ok
+from tests.unit.test_api_access import CONFIG, as_, db_of, grant, ok, put_member, uid
 
 SKILL = "clarity-brainstorm"
 FIRST_REPLY = "What should it store?"
@@ -375,7 +378,7 @@ def test_stop_interrupts_turn_and_next_message_continues_it(
     ok(client.post("/repos/app/session/stop", headers=ana))
     assert wait(client, ana, run_id, "failed")["error"] == "stopped by Ana"
     status = until(lambda: [i for i in items(client, ana, "run_status") if i["run_id"] == run_id])
-    assert status[-1]["payload"] == {"state": "failed", "error": "stopped by Ana"}
+    assert status[-1]["payload"] == {"state": "failed", "error": "stopped by Ana", "retry": True}
     assert client.post("/repos/app/session/stop", headers=ana).status_code == 409
     item = post(client, ana, "Go on")
     assert item["payload"]["turn_id"] == f"{run_id}:3"
@@ -422,15 +425,120 @@ def test_queue_survives_restart(
 # ------------------------------------------------------------------ New session, Restore
 
 
-def test_new_session_refused_while_running(client: TestClient, ana: dict[str, str]) -> None:
+def test_new_session_refused_while_running(
+    client: TestClient, fake: FakeEngine, ana: dict[str, str]
+) -> None:
     run_id = opened(client, ana)
+    working(client, fake, ana, run_id)
     before = session(client, ana)["session"]["id"]
-    assert client.post("/repos/app/session/new", headers=ana).status_code == 409
+    refused = client.post("/repos/app/session/new", headers=ana)
+    assert refused.status_code == 409 and "working" in refused.json()["detail"]
     ok(client.post(f"/runs/{run_id}/abort", headers=ana))
+    wait(client, ana, run_id, "aborted")
     fresh = ok(client.post("/repos/app/session/new", headers=ana))
     assert fresh["session"]["id"] != before and fresh["items"] == []
     listed = {s["id"]: s["status"] for s in ok(client.get("/repos/app/sessions", headers=ana))}
     assert listed == {before: "archived", fresh["session"]["id"]: "active"}
+
+
+def _workdir(client: TestClient) -> Path:
+    server = client.app.state.server  # type: ignore[attr-defined]
+    (found,) = store.select(db_of(client), Repo, "name = ?", ("app",))
+    where = clarity.workdir(server.home, found, server.config.clarity.branch)
+    assert where is not None
+    return where
+
+
+def test_new_session_ends_a_brainstorm_waiting_for_a_message(
+    client: TestClient, ana: dict[str, str]
+) -> None:
+    run_id = opened(client, ana)  # paused between turns: the brainstorm's resting state
+    summary = _workdir(client) / design.DESIGN_FILE
+    assert summary.is_file() and not design.is_approved(summary)
+    fresh = ok(client.post("/repos/app/session/new", headers=ana))
+    assert fresh["items"] == [] and fresh["state"]["state"] == "idle"
+    assert run_detail(client, ana, run_id)["status"] == "aborted"
+    assert not summary.exists()  # the unapproved summary is archived beside its run, then gone
+    home = client.app.state.server.home  # type: ignore[attr-defined]
+    assert (home.run_dir(run_id) / "working-summary.json").is_file()
+    rows = audit.query(db_of(client), repo_ids=None, action="session_new")
+    assert [r.run_id for r in rows] == [run_id]
+    # the next message starts a new brainstorm in the new session
+    post(client, ana, "Start over: a line counter")
+    second = until(lambda: [r for r in runs(client) if r.id != run_id])
+    wait_turn(client, ana, second[0].id, 1)
+    assert [i["run_id"] for i in items(client, ana, "chapter_started")] == [second[0].id]
+
+
+def test_new_session_cancels_queued_messages_and_ends_a_stopped_brainstorm(
+    client: TestClient, fake: FakeEngine, ana: dict[str, str]
+) -> None:
+    run_id = opened(client, ana)
+    working(client, fake, ana, run_id)
+    item = post(client, ana, "Count lines too")
+    ok(client.post("/repos/app/session/stop", headers=ana))
+    wait(client, ana, run_id, "failed")
+    before = session(client, ana)["session"]["id"]
+    ok(client.post("/repos/app/session/new", headers=ana))
+    assert run_detail(client, ana, run_id)["status"] == "aborted"
+    old = ok(client.get(f"/repos/app/sessions/{before}", headers=ana))
+    [kept] = [i for i in old["items"] if i["id"] == item["id"]]
+    assert kept["payload"]["delivery"] == "cancelled"  # never sent, nor on Restore
+    ok(client.post(f"/repos/app/sessions/{before}/restore", headers=ana))
+    time.sleep(0.3)
+    assert "Count lines too" not in prompts(fake)
+
+
+def test_new_session_refused_while_fidelity_review_is_in_progress(
+    client: TestClient, admin: dict[str, str], ana: dict[str, str]
+) -> None:
+    run_id = ok(client.post("/repos/app/clarity", json={}, headers=admin), 202)["run_id"]
+    wait(client, ana, run_id, "paused")  # waiting for answers: still in progress
+    refused = client.post("/repos/app/session/new", headers=ana)
+    assert refused.status_code == 409 and "Fidelity Review" in refused.json()["detail"]
+    first = session(client, ana)["session"]["id"]
+    db = db_of(client)
+    archived = sessions.archive_and_create(db, store.select(db, Repo)[0], "Ana")
+    assert archived.id != first
+    again = client.post(f"/repos/app/sessions/{first}/restore", headers=ana)
+    assert again.status_code == 409
+    assert run_detail(client, ana, run_id)["status"] == "paused"
+
+
+def test_restore_ends_a_brainstorm_waiting_for_a_message(
+    client: TestClient, ana: dict[str, str]
+) -> None:
+    first = session(client, ana)["session"]["id"]
+    ok(client.post("/repos/app/session/new", headers=ana))
+    run_id = opened(client, ana)
+    restored = ok(client.post(f"/repos/app/sessions/{first}/restore", headers=ana))
+    assert restored["session"]["id"] == first
+    assert run_detail(client, ana, run_id)["status"] == "aborted"
+
+
+def test_a_message_with_only_attachments_is_sent(client: TestClient, ana: dict[str, str]) -> None:
+    item = post(client, ana, "", attachments=["docs/notes.md"])
+    assert item["payload"]["text"] == "" and item["payload"]["attachments"] == ["docs/notes.md"]
+    [run] = runs(client)
+    assert run.inputs["opening"].endswith("- docs/notes.md")
+    blank = client.post("/repos/app/session/messages", json={"text": " "}, headers=ana)
+    assert blank.status_code == 422
+
+
+def test_cancel_is_by_the_sender_not_their_name(
+    client: TestClient, fake: FakeEngine, issuer: FakeIssuer, admin: dict[str, str],
+    ana: dict[str, str],
+) -> None:  # fmt: skip
+    other = {"Authorization": f"Bearer {issuer.token('ana2', email='a2@example.com', name='Ana')}"}
+    ok(client.get("/me", headers=other))
+    ok(put_member(client, uid("ana2"), "member", admin))
+    run_id = opened(client, ana)
+    working(client, fake, ana, run_id)
+    item = post(client, ana, "Mine")
+    assert item["payload"]["actor_id"] == uid("ana")
+    refused = client.delete(f"/repos/app/session/messages/{item['id']}", headers=other)
+    assert refused.status_code == 403  # the same name, another person
+    ok(client.delete(f"/repos/app/session/messages/{item['id']}", headers=ana))
 
 
 def test_restore_makes_archived_session_active(client: TestClient, ana: dict[str, str]) -> None:
@@ -446,3 +554,35 @@ def test_restore_makes_archived_session_active(client: TestClient, ana: dict[str
     again = client.post(f"/repos/app/sessions/{first}/restore", headers=ana)
     assert again.status_code == 409
     assert client.post("/repos/app/sessions/ses_nope/restore", headers=ana).status_code == 404
+
+
+def test_stop_before_a_run_starts_pauses_it(client: TestClient, ana: dict[str, str]) -> None:
+    server = client.app.state.server  # type: ignore[attr-defined]
+    (found,) = store.select(db_of(client), Repo, "name = ?", ("app",))
+    run = server.runner().create_run(found, "clarity")  # created, no step started yet
+    stopped = ok(client.post("/repos/app/session/stop", headers=ana))
+    assert stopped["status"] == "paused"
+    assert run_detail(client, ana, run.id)["status"] == "paused"
+
+
+def test_retry_reruns_a_failed_fidelity_review(
+    client: TestClient, fake: FakeEngine, admin: dict[str, str], ana: dict[str, str]
+) -> None:
+    original = fake.scripts
+    failures = [1]
+
+    def scripts(task: EngineTask, cwd: Path, options: EngineOptions) -> Script:
+        if task.text.startswith("clarity") and failures:
+            failures.pop()
+            return Script(fail="engine crashed")
+        return original(task, cwd, options)
+
+    fake.scripts = scripts
+    run_id = ok(client.post("/repos/app/clarity", json={}, headers=admin), 202)["run_id"]
+    wait(client, ana, run_id, "failed")
+    status = until(lambda: [s for s in items(client, ana, "run_status") if s["run_id"] == run_id])
+    assert status[-1]["payload"]["state"] == "failed" and status[-1]["payload"]["retry"] is True
+    assert session(client, ana)["state"]["state"] == "failed"
+    ok(client.post(f"/repos/app/session/retry/{run_id}", headers=ana), 202)
+    wait(client, ana, run_id, "paused", "completed")  # the same run, rerun
+    assert [r.id for r in runs(client, "clarity")] == [run_id]

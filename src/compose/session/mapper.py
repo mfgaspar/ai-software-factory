@@ -157,6 +157,8 @@ class SessionSink:
             self._handoff(session, run_id, event)
         elif kind == "handoff_decided":
             self._handoff_decided(session, run_id, event)
+        elif kind == "approval_refused":
+            self._approval_refused(session, run_id, key)
         elif kind == "step_started":
             self._step_started(session, run_id, event)
         elif kind == "step_finished":
@@ -181,7 +183,7 @@ class SessionSink:
         elif kind == "run_finished" and event.get("status") in ("failed", "aborted"):
             status = str(event["status"])
             payload = {"state": status, "error": event.get("error") or event.get("reason")}
-            if status == "failed" and info.phase is Phase.FIDELITY_REVIEW:
+            if status == "failed":
                 payload["retry"] = True  # the card's Retry reruns this run
             store.append(self.db, session, ItemKind.RUN_STATUS, payload, run_id=run_id, key=key)
             self._close_running(session, run_id, "failed" if status == "failed" else "skipped")
@@ -335,9 +337,10 @@ class SessionSink:
                 "answer": None,
                 "obsolete": False,
             }
-            store.append(
+            card = store.append(
                 self.db, session, ItemKind.QUESTION, question, run_id=run_id, key=f"{key}:q"
             )
+            self._obsolete_open_cards(session, keep=card.id)
 
     def _review_reply(self, session: Any, run_id: str, event: dict[str, Any]) -> None:
         """What the reviewer said when it did not pass the summary: its prose, and its
@@ -357,6 +360,31 @@ class SessionSink:
         }
         key = f"{run_id}:handoff:{event.get('round')}"
         store.append(self.db, session, ItemKind.HANDOFF, payload, run_id=run_id, key=key)
+        self._obsolete_open_cards(session)
+
+    def _obsolete_open_cards(self, session: Any, keep: str | None = None) -> None:
+        """Brainstorm cards still open when a newer card or the handoff card is posted are
+        marked obsolete: an answer to one would reach a later turn out of place."""
+        rows = core_store.select(
+            self.db,
+            SessionItem,
+            "session_id = ? AND kind = ? AND json_extract(payload_json, '$.source') = 'brainstorm'",
+            (session.id, ItemKind.QUESTION.value),
+        )
+        for item in rows:
+            if item.id == keep or item.payload.get("obsolete"):
+                continue
+            if item.payload.get("answer") is None:
+                store.update_payload(self.db, item, obsolete=True)
+
+    def _approval_refused(self, session: Any, run_id: str, key: str) -> None:
+        """A brainstorm turn's approval that its speaker may not give (a brainstorm from
+        before the handoff card, approved in its chat): said in the thread, not lost."""
+        text = (
+            "The design summary was not approved: approving it needs the Tech lead role."
+            " It stays a draft; someone with that role can approve it."
+        )
+        store.append(self.db, session, ItemKind.REPLY, {"text": text}, run_id=run_id, key=key)
 
     def _handoff_decided(self, session: Any, run_id: str, event: dict[str, Any]) -> None:
         """A decision taken outside the card (the CLI) marks the card decided too; one the

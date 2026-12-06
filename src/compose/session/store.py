@@ -138,20 +138,43 @@ def items(
     return store.select(db, SessionItem, where, params, order_by=f"seq ASC LIMIT {int(limit)}")
 
 
+def _cancel_queued(db: Database, session: FoundationSession) -> None:
+    """Take the session's queued messages out of the queue (``delivery: cancelled``): an
+    archived session delivers nothing, and a restored one doesn't send old ones on."""
+    queued = store.select(
+        db,
+        SessionItem,
+        "session_id = ? AND kind = ? AND json_extract(payload_json, '$.delivery') = 'queued'",
+        (session.id, ItemKind.MESSAGE.value),
+    )
+    for item in queued:
+        item.payload = {**item.payload, "delivery": "cancelled"}
+        store.update(db, item)
+    if queued:
+        _bump(db, session)
+
+
+def _archive(db: Database, session: FoundationSession) -> None:
+    _cancel_queued(db, session)
+    session.status = SessionStatus.ARCHIVED
+    session.archived_at = utcnow()
+    store.update(db, session)
+
+
 def archive_and_create(db: Database, repo: Repo, by: str | None) -> FoundationSession:
-    """Archive the repo's active session (its items stay readable) and start a fresh one."""
+    """Archive the repo's active session (its items stay readable, its queued messages are
+    cancelled) and start a fresh one."""
     with db.transaction():
         old = _active(db, repo.id)
         if old is not None:
-            old.status = SessionStatus.ARCHIVED
-            old.archived_at = utcnow()
-            store.update(db, old)
+            _archive(db, old)
         return store.insert(db, _new_session(repo.id, by))
 
 
 def restore(db: Database, repo: Repo, session_id: str) -> FoundationSession:
     """Make an archived session of the repo active again (its own record, not a copy) and
-    archive the active one; ``restored_from`` names the session it replaced."""
+    archive the active one (its queued messages cancelled, as any still queued in the restored
+    one); ``restored_from`` names the session it replaced."""
     with db.transaction():
         chosen = store.get(db, FoundationSession, session_id)
         if chosen is None or chosen.repo_id != repo.id:
@@ -160,9 +183,8 @@ def restore(db: Database, repo: Repo, session_id: str) -> FoundationSession:
         if old is not None and old.id == chosen.id:
             return chosen
         if old is not None:
-            old.status = SessionStatus.ARCHIVED
-            old.archived_at = utcnow()
-            store.update(db, old)
+            _archive(db, old)
+        _cancel_queued(db, chosen)
         chosen.status = SessionStatus.ACTIVE
         chosen.archived_at = None
         chosen.restored_from = old.id if old is not None else None

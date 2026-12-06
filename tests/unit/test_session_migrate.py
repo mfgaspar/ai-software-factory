@@ -109,14 +109,28 @@ def test_migration_runs_once(db: Database, home: Home) -> None:
     assert len(archived(db, repo)) == 1
 
 
-def test_repo_with_a_session_is_skipped(db: Database, home: Home) -> None:
+def test_repo_with_an_active_session_is_still_migrated(db: Database, home: Home) -> None:
+    # the CLI's runs post into an active session before the migration ever ran
     repo = make_repo(db, "app")
     make_run(db, home, repo, [("person", "hi")])
     active = sessions.active_session(db, repo)
     assert active is not None
-    assert migrate_brainstorm_history(db, home) == 0
-    assert [s.id for s in archived(db, repo)] == [active.id]
+    assert migrate_brainstorm_history(db, home) == 1
+    [migrated] = [s for s in archived(db, repo) if s.id != active.id]
+    assert migrated.status is SessionStatus.ARCHIVED
+    assert [i.payload.get("text") for i in sessions.items(db, migrated.id)] == [None, "hi"]
     assert sessions.items(db, active.id) == []
+    fresh = store.get(db, FoundationSession, active.id)
+    assert fresh is not None and fresh.status is SessionStatus.ACTIVE
+
+
+def test_a_repo_already_migrated_is_not_migrated_again(db: Database, home: Home) -> None:
+    repo = make_repo(db, "app")
+    make_run(db, home, repo, [("person", "hi")])
+    assert migrate_brainstorm_history(db, home) == 1
+    db.execute("DELETE FROM meta")  # as after the first version of the migration
+    assert migrate_brainstorm_history(db, home) == 0
+    assert len(archived(db, repo)) == 1
 
 
 def test_repo_without_brainstorms_gets_no_session(db: Database, home: Home) -> None:

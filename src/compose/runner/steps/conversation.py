@@ -195,12 +195,12 @@ def _recap(rc: RunContext, path: Path) -> tuple[str, int]:
     return design.body(text), previous.revision + 1 if previous is not None else 1
 
 
-def _has_review(steps: list[Any]) -> bool:
+def has_review(steps: list[Any]) -> bool:
     """Whether a workflow's steps hold the reviewer (a brainstorm created before it had none)."""
     for step in steps:
         if step.id == REVIEW_STEP:
             return True
-        if any(_has_review(children) for _, children in step.children()):
+        if any(has_review(children) for _, children in step.children()):
             return True
     return False
 
@@ -404,7 +404,7 @@ async def execute(rc: RunContext, step: ConversationStep, row: StepExec, scope: 
     handoff_requested = (
         not fixing
         and isinstance(parse_reply(reply)[1], HandoffBlock)
-        and _has_review(rc.definition.steps)
+        and has_review(rc.definition.steps)
     )
     if handoff_requested:  # the review runs next; only the card's Start approves
         rounds = int(conv.get("handoffs") or 0) + 1

@@ -56,30 +56,46 @@ def _documents(db: Database, session_id: str) -> list[dict[str, str]]:
     return []
 
 
-def _latest_run(db: Database, repo: Repo) -> Run | None:
+def _latest_run(db: Database, repo: Repo, session: FoundationSession) -> Run | None:
+    """The newest foundation run of the repo with items in this session (a fresh session
+    says nothing of the runs of the one before it)."""
     marks = ",".join("?" for _ in FOUNDATION_WORKFLOWS)
     found = store.select(
         db,
         Run,
         "repo_id = ? AND feature_id IS NULL AND parent_run_id IS NULL "
-        f"AND workflow_id IN ({marks})",
-        (repo.id, *FOUNDATION_WORKFLOWS),
+        f"AND workflow_id IN ({marks}) AND id IN "
+        "(SELECT DISTINCT run_id FROM session_items WHERE session_id = ? AND run_id IS NOT NULL)",
+        (repo.id, *FOUNDATION_WORKFLOWS, session.id),
         order_by="created_at DESC, id DESC LIMIT 1",
     )
     return found[0] if found else None
 
 
 def _state(db: Database, repo: Repo, session: FoundationSession) -> State:
-    run = _latest_run(db, repo)
+    run = _latest_run(db, repo, session)
     if run is not None and run.status in (RunStatus.CREATED, RunStatus.RUNNING):
         return "working"
     if (run is not None and run.status is RunStatus.PAUSED) or _waiting_on_you(db, session.id):
         return "waiting_for_you"
     if run is not None and run.status is RunStatus.FAILED:
         return "failed"
+    if run is not None and _failed_after(db, session.id, run.id):
+        return "failed"  # done, but what it handed over did not start
     if run is not None and run.status is RunStatus.COMPLETED:
         return "done"
     return "idle"
+
+
+def _failed_after(db: Database, session_id: str, run_id: str) -> bool:
+    """Whether the run's newest status item says something failed after it (a Fidelity
+    Review that its handoff's Start could not start)."""
+    row = db.execute(
+        "SELECT payload_json FROM session_items WHERE session_id = ? AND kind = ? AND run_id = ? "
+        "ORDER BY seq DESC LIMIT 1",
+        (session_id, ItemKind.RUN_STATUS.value, run_id),
+    ).fetchone()
+    return row is not None and json.loads(row[0]).get("state") == "failed"
 
 
 def compute_state(db: Database, home: Home, repo: Repo, session: FoundationSession) -> HeaderState:
