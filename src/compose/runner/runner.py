@@ -824,6 +824,14 @@ class Runner:
                         f"{definition.id} is a repo-scoped workflow; it takes no feature"
                     )
                 self._check_no_repo_run(repo, repo_lock=repo_lock)
+                # no foundation run, and the repo lock is ours: the moment to finish renaming
+                # what compose made before Fidelity Consolidation (no run exists yet)
+                compat.migrate_repo(
+                    Path(repo.path),
+                    self.home.worktrees / repo.name,
+                    self.config.consolidation.branch,
+                    in_use=False,
+                )
                 if not allow_nonresumable_conversation:
                     self._check_resumable(definition, run_engine)
                 feat = None
@@ -1567,7 +1575,8 @@ class Runner:
         return run.status is RunStatus.PAUSED and views.waiting_message(self.home, run) is not None
 
     def _waits_for_handoff(self, run: Run) -> bool:
-        """Whether a brainstorming is paused on its handoff card, waiting for the decision."""
+        """Whether a brainstorming session is paused on its handoff card, waiting for the
+        decision."""
         from compose.tracking import views
 
         return run.status is RunStatus.PAUSED and views.waiting_handoff(self.home, run) is not None

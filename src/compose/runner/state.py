@@ -114,6 +114,7 @@ class RunState:
 
     @classmethod
     def from_json(cls, data: dict[str, Any]) -> RunState:
+        data = compat.upgrade_state(data)  # paths saved under .clarity/ by an older compose
         completed = {k: CompletedStep(**v) for k, v in data.get("completed", {}).items()}
         return cls(**{**data, "completed": completed})
 

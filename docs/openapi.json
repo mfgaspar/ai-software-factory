@@ -560,7 +560,7 @@
         "properties": {
           "then_consolidation": {
             "default": false,
-            "description": "Ignored: a reset starts no run. Kept so older clients are not refused; Fidelity Consolidation starts from the session's handoff card.",
+            "description": "Ignored: a reset starts no run. Kept so older clients are not refused (also as then_clarity); Fidelity Consolidation starts from the session's handoff card.",
             "title": "Then Consolidation",
             "type": "boolean"
           }
@@ -683,7 +683,7 @@
           },
           "consolidation_mode": {
             "default": "mixed",
-            "description": "Ignored (see then_consolidation).",
+            "description": "Ignored (see then_consolidation); also as clarity_mode.",
             "enum": [
               "mixed",
               "auto"
@@ -713,7 +713,7 @@
           },
           "then_consolidation": {
             "default": false,
-            "description": "Ignored: Fidelity Consolidation starts from the session's handoff card. Kept so older clients are not refused.",
+            "description": "Ignored: Fidelity Consolidation starts from the session's handoff card. Kept so older clients are not refused (also as then_clarity).",
             "title": "Then Consolidation",
             "type": "boolean"
           }

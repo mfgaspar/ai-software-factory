@@ -55,12 +55,9 @@ def _group(path: str) -> str:
 def _checkout(server: S, repo: Repo) -> Path | None:
     """The consolidation worktree when it is checked out, else None (read the default branch)."""
     expected = branch.worktree_path(server.home, repo).resolve()
+    name = compat.branch_ref(Path(repo.path), server.config.consolidation.branch)
     for wt in git.worktree_list(Path(repo.path)):
-        if (
-            wt.branch == server.config.consolidation.branch
-            and wt.path == expected
-            and expected.is_dir()
-        ):
+        if wt.branch == name and wt.path == expected and expected.is_dir():
             return expected
     return None
 

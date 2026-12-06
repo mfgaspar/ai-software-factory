@@ -17,7 +17,7 @@ from typing import Annotated, Any, Literal
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator
 
 from compose import __version__
 from compose.access import audit
@@ -168,11 +168,14 @@ class StartBrainstorming(BaseModel):
     )
     then_consolidation: bool = Field(
         False,
+        validation_alias=AliasChoices("then_consolidation", "then_clarity"),
         description="Ignored: Fidelity Consolidation starts from the session's handoff card."
-        " Kept so older clients are not refused.",
+        " Kept so older clients are not refused (also as then_clarity).",
     )
     consolidation_mode: ConsolidationMode = Field(
-        DEFAULT_CONSOLIDATION_MODE, description="Ignored (see then_consolidation)."
+        DEFAULT_CONSOLIDATION_MODE,
+        validation_alias=AliasChoices("consolidation_mode", "clarity_mode"),
+        description="Ignored (see then_consolidation); also as clarity_mode.",
     )
 
     not_blank = field_validator("message", "by")(_not_blank)
@@ -184,8 +187,10 @@ class ResetBrainstorming(BaseModel):
 
     then_consolidation: bool = Field(
         False,
-        description="Ignored: a reset starts no run. Kept so older clients are not refused;"
-        " Fidelity Consolidation starts from the session's handoff card.",
+        validation_alias=AliasChoices("then_consolidation", "then_clarity"),
+        description="Ignored: a reset starts no run. Kept so older clients are not refused"
+        " (also as then_clarity); Fidelity Consolidation starts from the session's handoff"
+        " card.",
     )
 
 
@@ -424,11 +429,7 @@ def create_app(
         except Exception:  # history is a nicety: never stop the server for it
             log.exception("could not migrate brainstorming history")
         for known in store.select(db, Repo):  # the legacy clarity branch, worktree, .clarity/
-            compat.migrate_repo(
-                Path(known.path),
-                resolved_home.worktrees / known.name,
-                config.consolidation.branch,
-            )
+            consolidation.migrate(db, resolved_home, known, config.consolidation.branch)
         recovered = _recover(db, resolved_home)
         if recovered:
             log.warning("marked %d interrupted run(s) failed", recovered)

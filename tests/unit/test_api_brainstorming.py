@@ -961,3 +961,26 @@ def test_then_consolidation_mode_is_checked(client: TestClient, repo: str) -> No
         client.post(f"/repos/{repo}/brainstorming", json={"consolidation_mode": "x"}).status_code
         == 422
     )
+
+
+def test_older_clients_old_fields_on_the_old_routes_are_accepted(
+    client: TestClient, repo: str
+) -> None:
+    """``then_clarity`` and ``clarity_mode``, as clients from before the rename send them to
+    ``/brainstorm``: accepted and ignored, like their current names."""
+    body = {"message": "A word counter", "then_clarity": False, "clarity_mode": "mixed"}
+    run_id = ok(client.post(f"/repos/{repo}/brainstorm", json=body), 202)["run_id"]
+    wait_turn(client, run_id, 1)
+    inputs = ok(client.get(f"/runs/{run_id}"))["inputs"]
+    assert not {"then_clarity", "clarity_mode", "then_consolidation"} & set(inputs)
+    interactive = {"then_clarity": True, "clarity_mode": "interactive"}
+    assert client.post(f"/repos/{repo}/brainstorm", json=interactive).status_code == 422
+    approve(client, repo, run_id)
+    deadline = time.monotonic() + 10
+    while ok(client.get(f"/repos/{repo}/brainstorming"))["active_run"] is not None:
+        assert time.monotonic() < deadline, "the brainstorming session did not finish"
+        time.sleep(0.05)
+    reset = client.post(f"/repos/{repo}/brainstorm/reset", json={"then_clarity": True})
+    assert reset.status_code == 202, reset.text
+    unknown = client.post(f"/repos/{repo}/brainstorm/reset", json={"then_brainstorm": True})
+    assert unknown.status_code == 422

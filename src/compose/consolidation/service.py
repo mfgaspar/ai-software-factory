@@ -28,7 +28,7 @@ from compose.consolidation import (
     summary,
 )
 from compose.consolidation import verdict as verdicts
-from compose.core import store
+from compose.core import locks, store
 from compose.core.db import Database
 from compose.core.home import Home
 from compose.core.models import Repo, Run, RunStatus
@@ -72,10 +72,34 @@ def workdir(
     Without a consolidation branch that's None, unless ``create`` (the branch is made from the
     default branch). The worktree is never brought up to date here: only runs do that.
     """
-    compat.migrate_repo(Path(repo.path), home.worktrees / repo.name, consolidation_branch)
-    if not create and not git.branch_exists(Path(repo.path), consolidation_branch):
+    root = Path(repo.path)
+    if not create and not git.branch_exists(root, compat.branch_ref(root, consolidation_branch)):
         return None
     return branch.ensure_worktree(home, repo, branch=consolidation_branch, update=False)
+
+
+def migrate(db: Database, home: Home, repo: Repo, consolidation_branch: str) -> bool:
+    """Rename what compose made in ``repo`` before Clarity became Fidelity Consolidation
+    (:func:`compose.consolidation.compat.migrate_repo`), unless a run is working there: it
+    takes the repo lock, and leaves everything as it is while that lock is held (a run is
+    executing, from the server or a terminal). A paused or failed foundation run keeps its
+    worktree folder until it ends. Returns whether nothing is left to do (and is free once
+    it is); a later call tries again."""
+    if compat.migrated(Path(repo.path)):
+        return True
+    try:
+        lock = locks.acquire(db, locks.repo_lock_key(repo.id))
+    except locks.LockHeld:
+        return False
+    try:
+        return compat.migrate_repo(
+            Path(repo.path),
+            home.worktrees / repo.name,
+            consolidation_branch,
+            in_use=foundation_run(db, repo) is not None,
+        )
+    finally:
+        lock.release()
 
 
 def active_run(db: Database, repo: Repo) -> Run | None:

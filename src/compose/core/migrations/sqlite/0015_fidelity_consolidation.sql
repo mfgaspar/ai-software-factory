@@ -45,6 +45,16 @@ UPDATE audit SET detail_json = json_set(detail_json, '$.workflow', CASE json_ext
 WHERE json_valid(detail_json)
     AND json_extract(detail_json, '$.workflow') IN ('clarity', 'clarity-validate', 'brainstorm', 'brainstorm-check');
 
+-- start_brainstorm rows kept the (ignored) then_clarity and clarity_mode the request gave
+UPDATE audit SET detail_json = json_remove(json_set(detail_json, '$.then_consolidation',
+        json(CASE json_type(detail_json, '$.then_clarity') WHEN 'true' THEN 'true' ELSE 'false' END)),
+        '$.then_clarity')
+WHERE json_valid(detail_json) AND json_type(detail_json, '$.then_clarity') IN ('true', 'false');
+
+UPDATE audit SET detail_json = json_remove(json_set(detail_json, '$.consolidation_mode',
+        json_extract(detail_json, '$.clarity_mode')), '$.clarity_mode')
+WHERE json_valid(detail_json) AND json_type(detail_json, '$.clarity_mode') = 'text';
+
 UPDATE session_items SET payload_json = json_set(payload_json, '$.phase', CASE json_extract(payload_json, '$.phase')
     WHEN 'brainstorm' THEN 'brainstorming'
     WHEN 'fidelity_review' THEN 'fidelity_consolidation'

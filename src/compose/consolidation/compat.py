@@ -13,9 +13,12 @@ is here, so the tolerance has one home:
 * the ``clarity:`` section of ``config.yml`` is read as ``consolidation:``
   (:func:`upgrade_config`);
 * a repo's ``clarity`` branch, its worktree and the ``.clarity/`` folder on it are renamed
-  the first time compose uses them (:func:`migrate_branch`, :func:`migrate_worktree`); a
-  default branch that still has ``.clarity/`` (not merged since) is read as it is
-  (:func:`docs_dir`, :func:`docs_dir_on_ref`, :func:`on_disk`);
+  by :func:`migrate_repo` (:func:`migrate_branch`, :func:`migrate_checkout`,
+  :func:`move_worktree`) when the server starts or a foundation run is about to start, never
+  while a run works there; the worktree folder stays where it is while a paused run needs it
+  (:func:`worktree_dir`); paths stored in an older run's state are upgraded as it loads
+  (:func:`upgrade_state`); a default branch that still has ``.clarity/`` (not merged
+  since) is read as it is (:func:`docs_dir`, :func:`docs_dir_on_ref`, :func:`on_disk`);
 * fingerprints hash document paths in their legacy ``.clarity/`` form
   (:func:`fingerprint_path`), so the verdicts, constitutions and memory indexes recorded
   before the rename still describe the same documents;
@@ -138,17 +141,68 @@ def _walk(node: Any) -> None:
                 _walk(value)
 
 
+def _builtin_copy(node: Any) -> bool:
+    """Whether a definition has a step only compose's built-in workflows may have (``type:
+    clarity`` or ``type: conversation``): the copy of a built-in a run folder keeps. A
+    workflow of a person's own that happens to be called ``clarity`` keeps its id."""
+    if isinstance(node, list):
+        return any(_builtin_copy(item) for item in node)
+    if isinstance(node, dict):
+        if node.get("type") in (*STEP_TYPES, "consolidation", "conversation") and "id" in node:
+            return True
+        return any(_builtin_copy(v) for v in node.values() if isinstance(v, list | dict))
+    return False
+
+
 def upgrade_definition(data: dict[str, Any]) -> dict[str, Any]:
     """A workflow definition (as parsed YAML) with legacy names in their current form: the
-    built-in workflow ids, ``type: clarity`` steps, ``clarity-*`` skills, ``.clarity/`` files
-    and the legacy CLI in ``allowed_tools``. Run folders keep the definition a run started
-    with, so this is how an older run still loads, resumes and shows. Changes ``data``."""
+    built-in workflow ids (in a copy of a built-in only), ``type: clarity`` steps,
+    ``clarity-*`` skills, ``.clarity/`` files and the legacy CLI in ``allowed_tools``. Run
+    folders keep the definition a run started with, so this is how an older run still loads,
+    resumes and shows. Changes ``data``."""
     meta = data.get("workflow")
-    if isinstance(meta, dict) and isinstance(meta.get("id"), str):
+    if isinstance(meta, dict) and isinstance(meta.get("id"), str) and _builtin_copy(data):
         meta["id"] = workflow_id(meta["id"])
     for key in ("steps", "hooks"):
         if key in data:
             _walk(data[key])
+    return data
+
+
+# set on a conversation whose stored file was under ``.clarity/``: its next turn tells the
+# engine session (started before the rename) where the file is now
+LEGACY_FILE_FLAG = "legacy_file"
+RENAMED_NOTE = (
+    "Note from compose: the .clarity/ folder has been renamed to .consolidation/ (Clarity is"
+    " now Fidelity Consolidation). The design summary you work on is now {file}; edit it"
+    " there, never under .clarity/."
+)
+
+
+def _upgrade_paths(node: Any) -> Any:
+    if isinstance(node, str):
+        return path(node)
+    if isinstance(node, list):
+        return [_upgrade_paths(item) for item in node]
+    if isinstance(node, dict):
+        return {key: _upgrade_paths(value) for key, value in node.items()}
+    return node
+
+
+def upgrade_state(data: dict[str, Any]) -> dict[str, Any]:
+    """A run's saved ``state.json`` with paths under the legacy ``.clarity/`` in their
+    current place: each conversation's ``file`` (flagged :data:`LEGACY_FILE_FLAG` when it
+    changes) and the step outputs in ``completed`` (``{{ steps.talk.output.file }}``). Only
+    whole strings that are such a path change. Changes ``data``."""
+    for conv in (data.get("conversations") or {}).values():
+        if isinstance(conv, dict) and isinstance(conv.get("file"), str):
+            current = path(conv["file"])
+            if current != conv["file"]:
+                conv["file"] = current
+                conv[LEGACY_FILE_FLAG] = True
+    for step in (data.get("completed") or {}).values():
+        if isinstance(step, dict) and "result" in step:
+            step["result"] = _upgrade_paths(step["result"])
     return data
 
 
@@ -248,24 +302,69 @@ def branch_ref(repo_path: Path, branch: str) -> str:
 
 # ------------------------------------------------------------------ migrating a repo
 
+WORKTREE = "consolidation"  # the worktree's folder name under worktrees/<repo>/
+_migrated: set[str] = set()  # repos this process has finished migrating
 
-def migrate_branch(repo_path: Path, worktrees: Path, branch: str) -> None:
-    """Rename the legacy ``clarity`` branch to ``branch`` (when that is the default name and
-    doesn't exist yet) and move the legacy worktree folder ``worktrees/clarity`` to
-    ``worktrees/consolidation``. Never clobbers; safe to repeat."""
+
+def worktree_dir(worktrees: Path) -> Path:
+    """The consolidation worktree under ``worktrees`` (``$COMPOSE_HOME/worktrees/<repo>``):
+    ``consolidation``, or the legacy ``clarity`` folder while that one is still in use (it
+    moves only when no foundation run needs it, see :func:`migrate_repo`)."""
+    legacy = worktrees / LEGACY_BRANCH
+    current = worktrees / WORKTREE
+    if legacy.is_dir() and not current.exists():
+        return legacy
+    return current
+
+
+def migrate_branch(repo_path: Path, worktrees: Path, branch: str) -> bool:
+    """Rename the legacy ``clarity`` branch to ``branch`` (the default name, when it doesn't
+    exist yet). Leaves it as it is, with a warning, when the person has it checked out in a
+    checkout of their own, or when both branches exist. Returns whether nothing is left to
+    do."""
     from compose.repos import git
 
-    if branch_ref(repo_path, branch) == LEGACY_BRANCH:
-        git.git(repo_path, "branch", "-m", LEGACY_BRANCH, branch)
-        log.info("renamed branch %s to %s in %s", LEGACY_BRANCH, branch, repo_path)
-    old, new = worktrees / LEGACY_BRANCH, worktrees / "consolidation"
-    if old.is_dir() and not new.exists():
-        git.worktree_prune(repo_path)
-        if any(wt.path == old.resolve() for wt in git.worktree_list(repo_path)):
-            git.git(repo_path, "worktree", "move", str(old), str(new))
-        else:
-            os.rename(old, new)
-        log.info("moved worktree %s to %s", old, new)
+    if branch != WORKTREE or not git.branch_exists(repo_path, LEGACY_BRANCH):
+        return True
+    if git.branch_exists(repo_path, branch):
+        log.warning(
+            "%s has both a %s and a %s branch; compose uses %s and leaves %s alone",
+            repo_path, LEGACY_BRANCH, branch, branch, LEGACY_BRANCH,
+        )  # fmt: skip
+        return True
+    ours = {(worktrees / LEGACY_BRANCH).resolve(), (worktrees / WORKTREE).resolve()}
+    git.worktree_prune(repo_path)
+    for wt in git.worktree_list(repo_path):
+        if wt.branch == LEGACY_BRANCH and wt.path not in ours:
+            log.warning(
+                "%s has the %s branch checked out in %s; switch it to another branch so"
+                " compose can rename it to %s",
+                repo_path, LEGACY_BRANCH, wt.path, branch,
+            )  # fmt: skip
+            return False
+    git.git(repo_path, "branch", "-m", LEGACY_BRANCH, branch)
+    log.info("renamed branch %s to %s in %s", LEGACY_BRANCH, branch, repo_path)
+    return True
+
+
+def move_worktree(repo_path: Path, worktrees: Path) -> bool:
+    """Move the legacy worktree folder ``worktrees/clarity`` to ``worktrees/consolidation``.
+    Never clobbers. Returns whether nothing is left to do."""
+    from compose.repos import git
+
+    old, new = worktrees / LEGACY_BRANCH, worktrees / WORKTREE
+    if not old.is_dir():
+        return True
+    if new.exists():
+        log.warning("%s and %s both exist; compose uses %s", old, new, new)
+        return True
+    git.worktree_prune(repo_path)
+    if any(wt.path == old.resolve() for wt in git.worktree_list(repo_path)):
+        git.git(repo_path, "worktree", "move", str(old), str(new))
+    else:
+        os.rename(old, new)
+    log.info("moved worktree %s to %s", old, new)
+    return True
 
 
 def _move(src: Path, dest: Path) -> bool:
@@ -276,46 +375,102 @@ def _move(src: Path, dest: Path) -> bool:
     return True
 
 
+def _renamed(relative: str) -> str:
+    """A tracked path's place after :func:`migrate_checkout`."""
+    relative = path(relative)
+    legacy = f"{DIR}/{LEGACY_FAILURES}"
+    if relative == legacy or relative.startswith(f"{legacy}/"):
+        return f"{DIR}/{FAILURES}" + relative[len(legacy) :]
+    return relative
+
+
 def migrate_checkout(workdir: Path) -> bool:
     """Rename ``.clarity/`` to ``.consolidation/`` (and its ``failures/brainstorm/`` to
     ``failures/brainstorming/``) in the consolidation worktree ``workdir`` and commit the
-    rename there. A folder that is already in place is left alone, so is a ``.clarity/``
-    next to an existing ``.consolidation/`` (nothing is overwritten). Returns whether it
-    moved anything."""
+    rename of the tracked files there, exactly as they were committed (changes not committed
+    yet stay uncommitted). Nothing is overwritten: a ``.clarity/`` next to an existing
+    ``.consolidation/`` is left alone. When the commit can't be made (staged changes of the
+    person's, no git identity, a held ``index.lock``) the folders are moved back, so the
+    worktree is as it was, and it is tried again later. Returns whether nothing is left to
+    do."""
     from compose.repos import git
 
-    moved = _move(workdir / LEGACY_DIR, workdir / DIR)
-    moved = _move(workdir / DIR / LEGACY_FAILURES, workdir / DIR / FAILURES) or moved
-    if not moved:
-        if (workdir / LEGACY_DIR).is_dir():
-            log.warning(
-                "%s has both %s and %s; left %s as it is", workdir, DIR, LEGACY_DIR, LEGACY_DIR
-            )
+    legacy, current = workdir / LEGACY_DIR, workdir / DIR
+    if legacy.is_dir() and current.exists():
+        log.warning("%s has both %s and %s; left %s as it is", workdir, DIR, LEGACY_DIR, LEGACY_DIR)
+        return True
+    moves = ((legacy, current), (current / LEGACY_FAILURES, current / FAILURES))
+    if not any(src.is_dir() and not dest.exists() for src, dest in moves):
+        return True
+    tracked = git.is_work_tree(workdir)
+    if tracked and git.run_git(workdir, "diff", "--cached", "--quiet", check=False).returncode:
+        log.warning("%s has staged changes; %s is renamed later", workdir, LEGACY_DIR)
         return False
-    if git.is_work_tree(workdir):
-        paths = [LEGACY_DIR, DIR]
-        git.git(workdir, "add", "-A", "--", *paths)
-        if git.run_git(
-            workdir, "diff", "--cached", "--quiet", "--", *paths, check=False
-        ).returncode:
-            git.git(
-                workdir, "commit", "--quiet", "--no-verify", "-m",
-                "Rename .clarity/ to .consolidation/ (Fidelity Consolidation)", "--", *paths,
-            )  # fmt: skip
+    pathspec = (LEGACY_DIR, f"{DIR}/{LEGACY_FAILURES}")
+    entries = []
+    if tracked:
+        listed = git.run_git(workdir, "ls-files", "-s", "-z", "--", *pathspec).stdout
+        entries = [line for line in listed.split("\0") if line]
+    done = [(src, dest) for src, dest in moves if _move(src, dest)]
+    if not entries:
+        log.info("renamed %s to %s in %s", LEGACY_DIR, DIR, workdir)
+        return True
+    info = []
+    for line in entries:
+        meta, _, name = line.partition("\t")
+        mode, sha, _stage = meta.split()
+        info.append(f"0 {'0' * len(sha)}\t{name}")
+        info.append(f"{mode} {sha}\t{_renamed(name)}")
+    try:
+        git.run_git(workdir, "update-index", "-z", "--index-info", input_="\0".join(info) + "\0")
+        git.git(
+            workdir, "commit", "--quiet", "--no-verify", "-m",
+            "Rename .clarity/ to .consolidation/ (Fidelity Consolidation)",
+        )  # fmt: skip
+    except git.GitError as exc:
+        log.warning("could not commit the rename of %s in %s (%s); trying again later",
+                    LEGACY_DIR, workdir, exc)  # fmt: skip
+        git.run_git(workdir, "reset", "--quiet", "--", LEGACY_DIR, DIR, check=False)
+        for src, dest in reversed(done):
+            os.rename(dest, src)
+        return False
     log.info("renamed %s to %s in %s", LEGACY_DIR, DIR, workdir)
     return True
 
 
-def migrate_repo(repo_path: Path, worktrees: Path, branch: str) -> None:
-    """:func:`migrate_branch`, then :func:`migrate_checkout` in the worktree. Logs and goes on
-    on failure: compose then reads the legacy names as they are."""
+def migrated(repo_path: Path) -> bool:
+    """Whether this process has finished :func:`migrate_repo` for ``repo_path``."""
+    return str(repo_path.resolve()) in _migrated
+
+
+def migrate_repo(repo_path: Path, worktrees: Path, branch: str, *, in_use: bool) -> bool:
+    """Rename what compose made under the legacy names in one repo: the ``clarity`` branch
+    (:func:`migrate_branch`), ``.clarity/`` in its worktree (:func:`migrate_checkout`) and,
+    unless a foundation run is ``in_use`` (its paused conversation was started in the old
+    folder, and an engine keys its sessions by folder), the worktree folder itself
+    (:func:`move_worktree`). The caller holds the repo lock, so no run is working there.
+
+    Returns whether nothing is left to do; that is remembered for the process, so later
+    calls cost nothing. Logs and goes on on failure (compose reads the legacy names as they
+    are), and the next call tries again."""
+    key = str(repo_path.resolve())
+    if key in _migrated:
+        return True
     try:
-        migrate_branch(repo_path, worktrees, branch)
-        worktree = worktrees / "consolidation"
-        if worktree.is_dir():
-            migrate_checkout(worktree)
+        complete = migrate_branch(repo_path, worktrees, branch)
+        workdir = worktree_dir(worktrees)
+        if workdir.is_dir():
+            complete = migrate_checkout(workdir) and complete
+        if in_use:
+            complete = complete and not (worktrees / LEGACY_BRANCH).is_dir()
+        else:
+            complete = move_worktree(repo_path, worktrees) and complete
     except Exception:
         log.exception("could not migrate %s from Clarity to Fidelity Consolidation", repo_path)
+        return False
+    if complete:
+        _migrated.add(key)
+    return complete
 
 
 def remove_legacy_installs(path: Path, skills_dir: Path, shipped: list[str]) -> None:

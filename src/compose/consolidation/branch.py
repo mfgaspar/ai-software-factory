@@ -34,7 +34,9 @@ class MergeOutcome:
 
 
 def worktree_path(home: Home, repo: Repo) -> Path:
-    return home.worktrees / repo.name / WORKTREE_NAME
+    """``worktrees/<repo>/consolidation``, or the legacy ``clarity`` folder while a paused
+    run still needs it (:func:`compose.consolidation.compat.worktree_dir`)."""
+    return compat.worktree_dir(home.worktrees / repo.name)
 
 
 def default_branch(repo: Repo) -> str:
@@ -53,12 +55,12 @@ def ensure_worktree(
     repo_path = Path(repo.path)
     path = worktree_path(home, repo).resolve()
     base = default_branch(repo)
-    compat.migrate_repo(repo_path, path.parent, branch)  # the legacy clarity branch/worktree
+    branch = compat.branch_ref(repo_path, branch)  # the legacy clarity branch, not renamed yet
     try:
         if not git.branch_exists(repo_path, branch):
             git.create_branch(repo_path, branch, base)
-        _checkout(repo_path, path, branch)
-        compat.migrate_repo(repo_path, path.parent, branch)  # made from a .clarity/ default
+        if _checkout(repo_path, path, branch):
+            compat.migrate_checkout(path)  # a new worktree, from a default with .clarity/
     except git.GitError as exc:
         raise RunError(f"Could not set up the consolidation worktree {path}: {exc}") from exc
     if update:
@@ -66,13 +68,14 @@ def ensure_worktree(
     return path
 
 
-def _checkout(repo_path: Path, path: Path, branch: str) -> None:
+def _checkout(repo_path: Path, path: Path, branch: str) -> bool:
+    """Check ``branch`` out at ``path``; returns whether the worktree is new."""
     git.worktree_prune(repo_path)  # forget worktrees whose folders are gone
     for wt in git.worktree_list(repo_path):
         if wt.branch != branch:
             continue
         if wt.path == path and path.is_dir():
-            return
+            return False
         raise RunError(
             f"Branch {branch} is checked out in {wt.path}; switch that checkout"
             " to another branch so compose can use it for consolidation runs"
@@ -80,6 +83,7 @@ def _checkout(repo_path: Path, path: Path, branch: str) -> None:
     if path.exists():
         raise RunError(f"{path} exists but is not the worktree for {branch}")
     git.worktree_add(repo_path, path, branch)
+    return True
 
 
 def update_from_default(workdir: Path, base: str) -> None:

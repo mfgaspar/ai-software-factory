@@ -36,7 +36,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from compose.consolidation import design
+from compose.consolidation import compat, design
 from compose.core.models import StepExec
 from compose.engines.base import EngineTask
 from compose.runner.context import Scope
@@ -361,6 +361,8 @@ async def execute(rc: RunContext, step: ConversationStep, row: StepExec, scope: 
                     "Continue this brainstorming using the saved conversation transcript as "
                     f"context:\n{transcript}\n\nNew message from {by}:\n{text}"
                 )
+        if conv.get(compat.LEGACY_FILE_FLAG):  # a session from before .clarity/ was renamed
+            text = f"{compat.RENAMED_NOTE.format(file=conv['file'])}\n\n{text}"
         rc.save_state()
         task = EngineTask.prompt(text)
 
@@ -384,6 +386,7 @@ async def execute(rc: RunContext, step: ConversationStep, row: StepExec, scope: 
         return Outcome.failed(result.error or "failed", session_id=result.session_id)
 
     rc.state.messages.pop(key, None)
+    conv.pop(compat.LEGACY_FILE_FLAG, None)
     if conv.get("sessionless_transcript") and conv.get("restore_transcript"):
         transcript = str(conv["restore_transcript"])
         if transcript_message:

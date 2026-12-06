@@ -14,17 +14,29 @@ from fastapi.testclient import TestClient
 from typer.testing import Result
 
 from compose.api.app import create_app
-from compose.consolidation import branch, compat, fingerprint, preflight, service, summary
+from compose.consolidation import (
+    branch,
+    compat,
+    design,
+    fingerprint,
+    preflight,
+    service,
+    summary,
+)
 from compose.consolidation import verdict as verdicts
+from compose.core import locks
 from compose.core.config import load_config
-from compose.core.db import Database, _statements, open_database
+from compose.core.db import Database, SqliteDatabase, _statements
 from compose.core.home import Home
-from compose.core.models import Repo
+from compose.core.models import Repo, Run, RunStatus
+from compose.engines.base import EngineOptions, EngineTask
 from compose.engines.claude import install
+from compose.engines.fake import Script, edit
 from compose.repos import git, registry
-from compose.runner.state import RunFiles
+from compose.runner.state import RunFiles, RunState
 from compose.session.models import Phase
 from compose.workflows import loader
+from tests.unit.runner_helpers import Env
 
 Git = Callable[..., str]
 
@@ -47,6 +59,13 @@ steps:
   - {id: validate, command: clarity-validate}
   - {id: verdict, type: clarity, action: record-verdict, from_step: validate}
 """
+
+
+@pytest.fixture(autouse=True)
+def _fresh_migration_cache() -> Iterator[None]:
+    compat._migrated.clear()
+    yield
+    compat._migrated.clear()
 
 
 @pytest.fixture
@@ -122,6 +141,33 @@ def test_a_user_workflow_with_a_legacy_step_type_is_still_refused(tmp_path: Path
         loader.load_path(file)
 
 
+def test_a_builtins_legacy_id_resolves_to_it(tmp_path: Path) -> None:
+    """``compose run brainstorm``, ``POST /runs {"workflow": "clarity-validate"}`` and a
+    ``type: workflow`` step calling ``clarity-validate`` all resolve through the loader."""
+    for legacy, current in compat.WORKFLOW_IDS.items():
+        assert loader.resolve(legacy, tmp_path).id == current
+    caller = loader.parse_workflow(
+        "schema_version: '1.0'\nworkflow: {id: mine, name: Mine, version: 1.0.0}\n"
+        "steps:\n  - {id: check, type: workflow, workflow: clarity-validate}\n",
+        "definition.yml",
+    )
+    step = next(s for _, s, _ in caller.iter_steps())
+    assert step.workflow == "clarity-validate"  # type: ignore[attr-defined]
+    assert loader.resolve(step.workflow, tmp_path).id == "consolidation-validate"  # type: ignore[attr-defined]
+
+
+def test_a_workflow_of_ones_own_called_clarity_keeps_its_id(tmp_path: Path) -> None:
+    folder = tmp_path / loader.REPO_WORKFLOWS_DIR / "clarity"
+    folder.mkdir(parents=True)
+    (folder / "workflow.yml").write_text(
+        "schema_version: '1.0'\nworkflow: {id: clarity, name: Mine, version: 1.0.0}\n"
+        "steps:\n  - {id: say, prompt: hello}\n"
+    )
+    found = loader.resolve("clarity", tmp_path)
+    assert (found.id, found.source) == ("clarity", "repo")
+    assert loader.resolve("brainstorm", tmp_path).id == "brainstorming"  # nobody's own
+
+
 def test_legacy_events_are_read_with_current_names(tmp_path: Path) -> None:
     files = RunFiles(tmp_path / "run")
     files.create(LEGACY_DEFINITION, {})
@@ -155,10 +201,14 @@ def test_the_legacy_config_section_is_read(home: Home) -> None:
 
 
 def test_legacy_branch_worktree_and_folder_are_migrated_once(
-    home: Home, repo: Repo, git_repo: Path, run_git: Git
+    db: Database, home: Home, repo: Repo, git_repo: Path, run_git: Git
 ) -> None:
     old = _legacy_branch(run_git, git_repo, home, repo)
     before = fingerprint.of_dir(old)
+    assert branch.ensure_worktree(home, repo) == old.resolve()  # a run alone never migrates
+    assert git.branch_exists(git_repo, "clarity")
+    assert service.migrate(db, home, repo, "consolidation") is True
+    assert compat.migrated(git_repo)
     workdir = branch.ensure_worktree(home, repo)
     assert workdir == (home.worktrees / repo.name / "consolidation").resolve()
     assert not old.exists()
@@ -181,9 +231,181 @@ def test_a_folder_next_to_an_existing_one_is_not_clobbered(tmp_path: Path) -> No
     (tmp_path / ".clarity" / "old.md").write_text("old\n")
     (tmp_path / ".consolidation").mkdir()
     (tmp_path / ".consolidation" / "new.md").write_text("new\n")
-    assert compat.migrate_checkout(tmp_path) is False
+    assert compat.migrate_checkout(tmp_path) is True  # nothing it may do: left as it is
     assert (tmp_path / ".clarity" / "old.md").read_text() == "old\n"
     assert not (tmp_path / ".consolidation" / "old.md").exists()
+
+
+def test_a_failed_rename_commit_leaves_the_worktree_as_it_was(
+    home: Home, repo: Repo, git_repo: Path, run_git: Git
+) -> None:
+    old = _legacy_branch(run_git, git_repo, home, repo)
+    (old / ".clarity" / "draft.md").write_text("not committed\n")  # untracked: stays so
+    git_dir = Path(run_git(old, "rev-parse", "--absolute-git-dir"))
+    lock = git_dir / "index.lock"
+    lock.write_text("")  # another git command is running there
+    assert compat.migrate_checkout(old) is False
+    assert (old / ".clarity" / "goal/problem.md").is_file()
+    assert not (old / ".consolidation").exists()
+    assert run_git(old, "status", "--porcelain") == "?? .clarity/draft.md"
+    lock.unlink()
+    assert compat.migrate_checkout(old) is True  # tried again later
+    assert run_git(old, "status", "--porcelain") == "?? .consolidation/draft.md"
+    committed = run_git(old, "ls-files").splitlines()
+    assert ".consolidation/failures/brainstorming/general.md" in committed
+    assert not [f for f in committed if f.startswith(".clarity/")]
+
+
+def test_uncommitted_edits_stay_uncommitted(
+    home: Home, repo: Repo, git_repo: Path, run_git: Git
+) -> None:
+    old = _legacy_branch(run_git, git_repo, home, repo)
+    (old / ".clarity" / "questions.yml").write_text("- edited\n")
+    assert compat.migrate_checkout(old) is True
+    assert run_git(old, "show", "HEAD:.consolidation/questions.yml") == "[]"
+    assert run_git(old, "status", "--porcelain") == "M .consolidation/questions.yml"
+
+
+def test_a_branch_the_person_has_checked_out_is_not_renamed(
+    db: Database, home: Home, repo: Repo, git_repo: Path, run_git: Git
+) -> None:
+    run_git(git_repo, "switch", "-q", "-c", "clarity")
+    assert service.migrate(db, home, repo, "consolidation") is False
+    assert git.current_branch(git_repo) == "clarity"
+    assert not git.branch_exists(git_repo, "consolidation")
+    run_git(git_repo, "switch", "-q", "main")
+    assert service.migrate(db, home, repo, "consolidation") is True
+    assert git.branch_exists(git_repo, "consolidation")
+    assert not git.branch_exists(git_repo, "clarity")
+
+
+def test_both_branches_leave_the_legacy_one_with_a_warning(
+    repo: Repo, git_repo: Path, run_git: Git, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    run_git(git_repo, "branch", "clarity")
+    run_git(git_repo, "branch", "consolidation")
+    assert compat.migrate_branch(git_repo, tmp_path, "consolidation") is True
+    assert git.branch_exists(git_repo, "clarity")
+    assert "both a clarity and a consolidation branch" in caplog.text
+
+
+def test_the_migration_waits_while_a_run_holds_the_repo_lock(
+    db: Database, home: Home, repo: Repo, git_repo: Path, run_git: Git
+) -> None:
+    """A run executing from a terminal (or the server) holds the repo lock: nothing moves
+    under it, and the next call, once it is free, does it."""
+    old = _legacy_branch(run_git, git_repo, home, repo)
+    held = locks.acquire(db, locks.repo_lock_key(repo.id), run_id="run-x")
+    assert service.migrate(db, home, repo, "consolidation") is False
+    assert (old / ".clarity").is_dir() and git.branch_exists(git_repo, "clarity")
+    held.release()
+    assert service.migrate(db, home, repo, "consolidation") is True
+    assert not old.exists()
+
+
+BRAINSTORMING_SKILL = "consolidation-brainstorming"
+SUMMARY = """---
+status: {status}
+revision: 1
+approved_by: null
+approved_at: null
+---
+# Demo: design summary
+
+## Goals
+
+- **G-1** Count words.
+"""
+
+
+def _to_legacy(env: Env, run: Run) -> Path:
+    """Make a paused brainstorming run look as an older compose left it: the ``clarity``
+    branch in ``worktrees/<repo>/clarity``, ``.clarity/`` committed there, and the state's
+    paths under ``.clarity/``."""
+    current = env.worktree(run)
+    old = current.parent / "clarity"
+    git.git(env.repo_path, "worktree", "move", str(current), str(old))
+    git.git(env.repo_path, "branch", "-m", "consolidation", "clarity")
+    (old / ".consolidation").rename(old / ".clarity")
+    git.git(old, "add", "-A", "--", ".clarity", ".consolidation")
+    git.git(old, "commit", "-q", "-m", "older compose")
+    files = env.files(run)
+    data = json.loads(files.state.read_text())
+    data["conversations"]["talk"]["file"] = ".clarity/design-summary.md"
+    data["workdir"] = str(old)
+    files.state.write_text(json.dumps(data))
+    return old
+
+
+async def test_a_paused_brainstorming_survives_the_migration_at_server_start(
+    env: Env,
+) -> None:
+    def scripts(task: EngineTask, cwd: Path, options: EngineOptions) -> Script:
+        if task.text == BRAINSTORMING_SKILL:
+            draft = SUMMARY.replace("{status}", "draft")
+            return Script(edit(design.DESIGN_FILE, draft), final_text="Approve?")
+        approved = SUMMARY.replace("{status}", "approved")
+        return Script(edit(design.DESIGN_FILE, approved), final_text="Done.")
+
+    env.fake.scripts = scripts
+    runner = env.runner()
+    run = await runner.start(env.repo, loader.resolve("brainstorming", None))
+    assert run.status is RunStatus.PAUSED, run.error
+    old = _to_legacy(env, run).resolve()
+    compat._migrated.clear()  # a new process: an older compose left the repo this way
+
+    with TestClient(create_app(env.home)):  # the server starts: the migration runs
+        pass
+    # the paused session keeps its folder; the branch and .clarity/ are renamed under it
+    assert old.is_dir() and not (old.parent / "consolidation").exists()
+    assert branch.worktree_path(env.home, env.repo).resolve() == old
+    assert git.current_branch(old) == "consolidation"
+    assert not (old / ".clarity").exists()
+    assert design.load(old / design.DESIGN_FILE) is not None
+    assert git.changed_paths(old) == []
+    state = env.files(run).read_state()
+    assert state.conversations["talk"]["file"] == design.DESIGN_FILE
+    assert not compat.migrated(env.repo_path)
+
+    runner.prepare_resume(run.id, message="approve", by="Rui")
+    run = await runner.execute(run.id)
+    assert run.status is RunStatus.COMPLETED, run.error
+    task, cwd, _ = env.fake.calls[-1]
+    assert cwd.resolve() == old  # the session resumes where it was started
+    assert task.text.startswith("Note from compose: the .clarity/ folder has been renamed")
+    assert f"now {design.DESIGN_FILE}" in task.text and task.text.endswith("approve")
+    summary_ = design.load(old / design.DESIGN_FILE)
+    assert summary_ is not None and summary_.status == "approved"
+    assert not (old / ".clarity").exists()
+    assert compat.LEGACY_FILE_FLAG not in env.files(run).read_state().conversations["talk"]
+
+    # the run is over: now the folder moves too
+    assert service.migrate(env.db, env.home, env.repo, "consolidation") is True
+    new = (old.parent / "consolidation").resolve()
+    assert not old.exists() and new.is_dir()
+    assert branch.worktree_path(env.home, env.repo).resolve() == new
+    assert git.current_branch(new) == "consolidation"
+
+
+def test_state_paths_saved_under_clarity_load_in_their_current_place() -> None:
+    data = {
+        "conversations": {"talk": {"file": ".clarity/design-summary.md", "turn": 2}},
+        "completed": {
+            "talk": {
+                "exec_id": "e",
+                "step_id": "talk",
+                "status": "completed",
+                "result": {"output": {"file": ".clarity/design-summary.md", "n": 1}},
+            }
+        },
+    }
+    state = RunState.from_json(data)
+    assert state.conversations["talk"]["file"] == ".consolidation/design-summary.md"
+    assert state.conversations["talk"][compat.LEGACY_FILE_FLAG] is True
+    assert state.completed["talk"].result["output"] == {
+        "file": ".consolidation/design-summary.md",
+        "n": 1,
+    }
 
 
 def test_a_default_branch_still_on_clarity_is_read_as_it_is(
@@ -241,35 +463,65 @@ def test_legacy_installed_skills_are_removed(git_repo: Path) -> None:
 # ------------------------------------------------------------------ the database
 
 
-def test_the_migration_rewrites_legacy_rows(home: Home) -> None:
-    db = open_database(home)
-    repo_id = "r1"
+def test_the_migration_rewrites_legacy_rows(tmp_path: Path) -> None:
+    """Migration 0015 on a database an older compose left at version 14."""
+    db = SqliteDatabase(tmp_path / "compose.db")
+    packaged = db._migrations()
+    assert packaged[-1][1] == "0015_fidelity_consolidation.sql"
+    db._migrations = lambda: packaged[:14]  # type: ignore[method-assign]
+    assert db.migrate() == 14
     db.execute(
-        "INSERT INTO repos (id, name, path, created_at) VALUES (?, 'x', '/x', '2026-01-01')",
-        (repo_id,),
+        "INSERT INTO repos (id, name, path, created_at) VALUES ('r1', 'x', '/x', '2026-01-01')"
     )
-    for run_id, workflow in (("a", "clarity"), ("b", "brainstorm"), ("c", "automated")):
+    legacy = {
+        "a": "clarity",
+        "b": "brainstorm",
+        "c": "clarity-validate",
+        "d": "brainstorm-check",
+        "e": "automated",
+    }
+    for run_id, workflow in legacy.items():
         db.execute(
             "INSERT INTO runs (id, repo_id, workflow_id, workflow_version, status, created_at)"
-            " VALUES (?, ?, ?, '1', 'completed', '2026-01-01')",
-            (run_id, repo_id, workflow),
+            " VALUES (?, 'r1', ?, '1', 'completed', '2026-01-01')",
+            (run_id, workflow),
+        )
+    for number, workflow in enumerate(("clarity-validate", "brainstorm-check", "automated")):
+        db.execute(
+            "INSERT INTO work_items (id, number, repo_id, type, title, spec, workflow,"
+            " created_by, created_at, updated_at)"
+            " VALUES (?, ?, 'r1', 'feature', 't', 's', ?, 'p', '2026-01-01', '2026-01-01')",
+            (f"w{number}", number + 1, workflow),
         )
     db.execute(
         "INSERT INTO step_execs (id, run_id, step_id, step_type, status)"
         " VALUES ('s1', 'a', 'verdict', 'clarity', 'completed')"
     )
-    db.execute(
-        "INSERT INTO audit (id, ts, actor_id, actor_name, action, detail_json, result)"
-        " VALUES ('u1', '2026-01-01', 'p', 'P', 'reset_brainstorm', '{}', 'ok')"
-    )
+    audits = {
+        "u1": ("reset_brainstorm", {"then_clarity": True}),
+        "u2": (
+            "start_brainstorm",
+            {"message": "Add CSV", "then_clarity": False, "clarity_mode": "auto"},
+        ),
+        "u3": ("start_clarity", {"workflow": "clarity-validate", "mode": "mixed"}),
+        "u4": ("create_repo", {"workflow": "brainstorm-check"}),
+        "u5": ("create_repo", {"name": "clarity"}),
+    }
+    for audit_id, (action, detail) in audits.items():
+        db.execute(
+            "INSERT INTO audit (id, ts, actor_id, actor_name, action, detail_json, result)"
+            " VALUES (?, '2026-01-01', 'p', 'P', ?, ?, 'ok')",
+            (audit_id, action, json.dumps(detail)),
+        )
     db.execute(
         "INSERT INTO foundation_sessions (id, repo_id, status, created_at)"
-        " VALUES ('f1', ?, 'active', '2026-01-01')",
-        (repo_id,),
+        " VALUES ('f1', 'r1', 'active', '2026-01-01')"
     )
     payloads = [
         {"phase": "fidelity_review", "documents": [{"path": ".clarity/goal/problem.md"}]},
         {"source": "brainstorm", "text": "Who brainstorms?"},
+        {"phase": "brainstorm", "file": ".clarity/failures/brainstorm/general.md"},
+        {"text": "No .clarity/ prefix here: docs/.clarity/x"},
     ]
     for seq, payload in enumerate(payloads):
         db.execute(
@@ -279,27 +531,62 @@ def test_the_migration_rewrites_legacy_rows(home: Home) -> None:
         )
     db.execute("INSERT INTO meta (key, value) VALUES ('brainstorm_history_migrated.v2', 'x')")
 
-    sql = (
-        Path(compat.__file__).parents[1] / "core/migrations/sqlite/0015_fidelity_consolidation.sql"
-    ).read_text()
-    for _ in range(2):  # idempotent
-        for statement in _statements(sql):
-            db.execute(statement)
+    db._migrations = lambda: packaged  # type: ignore[method-assign]
+    assert db.migrate() == 15  # the migration runner applies 0015
 
-    workflows = dict(db.execute("SELECT id, workflow_id FROM runs").fetchall())
-    assert workflows == {"a": "consolidation", "b": "brainstorming", "c": "automated"}
-    assert db.execute("SELECT step_type FROM step_execs").fetchone()[0] == "consolidation"
-    assert db.execute("SELECT action FROM audit").fetchone()[0] == "reset_brainstorming"
-    stored = [
-        json.loads(r[0]) for r in db.execute("SELECT payload_json FROM session_items ORDER BY seq")
-    ]
-    assert stored[0] == {
-        "phase": "fidelity_consolidation",
-        "documents": [{"path": ".consolidation/goal/problem.md"}],
+    def rows() -> dict[str, Any]:
+        return {
+            "runs": dict(db.execute("SELECT id, workflow_id FROM runs").fetchall()),
+            "work_items": [
+                r[0] for r in db.execute("SELECT workflow FROM work_items ORDER BY number")
+            ],
+            "step_type": db.execute("SELECT step_type FROM step_execs").fetchone()[0],
+            "audit": {
+                r[0]: (r[1], json.loads(r[2]))
+                for r in db.execute("SELECT id, action, detail_json FROM audit")
+            },
+            "items": [
+                json.loads(r[0])
+                for r in db.execute("SELECT payload_json FROM session_items ORDER BY seq")
+            ],
+            "meta": [r[0] for r in db.execute("SELECT key FROM meta")],
+        }
+
+    migrated = rows()
+    assert migrated["runs"] == {
+        "a": "consolidation",
+        "b": "brainstorming",
+        "c": "consolidation-validate",
+        "d": "brainstorming-check",
+        "e": "automated",
     }
-    assert stored[1] == {"source": "brainstorming", "text": "Who brainstorms?"}
-    keys = [r[0] for r in db.execute("SELECT key FROM meta")]
-    assert keys == ["brainstorming_history_migrated.v2"]
+    assert migrated["work_items"] == ["consolidation-validate", "brainstorming-check", "automated"]
+    assert migrated["step_type"] == "consolidation"
+    assert migrated["audit"] == {
+        "u1": ("reset_brainstorming", {"then_consolidation": True}),
+        "u2": (
+            "start_brainstorming",
+            {"message": "Add CSV", "then_consolidation": False, "consolidation_mode": "auto"},
+        ),
+        "u3": ("start_consolidation", {"workflow": "consolidation-validate", "mode": "mixed"}),
+        "u4": ("create_repo", {"workflow": "brainstorming-check"}),
+        "u5": ("create_repo", {"name": "clarity"}),
+    }
+    assert migrated["items"] == [
+        {
+            "phase": "fidelity_consolidation",
+            "documents": [{"path": ".consolidation/goal/problem.md"}],
+        },
+        {"source": "brainstorming", "text": "Who brainstorms?"},
+        {"phase": "brainstorming", "file": ".consolidation/failures/brainstorming/general.md"},
+        {"text": "No .clarity/ prefix here: docs/.clarity/x"},
+    ]
+    assert migrated["meta"] == ["brainstorming_history_migrated.v2"]
+
+    sql = packaged[-1][2]
+    for statement in _statements(sql):  # idempotent: running it again changes nothing
+        db.execute(statement)
+    assert rows() == migrated
     db.close()
 
 

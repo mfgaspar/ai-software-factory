@@ -142,7 +142,9 @@ def resolve(ref: str, repo_root: Path | None) -> LoadedWorkflow:
 
 def find(workflow_id: str, repo_root: Path | None) -> LoadedWorkflow | None:
     """Load a workflow by id like :func:`resolve`; ``None`` when no source has it (one that
-    exists but doesn't load still raises)."""
+    exists but doesn't load still raises). A built-in's id from before the rename
+    (``clarity``, ``brainstorm``, ...) finds it under its current id, unless a workflow of
+    that old id exists."""
     for base, source in _candidates(repo_root):
         folder = base / workflow_id
         if folder.is_dir():
@@ -152,6 +154,9 @@ def find(workflow_id: str, repo_root: Path | None) -> LoadedWorkflow | None:
                     f"{loaded.path}: workflow.id is {loaded.id!r} but its folder is {workflow_id!r}"
                 )
             return loaded
+    current = compat.WORKFLOW_IDS.get(workflow_id)
+    if current is not None:  # a built-in's id from before the rename, and nobody's own
+        return find(current, repo_root)
     return None
 
 
