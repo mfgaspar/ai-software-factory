@@ -1581,13 +1581,15 @@ class Runner:
         run, files, _, _ = self._load(run_id)
         if run.status is not RunStatus.RUNNING:
             raise RunError(f"Run {run_id} is {run.status.value}; only a running run can be stopped")
+        # the events first: the abort watcher, on seeing the flag, reads them to tell a stop
+        # from an abort (and the pause check reads who paused)
+        files.append_event({"type": "pause_requested", "run_id": run.id, "by": by})
+        files.append_event({"type": "stop_requested", "run_id": run.id, "by": by})
         # only the flags: the runner writes the rest of this row as it goes
         self.db.execute(
             "UPDATE runs SET abort_requested = 1, pause_requested = 1 WHERE id = ?", (run.id,)
         )
         run.abort_requested = run.pause_requested = True
-        files.append_event({"type": "pause_requested", "run_id": run.id, "by": by})
-        files.append_event({"type": "stop_requested", "run_id": run.id, "by": by})
         return run
 
     def request_abort(self, run_id: str) -> Run:
@@ -1595,9 +1597,11 @@ class Runner:
         at once (it can no longer be resumed)."""
         run, files, state, _ = self._load(run_id)
         if run.status is RunStatus.RUNNING:
+            # the event first: once the watcher sees the flag, it must not read an earlier
+            # stop as this request's meaning
+            files.append_event({"type": "abort_requested", "run_id": run.id})
             run.abort_requested = True
             store.update(self.db, run)
-            files.append_event({"type": "abort_requested", "run_id": run.id})
             return run
         if run.status in (RunStatus.PAUSED, RunStatus.CREATED, RunStatus.FAILED):
             run.error = "aborted by request"

@@ -355,8 +355,8 @@ def test_stop_pauses_and_keeps_queue(
     working(client, fake, ana, run_id)
     item = post(client, rui, "Count lines too")
     ok(client.post("/repos/app/session/stop", headers=ana))
-    stopped = wait(client, ana, run_id, "failed", "aborted")
-    assert stopped["status"] == "failed" and stopped["error"] == "stopped by Ana"
+    stopped = wait(client, ana, run_id, "failed")
+    assert stopped["error"] == "stopped by Ana"
     time.sleep(0.3)  # the run's task has returned: its delivery leaves the queue alone
     assert message(client, ana, item["id"])["payload"]["delivery"] == "queued"
     assert session(client, ana)["state"]["queued"] == 1
@@ -373,7 +373,7 @@ def test_stop_interrupts_turn_and_next_message_continues_it(
     run_id = opened(client, ana)
     working(client, fake, ana, run_id)
     ok(client.post("/repos/app/session/stop", headers=ana))
-    wait(client, ana, run_id, "failed", "aborted")
+    assert wait(client, ana, run_id, "failed")["error"] == "stopped by Ana"
     status = until(lambda: [i for i in items(client, ana, "run_status") if i["run_id"] == run_id])
     assert status[-1]["payload"] == {"state": "failed", "error": "stopped by Ana"}
     assert client.post("/repos/app/session/stop", headers=ana).status_code == 409
@@ -382,6 +382,23 @@ def test_stop_interrupts_turn_and_next_message_continues_it(
     wait_turn(client, ana, run_id, 3)
     assert [r.id for r in runs(client)] == [run_id]  # the same run, continued
     assert prompts(fake)[-2:] == ["slow", "Go on"]
+
+
+def test_abort_after_an_earlier_stop_ends_aborted(
+    client: TestClient, fake: FakeEngine, ana: dict[str, str]
+) -> None:
+    run_id = opened(client, ana)
+    working(client, fake, ana, run_id)
+    ok(client.post("/repos/app/session/stop", headers=ana))
+    assert wait(client, ana, run_id, "failed")["error"] == "stopped by Ana"
+    scripts = fake.scripts
+    assert isinstance(scripts, Scripts)
+    scripts.slow_left = 1  # the rerun of the stopped turn is slow again
+    post(client, ana, "Go on")
+    wait(client, ana, run_id, "running")
+    until(lambda: prompts(fake).count("slow") == 2)
+    ok(client.post(f"/runs/{run_id}/abort", headers=ana))
+    assert wait(client, ana, run_id, "aborted")["status"] == "aborted"
 
 
 def test_queue_survives_restart(
