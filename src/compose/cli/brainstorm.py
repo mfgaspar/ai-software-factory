@@ -2,7 +2,9 @@
 
 ``compose brainstorm [SOURCES…]`` starts a brainstorm, or continues the repo's paused or
 failed one; a first word that isn't a subcommand (``say``, ``status``) is taken as a source.
-``say`` answers a brainstorm waiting for a message; ``status`` shows where it stands.
+``say`` answers a brainstorm waiting for a message; ``handoff start`` / ``handoff
+keep-talking`` decides the handoff once the reviewer has passed the design summary (in chat
+mode it is asked at the prompt); ``status`` shows where it stands.
 """
 
 from __future__ import annotations
@@ -51,12 +53,22 @@ WORKFLOW = "brainstorm"
 CHECK_WORKFLOW = "brainstorm-check"  # after --mode interactive: check, approve, commit
 PAUSED = 'Paused. Continue with compose brainstorm or compose brainstorm say "…"'
 SAY_HINT = 'Answer with: compose brainstorm say "…"'
+HANDOFF_HINT = (
+    "Start Fidelity Review with: compose brainstorm handoff start"
+    " (or go on with: compose brainstorm handoff keep-talking)"
+)
+HANDOFF_ASK = "[bold]Start Fidelity Review?[/bold] [s]tart / [k]eep talking (empty: later) "
 ABORT = "/abort"
 
 
 class Mode(StrEnum):
     CHAT = "chat"
     INTERACTIVE = "interactive"
+
+
+class Handoff(StrEnum):
+    START = "start"
+    KEEP_TALKING = "keep-talking"
 
 
 app = typer.Typer(
@@ -95,6 +107,42 @@ def _prompt(progress: Progress | None) -> Callable[[str], str | None]:
     return ask
 
 
+def _print_handoff(recap: str, fixes: list[str]) -> None:
+    """The handoff card on a terminal: the reviewed summary and the reviewer's fixes."""
+    console.print("[bold]Ready for Fidelity Review?[/bold]", highlight=False)
+    console.print(escape(recap), highlight=False, soft_wrap=True)
+    if fixes:
+        console.print("The reviewer fixed:", highlight=False)
+        for fix in fixes:
+            console.print(f"  - {fix}", highlight=False, soft_wrap=True, markup=False)
+
+
+def _ask_handoff(progress: Progress | None) -> Callable[[str, list[str]], str | None]:
+    """Show the handoff card and read the decision: ``start``, ``keep_talking``, or None
+    (empty input or EOF) to leave the run paused on the card; ``/abort`` aborts it."""
+
+    def ask(recap: str, fixes: list[str]) -> str | None:
+        if progress is not None:
+            progress.pause()
+        _print_handoff(recap, fixes)
+        while True:
+            try:
+                text = console.input(HANDOFF_ASK).strip().lower()
+            except EOFError:
+                text = ""
+            if text == ABORT:
+                raise RunAborted("aborted at the prompt")
+            if not text:
+                console.print(HANDOFF_HINT, highlight=False)
+                return None
+            if text in ("s", "start"):
+                return "start"
+            if text in ("k", "keep talking", "keep-talking"):
+                return "keep_talking"
+
+    return ask
+
+
 def _worktree(home: Home, target: Repo) -> Path:
     return service.workdir(home, target, _branch(home)) or Path(target.path)
 
@@ -112,6 +160,22 @@ def _report(db: Database, home: Home, run_id: str, as_json: bool, *, chat: bool)
     """A run waiting for a message: its reply (already shown in chat); otherwise the
     outcome, with the last reply of a completed run, and its exit code."""
     run = views.get_run(db, run_id)
+    card = views.waiting_handoff(home, run)
+    if card is not None:
+        if as_json:
+            print_json(
+                {
+                    "run_id": run.id,
+                    "handoff": card.get("handoff"),
+                    "recap_markdown": card.get("recap_markdown"),
+                    "fixes": card.get("fixes"),
+                    "status": run.status.value,
+                }
+            )
+        elif not chat:  # chat mode has shown the card at the prompt
+            _print_handoff(str(card.get("recap_markdown") or ""), list(card["fixes"]))
+            console.print(HANDOFF_HINT, highlight=False)
+        return
     waiting = views.waiting_message(home, run)
     if waiting is None:
         said = [s for s in views.conversation(home, run) if s["from"] == "agent"]
@@ -166,7 +230,11 @@ def start(
         target = registry.resolve_repo(db, repo, Path.cwd())
         runner = _make_runner(db, home, interactive=chat, progress=progress)
         if chat:
-            runner.interaction = replace(runner.interaction, ask_message=_prompt(progress))
+            runner.interaction = replace(
+                runner.interaction,
+                ask_message=_prompt(progress),
+                ask_handoff=_ask_handoff(progress),
+            )
         found = _brainstorm(db, target)
         if found is None:
             inputs = {"sources": " ".join(words), "opening": "", "reasoning": ""}
@@ -181,7 +249,8 @@ def start(
                     soft_wrap=True,
                     markup=False,
                 )
-            if not chat and views.waiting_message(home, found) is not None:
+            waits = views.waiting_message(home, found) or views.waiting_handoff(home, found)
+            if not chat and waits is not None:
                 _report(db, home, run_id, as_json, chat=False)  # nothing to run until a message
                 return
             if not as_json:
@@ -209,6 +278,12 @@ def say(
         runner = _make_runner(db, home, interactive=False, progress=progress)
         found = service.foundation_run(db, target)
         failed = found is not None and found.status is RunStatus.FAILED
+        if found is not None and views.waiting_handoff(home, found) is not None:
+            raise RunError(
+                f"The brainstorm in {target.name} is waiting for the handoff decision, not a"
+                " message: compose brainstorm handoff start, or compose brainstorm handoff"
+                " keep-talking"
+            )
         if (
             found is None
             or found.workflow_id != WORKFLOW
@@ -230,6 +305,38 @@ def say(
                 return
         runner.prepare_resume(found.id, message=message, by=answerer(_worktree(home, target)))
         run_foreground(runner, found.id, progress)
+        _report(db, home, found.id, as_json, chat=False)
+
+
+@app.command("handoff")
+@handle_errors
+def handoff(
+    choice: Handoff = typer.Argument(
+        ..., help="start: approve the design summary for Fidelity Review; keep-talking: go on."
+    ),
+    repo: str | None = typer.Option(None, "--repo", help=REPO_HELP),
+    verbose: bool = typer.Option(False, "--verbose", "-v", help="Show each tool call."),
+    as_json: bool = typer.Option(False, "--json", help=JSON_HELP),
+) -> None:
+    """Decide the handoff once the reviewer has passed the design summary: start records
+    your approval (then run compose clarity); keep-talking waits for your next message."""
+    progress = None if as_json else Progress(verbose)
+    with open_store() as (home, db):
+        target = registry.resolve_repo(db, repo, Path.cwd())
+        found = service.foundation_run(db, target)
+        if (
+            found is None
+            or found.workflow_id != WORKFLOW
+            or views.waiting_handoff(home, found) is None
+        ):
+            raise RunError(f"No brainstorm is waiting for the handoff decision in {target.name}")
+        runner = _make_runner(db, home, interactive=False, progress=progress)
+        decision = "start" if choice is Handoff.START else "keep_talking"
+        runner.prepare_resume(found.id, handoff=decision, by=answerer(_worktree(home, target)))
+        run_foreground(runner, found.id, progress)
+        done = views.get_run(db, found.id).status is RunStatus.COMPLETED
+        if done and not as_json:
+            console.print("Design summary approved. Fidelity Review is next: compose clarity")
         _report(db, home, found.id, as_json, chat=False)
 
 

@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import yaml
 
 from compose.clarity import design, service
 from compose.core.models import RunStatus
@@ -633,11 +634,10 @@ async def test_handoff_block_runs_review_then_posts_handoff_card(env: Env) -> No
     assert args.startswith(design.DESIGN_FILE)  # the working file it reviews
     assert "Rui: ready" in args and HANDOFF in args  # the conversation so far
     assert views.waiting_message(env.home, run) is None
-    assert views.waiting_handoff(env.home, run) == {
-        "step_id": "talk",
-        "kind": "handoff",
-        "handoff": 1,
-    }
+    waiting = views.waiting_handoff(env.home, run)
+    assert waiting is not None
+    assert (waiting["step_id"], waiting["kind"], waiting["handoff"]) == ("talk", "handoff", 1)
+    assert waiting["fixes"] == ["Reworded G-1", "Added N-1"]
     summary = design.load(env.worktree(run) / design.DESIGN_FILE)
     assert summary is not None and summary.status == "draft"  # only the card's Start approves
     (card,) = _thread(env, ItemKind.HANDOFF)
@@ -702,3 +702,69 @@ async def test_review_fixes_are_listed_on_card(env: Env) -> None:
     (card,) = _thread(env, ItemKind.HANDOFF)
     assert card.payload["fixes"] == ["Reworded G-1", "Added N-1"]
     assert "Count lines too" not in card.payload["recap_markdown"]
+
+
+async def test_review_cannot_change_the_recorded_summary_or_compose_fields(env: Env) -> None:
+    first = views.get_run(env.db, await _approved_once(env))
+    workdir = env.worktree(first)
+    recorded_bytes = (workdir / design.DESIGN_FILE).read_bytes()
+    recorded = design.load(workdir / design.DESIGN_FILE)
+    assert recorded is not None
+    revised = _summary("draft", "- **G-2** Count lines.\n")
+    forged_next = (
+        revised.replace("revision: 1", "revision: 7")
+        .replace("approved_by: null", "approved_by: Mallory")
+        .replace("status: draft", "status: approved")
+    )
+    review = Script(
+        [*edit(design.DESIGN_FILE, FORGED), *edit(design.NEXT_FILE, forged_next)],
+        final_text=READY,
+    )
+
+    def scripts(task: EngineTask, cwd: Path, options: EngineOptions) -> Script:
+        if task.text == SKILL:
+            return Script(edit(design.NEXT_FILE, revised), final_text="What changes?")
+        if task.text == REVIEW:
+            return review
+        return Script(final_text=HANDOFF)
+
+    env.fake.scripts = scripts
+    run = views.get_run(env.db, await _to_review(env, _with_sink(env)))
+
+    assert views.waiting_handoff(env.home, run) is not None
+    assert (workdir / design.DESIGN_FILE).read_bytes() == recorded_bytes
+    working = design.load(workdir / design.NEXT_FILE)
+    assert working is not None
+    assert (working.status, working.revision, working.approved_by) == (
+        "draft",
+        recorded.revision,
+        recorded.approved_by,
+    )
+    assert "G-2" in (workdir / design.NEXT_FILE).read_text()  # its body edits stand
+    events = [e["type"] for e in env.files(run).read_events()]
+    assert "recorded_summary_restored" in events and "design_fields_restored" in events
+    (card,) = _thread(env, ItemKind.HANDOFF)
+    assert card.payload["summary_revision"] == recorded.revision + 1
+
+
+async def test_a_brainstorm_without_a_review_step_ignores_the_handoff_block(env: Env) -> None:
+    env.fake.scripts = _review_scripts(Script(final_text=READY))
+    runner = _with_sink(env)
+    run = await runner.start(env.repo, _brainstorm())
+    saved = env.files(run).definition  # the run's own copy, as created before the reviewer
+    body = yaml.safe_load(saved.read_text())
+    loop = body["steps"][0]
+    loop["steps"] = [s for s in loop["steps"] if s["id"] != "handoff"]
+    saved.write_text(yaml.safe_dump(body, sort_keys=False))
+    runner.prepare_resume(run.id, message="ready", by="Rui")
+    run = await runner.execute(run.id)
+
+    assert run.status is RunStatus.PAUSED, run.error
+    waiting = views.waiting_message(env.home, run)
+    assert waiting is not None and waiting["turn"] == 2  # waits for the next message
+    assert REVIEW not in _prompts(env)
+    assert [r.payload["text"] for r in _thread(env, ItemKind.REPLY)] == [
+        "What else?",
+        "The summary is ready.",
+    ]
+    assert _thread(env, ItemKind.HANDOFF) == []

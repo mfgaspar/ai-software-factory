@@ -218,7 +218,8 @@ def waiting_message(home: Home, run: Run) -> dict[str, Any] | None:
 
 def waiting_handoff(home: Home, run: Run) -> dict[str, Any] | None:
     """What a brainstorm paused on its handoff card waits for: the decision on handoff
-    round ``handoff``. None when it waits for anything else."""
+    round ``handoff``, with the card's recap and the reviewer's fixes. None when it waits
+    for anything else."""
     target = _paused_target(home, run)
     if target is None:
         return None
@@ -226,7 +227,14 @@ def waiting_handoff(home: Home, run: Run) -> dict[str, Any] | None:
     event = _waiting_event(files, key, "handoff_waiting")
     if event is None:
         return None
-    return {"step_id": event.get("step_id"), "kind": "handoff", "handoff": event.get("round")}
+    return {
+        "step_id": event.get("step_id"),
+        "kind": "handoff",
+        "handoff": event.get("round"),
+        "recap_markdown": event.get("recap_markdown"),
+        "summary_revision": event.get("summary_revision"),
+        "fixes": list(event.get("fixes") or []),
+    }
 
 
 def conversation(home: Home, run: Run) -> list[dict[str, Any]]:

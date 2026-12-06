@@ -195,12 +195,45 @@ def _recap(rc: RunContext, path: Path) -> tuple[str, int]:
     return design.body(text), previous.revision + 1 if previous is not None else 1
 
 
-def _after_review(
+def _has_review(steps: list[Any]) -> bool:
+    """Whether a workflow's steps hold the reviewer (a brainstorm created before it had none)."""
+    for step in steps:
+        if step.id == REVIEW_STEP:
+            return True
+        if any(_has_review(children) for _, children in step.children()):
+            return True
+    return False
+
+
+def restore_review(rc: RunContext, row: StepExec) -> None:
+    """Put back what the review did to compose's own data in an open handoff round: the
+    working file's ``revision``, ``approved_by`` and ``approved_at``, and the recorded
+    summary during a revision, as they were when the round opened. ``check`` calls it."""
+    conv = rc.state.conversations.get("talk") or {}
+    kept = (conv.get("handoff") or {}).get("guard")
+    if reviewing(conv) and kept:
+        _restore(rc, row, design.Guard.from_state(kept))
+
+
+async def _ask_handoff(rc: RunContext, recap: str, fixes: list[str]) -> dict[str, Any] | None:
+    """The handoff decision asked on a terminal, or None (no terminal, or left for later)."""
+    interaction = rc.runner.interaction
+    ask = interaction.ask_handoff
+    if not (interaction.interactive and ask is not None):
+        return None
+    choice = await asyncio.to_thread(ask, recap, fixes)
+    if choice not in HANDOFF_CHOICES:
+        return None
+    at = datetime.now(UTC).isoformat(timespec="seconds")
+    return {"handoff": choice, "by": answerer(rc.worktree), "at": at}
+
+
+async def _after_review(
     rc: RunContext, step: ConversationStep, row: StepExec, key: str, conv: dict[str, Any]
 ) -> Outcome | None:
     """The open handoff round, once its review is in and ``check`` found nothing to fix.
     Returns the outcome of a Start, None to go on to the person's next message, or pauses
-    for the decision."""
+    for the decision (asked at once on a terminal)."""
     handoff = conv["handoff"]
     text = _review_text(rc)
     ready, fixes = review_verdict(text)
@@ -208,7 +241,8 @@ def _after_review(
         _, block, _ = parse_reply(text)
         conv["handoff"] = None
         conv["review_question"] = block.prompt if isinstance(block, QuestionBlock) else None
-        rc.emit("review_reply", exec_id=row.id, round=handoff["round"], text=text)
+        if text.strip():
+            rc.emit("review_reply", exec_id=row.id, round=handoff["round"], text=text)
         rc.save_state()
         return None
     path = rc.worktree / (conv["file"] or design.working_path(rc.worktree))
@@ -225,10 +259,20 @@ def _after_review(
             summary_revision=revision,
             fixes=fixes,
         )
-        raise RunPaused(step.id, "waiting for the handoff decision")
+        decision = await _ask_handoff(rc, recap, fixes)
+        if decision is None:
+            raise RunPaused(step.id, "waiting for the handoff decision")
     rc.state.messages.pop(key, None)
     choice, by = decision["handoff"], decision.get("by")
-    rc.emit("handoff_decided", exec_id=row.id, round=handoff["round"], choice=choice, by=by)
+    rc.emit(
+        "handoff_decided",
+        exec_id=row.id,
+        round=handoff["round"],
+        choice=choice,
+        by=by,
+        at=decision.get("at"),
+        actor_id=decision.get("actor_id"),
+    )
     if choice == "keep_talking":
         conv["handoff"] = None
         rc.save_state()
@@ -289,7 +333,7 @@ async def execute(rc: RunContext, step: ConversationStep, row: StepExec, scope: 
             _log_said(rc, conv, row, turn, None, text)
         else:
             if reviewing(conv):
-                started = _after_review(rc, step, row, key, conv)
+                started = await _after_review(rc, step, row, key, conv)
                 if started is not None:
                     return started
             message = await _message(rc, key, conv["reply"] or "")
@@ -357,11 +401,20 @@ async def execute(rc: RunContext, step: ConversationStep, row: StepExec, scope: 
     conv["reply"] = reply
     rc.emit("agent_reply", exec_id=row.id, turn=turn, text=reply)
 
-    handoff_requested = not fixing and isinstance(parse_reply(reply)[1], HandoffBlock)
+    handoff_requested = (
+        not fixing
+        and isinstance(parse_reply(reply)[1], HandoffBlock)
+        and _has_review(rc.definition.steps)
+    )
     if handoff_requested:  # the review runs next; only the card's Start approves
         rounds = int(conv.get("handoffs") or 0) + 1
         conv["handoffs"] = rounds
-        conv["handoff"] = {"state": "reviewing", "round": rounds}
+        conv["handoff"] = {
+            "state": "reviewing",
+            "round": rounds,
+            # what the review may not change, as it is now (put back before check)
+            "guard": design.guard(rc.worktree, path).to_state(),
+        }
     approved = design.is_approved(path)
     if approved and reviewing(conv):
         design.set_draft(path)

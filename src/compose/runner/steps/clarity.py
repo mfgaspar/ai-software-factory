@@ -123,6 +123,7 @@ def _check_design(rc: RunContext, row: StepExec) -> Outcome:
     # the file the conversation works on (the one design.prepare gave it)
     path = workdir / talk["file"] if talk.get("file") else design.working_path(workdir)
     if conversation.reviewing(talk):  # a handoff round: only the card's Start approves
+        conversation.restore_review(rc, row)  # the review's changes to compose's own data
         if design.is_approved(path):
             design.set_draft(path)
         if not conversation.review_ready(rc):

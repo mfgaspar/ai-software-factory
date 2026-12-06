@@ -45,16 +45,25 @@ READY = "REVIEW: READY\n- Reworded G-1\n"
 CLARITY = skills()
 
 
-def _scripts(task: EngineTask, cwd: Path, options: EngineOptions) -> Script:
-    if task.text == SKILL:
-        return Script(edit(design.DESIGN_FILE, SUMMARY), final_text="What should it count?")
-    if task.text == REVIEW:
-        return Script(final_text=READY)
-    if task.text.startswith("clarity"):
-        return CLARITY(task, cwd, options)
-    if task.text == "That's all":
-        return Script(final_text=HANDOFF)
-    return Script(final_text=f"Noted: {task.text}.")
+ASKED = "One thing.\n\n```compose-question\nselect: text\nprompt: Who uses it?\n```"
+
+
+class Scripts:
+    """The fake skills; ``review`` is what the reviewer says (READY, else a question)."""
+
+    def __init__(self) -> None:
+        self.review = READY
+
+    def __call__(self, task: EngineTask, cwd: Path, options: EngineOptions) -> Script:
+        if task.text == SKILL:
+            return Script(edit(design.DESIGN_FILE, SUMMARY), final_text="What should it count?")
+        if task.text == REVIEW:
+            return Script(final_text=self.review)
+        if task.text.startswith("clarity"):
+            return CLARITY(task, cwd, options)
+        if task.text == "That's all":
+            return Script(final_text=HANDOFF)
+        return Script(final_text=f"Noted: {task.text}.")
 
 
 @pytest.fixture
@@ -63,8 +72,13 @@ def issuer() -> FakeIssuer:
 
 
 @pytest.fixture
-def fake() -> FakeEngine:
-    return FakeEngine(_scripts)
+def scripts() -> Scripts:
+    return Scripts()
+
+
+@pytest.fixture
+def fake(scripts: Scripts) -> FakeEngine:
+    return FakeEngine(scripts)
 
 
 @pytest.fixture
@@ -140,6 +154,7 @@ def test_start_fidelity_review_records_approval_by_clicker_and_starts_clarity(
     done = ok(decide(client, rui, item, "start"))["item"]
     assert done["payload"]["decision"]["choice"] == "start"
     assert done["payload"]["decision"]["by"] == "Rui"
+    assert done["payload"]["decision"]["actor_id"].endswith("|rui")  # the clicker's id
     wait(client, rui, run_id, "completed")
     approved = summary(client)
     assert (approved.status, approved.approved_by, approved.revision) == ("approved", "Rui", 1)
@@ -191,3 +206,22 @@ def test_handoff_decided_twice_is_409(
     message = items(client, ana, "message")[0]
     assert decide(client, ana, message, "start").status_code == 404
     assert decide(client, ana, item, "approve").status_code == 422
+
+
+def test_answering_a_reviewer_card_is_the_next_turn(
+    client: TestClient, fake: FakeEngine, scripts: Scripts, ana: dict[str, str]
+) -> None:
+    scripts.review = ASKED
+    run_id = opened(client, ana)
+    post(client, ana, "That's all")
+    wait_turn(client, ana, run_id, 2)  # the review asked: back to the conversation
+    card = next(q for q in items(client, ana, "question") if q["payload"]["question_id"] == "R-1")
+    assert card["payload"]["prompt"] == "Who uses it?"
+    assert items(client, ana, "handoff") == []
+
+    body = {"values": [], "other": "Teachers"}
+    url = f"/repos/app/session/questions/{card['id']}/answer"
+    ok(client.post(url, json=body, headers=ana))
+    wait_turn(client, ana, run_id, 3)
+    told = prompts(fake)[-1]
+    assert "Who uses it?" in told and "Teachers" in told

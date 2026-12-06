@@ -604,7 +604,7 @@ async def decide_handoff(
         runner.prepare_resume(run.id, handoff=body.choice, by=by)
     except RunError as exc:
         raise HTTPException(409, str(exc)) from exc
-    decision = {"choice": body.choice, "by": by, "at": utcnow().isoformat()}
+    decision = {"choice": body.choice, "by": by, "actor_id": p.id, "at": utcnow().isoformat()}
     updated = sessions.update_payload(server.db, item, decision=decision)
     _done(server, p, "session_handoff", found, run.id, item_id=item.id, choice=body.choice)
     await server.launch(runner, run.id)

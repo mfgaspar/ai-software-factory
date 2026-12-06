@@ -19,12 +19,15 @@ from compose.cli.app import app
 from compose.cli.common import open_store
 from compose.core import store
 from compose.core.home import Home
-from compose.core.models import Run
+from compose.core.models import Repo, Run
 from compose.engines.base import EngineOptions, EngineTask
 from compose.engines.claude import install as installer
 from compose.engines.fake import FakeEngine, Script, edit
 from compose.engines.registry import EngineRegistry
 from compose.repos import git
+from compose.runner.steps.questions import answerer
+from compose.session import store as sessions
+from compose.session.models import ItemKind
 
 SKILL = "clarity-brainstorm"
 SUMMARY = """---
@@ -455,3 +458,91 @@ def test_interactive_without_a_terminal_points_to_chat_mode(
     result = cli("brainstorm", "--mode", "interactive")
     assert result.exit_code == 1
     assert "without one use compose brainstorm -d (chat mode)" in result.output
+
+
+# ---------------------------------------------------------------------- the handoff
+
+REVIEW = "clarity-brainstorm-review"
+HANDOFF = "That is everything.\n\n```compose-handoff\n```"
+
+
+def _handoff_script(task: EngineTask, cwd: Path, options: EngineOptions) -> Script:
+    if task.text == SKILL:
+        return Script(edit(design.DESIGN_FILE, _summary("draft")), final_text=FIRST_REPLY)
+    if task.text == REVIEW:
+        return Script(final_text="REVIEW: READY\n- Reworded G-1\n")
+    if task.text == "That's all":
+        return Script(final_text=HANDOFF)
+    return Script(final_text=f"Noted: {task.text}. Anything else?")
+
+
+def _card(home: Home, repo: Path) -> dict[str, Any]:
+    with open_store() as (_, db):
+        found = store.select(db, Repo, "name = ?", (repo.name,))
+        session = sessions.active_session(db, found[0], create=False)
+        assert session is not None
+        cards = [i for i in sessions.items(db, session.id) if i.kind is ItemKind.HANDOFF]
+        return cards[-1].payload
+
+
+def test_say_reaches_the_handoff_and_handoff_start_approves(
+    cli: Callable[..., Result], fake: FakeEngine, repo: Path, compose_home: Path, home: Home
+) -> None:
+    fake.scripts = _handoff_script
+    assert cli("brainstorm", "-d").exit_code == 0
+    result = cli("brainstorm", "say", "That's all")
+    assert result.exit_code == 0, result.output
+    assert "Ready for Fidelity Review?" in result.output
+    assert "Reworded G-1" in result.output
+    assert "compose brainstorm handoff start" in result.output
+    refused = cli("brainstorm", "say", "Start it")  # a message never decides the handoff
+    assert refused.exit_code == 1
+    assert "waiting for the handoff decision" in refused.output
+
+    result = cli("brainstorm", "handoff", "start")
+    assert result.exit_code == 0, result.output
+    assert "compose clarity" in result.output
+    assert brainstorms()[0].status.value == "completed"
+    workdir = worktree(compose_home, repo)
+    summary = design.load(workdir / design.DESIGN_FILE)
+    assert summary is not None
+    assert (summary.status, summary.approved_by) == ("approved", answerer(workdir))
+    decision = _card(home, repo)["decision"]
+    assert (decision["choice"], decision["by"]) == ("start", answerer(workdir))
+
+
+def test_handoff_keep_talking_waits_for_the_next_message(
+    cli: Callable[..., Result], fake: FakeEngine, repo: Path, home: Home
+) -> None:
+    fake.scripts = _handoff_script
+    assert cli("brainstorm", "-d").exit_code == 0
+    assert cli("brainstorm", "say", "That's all").exit_code == 0
+    data = as_json(cli("brainstorm", "handoff", "keep-talking", "--json"))
+    assert data["status"] == "paused" and data["turn"] == 2
+    assert _card(home, repo)["decision"]["choice"] == "keep_talking"
+    result = cli("brainstorm", "say", "One more thing")
+    assert result.exit_code == 0, result.output
+    assert prompts(fake)[-1] == "One more thing"
+    assert cli("brainstorm", "handoff", "start").exit_code == 1  # nothing waits for it now
+
+
+def test_chat_asks_the_handoff_decision(
+    fake: FakeEngine, repo: Path, compose_home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake.scripts = _handoff_script
+    result = _chat(monkeypatch, "That's all\ns\n")
+    assert result.exit_code == 0, result.output
+    assert "Ready for Fidelity Review?" in result.output
+    assert brainstorms()[0].status.value == "completed"
+    summary = design.load(worktree(compose_home, repo) / design.DESIGN_FILE)
+    assert summary is not None and summary.status == "approved"
+
+
+def test_chat_leaves_the_handoff_for_later_on_an_empty_answer(
+    fake: FakeEngine, repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake.scripts = _handoff_script
+    result = _chat(monkeypatch, "That's all\n\n")
+    assert result.exit_code == 0, result.output
+    assert "compose brainstorm handoff start" in result.output
+    assert brainstorms()[0].status.value == "paused"

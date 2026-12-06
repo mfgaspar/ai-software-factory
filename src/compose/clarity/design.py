@@ -16,6 +16,7 @@ only sets ``status``. Only the front matter is ever rewritten, the body is kept 
 
 from __future__ import annotations
 
+import base64
 import os
 import re
 import shutil
@@ -243,6 +244,24 @@ class Guard:
     path: Path
     owned: dict[str, Any]
     recorded: bytes | None
+
+    def to_state(self) -> dict[str, str | None]:
+        """As a run's (JSON) state keeps it: the owned values as YAML, so a date survives."""
+        recorded = self.recorded
+        return {
+            "path": str(self.path),
+            "owned": yaml.safe_dump(self.owned),
+            "recorded": base64.b64encode(recorded).decode() if recorded is not None else None,
+        }
+
+    @classmethod
+    def from_state(cls, data: dict[str, Any]) -> Guard:
+        recorded = data.get("recorded")
+        return cls(
+            Path(str(data["path"])),
+            dict(yaml.safe_load(str(data["owned"])) or {}),
+            base64.b64decode(recorded) if recorded is not None else None,
+        )
 
 
 def guard(workdir: Path, path: Path) -> Guard:

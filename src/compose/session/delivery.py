@@ -19,7 +19,6 @@ from typing import TYPE_CHECKING, Any
 from fastapi import HTTPException
 
 from compose.access import audit
-from compose.access.models import AuditEntry
 from compose.api import brainstorms
 from compose.clarity import branch as clarity_branch
 from compose.clarity import design
@@ -313,15 +312,8 @@ async def _start_fidelity_review(server: Server, repo: Repo, run: Run) -> None:
 
     decision = dict(card.payload["decision"])
     by = decision.get("by")
-    clicked = core_store.select(
-        server.db,
-        AuditEntry,
-        "run_id = ? AND action = ? AND result = ?",
-        (run.id, "session_handoff", "ok"),
-        "id DESC",
-    )
-    actor_id = clicked[0].actor_id if clicked else str(by or "compose")
-    actor_name = clicked[0].actor_name if clicked else str(by or "compose")
+    actor_name = str(by or "compose")
+    actor_id = str(decision.get("actor_id") or actor_name)  # who clicked (the CLI: a name)
     detail: dict[str, Any] = {"mode": DEFAULT_MODE, "after_handoff": card.id}
     try:
         runner, started = start_clarity_run(server, repo, [], DEFAULT_MODE, by)

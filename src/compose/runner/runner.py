@@ -138,6 +138,8 @@ class Interaction:
     ask_question: Callable[[Question], str] | None = None
     # the last reply -> the person's next message, or None to leave the run paused
     ask_message: Callable[[str], str | None] | None = None
+    # (the recap, the reviewer's fixes) -> "start", "keep_talking", or None to leave it paused
+    ask_handoff: Callable[[str, list[str]], str | None] | None = None
 
 
 @dataclass

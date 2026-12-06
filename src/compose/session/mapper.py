@@ -131,6 +131,8 @@ class SessionSink:
             self._review_reply(session, run_id, event)
         elif kind == "handoff_waiting":
             self._handoff(session, run_id, event)
+        elif kind == "handoff_decided":
+            self._handoff_decided(session, run_id, event)
         elif kind == "step_started":
             self._step_started(session, run_id, event)
         elif kind == "step_finished":
@@ -257,6 +259,17 @@ class SessionSink:
         }
         key = f"{run_id}:handoff:{event.get('round')}"
         store.append(self.db, session, ItemKind.HANDOFF, payload, run_id=run_id, key=key)
+
+    def _handoff_decided(self, session: Any, run_id: str, event: dict[str, Any]) -> None:
+        """A decision taken outside the card (the CLI) marks the card decided too; one the
+        card took is already there."""
+        key = f"{run_id}:handoff:{event.get('round')}"
+        found = core_store.select(
+            self.db, SessionItem, "session_id = ? AND key = ?", (session.id, key)
+        )
+        if found and found[0].payload.get("decision") is None:
+            decision = {"choice": event.get("choice"), "by": event.get("by"), "at": event.get("at")}
+            store.update_payload(self.db, found[0], decision=decision)
 
     def _info(self, run_id: str) -> _RunInfo | None:
         if run_id not in self._runs:
