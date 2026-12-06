@@ -15,11 +15,11 @@ from compose.access.principal import Action, Principal, require
 from compose.api.deps import P, S, speaker
 from compose.clarity import service as clarity
 from compose.core import store
-from compose.core.db import Database
+from compose.core.db import Database, utcnow
 from compose.core.home import Home
 from compose.core.models import Repo, RunStatus
 from compose.repos import registry
-from compose.runner.errors import RunError
+from compose.runner.errors import InputError, RunError
 from compose.session import delivery
 from compose.session import store as sessions
 from compose.session.models import FoundationSession, ItemKind, SessionItem, SessionStatus
@@ -338,18 +338,24 @@ def _refuse_while_active(server: S, repo: Repo) -> None:
         raise HTTPException(409, FOUNDATION_BUSY)
 
 
+async def _say(server: S, p: Principal, repo: Repo, text: str, attachments: list[str]) -> Any:
+    """Add the person's message to the thread and deliver it (or queue it while busy)."""
+    by = _sender(p)
+    session = _active(server, repo, by)
+    payload = {"text": text, "attachments": attachments, "delivery": "queued"}
+    item = sessions.append(server.db, session, ItemKind.MESSAGE, payload, by=by)
+    _done(server, p, "session_message", repo, item_id=item.id)
+    await delivery.deliver(server, repo)
+    return item
+
+
 @router.post("/session/messages", status_code=202)
 async def post_message(server: S, p: P, repo: str, body: SessionMessage) -> dict[str, Any]:
     """Add a person's message. Delivered at once when no foundation run is working (a new
     brainstorm, the brainstorm's next turn, or a note to a paused Fidelity Review); else
     ``queued`` and delivered with any others when the run is free. Member."""
     found = _member(server, p, repo)
-    by = _sender(p)
-    session = _active(server, found, by)
-    payload = {"text": body.text, "attachments": body.attachments, "delivery": "queued"}
-    item = sessions.append(server.db, session, ItemKind.MESSAGE, payload, by=by)
-    _done(server, p, "session_message", found, item_id=item.id)
-    await delivery.deliver(server, found)
+    item = await _say(server, p, found, body.text, body.attachments)
     return _fresh(server, item)
 
 
@@ -428,3 +434,124 @@ def restore_session(server: S, p: P, repo: str, session_id: str) -> dict[str, An
     session = sessions.restore(server.db, found, session_id)
     _done(server, p, "session_restore", found, session=session.id, replaced=session.restored_from)
     return _page(server, found, session, None)
+
+
+# ------------------------------------------------------------------ question cards
+
+
+class QuestionAnswer(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    values: list[str] = Field(default_factory=list, description="The chosen options.")
+    other: str | None = Field(default=None, description="Their own words.")
+
+
+def _question(server: S, repo: Repo, by: str, item_id: str) -> SessionItem:
+    """A question card of the active session (404 otherwise) still open for an answer (409)."""
+    item = store.get(server.db, SessionItem, item_id)
+    session = _active(server, repo, by)
+    if item is None or item.session_id != session.id or item.kind is not ItemKind.QUESTION:
+        raise HTTPException(404, f"question {item_id!r} not found")
+    if item.payload.get("obsolete"):
+        raise HTTPException(409, "The question is obsolete")
+    if item.payload.get("answer") is not None:
+        raise HTTPException(409, "The question is already answered")
+    return item
+
+
+def _check_answer(payload: dict[str, Any], values: list[str], other: str) -> None:
+    """422 unless the answer fits the card: its ``select`` and its options."""
+    select = payload.get("select")
+    options = payload.get("options") or []
+    if select == "text":
+        if values:
+            raise HTTPException(422, "This question is answered in words, not by choosing")
+        if not other:
+            raise HTTPException(422, "Write an answer")
+        return
+    if select == "single" and len(values) + (1 if other else 0) != 1:
+        raise HTTPException(422, "Choose one option, or write your own")
+    if select == "multiple" and not values and not other:
+        raise HTTPException(422, "Choose at least one option")
+    if other and not payload.get("allow_other"):
+        raise HTTPException(422, "This question takes one of its options only")
+    unknown = [v for v in values if v not in options]
+    if unknown:
+        raise HTTPException(422, f"Not an option: {', '.join(unknown)}")
+    if len(set(values)) != len(values):
+        raise HTTPException(422, "An option was chosen twice")
+
+
+def _require_approver(server: S, p: Principal, repo: Repo, payload: dict[str, Any]) -> None:
+    if payload.get("kind") != "approval":
+        return
+    if payload.get("approver") is None:
+        audit.record(
+            server.db,
+            actor_id=p.id,
+            actor_name=p.name,
+            action="denied:approve",
+            repo_id=repo.id,
+            result="denied",
+        )
+        raise HTTPException(403, "The approval names no approver")
+    require(server.db, p, Action.APPROVE, repo)
+
+
+async def _resume_fidelity(server: S, repo: Repo) -> str | None:
+    """Resume the paused Fidelity Review run when everything it holds on is answered."""
+    run = clarity.resumable(server.db, server.home, repo)
+    if run is None:
+        return None
+    runner = server.runner()
+    runner.prepare_resume(run.id)
+    await server.launch(runner, run.id)
+    return run.id
+
+
+@router.post("/session/questions/{item_id}/answer")
+async def answer_question(
+    server: S, p: P, repo: str, item_id: str, body: QuestionAnswer
+) -> dict[str, Any]:
+    """Answer a question card. A Brainstorm card's answer is said as the person's next
+    message; a Fidelity Review card's is recorded for that question, and the run resumes once
+    nothing it holds on is left unanswered. Member (an approval: its named approver, with the
+    Tech lead role). 409 when answered or obsolete, 422 when it doesn't fit the card."""
+    found = _member(server, p, repo)
+    by = _sender(p)
+    item = _question(server, found, by, item_id)
+    payload = item.payload
+    _require_approver(server, p, found, payload)
+    values = list(body.values)
+    other = (body.other or "").strip()
+    _check_answer(payload, values, other)
+    text = "; ".join([*values, *([other] if other else [])])
+    resumed = None
+    if payload.get("source") == "fidelity":
+        try:
+            clarity.answer(
+                server.db,
+                server.home,
+                found,
+                server.config.clarity.branch,
+                {str(payload["question_id"]): text},
+                by,
+            )
+        except InputError as exc:
+            raise HTTPException(422, str(exc)) from exc
+    answer = {"values": values, "other": other or None, "by": by, "at": utcnow().isoformat()}
+    updated = sessions.update_payload(server.db, item, answer=answer)
+    if payload.get("source") == "fidelity":
+        resumed = await _resume_fidelity(server, found)
+    else:
+        await _say(server, p, found, text, [])
+    _done(
+        server,
+        p,
+        "session_answer",
+        found,
+        resumed,
+        item_id=item.id,
+        question=payload.get("question_id"),
+    )
+    return {"item": item_json(updated), "resumed_run": resumed}

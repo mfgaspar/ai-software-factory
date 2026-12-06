@@ -283,7 +283,7 @@ class Server:
             self.home,
             engines=self.engines,
             config=self.config,
-            on_event=SessionSink(self.db, self.home),
+            on_event=SessionSink(self.db, self.home, self.config.clarity.branch),
         )
 
     async def launch(

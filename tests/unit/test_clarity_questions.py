@@ -261,3 +261,15 @@ def test_area_survives_recording_an_answer(tmp_path: Path) -> None:
     assert second.area is None
     questions.record(path, {"Q-1": "Python"}, "ana", AT)
     assert questions.load(path)[0].area == "goal/requirements.md#stack"
+
+
+def test_select_defaults(tmp_path: Path) -> None:
+    path = _write(
+        tmp_path,
+        _q("Q-001"),
+        _q("Q-002", options=["a", "b"]),
+        _q("Q-003", options=["a", "b"], select="multiple"),
+        _q("Q-004", select="single"),
+    )
+    selects = [q.effective_select for q in questions.load(path)]
+    assert selects == ["text", "single", "multiple", "single"]

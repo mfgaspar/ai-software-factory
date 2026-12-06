@@ -11,6 +11,8 @@ import logging
 from dataclasses import dataclass
 from typing import Any
 
+from compose.clarity import questions
+from compose.clarity import service as clarity
 from compose.core import store as core_store
 from compose.core.db import Database
 from compose.core.home import Home
@@ -86,9 +88,10 @@ class _RunInfo:
 class SessionSink:
     """Posts a foundation run's events into the repo's session. Never raises into the run."""
 
-    def __init__(self, db: Database, home: Home) -> None:
+    def __init__(self, db: Database, home: Home, clarity_branch: str = "clarity") -> None:
         self.db = db
         self.home = home
+        self.clarity_branch = clarity_branch
         self._runs: dict[str, _RunInfo | None] = {}
         self._cursor: dict[str, tuple[int, int]] = {}  # run id -> (bytes read, lines counted)
 
@@ -136,6 +139,8 @@ class SessionSink:
             }
             store.append(self.db, session, ItemKind.RUN_STATUS, payload, run_id=run_id, key=key)
             self._close_running(session, run_id, "done")  # waiting, not working
+            if info.phase is Phase.FIDELITY_REVIEW:
+                self._sync_questions(session, repo, run_id)
         elif kind == "run_finished" and event.get("status") in ("failed", "aborted"):
             status = str(event["status"])
             payload = {"state": status, "error": event.get("error") or event.get("reason")}
@@ -145,6 +150,40 @@ class SessionSink:
             payload = {"state": str(event.get("status") or "completed")}
             store.append(self.db, session, ItemKind.RUN_STATUS, payload, run_id=run_id, key=key)
             self._close_running(session, run_id, "done")
+
+    def _sync_questions(self, session: Any, repo: Repo, run_id: str) -> None:
+        """Fidelity Review's questions as cards: each one not yet in the thread is added,
+        and the cards of questions that have become obsolete are marked so."""
+        where = clarity.workdir(self.home, repo, self.clarity_branch)
+        if where is None:
+            return
+        for question in questions.load(where / clarity.QUESTIONS_PATH):
+            key = f"fidelity:{question.id}"
+            found = core_store.select(
+                self.db, SessionItem, "session_id = ? AND key = ?", (session.id, key)
+            )
+            if found:
+                if question.obsolete and not found[0].payload.get("obsolete"):
+                    store.update_payload(self.db, found[0], obsolete=True)
+                continue
+            if question.obsolete:
+                continue
+            payload: dict[str, Any] = {
+                "question_id": question.id,
+                "source": "fidelity",
+                "kind": question.kind,
+                "approver": question.approver,
+                "select": question.effective_select,
+                "prompt": question.question,
+                "details": question.details,
+                "options": question.options,
+                "recommended": [question.recommended] if question.recommended else [],
+                "allow_other": question.free_text,
+                "required": question.kind not in clarity.NOT_HOLDING,
+                "answer": None,
+                "obsolete": False,
+            }
+            store.append(self.db, session, ItemKind.QUESTION, payload, run_id=run_id, key=key)
 
     def _person_message(
         self, session: Any, run_id: str, event: dict[str, Any], key: str, by: Any

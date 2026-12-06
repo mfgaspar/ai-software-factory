@@ -608,7 +608,7 @@ def _make_runner(
 ) -> Runner:
     recover_stale_runs(db, home)
     config = load_config(home)
-    sink = SessionSink(db, home)
+    sink = SessionSink(db, home, config.clarity.branch)
 
     def on_event(event: dict[str, Any]) -> None:
         sink(event)  # never raises

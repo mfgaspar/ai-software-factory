@@ -60,6 +60,12 @@ class Question(BaseModel):
     answered_by: str | None = None
     answered_at: datetime | str | None = None
     obsolete: bool = False
+    select: Literal["single", "multiple", "text"] | None = None
+
+    @property
+    def effective_select(self) -> Literal["single", "multiple", "text"]:
+        """How the question is answered: as written, else a choice when it has options."""
+        return self.select or ("single" if self.options else "text")
 
     @property
     def is_pending(self) -> bool:
