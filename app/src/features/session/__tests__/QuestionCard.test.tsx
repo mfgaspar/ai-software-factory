@@ -18,7 +18,7 @@ function question(payload: Partial<Question['payload']> = {}, extra: Partial<Que
     kind: 'question',
     payload: {
       question_id: 'q1',
-      source: 'brainstorm',
+      source: 'brainstorming',
       select: 'single',
       prompt: 'Which database?',
       details: [],
@@ -96,9 +96,9 @@ describe('QuestionCard', () => {
     expect(onAnswer).not.toHaveBeenCalled()
   })
 
-  it('labels Fidelity Review questions', () => {
+  it('labels Fidelity Consolidation questions', () => {
     setup(question({ source: 'fidelity' }))
-    expect(screen.getByText('Fidelity Review asks')).toBeInTheDocument()
+    expect(screen.getByText('Fidelity Consolidation asks')).toBeInTheDocument()
   })
 
   it('answered card shows who answered', () => {

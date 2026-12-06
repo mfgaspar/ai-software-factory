@@ -54,7 +54,7 @@ function scrollBox(el: HTMLElement, { scrollTop, scrollHeight = 1000, clientHeig
 }
 
 const headerState = (state: HeaderState['state'], activity_label: string | null = null): HeaderState => ({
-  chapter: 'brainstorm',
+  chapter: 'brainstorming',
   state,
   activity_label,
   queued: 0,
@@ -106,15 +106,15 @@ describe('SessionThread', () => {
 
   it('renders chapters with dividers in order', () => {
     renderThread([
-      item('chapter_started', { phase: 'brainstorm' }),
+      item('chapter_started', { phase: 'brainstorming' }),
       item('message', { text: 'Hello there', attachments: [], delivery: 'sent' }, { by: 'Ana' }),
       item('reply', { text: 'Tell me **more**' }),
-      item('chapter_started', { phase: 'fidelity_review' }),
+      item('chapter_started', { phase: 'fidelity_consolidation' }),
       item('run_status', { state: 'failed', error: 'engine crashed' }),
     ])
     expect(screen.getByRole('log')).toHaveAttribute('aria-live', 'polite')
     const dividers = screen.getAllByRole('separator')
-    expect(dividers.map((d) => d.textContent)).toEqual(['Brainstorm', 'Fidelity Review'])
+    expect(dividers.map((d) => d.textContent)).toEqual(['Brainstorming', 'Fidelity Consolidation'])
     const text = screen.getByRole('log').textContent ?? ''
     expect(text.indexOf('Hello there')).toBeLessThan(text.indexOf('Tell me'))
     expect(text.indexOf('Tell me')).toBeLessThan(text.indexOf('engine crashed'))
@@ -164,7 +164,7 @@ describe('SessionThread', () => {
   it('renders question and handoff items through renderCard', () => {
     renderThread([
       item('question', {
-        question_id: 'q', source: 'brainstorm', select: 'text', prompt: 'p', details: [], options: [],
+        question_id: 'q', source: 'brainstorming', select: 'text', prompt: 'p', details: [], options: [],
         recommended: [], allow_other: false, required: true, answer: null, obsolete: false,
       }),
     ])

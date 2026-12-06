@@ -157,7 +157,7 @@ export const DOC_TOPICS: DocumentationTopic[] = [
             <li>Choose New project. You need the Admin role to register a project.</li>
             <li>Enter a project name and choose an existing repository path on the server or a Git URL for the server to clone.</li>
             <li>Add optional stack tags and a description. These details are stored on this device, not on the Compose server.</li>
-            <li>Start Brainstorm to discuss the design. Approving its summary automatically hands the project to the Fidelity Foundation before backlog setup can continue.</li>
+            <li>Start Brainstorming to discuss the design. Approving its summary automatically hands the project to the Fidelity Foundation before backlog setup can continue.</li>
           </Steps>
         </Section>
         <Note title="Repository paths">
@@ -176,34 +176,34 @@ export const DOC_TOPICS: DocumentationTopic[] = [
       <>
         <Section title="Create the Fidelity Foundation">
           <p>
-            During project setup, Brainstorm lets you discuss the project with the architect agent.
+            During project setup, Brainstorming lets you discuss the project with the architect agent.
             Describe what you want to build, answer follow-up questions, and attach files from your
             computer when they provide useful context. The agent produces a design summary for
             review.
           </p>
           <p>
-            Approving the summary automatically hands it to the Fidelity Foundation. Clarity drafts
-            project documents and groups any questions in the Brainstorm conversation; answer them
+            Approving the summary automatically hands it to the Fidelity Foundation. Fidelity Consolidation drafts
+            project documents and groups any questions in the Brainstorming conversation; answer them
             there, then explicitly run Validate and review the verdict. Merging requires an eligible
             approval role and a current PASS verdict.
           </p>
         </Section>
         <Section title="Review or update Fidelity Foundation">
           <p>
-            From a project dashboard, choose Brainstorm to open the Fidelity Foundation
-            workspace. Brainstorm and Clarity share one conversation; Run history remains separate.
-            The document rail shows Clarity documents only, grouped into Published and Working
+            From a project dashboard, choose Brainstorming to open the Fidelity Foundation
+            workspace. Brainstorming and Fidelity Consolidation share one conversation; Run history remains separate.
+            The document rail shows Fidelity Consolidation documents only, grouped into Published and Working
             files. Published documents reflect the default branch; Working documents can contain
             newer changes not yet published.
           </p>
           <p>
-            Use Brainstorm to revisit design decisions; approving the summary automatically starts
+            Use Brainstorming to revisit design decisions; approving the summary automatically starts
             the Fidelity Foundation refresh. The document rail lets you inspect generated files;
             it is not a general-purpose document editor. Validate and merge remain explicit
             actions.
           </p>
         </Section>
-        <Note title="Clarity questions">
+        <Note title="Fidelity Consolidation questions">
           The grouped questions appear in the shared conversation. Select an unanswered free-text
           question to answer it there; the Fidelity Foundation resumes when you send the answer.
         </Note>
@@ -320,7 +320,7 @@ export const DOC_TOPICS: DocumentationTopic[] = [
         </Section>
         <Section title="Continue when a run needs Foundation input">
           <p>
-            Brainstorm messages and Clarity questions are answered in the project's setup or
+            Brainstorming messages and Fidelity Consolidation questions are answered in the project's setup or
             Foundation workspace, not on the work item's run page. Use the link shown on the item
             to open the right place.
           </p>
@@ -425,8 +425,8 @@ export const DOC_TOPICS: DocumentationTopic[] = [
       <>
         <Section title="Project roles">
           <Bullets>
-            <li><strong>Member:</strong> start, resume, and abort runs; start builds; answer Clarity questions; and send Brainstorm messages.</li>
-            <li><strong>Tech lead:</strong> Member actions plus approvals, including gate decisions and Clarity approval or merge.</li>
+            <li><strong>Member:</strong> start, resume, and abort runs; start builds; answer Fidelity Consolidation questions; and send Brainstorming messages.</li>
+            <li><strong>Tech lead:</strong> Member actions plus approvals, including gate decisions and Fidelity Consolidation approval or merge.</li>
             <li><strong>Superuser:</strong> Tech lead permissions plus project settings, member management, and project audit visibility.</li>
             <li><strong>Admin:</strong> server-wide access, including registering projects and assigning Superusers.</li>
           </Bullets>
@@ -491,7 +491,7 @@ export const DOC_TOPICS: DocumentationTopic[] = [
             <li><strong>Can't see a project or action?</strong> Check the active server and project. A disabled action usually includes a tooltip explaining the required role.</li>
             <li><strong>A bug will not start?</strong> Check whether its workflow requires a test command; a Superuser can set one in Project settings.</li>
             <li><strong>No backlog issues appear?</strong> The provider may not be connected. Sample data is clearly labeled and is not fetched from Jira, Azure DevOps, or GitHub.</li>
-            <li><strong>A run is waiting for input?</strong> Open the item and follow its link to project setup or Foundation if it is waiting for Brainstorm or Clarity.</li>
+            <li><strong>A run is waiting for input?</strong> Open the item and follow its link to project setup or Foundation if it is waiting for Brainstorming or Fidelity Consolidation.</li>
             <li><strong>A screen failed to load?</strong> Read the displayed error and use its retry action when available. Check with your server administrator if the server is unreachable.</li>
           </Bullets>
         </Section>

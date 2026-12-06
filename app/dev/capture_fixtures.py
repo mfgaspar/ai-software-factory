@@ -67,8 +67,8 @@ def main() -> None:
         "members.json": f"/repos/{REPO}/members",
         "users.json": "/users",
         "audit.json": "/audit?limit=50",
-        "brainstorm-status.json": f"/repos/{REPO}/brainstorm",
-        "clarity-status.json": f"/repos/{REPO}/clarity",
+        "brainstorming-status.json": f"/repos/{REPO}/brainstorming",
+        "consolidation-status.json": f"/repos/{REPO}/consolidation",
         "costs.json": f"/costs?repo={REPO}&group_by=step",
     }.items():
         save(name, get(path))

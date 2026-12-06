@@ -5,7 +5,7 @@ export class ApiError extends Error {
   readonly status: number
   readonly detail: string
   readonly problems?: Problem[]
-  /** The parsed error body, for callers that need more (e.g. clarity merge's pending_reason). */
+  /** The parsed error body, for callers that need more (e.g. consolidation merge's pending_reason). */
   readonly body: unknown
 
   constructor(status: number, detail: string, problems?: Problem[], body?: unknown) {

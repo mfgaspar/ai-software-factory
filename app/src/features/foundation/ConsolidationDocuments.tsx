@@ -21,16 +21,16 @@ const STATES: { state: DocumentState; label: string; variant: 'positive' | 'info
 export type DocumentChange = 'updating' | 'changed' | 'added'
 export type DocumentChanges = Record<string, DocumentChange>
 
-const CLARITY_PREFIX = '.clarity/'
+const CONSOLIDATION_PREFIX = '.consolidation/'
 
-/** A path the session reports (`.clarity/<doc>.md`) as the rail's working path (`<doc>.md`). */
+/** A path the session reports (`.consolidation/<doc>.md`) as the rail's working path (`<doc>.md`). */
 export function railPath(path: string): string {
-  return path.startsWith(CLARITY_PREFIX) ? path.slice(CLARITY_PREFIX.length) : path
+  return path.startsWith(CONSOLIDATION_PREFIX) ? path.slice(CONSOLIDATION_PREFIX.length) : path
 }
 
 /**
- * The session header's `documents` (keyed `.clarity/<doc>.md`, as Fidelity Review wrote them)
- * as the rail's working paths (`<doc>.md`, relative to `.clarity/`).
+ * The session header's `documents` (keyed `.consolidation/<doc>.md`, as Fidelity Consolidation wrote them)
+ * as the rail's working paths (`<doc>.md`, relative to `.consolidation/`).
  */
 export function documentChanges(documents: SessionDocument[]): DocumentChanges {
   const changes: DocumentChanges = {}
@@ -52,12 +52,12 @@ function isAttachment(document: FoundationDocument) {
 }
 
 /**
- * `changes` marks working documents Fidelity Review is writing (updating) or has written
+ * `changes` marks working documents Fidelity Consolidation is writing (updating) or has written
  * (changed, added): they list first with a badge, and open on their diff. The open document
  * is the rail's own unless `selected` / `onSelect` hand it to the caller (to open one from
  * elsewhere on the page).
  */
-export function ClarityDocuments({
+export function ConsolidationDocuments({
   repo,
   changes = {},
   selected: selectedProp,

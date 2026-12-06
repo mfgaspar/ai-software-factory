@@ -3,9 +3,9 @@ import type {
   Backlog,
   ItemFiles,
   ProjectDocuments,
-  BrainstormStatus,
+  BrainstormingStatus,
   Changes,
-  ClarityStatus,
+  ConsolidationStatus,
   Costs,
   Dashboard,
   EventsPage,
@@ -29,9 +29,9 @@ import type {
 } from '@/api/types'
 import auditJson from '../../../dev/fixtures/audit.json'
 import backlogJson from '../../../dev/fixtures/backlog-jira.json'
-import brainstormJson from '../../../dev/fixtures/brainstorm-status.json'
+import brainstormingJson from '../../../dev/fixtures/brainstorming-status.json'
 import changesJson from '../../../dev/fixtures/changes-completed.json'
-import clarityJson from '../../../dev/fixtures/clarity-status.json'
+import consolidationJson from '../../../dev/fixtures/consolidation-status.json'
 import costsJson from '../../../dev/fixtures/costs.json'
 import dashboardJson from '../../../dev/fixtures/dashboard.json'
 import eventsJson from '../../../dev/fixtures/events-completed.json'
@@ -101,7 +101,7 @@ export const fixtures = {
     source: 'worktree',
     version: 'v1',
     documents: [
-      { path: '.clarity/design-summary.md', group: 'foundation', size: 2300, modified: '2026-12-01T10:00:00Z' },
+      { path: '.consolidation/design-summary.md', group: 'foundation', size: 2300, modified: '2026-12-01T10:00:00Z' },
       { path: 'README.md', group: 'project', size: 400, modified: '2026-12-01T10:00:00Z' },
       { path: 'docs/brief.md', group: 'project', size: 1200, modified: '2026-12-01T10:00:00Z' },
     ],
@@ -112,8 +112,8 @@ export const fixtures = {
   members: membersJson as unknown as Member[],
   users: usersJson as unknown as User[],
   audit: auditJson as unknown as AuditPage,
-  brainstorm: brainstormJson as unknown as BrainstormStatus,
-  clarity: clarityJson as unknown as ClarityStatus,
+  brainstorming: brainstormingJson as unknown as BrainstormingStatus,
+  consolidation: consolidationJson as unknown as ConsolidationStatus,
   costs: costsJson as unknown as Costs,
   sseSample: sseSample as string,
   session: sessionJson as unknown as SessionView,
@@ -247,7 +247,7 @@ export function createHandlers(base = DEMO_URL): HttpHandler[] {
     http.post(u('/repos/:repo/documents'), async ({ request }) => {
       const parts = ((await request.text()).match(/name="files"/g) ?? []).length
       return HttpResponse.json(
-        { documents: Array.from({ length: parts }, (_, i) => ({ path: `.clarity/attachments/file-${i + 1}.md`, size: 1 })) },
+        { documents: Array.from({ length: parts }, (_, i) => ({ path: `.consolidation/attachments/file-${i + 1}.md`, size: 1 })) },
         { status: 201 },
       )
     }),
@@ -281,8 +281,8 @@ export function createHandlers(base = DEMO_URL): HttpHandler[] {
       )
     }),
     http.delete(u('/repos/:repo/members/:who'), ({ params }) => HttpResponse.json({ removed: params.who })),
-    http.get(u('/repos/:repo/brainstorm'), () => HttpResponse.json(fixtures.brainstorm)),
-    http.get(u('/repos/:repo/brainstorm/messages'), () => HttpResponse.json([])),
+    http.get(u('/repos/:repo/brainstorming'), () => HttpResponse.json(fixtures.brainstorming)),
+    http.get(u('/repos/:repo/brainstorming/messages'), () => HttpResponse.json([])),
     http.get(u('/repos/:repo/session'), () => HttpResponse.json(fixtures.session)),
     // no live changes in the demo: the stream says where the header is and stays quiet
     http.get(u('/repos/:repo/session/stream'), () =>
@@ -294,8 +294,8 @@ export function createHandlers(base = DEMO_URL): HttpHandler[] {
     http.get(u('/repos/:repo/sessions/:id'), ({ params }) =>
       HttpResponse.json({ ...fixtures.session, session: { ...fixtures.session.session, id: String(params.id), status: 'archived' } }),
     ),
-    http.get(u('/repos/:repo/clarity'), () => HttpResponse.json(fixtures.clarity)),
-    http.get(u('/repos/:repo/clarity/questions'), () => HttpResponse.json([])),
+    http.get(u('/repos/:repo/consolidation'), () => HttpResponse.json(fixtures.consolidation)),
+    http.get(u('/repos/:repo/consolidation/questions'), () => HttpResponse.json([])),
     http.get(u('/runs/:run'), ({ params }) => {
       const run = runs[String(params.run)]
       return run ? HttpResponse.json(run) : notFound(`Run ${String(params.run)}`)

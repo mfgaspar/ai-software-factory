@@ -15,7 +15,7 @@
       "at": "2026-12-06T09:00:01Z",
       "by": null,
       "run_id": "run_b1",
-      "payload": { "phase": "brainstorm" }
+      "payload": { "phase": "brainstorming" }
     },
     {
       "id": "itm_2",
@@ -47,7 +47,7 @@
       "run_id": "run_b1",
       "payload": {
         "question_id": "B-1",
-        "source": "brainstorm",
+        "source": "brainstorming",
         "select": "single",
         "prompt": "Who issues the invoices?",
         "details": [],
@@ -62,7 +62,7 @@
   ],
   "has_more": false,
   "state": {
-    "chapter": "brainstorm",
+    "chapter": "brainstorming",
     "state": "waiting_for_you",
     "activity_label": null,
     "queued": 0,

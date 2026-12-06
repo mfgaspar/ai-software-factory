@@ -1,5 +1,5 @@
-"""The fake engine's scripts for the foundation phase: the brainstorm chat, the clarity draft
-and apply, and clarity-validate."""
+"""The fake engine's scripts for the foundation phase: the brainstorming chat, the consolidation
+draft and apply, and consolidation-validate."""
 
 from __future__ import annotations
 
@@ -18,11 +18,11 @@ from demo.base import Ctx
 
 # ------------------------------------------------------------------- foundation skills
 #
-# The New Project wizard: brainstorm (one engine turn per person message), then clarity
-# (draft, the questions, apply) and clarity-validate. Steered by the skill and its args
-# (`clarity ... draft` / `clarity apply`), by the workflow (a brainstorm's person turns are
-# prompts) and by what is on disk in the clarity worktree, never by the prompt's wording,
-# except that a message saying "approve" approves the design summary.
+# The New Project wizard: brainstorming (one engine turn per person message), then
+# consolidation (draft, the questions, apply) and consolidation-validate. Steered by the skill and
+# its args (`consolidation ... draft` / `consolidation apply`), by the workflow (a brainstorming's
+# person turns are prompts) and by what is on disk in the consolidation worktree, never by the
+# prompt's wording, except that a message saying "approve" approves the design summary.
 
 APPROVES = re.compile(r"\bapprove[sd]?\b", re.I)
 NEGATED = re.compile(r"\b(not|don't|do not|won't|can't)\b", re.I)
@@ -57,7 +57,7 @@ def _project(c: Ctx) -> str:
 
 
 class Talk:
-    """What a brainstorm has heard so far (per run), to play it back in the summary."""
+    """What a brainstorming session has heard so far (per run), to play it back in the summary."""
 
     def __init__(self) -> None:
         self.said: dict[str, list[str]] = {}
@@ -130,7 +130,7 @@ def design_summary(project: str, said: list[str]) -> str:
         Three approaches were laid out: a single web application, an API with a separate
         single-page front end, and an extension of the existing system.
         - **D-1** Chose {name} ({shape}): {why}.
-        ## Open for clarity
+        ## Open for consolidation
         - **O-1** Where the application is deployed, and who operates it.
         - **O-2** The measurable target that tells us G-1 is met.
         """)
@@ -150,10 +150,10 @@ def _add_item(text: str, message: str) -> tuple[str, str]:
     return updated, item
 
 
-def brainstorm(c: Ctx, first: bool) -> Script:
-    """One brainstorm turn: turn 1 runs the skill; every later turn is a person's message
+def brainstorming(c: Ctx, first: bool) -> Script:
+    """One brainstorming turn: turn 1 runs the skill; every later turn is a person's message
     (or compose's fix request). Two questions, then the summary and a request to approve."""
-    from compose.clarity import design
+    from compose.consolidation import design
 
     rel = str(design.working_path(c.cwd).relative_to(c.cwd))
     revising = rel == design.NEXT_FILE
@@ -209,7 +209,8 @@ def brainstorm(c: Ctx, first: bool) -> Script:
         ]
         return Script(acts, final_text=(
             "Thank you, the design summary is approved. compose records the approval and "
-            "commits it on the clarity branch. Next, **Start Clarity**: it reads "
+            "commits it on the consolidation branch. Next, **Start Fidelity Consolidation**: it "
+            "reads "
             "the summary first and accounts for every item in it."))  # fmt: skip
 
     if revising or (current and len(said) > 3):
@@ -247,17 +248,18 @@ def brainstorm(c: Ctx, first: bool) -> Script:
             *c.think("Writing the design summary and having a fresh reader check it."),
             c.write(rel, body),
             c.tool("Task", {"description": "Fresh-reader check of the design summary"},
-                   "No item needs a guess from a clarity author. O-1 and O-2 are left open "
+                   "No item needs a guess from a consolidation author. O-1 and O-2 are left open "
                    "on purpose."),
             c.cost(0.05, 0.15),
         ],
         final_text=f"I've written the design summary in `{rel}`: 3 goals, 2 non-goals, 1 "
-        "anti-goal, 2 constraints, 1 decision and 2 points left open for clarity. Please read "
+        "anti-goal, 2 constraints, 1 decision and 2 points left open for consolidation. Please "
+        "read "
         "it, then reply **I approve the design summary.**, or tell me what to change.",
     )  # fmt: skip
 
 
-# What the clarity documents say; any section not listed gets a line tied to the summary.
+# What the consolidation documents say; any section not listed gets a line tied to the summary.
 SECTIONS: dict[str, str] = {
     "goal/problem.md#Problem": "{intent}",
     "goal/problem.md#Why This Matters": "Today the work runs on spreadsheets and email: "
@@ -276,10 +278,10 @@ SECTIONS: dict[str, str] = {
     "goal/requirements.md#Standards": "- **STD-001** Every change ships with tests; CI must "
     "pass before a merge.",
     "goal/open-questions.md#Questions": "No open question blocks work. O-1 and O-2 of the "
-    "design summary were answered in the clarity questions.",
+    "design summary were answered in the consolidation questions.",
     "solution/solution.md#Approach": "{decision}",
     "solution/solution.md#Alternatives considered": "An API with a separate front end, and "
-    "extending the existing system; set aside in the brainstorm (D-1).",
+    "extending the existing system; set aside in the brainstorming (D-1).",
     "solution/architecture.md#Deployment": "{deployment}",
     "decisions/index.md#Decisions": "| ADR | Title | Status |\n|---|---|---|\n"
     "| [ADR-001](ADR-001-application-shape.md) | The shape of the application | accepted |",
@@ -294,7 +296,9 @@ def _section(doc: str, section: str, facts: dict[str, str]) -> str:
     return text.format(**facts)
 
 
-def clarity_document(path: str, spec: dict[str, Any], facts: dict[str, str], status: str) -> str:
+def consolidation_document(
+    path: str, spec: dict[str, Any], facts: dict[str, str], status: str
+) -> str:
     title = Path(path).stem.replace("-", " ").capitalize()
     sections = spec.get("required_sections") or []
     if sections:
@@ -307,7 +311,7 @@ def clarity_document(path: str, spec: dict[str, Any], facts: dict[str, str], sta
         "reason": "",
         "depends_on": list(spec.get("depends_on") or []),
         "reviewed": {"hash": "", "deps": {}},
-        "sources": [".clarity/design-summary.md"] if facts["has_design"] else [],
+        "sources": [".consolidation/design-summary.md"] if facts["has_design"] else [],
         "approvals": [],
     }
     text = "---\n" + yaml.safe_dump(front, sort_keys=False) + "---\n" + body
@@ -333,7 +337,7 @@ approvals: []
 
 ## Context
 
-The brainstorm laid out three approaches for {project}.
+The brainstorming laid out three approaches for {project}.
 
 ## Criteria
 
@@ -419,31 +423,32 @@ QUESTIONS = [
     },
 ]
 QUESTIONS_HEADER = (
-    "# Clarity questions: raised by the clarity skills, answered with `compose clarity answer`.\n"
+    "# Fidelity Consolidation questions: raised by its skills, answered with"
+    " `compose consolidation answer`.\n"
 )
 
 
 class Foundation:
-    """The clarity worktree as the fake clarity skills see it."""
+    """The consolidation worktree as the fake consolidation skills see it."""
 
     def __init__(self, c: Ctx) -> None:
-        from compose.clarity import coverage, design
-        from compose.clarity import manifest as manifests
+        from compose.consolidation import coverage, design
+        from compose.consolidation import manifest as manifests
 
         self.c = c
-        self.clarity = c.cwd / ".clarity"
-        self.clarity.mkdir(exist_ok=True)
-        found = coverage.effective(self.clarity)
+        self.consolidation = c.cwd / ".consolidation"
+        self.consolidation.mkdir(exist_ok=True)
+        found = coverage.effective(self.consolidation)
         self.areas = found.areas
         self.documents = found.documents
-        shipped, _ = manifests.load(self.clarity, ValueError)
+        shipped, _ = manifests.load(self.consolidation, ValueError)
         self.specs: dict[str, Any] = shipped.get("documents") or {}
         self.summary = design.load(c.cwd / design.DESIGN_FILE)
         self.recorded = design.is_recorded(c.cwd / design.DESIGN_FILE)
         self.questions = self._load_questions()
 
     def _load_questions(self) -> list[dict[str, Any]]:
-        path = self.clarity / "questions.yml"
+        path = self.consolidation / "questions.yml"
         if not path.is_file():
             return []
         data = yaml.safe_load(path.read_text()) or {}
@@ -460,7 +465,7 @@ class Foundation:
         users = "the people who do the work today"
         decision = "A single web application: one deployable, server-rendered pages."
         if self.summary is not None:
-            text = (self.c.cwd / ".clarity/design-summary.md").read_text()
+            text = (self.c.cwd / ".consolidation/design-summary.md").read_text()
             found = re.search(r"## Intent\n(.+?)\n\n", text, re.S)
             intent = " ".join(found.group(1).split()) if found else intent
             who = re.search(r"in the person's words: (.+)", text)
@@ -489,20 +494,20 @@ class Foundation:
         return all(self.status(p) == "complete" for p in self.documents)
 
     def status(self, path: str) -> str | None:
-        from compose.clarity.summary import front_matter
+        from compose.consolidation.summary import front_matter
 
-        data = front_matter(self.clarity / path)
+        data = front_matter(self.consolidation / path)
         return str(data.get("status")) if data else None
 
     def write_documents(self, status: str) -> list[Act]:
         facts = self.facts()
         acts = []
         for path in self.documents:
-            text = clarity_document(path, self.specs.get(path) or {}, facts, status)
-            acts.append(self.c.write(f".clarity/{path}", text))
+            text = consolidation_document(path, self.specs.get(path) or {}, facts, status)
+            acts.append(self.c.write(f".consolidation/{path}", text))
         adr = ADR.format(project=facts["project"], decision=facts["decision"],
                          date=time.strftime("%Y-%m-%d"))  # fmt: skip
-        acts.append(self.c.write(".clarity/decisions/ADR-001-application-shape.md", adr))
+        acts.append(self.c.write(".consolidation/decisions/ADR-001-application-shape.md", adr))
         return acts
 
     def coverage(self, acts: list[Act], answered: bool) -> Act:
@@ -510,7 +515,7 @@ class Foundation:
         written = {rel: text for act in acts for rel, text in act.write.items()}
 
         def text_of(path: str) -> str:
-            rel = f".clarity/{path}"
+            rel = f".consolidation/{path}"
             return written.get(rel) or (self.c.cwd / rel).read_text()
 
         entries = []
@@ -523,7 +528,7 @@ class Foundation:
                 entry = {"area": area.id, "status": "settled", "basis": f"answer to {asked}",
                          "questions": [asked], "round": 2}  # fmt: skip
             elif area.ask == "person":
-                basis = ".clarity/design-summary.md" if self.summary else "README.md"
+                basis = ".consolidation/design-summary.md" if self.summary else "README.md"
                 entry = {"area": area.id, "status": "settled", "basis": basis,
                          "questions": [], "round": 1}  # fmt: skip
             else:
@@ -542,7 +547,7 @@ class Foundation:
                           if not i.withdrawn],
             }  # fmt: skip
         body = yaml.safe_dump(record, sort_keys=False, allow_unicode=True, width=100)
-        return self.c.write(".clarity/coverage.yml", body)
+        return self.c.write(".consolidation/coverage.yml", body)
 
     @staticmethod
     def _design_entry(item: str) -> dict[str, Any]:
@@ -571,10 +576,10 @@ class Foundation:
                     q["applied"] = True
         body = yaml.safe_dump({"questions": listed}, sort_keys=False, allow_unicode=True,
                               width=100)  # fmt: skip
-        return self.c.write(".clarity/questions.yml", QUESTIONS_HEADER + body)
+        return self.c.write(".consolidation/questions.yml", QUESTIONS_HEADER + body)
 
 
-def clarity_draft(c: Ctx) -> Script:
+def consolidation_draft(c: Ctx) -> Script:
     f = Foundation(c)
     sources = (c.task.args or "").replace("draft", "").split()
     acts = [*c.think("Reading every source and the code once, then drafting each document.")]
@@ -593,18 +598,18 @@ def clarity_draft(c: Ctx) -> Script:
     acts += [
         f.coverage(docs, answered=False),
         f.write_questions(applied=False),
-        c.bash("compose clarity check", "No problems found."),
+        c.bash("compose consolidation check", "No problems found."),
         c.say(f"Drafted {len(f.documents)} documents. 2 areas need a person (the deployment "
               "target and the success criteria) and the problem statement needs your "
-              "approval: 3 questions in `.clarity/questions.yml`."),
+              "approval: 3 questions in `.consolidation/questions.yml`."),
         c.cost(0.8, 2.4),
     ]  # fmt: skip
     return Script(acts, final_text="Drafted; 3 questions raised")
 
 
-def clarity_apply(c: Ctx) -> Script:
+def consolidation_apply(c: Ctx) -> Script:
     f = Foundation(c)
-    acts: list[Act] = [c.read_file(".clarity/questions.yml")]
+    acts: list[Act] = [c.read_file(".consolidation/questions.yml")]
     answered = [q for q in f.questions if q.get("answer") is not None and not q.get("applied")]
     for q in answered:
         acts.append(c.say(f"Applying {q['id']}: {_clip(str(q['answer']), 80)}"))
@@ -619,7 +624,7 @@ def clarity_apply(c: Ctx) -> Script:
     for act in docs:  # applying is quicker than drafting
         act.sleep = c.pause(0.15, 0.4)
     if f.answer("Q-003") == "approve":
-        path = ".clarity/goal/problem.md"
+        path = ".consolidation/goal/problem.md"
         text = docs[0].write.get(path, "")
         if text:
             stamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
@@ -629,31 +634,35 @@ def clarity_apply(c: Ctx) -> Script:
     acts += [
         f.coverage(docs, answered=True),
         f.write_questions(applied=True),
-        c.bash("compose clarity check", "No problems found."),
+        c.bash("compose consolidation check", "No problems found."),
         c.say(f"Applied {len(answered)} answer(s); every document is complete."),
         c.cost(0.3, 1.0),
     ]
     return Script(acts, final_text="Answers applied; every document is complete")
 
 
-def clarity(c: Ctx) -> Script:
+def consolidation(c: Ctx) -> Script:
     args = (c.task.args or "").split()
     if args and args[-1] == "apply":
-        return clarity_apply(c)
-    return clarity_draft(c)
+        return consolidation_apply(c)
+    return consolidation_draft(c)
 
 
-def clarity_validate(c: Ctx) -> Script:
+def consolidation_validate(c: Ctx) -> Script:
     """Reads only. PASS when every mandatory document is complete and the approval asked
     for (if any) was given; the last line is the verdict compose parses."""
-    clarity_dir = c.cwd / ".clarity"
-    if not clarity_dir.is_dir():
-        return Script([c.say("No .clarity/ folder.")], final_text="CLARITY: FAIL (1 incomplete)")
+    consolidation_dir = c.cwd / ".consolidation"
+    if not consolidation_dir.is_dir():
+        return Script(
+            [c.say("No .consolidation/ folder.")], final_text="CONSOLIDATION: FAIL (1 incomplete)"
+        )
     f = Foundation(c)
     rows, failing = [], 0
     for path in f.documents:
         state = f.status(path) or "missing"
-        text = (clarity_dir / path).read_text() if (clarity_dir / path).is_file() else ""
+        text = (
+            (consolidation_dir / path).read_text() if (consolidation_dir / path).is_file() else ""
+        )
         if state == "complete" and "[To be determined" in text:
             state = "draft"
         if state not in ("complete", "n/a"):
@@ -668,11 +677,13 @@ def clarity_validate(c: Ctx) -> Script:
         failing += 1
         rows.append(f"| goal/problem.md | unapproved ({approval.get('approver')}) |")
     table = "| Document | State |\n|---|---|\n" + "\n".join(rows)
-    verdict = "CLARITY: PASS" if failing == 0 else f"CLARITY: FAIL ({failing} incomplete)"
+    verdict = (
+        "CONSOLIDATION: PASS" if failing == 0 else f"CONSOLIDATION: FAIL ({failing} incomplete)"
+    )
     acts = [
         *c.think("Checking every mandatory document against the manifest."),
-        c.bash("awk 'n>=2; /^---$/ && n<2 {n++}' .clarity/goal/problem.md"
-               " | git hash-object --stdin", body_hash(c.read(".clarity/goal/problem.md"))),
+        c.bash("awk 'n>=2; /^---$/ && n<2 {n++}' .consolidation/goal/problem.md"
+               " | git hash-object --stdin", body_hash(c.read(".consolidation/goal/problem.md"))),
         c.say(table),
         c.cost(0.1, 0.4),
     ]  # fmt: skip

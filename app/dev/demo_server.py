@@ -22,8 +22,9 @@ in the home (say the demo kit's todo-lite) runs the real Claude / Copilot engine
 other repos are kept), leaves no run going and no ``auto`` item, sends no desktop
 notifications, and exits: serving that home later starts nothing on its own.
 
-The foundation phase is scripted too (brainstorm, clarity draft/apply, clarity-validate), so
-the New Project wizard runs end to end on a repo added with POST /repos; see the README.
+The foundation phase is scripted too (brainstorming, consolidation draft/apply,
+consolidation-validate), so the New Project wizard runs end to end on a repo added with POST /repos;
+see the README.
 """
 
 from __future__ import annotations

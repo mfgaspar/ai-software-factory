@@ -1,11 +1,11 @@
 import type { SessionPhase } from '@/api/types'
 
 export const PHASE_LABEL: Record<SessionPhase, string> = {
-  brainstorm: 'Brainstorm',
-  fidelity_review: 'Fidelity Review',
+  brainstorming: 'Brainstorming',
+  fidelity_consolidation: 'Fidelity Consolidation',
 }
 
-/** A rule with the chapter's name where Brainstorm or Fidelity Review begins. */
+/** A rule with the chapter's name where Brainstorming or Fidelity Consolidation begins. */
 export function ChapterDivider({ phase }: { phase: SessionPhase }) {
   return (
     <div role="separator" className="flex items-center gap-3 py-2 font-mono text-xs font-semibold text-muted">

@@ -334,7 +334,7 @@ describe('writes', () => {
 
 describe('useRefreshReportedDocuments', () => {
   type Props = { repo: string; documents: SessionDocument[]; generation: string }
-  const reported = (state: string): SessionDocument[] => [{ path: '.clarity/goal/problem.md', state }]
+  const reported = (state: string): SessionDocument[] => [{ path: '.consolidation/goal/problem.md', state }]
 
   function setupRefresh(initial: Props) {
     const { wrapper, queryClient } = setup()

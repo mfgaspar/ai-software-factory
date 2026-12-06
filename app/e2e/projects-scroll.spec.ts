@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
 
-/** The demo session fixture the unit tests use: a Brainstorm waiting on one question card. */
+/** The demo session fixture the unit tests use: a Brainstorming waiting on one question card. */
 const SESSION_FIXTURE = JSON.parse(readFileSync(new URL('../dev/fixtures/session.json', import.meta.url), 'utf8'))
 
 async function installFoundationLayoutTestServer(page: Page) {
@@ -152,7 +152,7 @@ test('server settings can scroll when the desktop window is short', async ({ pag
   expect((await roles.boundingBox())!.y + (await roles.boundingBox())!.height).toBeLessThanOrEqual(640)
 })
 
-test('Brainstorm stacked workspace keeps the composer reachable', async ({ page }) => {
+test('Brainstorming stacked workspace keeps the composer reachable', async ({ page }) => {
   for (const { width, height } of [{ width: 1270, height: 738 }, { width: 1280, height: 640 }]) {
     await page.setViewportSize({ width, height })
     await page.goto('/p/billing-engine-v2/foundation')
@@ -168,13 +168,13 @@ test('Foundation desktop workspace has no outer or nested scrollbars', async ({ 
   await installFoundationLayoutTestServer(page)
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/p/billing-engine-v2/foundation')
-  await expect(page.getByRole('heading', { level: 1, name: 'Brainstorm' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Brainstorming' })).toBeVisible()
 
   const layout = await page.evaluate(() => {
     const pageContent = document.querySelector('main > div')!
     const activeTab = pageContent.querySelector('[role="tabpanel"][data-state="active"]')!
     const workspace = activeTab.querySelector('.grid')!
-    const panes = ['Brainstorm', 'Fidelity documents'].map((name) =>
+    const panes = ['Brainstorming', 'Fidelity documents'].map((name) =>
       pageContent.querySelector(`[aria-label="${name}"]`)!,
     )
     const scrollers = (root: Element) =>
@@ -215,7 +215,7 @@ test('Foundation short desktop workspace allows page flow and keeps controls rea
   await installFoundationLayoutTestServer(page)
   await page.setViewportSize({ width: 1280, height: 640 })
   await page.goto('/p/billing-engine-v2/foundation')
-  await expect(page.getByRole('heading', { level: 1, name: 'Brainstorm' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Brainstorming' })).toBeVisible()
 
   const pageContent = page.locator('main > div').first()
   const thread = page.getByRole('log', { name: 'Session thread' })
@@ -228,7 +228,7 @@ test('Foundation short desktop workspace allows page flow and keeps controls rea
   await expect(page.getByRole('button', { name: 'Add files' })).toBeInViewport()
 })
 
-test('Brainstorm attachment controls align with the send action on desktop', async ({ page }) => {
+test('Brainstorming attachment controls align with the send action on desktop', async ({ page }) => {
   await installFoundationLayoutTestServer(page)
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/p/billing-engine-v2/foundation')
@@ -249,7 +249,7 @@ test('Brainstorm attachment controls align with the send action on desktop', asy
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
 })
 
-test('Brainstorm page: the session with an open composer, and a card answered in place', async ({ page }) => {
+test('Brainstorming page: the session with an open composer, and a card answered in place', async ({ page }) => {
   await installFoundationLayoutTestServer(page)
   // The demo session fixture stands in for the server's session; the answer round-trips through it.
   let session = structuredClone(SESSION_FIXTURE)
@@ -274,11 +274,11 @@ test('Brainstorm page: the session with an open composer, and a card answered in
 
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/p/billing-engine-v2/foundation')
-  await expect(page.getByRole('heading', { level: 1, name: 'Brainstorm' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Brainstorming' })).toBeVisible()
   const composer = page.getByRole('textbox', { name: 'Message Compose' })
   await expect(composer).toBeVisible()
   await expect(composer).toBeEnabled()
-  await expect(page.getByRole('main')).not.toContainText('Clarity')
+  await expect(page.getByRole('main')).not.toContainText('Fidelity Consolidation')
 
   const thread = page.getByRole('log', { name: 'Session thread' })
   await expect(thread.getByText('We want a billing engine for invoices.')).toBeVisible()

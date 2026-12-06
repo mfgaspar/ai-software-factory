@@ -20,22 +20,22 @@
     "work_item": false
   },
   {
-    "id": "brainstorm",
+    "id": "brainstorming",
     "source": "builtin",
     "shadowed": false,
-    "name": "Brainstorm the design",
+    "name": "Brainstorming the design",
     "version": "1.1.0",
-    "description": "A conversation with a person, one engine turn per message, that writes the design summary (.clarity/design-summary.md) and ends when the person approves it. compose checks the summary's format, records the approval and commits it on the clarity branch. With an approved summary, the conversation revises it in design-summary.next.md.\n",
+    "description": "A conversation with a person, one engine turn per message, that writes the design summary (.consolidation/design-summary.md) and ends when the person approves it. compose checks the summary's format, records the approval and commits it on the consolidation branch. With an approved summary, the conversation revises it in design-summary.next.md.\n",
     "error": null,
     "work_item": false
   },
   {
-    "id": "brainstorm-check",
+    "id": "brainstorming-check",
     "source": "builtin",
     "shadowed": false,
     "name": "Check the design summary",
     "version": "1.0.0",
-    "description": "After compose brainstorm --mode interactive: checks the design summary the session approved (.clarity/design-summary.md, or design-summary.next.md for a revision), records the approval when it is clean, and commits on the clarity branch. No model call.\n",
+    "description": "After compose brainstorming --mode interactive: checks the design summary the session approved (.consolidation/design-summary.md, or design-summary.next.md for a revision), records the approval when it is clean, and commits on the consolidation branch. No model call.\n",
     "error": null,
     "work_item": false
   },
@@ -60,22 +60,22 @@
     "work_item": false
   },
   {
-    "id": "clarity",
+    "id": "consolidation",
     "source": "builtin",
     "shadowed": false,
-    "name": "Clarity foundation",
+    "name": "Fidelity Consolidation foundation",
     "version": "1.2.0",
-    "description": "Drafts the clarity foundation from the sources, asks and applies the questions it raises (mixed mode, up to 4 rounds), publishes it to .compose/memory/, validates, commits on the clarity branch and, on PASS, fast-forwards the default branch.\n",
+    "description": "Drafts the consolidation foundation from the sources, asks and applies the questions it raises (mixed mode, up to 4 rounds), publishes it to .compose/memory/, validates, commits on the consolidation branch and, on PASS, fast-forwards the default branch.\n",
     "error": null,
     "work_item": false
   },
   {
-    "id": "clarity-validate",
+    "id": "consolidation-validate",
     "source": "builtin",
     "shadowed": false,
-    "name": "Validate the clarity foundation",
+    "name": "Validate the consolidation foundation",
     "version": "1.1.0",
-    "description": "Validates the clarity foundation and records the verdict; on PASS, publishes it to .compose/memory/, commits on the clarity branch and fast-forwards the default branch.\n",
+    "description": "Validates the consolidation foundation and records the verdict; on PASS, publishes it to .compose/memory/, commits on the consolidation branch and fast-forwards the default branch.\n",
     "error": null,
     "work_item": false
   },

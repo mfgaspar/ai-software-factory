@@ -2,11 +2,11 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { ClarityStatus, Repo, SessionItem, SessionView } from '@/api/types'
+import type { ConsolidationStatus, Repo, SessionItem, SessionView } from '@/api/types'
 import { DEMO_URL, fixtures } from '@/test/msw/handlers'
 import { server } from '@/test/msw/server'
 import { renderApp } from '@/test/render'
-import { clarityGate } from '../clarity'
+import { consolidationGate } from '../consolidation'
 import { loadMeta } from '../projectMeta'
 
 const REPO = 'billing-engine-v2'
@@ -77,10 +77,10 @@ function serveCreate() {
   return bodies
 }
 
-const clarity = (patch: Partial<ClarityStatus>): ClarityStatus => ({ ...structuredClone(fixtures.clarity), ...patch })
+const consolidation = (patch: Partial<ConsolidationStatus>): ConsolidationStatus => ({ ...structuredClone(fixtures.consolidation), ...patch })
 const PASS = { result: 'PASS', incomplete: 0, fingerprint: 'f', run_id: 'run_v', at: '2026-11-27T10:00:00Z', current: true }
 
-/** The session once Fidelity Review passed: its closing card says merge next. */
+/** The session once Fidelity Consolidation passed: its closing card says merge next. */
 function serveFinishedSession() {
   const base = fixtures.session as SessionView
   const closing: SessionItem = {
@@ -96,7 +96,7 @@ function serveFinishedSession() {
   server.use(http.get(u('/repos/:repo/session'), () => HttpResponse.json({
     ...base,
     items: [...base.items, closing],
-    state: { ...base.state, chapter: 'fidelity_review', state: 'done' },
+    state: { ...base.state, chapter: 'fidelity_consolidation', state: 'done' },
   })))
 }
 
@@ -155,7 +155,7 @@ describe('New project, step 1 metadata', () => {
     await waitFor(() => expect(bodies).toEqual([{ url: 'https://example.com/shop.git', name: 'shop' }]))
   })
 
-  it('new_projects_always_start_in_brainstorm', async () => {
+  it('new_projects_always_start_in_brainstorming', async () => {
     serveCreate()
     const user = userEvent.setup()
     renderApp(null, { route: '/new-project' })
@@ -163,30 +163,30 @@ describe('New project, step 1 metadata', () => {
     await user.type(screen.getByLabelText('Path on the server'), '/srv/shop')
     await user.click(screen.getByRole('button', { name: 'Create project' }))
 
-    const brainstorm = await screen.findByRole('region', { name: 'Brainstorm' })
-    expect(await within(brainstorm).findByRole('log', { name: 'Session thread' })).toBeVisible()
-    expect(within(brainstorm).getByRole('textbox', { name: 'Message Compose' })).toBeVisible()
-    expect(screen.queryByRole('switch', { name: 'Enable Clarity' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /Skip Clarity/ })).not.toBeInTheDocument()
+    const brainstorming = await screen.findByRole('region', { name: 'Brainstorming' })
+    expect(await within(brainstorming).findByRole('log', { name: 'Session thread' })).toBeVisible()
+    expect(within(brainstorming).getByRole('textbox', { name: 'Message Compose' })).toBeVisible()
+    expect(screen.queryByRole('switch', { name: 'Enable Fidelity Consolidation' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Skip Fidelity Consolidation/ })).not.toBeInTheDocument()
   })
 
   it('both entry points open the same session', async () => {
     for (const route of [`/new-project?repo=${REPO}`, `/p/${REPO}/foundation`]) {
       const { unmount } = renderApp(null, { route })
-      const brainstorm = await screen.findByRole('region', { name: 'Brainstorm' })
-      expect(await within(brainstorm).findByText('We want a billing engine for invoices.')).toBeVisible()
-      const composer = within(brainstorm).getByRole('textbox', { name: 'Message Compose' })
+      const brainstorming = await screen.findByRole('region', { name: 'Brainstorming' })
+      expect(await within(brainstorming).findByText('We want a billing engine for invoices.')).toBeVisible()
+      const composer = within(brainstorming).getByRole('textbox', { name: 'Message Compose' })
       await waitFor(() => expect(composer).toBeEnabled())
       unmount()
     }
   })
 
-  it('removes_manual_clarity_switches', async () => {
+  it('removes_manual_consolidation_switches', async () => {
     renderApp(null, { route: `/new-project?repo=${REPO}` })
     await screen.findByRole('log', { name: 'Session thread' })
-    expect(screen.queryByRole('switch', { name: /Clarity/ })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /^Start Clarity$/ })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /Skip Clarity/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('switch', { name: /Consolidation/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Start Fidelity Consolidation$/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Skip Fidelity Consolidation/ })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Continue to Backlog Sync/ })).toBeDisabled()
   })
 
@@ -221,30 +221,30 @@ describe('New project, step 1 metadata', () => {
   })
 })
 
-describe('Fidelity Review gate', () => {
+describe('Fidelity Consolidation gate', () => {
   it('reads merged from a current PASS plus build.ok', () => {
-    expect(clarityGate(clarity({ started: false })).open).toBe(false)
-    expect(clarityGate(clarity({ started: true, verdict: { ...PASS, result: 'FAIL', incomplete: 2 } })).missing).toMatch(/2 documents incomplete/)
-    expect(clarityGate(clarity({ started: true, verdict: { ...PASS, current: false } })).open).toBe(false)
-    const unmerged = clarity({
+    expect(consolidationGate(consolidation({ started: false })).open).toBe(false)
+    expect(consolidationGate(consolidation({ started: true, verdict: { ...PASS, result: 'FAIL', incomplete: 2 } })).missing).toMatch(/2 documents incomplete/)
+    expect(consolidationGate(consolidation({ started: true, verdict: { ...PASS, current: false } })).open).toBe(false)
+    const unmerged = consolidation({
       started: true,
       verdict: PASS,
-      build: { ok: false, warnings: [], problems: [{ message: 'Clarity is in progress on branch `clarity`.', fix: 'compose clarity merge' }] },
+      build: { ok: false, warnings: [], problems: [{ message: 'Fidelity Consolidation is in progress on branch `consolidation`.', fix: 'compose consolidation merge' }] },
     })
-    expect(clarityGate(unmerged)).toMatchObject({ open: false, passed: true, merged: false })
-    expect(clarityGate(clarity({ started: true, verdict: PASS, build: { ok: true, warnings: [], problems: [] } }))).toMatchObject({ open: true, merged: true })
+    expect(consolidationGate(unmerged)).toMatchObject({ open: false, passed: true, merged: false })
+    expect(consolidationGate(consolidation({ started: true, verdict: PASS, build: { ok: true, warnings: [], problems: [] } }))).toMatchObject({ open: true, merged: true })
   })
 
   it('keeps Continue to Backlog Sync disabled until the verdict is PASS and merged', async () => {
-    let status = clarity({
+    let status = consolidation({
       started: true,
       documents: { 'goal/problem.md': 'complete', 'product/prd.md': 'complete' },
       verdict: PASS,
-      build: { ok: false, warnings: [], problems: [{ message: 'Clarity is in progress on branch `clarity`.', fix: 'compose clarity merge' }] },
+      build: { ok: false, warnings: [], problems: [{ message: 'Fidelity Consolidation is in progress on branch `consolidation`.', fix: 'compose consolidation merge' }] },
     })
     server.use(
-      http.get(u('/repos/:repo/clarity'), () => HttpResponse.json(status)),
-      http.post(u('/repos/:repo/clarity/merge'), () => {
+      http.get(u('/repos/:repo/consolidation'), () => HttpResponse.json(status)),
+      http.post(u('/repos/:repo/consolidation/merge'), () => {
         status = { ...status, build: { ok: true, warnings: [], problems: [] } }
         return HttpResponse.json({ merged: true })
       }),
@@ -255,7 +255,7 @@ describe('Fidelity Review gate', () => {
     const cont = await screen.findByRole('button', { name: /Continue to Backlog Sync/ })
     expect(cont).toBeDisabled()
     // Merge is the closing card's next step
-    const card = await screen.findByRole('region', { name: 'Fidelity Review finished' })
+    const card = await screen.findByRole('region', { name: 'Fidelity Consolidation finished' })
     const merge = within(card).getByRole('button', { name: 'Merge' })
     await waitFor(() => expect(merge).toBeEnabled())
     await user.click(merge)
@@ -264,12 +264,12 @@ describe('Fidelity Review gate', () => {
 
   it('shows the pending reason when the merge is still pending', async () => {
     server.use(
-      http.get(u('/repos/:repo/clarity'), () =>
-        HttpResponse.json(clarity({ started: true, verdict: PASS, build: { ok: false, warnings: [], problems: [] } })),
+      http.get(u('/repos/:repo/consolidation'), () =>
+        HttpResponse.json(consolidation({ started: true, verdict: PASS, build: { ok: false, warnings: [], problems: [] } })),
       ),
-      http.post(u('/repos/:repo/clarity/merge'), () =>
+      http.post(u('/repos/:repo/consolidation/merge'), () =>
         HttpResponse.json(
-          { detail: 'The clarity merge is still pending', merged: false, pending_reason: 'uncommitted changes under .clarity/' },
+          { detail: 'The consolidation merge is still pending', merged: false, pending_reason: 'uncommitted changes under .consolidation/' },
           { status: 409 },
         ),
       ),
@@ -277,10 +277,10 @@ describe('Fidelity Review gate', () => {
     serveFinishedSession()
     const user = userEvent.setup()
     renderApp(null, { route: `/new-project?repo=${REPO}` })
-    const card = await screen.findByRole('region', { name: 'Fidelity Review finished' })
+    const card = await screen.findByRole('region', { name: 'Fidelity Consolidation finished' })
     const merge = within(card).getByRole('button', { name: 'Merge' })
     await waitFor(() => expect(merge).toBeEnabled())
     await user.click(merge)
-    expect(await screen.findByText(/Merge pending: uncommitted changes under \.clarity\//)).toBeInTheDocument()
+    expect(await screen.findByText(/Merge pending: uncommitted changes under \.consolidation\//)).toBeInTheDocument()
   })
 })

@@ -4,7 +4,7 @@ import { http, HttpResponse } from 'msw'
 import { useState } from 'react'
 import { expect, it } from 'vitest'
 import type { FoundationDocumentIndex } from '@/api/types'
-import { ClarityDocuments, documentChanges } from '@/features/foundation/ClarityDocuments'
+import { ConsolidationDocuments, documentChanges } from '@/features/foundation/ConsolidationDocuments'
 import { DEMO_URL } from '@/test/msw/handlers'
 import { server } from '@/test/msw/server'
 import { renderApp } from '@/test/render'
@@ -19,9 +19,9 @@ const index: FoundationDocumentIndex = {
 }
 
 function renderRail() {
-  return renderApp(<ClarityDocuments repo={REPO} />, {
+  return renderApp(<ConsolidationDocuments repo={REPO} />, {
     route: '/documents',
-    routes: [{ path: '*', element: <ClarityDocuments repo={REPO} /> }],
+    routes: [{ path: '*', element: <ConsolidationDocuments repo={REPO} /> }],
   })
 }
 
@@ -56,7 +56,7 @@ it('shows_fidelity_names_in_document_rail', async () => {
   expect(within(rail).queryByRole('region', { name: 'Working Fidelity documents' })).not.toBeInTheDocument()
 })
 
-it('shows_published_and_working_clarity_docs_together_without_tabs', async () => {
+it('shows_published_and_working_consolidation_docs_together_without_tabs', async () => {
   serveDocuments()
   const user = userEvent.setup()
   renderRail()
@@ -162,7 +162,7 @@ function renderRailWith(initial: Changes) {
   function Harness() {
     const [changes, setChanges] = useState(initial)
     set = setChanges
-    return <ClarityDocuments repo={REPO} changes={changes} />
+    return <ConsolidationDocuments repo={REPO} changes={changes} />
   }
   renderApp(<Harness />, { route: '/documents', routes: [{ path: '*', element: <Harness /> }] })
   return (next: Changes) => act(() => set(next))
@@ -260,9 +260,9 @@ it('an unchanged document opens without a diff toggle', async () => {
 it('maps the session header documents onto the rail paths', () => {
   expect(
     documentChanges([
-      { path: '.clarity/goal/rules.md', state: 'changed' },
-      { path: '.clarity/new.md', state: 'added' },
-      { path: '.clarity/odd.md', state: 'unknown' },
+      { path: '.consolidation/goal/rules.md', state: 'changed' },
+      { path: '.consolidation/new.md', state: 'added' },
+      { path: '.consolidation/odd.md', state: 'unknown' },
     ]),
   ).toEqual({ 'goal/rules.md': 'changed', 'new.md': 'added' })
 })

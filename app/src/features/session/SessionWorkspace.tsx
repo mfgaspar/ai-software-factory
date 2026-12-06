@@ -1,11 +1,11 @@
 import { useState } from 'react'
 import { useCan, type Access } from '@/api/access'
 import { errorMessage } from '@/api/client'
-import { useClarity } from '@/api/queries'
+import { useConsolidation } from '@/api/queries'
 import type { SessionItem } from '@/api/types'
-import { ClarityDocuments, documentChanges, railPath, type SelectedDocument } from '@/features/foundation/ClarityDocuments'
+import { ConsolidationDocuments, documentChanges, railPath, type SelectedDocument } from '@/features/foundation/ConsolidationDocuments'
 import { FoundationSplitPane } from '@/features/foundation/FoundationSplitPane'
-import { clarityGate } from '@/features/project-new/clarity'
+import { consolidationGate } from '@/features/project-new/consolidation'
 import { Skeleton } from '@/ui'
 import {
   useAnswerCard,
@@ -37,7 +37,7 @@ function answerAccess(item: Question, can: (action: 'work' | 'approve', repo: st
 }
 
 /**
- * The foundation session (the Brainstorm page): the header, the live thread (question and
+ * The foundation session (the Brainstorming page): the header, the live thread (question and
  * handoff cards answered in place, the latest closing card's next step) and the composer,
  * with the documents rail beside it. History opens a past session read-only in place of the
  * thread.
@@ -48,7 +48,7 @@ export function SessionWorkspace({ repo }: { repo: string }) {
   const session = useSession(repo)
   const stream = useSessionStream(repo)
   // Once merged, a closing card's documents are the published ones (the working copy may be gone).
-  const merged = clarityGate(useClarity(repo).data).merged
+  const merged = consolidationGate(useConsolidation(repo).data).merged
   const older = useOlderItems(repo)
   const answer = useAnswerCard(repo)
   const decide = useDecideHandoff(repo)
@@ -149,14 +149,14 @@ export function SessionWorkspace({ repo }: { repo: string }) {
         repo={repo}
         conversation={
           <section
-            aria-label="Brainstorm"
+            aria-label="Brainstorming"
             className="flex min-h-[480px] min-w-0 flex-col rounded-sm border border-line bg-paper xl:min-h-0 xl:flex-1"
           >
             {conversation}
           </section>
         }
         documents={
-          <ClarityDocuments
+          <ConsolidationDocuments
             repo={repo}
             changes={documentChanges(view?.state.documents ?? [])}
             selected={openDocument}

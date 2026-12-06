@@ -32,7 +32,7 @@ export interface Diff {
   removed: number
 }
 
-/** A pre-run check problem (409 body of runs/builds, clarity `build.problems`). */
+/** A pre-run check problem (409 body of runs/builds, consolidation `build.problems`). */
 export interface Problem {
   message: string
   fix: string
@@ -336,7 +336,7 @@ export interface StartedRun extends RunBrief {
   warnings: string[]
 }
 
-export interface ClarityQuestion {
+export interface ConsolidationQuestion {
   id: string
   round?: number
   kind: 'setup' | 'gap' | 'conflict' | 'review' | 'approval' | string
@@ -354,7 +354,7 @@ export interface ClarityQuestion {
   obsolete?: boolean
 }
 
-/** Where a paused run waits: a gate (message/options), questions, or a brainstorm message. */
+/** Where a paused run waits: a gate (message/options), questions, or a brainstorming message. */
 export interface RunWaiting {
   run_id: string
   key: string
@@ -362,8 +362,8 @@ export interface RunWaiting {
   message?: string | null
   options?: string[] | null
   reason?: string | null
-  questions: ClarityQuestion[] | null
-  /** `message` for a brainstorm waiting for the next message. */
+  questions: ConsolidationQuestion[] | null
+  /** `message` for a brainstorming session waiting for the next message. */
   kind?: 'message' | string
   turn?: number
   reply?: string
@@ -454,7 +454,7 @@ export interface FoundationRunBrief extends RunBrief {
 }
 
 export interface FoundationRun extends FoundationRunBrief {
-  messages: BrainstormMessage[]
+  messages: BrainstormingMessage[]
   steps: RunStep[]
 }
 
@@ -796,7 +796,7 @@ export interface AuditFilters {
   limit?: number
 }
 
-// ------------------------------------------------------------------ brainstorm, clarity
+// ------------------------------------------------------------------ brainstorming, consolidation
 
 export interface DesignSummary {
   exists: boolean
@@ -809,16 +809,16 @@ export interface DesignSummary {
   items: Record<string, number>
 }
 
-export interface BrainstormStatus {
+export interface BrainstormingStatus {
   summary: DesignSummary
   active_run: (RunBrief & Record<string, unknown>) | null
   turn: number | null
   accounted: boolean
-  /** Reset since the latest brainstorm and none started since: show an empty slate (older servers omit it). */
+  /** Reset since the latest brainstorming and none started since: show an empty slate (older servers omit it). */
   cleared?: boolean
 }
 
-export interface BrainstormMessage {
+export interface BrainstormingMessage {
   turn: number
   from: 'person' | 'agent' | 'compose'
   by?: string | null
@@ -826,29 +826,29 @@ export interface BrainstormMessage {
   at: IsoDate
 }
 
-export interface StartBrainstormBody {
+export interface StartBrainstormingBody {
   sources?: string[]
   message?: string
   by?: string
-  /** Start Clarity on its own once the design summary is approved. */
-  then_clarity?: boolean
+  /** Start Fidelity Consolidation on its own once the design summary is approved. */
+  then_consolidation?: boolean
 }
 
-export interface ResetBrainstormBody {
-  then_clarity: boolean
+export interface ResetBrainstormingBody {
+  then_consolidation: boolean
 }
 
-export interface SendBrainstormBody {
+export interface SendBrainstormingBody {
   message: string
   by: string
 }
 
-export interface SentBrainstormMessage {
+export interface SentBrainstormingMessage {
   run_id: string
   turn: number
 }
 
-export interface ClarityVerdict {
+export interface ConsolidationVerdict {
   result: 'PASS' | 'FAIL' | string
   incomplete: number
   fingerprint: string
@@ -857,7 +857,7 @@ export interface ClarityVerdict {
   current: boolean
 }
 
-export interface ClarityStatus {
+export interface ConsolidationStatus {
   repo: string
   started: boolean
   branch: string
@@ -865,32 +865,32 @@ export interface ClarityStatus {
   /** document path → status (complete, draft…). */
   documents: Record<string, string>
   fingerprint: string | null
-  verdict: ClarityVerdict | null
+  verdict: ConsolidationVerdict | null
   questions: { pending: number; holding: number; ids: string[] }
   constitution: { fingerprint: string | null; current: boolean }
   coverage: Record<string, number> | null
   active_run: (RunBrief & Record<string, unknown>) | null
-  brainstorm: BrainstormStatus
+  brainstorming: BrainstormingStatus
   build: { ok: boolean; problems: Problem[]; warnings: string[] }
 }
 
-export interface StartClarityBody {
+export interface StartConsolidationBody {
   sources?: string[]
   mode?: 'mixed' | 'auto'
 }
 
-export interface ClarityAnswersBody {
+export interface ConsolidationAnswersBody {
   answers: Record<string, string>
   by: string
   resume?: boolean
 }
 
-export interface ClarityAnswersResult {
+export interface ConsolidationAnswersResult {
   recorded: string[]
   resumed_run: string | null
 }
 
-export interface ClarityMergeResult {
+export interface ConsolidationMergeResult {
   merged: boolean
   pending_reason?: string
 }
@@ -975,11 +975,11 @@ export interface UploadedDocuments {
 
 // ------------------------------------------------------------------ foundation session
 
-export type SessionPhase = 'brainstorm' | 'fidelity_review'
+export type SessionPhase = 'brainstorming' | 'fidelity_consolidation'
 export type SessionHeaderStatus = 'idle' | 'working' | 'waiting_for_you' | 'done' | 'failed'
 export type SessionStatusValue = 'active' | 'archived'
 
-/** A document a Fidelity Review chapter is tracking (`state`: updating, changed or added). */
+/** A document a Fidelity Consolidation chapter is tracking (`state`: updating, changed or added). */
 export interface SessionDocument {
   path: string
   state: string
@@ -1041,7 +1041,7 @@ export type SessionItem =
       kind: 'question'
       payload: {
         question_id: string
-        source: 'brainstorm' | 'fidelity'
+        source: 'brainstorming' | 'fidelity'
         select: 'single' | 'multiple' | 'text'
         prompt: string
         details: string[]
@@ -1073,7 +1073,7 @@ export type SessionItem =
         reason?: string | null
         step_id?: string | null
         error?: string | null
-        /** A failed run (or a Fidelity Review that did not start): the card shows Retry. */
+        /** A failed run (or a Fidelity Consolidation that did not start): the card shows Retry. */
         retry?: boolean
         fidelity_start?: boolean
       }

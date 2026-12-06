@@ -26,8 +26,8 @@ describe('summary', () => {
     ['work_item_start', { auto: true }, 'Started automatically by the scheduler'],
     ['member_set', { user_id: 'u1', email: 'rui@example.com', role: 'tech_lead' }, 'rui@example.com · as Tech lead'],
     ['server_settings', { capacity: 2 }, 'Up to 2 items running at once'],
-    ['clarity_answers', { questions: ['q1', 'q2', 'q3'], by: 'Rui' }, '3 questions · on behalf of Rui'],
-    ['start_brainstorm', { message: 'Add CSV', then_clarity: true, clarity_mode: 'quick' }, '“Add CSV” · then clarity (quick)'],
+    ['consolidation_answers', { questions: ['q1', 'q2', 'q3'], by: 'Rui' }, '3 questions · on behalf of Rui'],
+    ['start_brainstorming', { message: 'Add CSV', then_consolidation: true, consolidation_mode: 'quick' }, '“Add CSV” · then consolidation (quick)'],
   ])('%s %j', (action, detail, expected) => {
     expect(summary(entry(action, detail))).toBe(expected)
   })

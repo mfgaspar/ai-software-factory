@@ -3,7 +3,7 @@ import { useState, type FormEvent } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useCan } from '@/api/access'
 import { errorMessage } from '@/api/client'
-import { useAddRepo, useClarity, useRepo } from '@/api/queries'
+import { useAddRepo, useConsolidation, useRepo } from '@/api/queries'
 import type { AddRepoBody } from '@/api/types'
 import { SessionWorkspace } from '@/features/session/SessionWorkspace'
 import { projectPath } from '@/shell/format'
@@ -21,7 +21,7 @@ import {
   toast,
 } from '@/ui'
 import { ChipInput } from './ChipInput'
-import { clarityGate } from './clarity'
+import { consolidationGate } from './consolidation'
 import { useProjectMeta } from './projectMeta'
 import { StepTransition, WizardOnMobile, WizardSteps } from './WizardSteps'
 
@@ -43,7 +43,7 @@ function ProjectNew() {
   const exists = !!repoName && !!repo.data
   const { meta, update, adopt } = useProjectMeta(repoName)
   const addRepo = useAddRepo()
-  const clarity = useClarity(exists ? repoName : undefined)
+  const consolidation = useConsolidation(exists ? repoName : undefined)
 
   const [name, setName] = useState('')
   const [target, setTarget] = useState<Target>('path')
@@ -53,7 +53,7 @@ function ProjectNew() {
   const [targetError, setTargetError] = useState<string | null>(null)
 
   const admin = can('admin')
-  const gate = clarityGate(clarity.data)
+  const gate = consolidationGate(consolidation.data)
 
   const create = (e: FormEvent) => {
     e.preventDefault()
@@ -96,8 +96,8 @@ function ProjectNew() {
                 {exists ? repo.data?.name : 'Set up a project.'}
               </h1>
               <p className="max-w-2xl text-muted">
-                A project is a repo on the compose server. Register it, then talk its design through in Brainstorm;
-                Fidelity Review turns what you agree into the project documents before you sync the backlog.
+                A project is a repo on the compose server. Register it, then talk its design through in Brainstorming;
+                Fidelity Consolidation turns what you agree into the project documents before you sync the backlog.
               </p>
             </div>
           </header>
@@ -185,7 +185,7 @@ function ProjectNew() {
             {exists && repoName ? (
               <SessionWorkspace repo={repoName} />
             ) : (
-              <Placeholder title="Brainstorm" text="Create the project to start its Brainstorm." />
+              <Placeholder title="Brainstorming" text="Create the project to start its Brainstorming." />
             )}
           </div>
 

@@ -23,7 +23,7 @@ const item = (over: Partial<ActionItem>): ActionItem => ({
 const run = (status: ActionRun['status'], paused_by: string | null = null): ActionRun => ({ id: RUN, status, paused_by })
 const gate = { kind: 'gate', step_id: 'clarify-gate', role: 'tech_lead' as const }
 const question = { kind: 'question', step_id: 'clarify', role: 'member' as const }
-const message = { kind: 'message', step_id: 'brainstorm', role: 'member' as const }
+const message = { kind: 'message', step_id: 'brainstorming', role: 'member' as const }
 
 type Verbs = 'start' | 'pause' | 'resume' | 'retry' | 'abort' | 'edit' | 'delete'
 type Row = [name: string, item: Partial<ActionItem>, run: ActionRun | null, primary: [string, string], verbs: Verbs[]]

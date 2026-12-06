@@ -26,7 +26,7 @@ from demo.features import (
     specify,
     tasks,
 )
-from demo.foundation import brainstorm, clarity, clarity_validate
+from demo.foundation import brainstorming, consolidation, consolidation_validate
 
 
 class Steps:
@@ -49,10 +49,10 @@ class Steps:
         ctx = Ctx(task, cwd, feature, run_id, retry=first != run_id, steps=self)
         ctx.env = options.env
         workflow = Path(options.env.get("COMPOSE_WORKFLOW_DIR", "")).name
-        if task.text == "clarity-brainstorm" or (
-            task.kind == "prompt" and workflow == "brainstorm"
+        if task.text == "consolidation-brainstorming" or (
+            task.kind == "prompt" and workflow == "brainstorming"
         ):
-            return brainstorm(ctx, first=task.kind == "skill")
+            return brainstorming(ctx, first=task.kind == "skill")
         handler = HANDLERS.get(task.text)
         if handler is None:
             return Script([*ctx.think(f"Running {task.text}."), ctx.say("Done."), ctx.cost(0.03)])
@@ -78,8 +78,8 @@ HANDLERS = {
     "compose-bug-assess": assess,
     "compose-bug-fix": bug_fix,
     "compose-bug-test": bug_test,
-    "clarity": clarity,
-    "clarity-validate": clarity_validate,
+    "consolidation": consolidation,
+    "consolidation-validate": consolidation_validate,
 }
 
 

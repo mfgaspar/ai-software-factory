@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ApiError, NETWORK_ERROR } from '@/api/client'
 import { qk, useApiMutation, useApiQuery, useConn, useMe, noConn } from '@/api/queries'
 import { abortableSleep, SseParser } from '@/api/sse'
-import { railPath } from '@/features/foundation/ClarityDocuments'
+import { railPath } from '@/features/foundation/ConsolidationDocuments'
 import type {
   AnswerCardBody,
   HandoffChoice,
@@ -229,7 +229,7 @@ export function useSessionStream(repo: string): { live: boolean; stopped: string
 }
 
 /**
- * Keep the documents rail current with what Fidelity Review reports in the header's
+ * Keep the documents rail current with what Fidelity Consolidation reports in the header's
  * `documents`: when a path appears or its state changes (updating → changed / added), reload
  * the document index (so an added document gets its row) and that document's working copy
  * (so its content and diff are not stale). `generation` names what the report belongs to (the
@@ -350,7 +350,7 @@ export const useAnswerCard = (repo: string) =>
     { errorTitle: "Couldn't send the answer", invalidate: (s) => refresh(s, repo) },
   )
 
-/** Decide the handoff card: start Fidelity Review, or keep talking. */
+/** Decide the handoff card: start Fidelity Consolidation, or keep talking. */
 export const useDecideHandoff = (repo: string) =>
   useApiMutation(
     (api, v: { itemId: string; choice: HandoffChoice }) =>

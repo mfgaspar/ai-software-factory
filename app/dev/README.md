@@ -5,7 +5,7 @@ seeded data, so the app can be developed without Dex, Claude or Copilot.
 
 It is the command line only; the parts are in `demo/`: `base.py` (repo names, spec markers, the
 step context), `engine.py` (the fake engine and which script each skill gets), `features.py`
-(feature and bug skills), `foundation.py` (brainstorm, clarity, clarity-validate), `repos.py` (the
+(feature and bug skills), `foundation.py` (brainstorming, consolidation, consolidation-validate), `repos.py` (the
 two demo git repos and the server config) and `seed.py` (the work items it seeds).
 
 ```sh
@@ -39,7 +39,7 @@ it prints a table of keys and states, then `Ready`.
 - Two git repos in `<home>/demo-repos/`, registered as projects:
   - `billing-engine-v2`: a small Python billing service (money, invoices, proration, tax,
     webhooks, unittest tests) in four commits, with a constitution, so the constitution step is
-    skipped. No clarity foundation, so feature runs start with the "No clarity foundation"
+    skipped. No consolidation foundation, so feature runs start with the "No consolidation foundation"
     warning.
   - `payments-api`: a smaller one.
 - Repo settings on both: `test_command: python3 -m unittest discover -q`,
@@ -96,31 +96,31 @@ calls (`Read`, `Grep`, `Bash`, `Write`, `Edit`) with outputs, writes files
 
 The fake engine also scripts the foundation phase, so the New Project wizard runs end to end:
 
-- **brainstorm** (`talk`): turn 1 (`/clarity-brainstorm`) reads the repo and asks a question;
+- **brainstorming** (`talk`): turn 1 (`/consolidation-brainstorming`) reads the repo and asks a question;
   person turns play the answer back, ask who uses it, then offer three approaches. After the
   person has answered those (three messages counting the opening), it writes a valid
-  `.clarity/design-summary.md` (`G-1..3`, `N-1..2`, `A-1`, `C-1..2`, `D-1` from the approach
+  `.consolidation/design-summary.md` (`G-1..3`, `N-1..2`, `A-1`, `C-1..2`, `D-1` from the approach
   picked, `O-1..2`) and asks for approval. A message with "approve" in it (the app sends
   `I approve the design summary.`) sets `status: approved`; compose's `check` records it
-  (`approved_by`, `approved_at`, `recorded: true`) and commits on the `clarity` branch. Any
-  other message after that adds a `C-n` item. A second brainstorm on an approved summary
+  (`approved_by`, `approved_at`, `recorded: true`) and commits on the `consolidation` branch. Any
+  other message after that adds a `C-n` item. A second brainstorming session on an approved summary
   revises it in `design-summary.next.md` (the opening message becomes a new item) and the
   approval makes it revision 2.
-- **clarity** (`/clarity <sources> draft`): writes every mandatory document from the shipped
+- **consolidation** (`/consolidation <sources> draft`): writes every mandatory document from the shipped
   manifest (with its required sections) as `draft`, `decisions/ADR-001-application-shape.md`,
   a clean `coverage.yml` (every area rated, body hashes, a `design:` section for every item
   of the recorded summary) and three questions: `Q-001` a gap with options and a
   recommendation (the deployment target), `Q-002` free text (the success criteria) and
   `Q-003` an approval of `goal/problem.md` by `local`. The run pauses at `questions`;
-  answering `Q-001` and `Q-002` resumes it (approvals never hold a run). `/clarity apply`
+  answering `Q-001` and `Q-002` resumes it (approvals never hold a run). `/consolidation apply`
   fills the two sections from the answers and marks every document `complete`. A later
-  clarity run with complete documents asks nothing and only refreshes the coverage record.
-- **clarity-validate**: reads only. `CLARITY: PASS` when every mandatory document is complete
-  and `Q-003` was answered `approve`; otherwise `CLARITY: FAIL (<n> incomplete)`, listing
-  each document's state. On PASS the clarity workflow publishes `.compose/memory/`, commits and
+  consolidation run with complete documents asks nothing and only refreshes the coverage record.
+- **consolidation-validate**: reads only. `CONSOLIDATION: PASS` when every mandatory document is complete
+  and `Q-003` was answered `approve`; otherwise `CONSOLIDATION: FAIL (<n> incomplete)`, listing
+  each document's state. On PASS the consolidation workflow publishes `.compose/memory/`, commits and
   fast-forwards `main`, so `build.ok` is true straight away.
 
-Each brainstorm turn takes 2 to 4 s, the draft about 15 s, apply about 8 s and validate 3 s.
+Each brainstorming turn takes 2 to 4 s, the draft about 15 s, apply about 8 s and validate 3 s.
 With curl, on a fresh git repo (every request acts as `local`, so `by` is `local`):
 
 ```sh
@@ -131,38 +131,38 @@ mkdir -p /tmp/portal && git -C /tmp/portal init -q -b main \
 curl -s -XPOST $B/repos -H 'content-type: application/json' \
   -d '{"path": "/tmp/portal", "name": "customer-portal"}'
 R=$B/repos/customer-portal
-say() { curl -s -XPOST $R/brainstorm/messages -H 'content-type: application/json' \
+say() { curl -s -XPOST $R/brainstorming/messages -H 'content-type: application/json' \
   -d "{\"message\": \"$1\", \"by\": \"local\"}"; }
 
-# 1. brainstorm: an opening message, two answers, the approval (wait for each reply:
-#    GET $R/brainstorm shows active_run.status paused)
-curl -s -XPOST $R/brainstorm -H 'content-type: application/json' \
+# 1. brainstorming: an opening message, two answers, the approval (wait for each reply:
+#    GET $R/brainstorming shows active_run.status paused)
+curl -s -XPOST $R/brainstorming -H 'content-type: application/json' \
   -d '{"message": "A self-service portal where customers download their invoices."}'
 say "Finance teams at our customers; today they email support for copies."
 say "Option 1, hosted on what we already run."
 say "I approve the design summary."
-curl -s $R/brainstorm/messages     # the conversation
-curl -s $R/brainstorm              # summary: status approved, recorded true
+curl -s $R/brainstorming/messages     # the conversation
+curl -s $R/brainstorming              # summary: status approved, recorded true
 
-# 2. clarity: drafts, then pauses on 3 questions
-curl -s -XPOST $R/clarity -H 'content-type: application/json' -d '{"mode": "mixed"}'
-curl -s $R/clarity/questions       # Q-001 gap (options), Q-002 free text, Q-003 approval
-curl -s -XPOST $R/clarity/answers -H 'content-type: application/json' -d '{"by": "local",
+# 2. consolidation: drafts, then pauses on 3 questions
+curl -s -XPOST $R/consolidation -H 'content-type: application/json' -d '{"mode": "mixed"}'
+curl -s $R/consolidation/questions       # Q-001 gap (options), Q-002 free text, Q-003 approval
+curl -s -XPOST $R/consolidation/answers -H 'content-type: application/json' -d '{"by": "local",
   "answers": {"Q-001": "AWS (ECS Fargate), run by the platform team",
               "Q-002": "80% of invoice copies served without a support ticket in 3 months",
-              "Q-003": "approve"}}'    # resumed_run: the clarity run applies and validates
+              "Q-003": "approve"}}'    # resumed_run: the consolidation run applies and validates
 
-# 3. validate and merge (already done by the clarity run on PASS; both are idempotent)
-curl -s -XPOST $R/clarity/validate
-curl -s $R/clarity                 # verdict PASS, current true; build.ok true
-curl -s -XPOST $R/clarity/merge    # {"merged": true}
+# 3. validate and merge (already done by the consolidation run on PASS; both are idempotent)
+curl -s -XPOST $R/consolidation/validate
+curl -s $R/consolidation                 # verdict PASS, current true; build.ok true
+curl -s -XPOST $R/consolidation/merge    # {"merged": true}
 ```
 
 Leave `Q-003` out of the answers to see the other path: the run completes with
-`FAIL (1 incomplete)` (unapproved); answer `Q-003` later, then `POST $R/clarity/validate`
+`FAIL (1 incomplete)` (unapproved); answer `Q-003` later, then `POST $R/consolidation/validate`
 passes and merges. In the app: **New project**, give a name and the repo path, **Create
-project**; in the Brainstorm panel type the opening message, **Start Brainstorming**, **Send**
-the two answers, then **Approve design summary**; in the Clarity panel **Start Clarity**,
+project**; in the Brainstorming panel type the opening message, **Start Brainstorming**, **Send**
+the two answers, then **Approve design summary**; in the Fidelity Consolidation panel **Start Fidelity Consolidation**,
 answer the three questions, **Submit answers**, and once the run ends the verdict is PASS and
 **Merged** shows (**Validate** and **Merge** run the same steps again).
 

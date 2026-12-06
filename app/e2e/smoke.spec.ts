@@ -98,7 +98,7 @@ test('new project wizard scrolls its content instead of clipping the bottom', as
   expect(finalBox!.y + finalBox!.height).toBeLessThanOrEqual(768)
 })
 
-test('foundation: a Brainstorm started on the new project screen continues on the Brainstorm page', async ({ page }) => {
+test('foundation: a Brainstorming started on the new project screen continues on the Brainstorming page', async ({ page }) => {
   await page.goto(`/new-project?repo=${REPO}`)
   const composer = page.getByRole('textbox', { name: 'Message Compose' })
   await expect(composer).toBeEnabled()
@@ -108,8 +108,8 @@ test('foundation: a Brainstorm started on the new project screen continues on th
   await expect(thread.getByText(/Playing it back/)).toBeVisible()
   await page.getByRole('button', { name: 'Save & Exit' }).click()
 
-  await page.getByRole('link', { name: 'Brainstorm' }).click()
-  await expect(page.getByRole('heading', { level: 1, name: 'Brainstorm' })).toBeVisible()
+  await page.getByRole('link', { name: 'Brainstorming' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Brainstorming' })).toBeVisible()
   await expect(page.getByRole('log', { name: 'Session thread' }).getByText('A billing engine for invoices', { exact: true })).toBeVisible()
   await expect(page.getByRole('log', { name: 'Session thread' }).getByText(/Playing it back/)).toBeVisible()
   await noHorizontalScroll(page)

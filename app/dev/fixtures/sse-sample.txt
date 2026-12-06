@@ -1,6 +1,6 @@
 id: 1
 event: run_created
-data: {"seq": 1, "ts": "2026-12-03T09:07:16.159287+00:00", "type": "run_created", "run_id": "run_01M8XJGWHX089XHVWEXS1VT2X8", "feature": "005-charge-refunded-webhook-retried", "warnings": ["No clarity foundation: building on a guessed constitution. Run `compose clarity` for a confirmed foundation."]}
+data: {"seq": 1, "ts": "2026-12-03T09:07:16.159287+00:00", "type": "run_created", "run_id": "run_01M8XJGWHX089XHVWEXS1VT2X8", "feature": "005-charge-refunded-webhook-retried", "warnings": ["No consolidation foundation: building on a guessed constitution. Run `compose consolidation` for a confirmed foundation."]}
 
 id: 2
 event: run_started

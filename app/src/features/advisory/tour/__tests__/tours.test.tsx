@@ -161,7 +161,7 @@ describe('tours on the item screen', () => {
   it('the questions notice says to answer from the CLI', async () => {
     server.use(
       http.get(`${DEMO_URL}/repos/:repo/work-items/CB-6`, () =>
-        HttpResponse.json({ ...fixtures.items.needs_attention, waiting_for: { kind: 'clarity', step_id: 'q', role: 'member' } }),
+        HttpResponse.json({ ...fixtures.items.needs_attention, waiting_for: { kind: 'consolidation', step_id: 'q', role: 'member' } }),
       ),
     )
     renderApp(null, { route: `/p/${REPO}/items/CB-6`, routes })

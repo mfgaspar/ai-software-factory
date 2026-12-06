@@ -9,9 +9,9 @@ import { Page } from '@/shell/Page'
 import { Button, Eyebrow, Tabs, TabsContent, TabsList, TabsTrigger } from '@/ui'
 
 const workflowLabel = (workflow: string) =>
-  workflow === 'brainstorm'
-    ? 'Brainstorm'
-    : workflow === 'clarity-validate'
+  workflow === 'brainstorming'
+    ? 'Brainstorming'
+    : workflow === 'consolidation-validate'
       ? 'Fidelity Foundation validation'
       : 'Fidelity Foundation'
 
@@ -68,7 +68,7 @@ function RunHistory({ repo }: { repo: string }) {
             <p className="break-all text-sm text-muted">Restored from {run.data.restored_from_run_id}</p>
           )}
           {run.data.verdict && <p className="text-sm font-semibold">Verdict: {run.data.verdict}</p>}
-          {run.data.workflow_id === 'brainstorm' ? (
+          {run.data.workflow_id === 'brainstorming' ? (
             run.data.messages.length === 0 ? <p>No saved conversation for this run.</p> : (
               <ol className="flex flex-col gap-3">
                 {run.data.messages.map((message, index) => (
@@ -98,12 +98,12 @@ function FoundationPage({ repo }: { repo: string }) {
   const fillTab = 'desk:min-h-0 desk:flex-1 desk:max-xl:flex-none data-[state=inactive]:hidden'
   return (
     <Page fill className="flex min-w-0 flex-col gap-5 desk:overflow-y-auto">
-      <Breadcrumb repo={repo} trail={[{ label: 'Brainstorm' }]} />
+      <Breadcrumb repo={repo} trail={[{ label: 'Brainstorming' }]} />
       <header className="flex min-w-0 flex-col gap-1">
         <Eyebrow>Fidelity Foundation</Eyebrow>
-        <h1 className="text-display font-semibold">Brainstorm</h1>
+        <h1 className="text-display font-semibold">Brainstorming</h1>
         <p className="max-w-3xl text-sm text-muted">
-          Talk the project through with Compose. When you agree on the design, start Fidelity Review: it writes the
+          Talk the project through with Compose. When you agree on the design, start Fidelity Consolidation: it writes the
           project documents and says what comes next.
         </p>
       </header>

@@ -28,7 +28,7 @@ import { useExecution, type Execution } from './useExecution'
 
 const PRIORITY: Record<string, string> = { P0: 'P0 — Critical', P1: 'P1 — High', P2: 'P2 — Normal' }
 
-/** A run waiting for clarity answers or a brainstorm message: the app can't take those yet. */
+/** A run waiting for consolidation answers or a brainstorming message: the app can't take those yet. */
 function WaitingElsewhere({ item }: { item: WorkItem }) {
   return (
     <div role="status" className="rounded-sm border border-attention-ink bg-attention-tint px-4 py-3">

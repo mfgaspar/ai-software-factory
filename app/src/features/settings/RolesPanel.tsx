@@ -15,12 +15,12 @@ export const ROLES = [
   {
     role: 'Tech lead',
     scope: 'One project',
-    can: 'Everything a Member can, plus approvals: gate decisions, approving the design summary, clarity approvals and merge.',
+    can: 'Everything a Member can, plus approvals: gate decisions, approving the design summary, consolidation approvals and merge.',
   },
   {
     role: 'Member',
     scope: 'One project',
-    can: 'Start, resume and abort runs; start clarity and builds; answer clarity questions; brainstorm messages.',
+    can: 'Start, resume and abort runs; start consolidation and builds; answer consolidation questions; brainstorming messages.',
   },
 ]
 

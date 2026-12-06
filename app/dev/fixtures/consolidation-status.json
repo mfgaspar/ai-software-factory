@@ -1,7 +1,7 @@
 {
   "repo": "billing-engine-v2",
   "started": false,
-  "branch": "clarity",
+  "branch": "consolidation",
   "worktree": null,
   "documents": {},
   "fingerprint": null,
@@ -17,7 +17,7 @@
   },
   "coverage": null,
   "active_run": null,
-  "brainstorm": {
+  "brainstorming": {
     "summary": {
       "exists": false,
       "status": null,
@@ -38,13 +38,13 @@
     "accounted": false,
     "active_run": null,
     "turn": null,
-    "then_clarity": false
+    "then_consolidation": false
   },
   "build": {
     "ok": true,
     "problems": [],
     "warnings": [
-      "No clarity foundation: building on a guessed constitution. Run `compose clarity` for a confirmed foundation."
+      "No consolidation foundation: building on a guessed constitution. Run `compose consolidation` for a confirmed foundation."
     ]
   }
 }

@@ -20,10 +20,10 @@ import type {
   Backlog,
   BacklogProvider,
   BacklogProviderInfo,
-  BrainstormStatus,
+  BrainstormingStatus,
   Changes,
-  ClarityMergeResult,
-  ClarityStatus,
+  ConsolidationMergeResult,
+  ConsolidationStatus,
   CostFilters,
   Costs,
   CreatedWorkItem,
@@ -152,13 +152,13 @@ export const qk = {
   serverWorkflow: (s: string, id: string) => ['srv', s, 'workflows', id] as const,
   repoSettings: (s: string, repo: string) => ['srv', s, 'repo', repo, 'settings'] as const,
   members: (s: string, repo: string) => ['srv', s, 'repo', repo, 'members'] as const,
-  brainstorm: (s: string, repo: string) => ['srv', s, 'repo', repo, 'brainstorm'] as const,
+  brainstorming: (s: string, repo: string) => ['srv', s, 'repo', repo, 'brainstorming'] as const,
   /** The repo's active foundation session (items, header state). */
   session: (s: string, repo: string) => ['srv', s, 'repo', repo, 'session'] as const,
   /** Past sessions: the list, and (with an id) one archived session. */
   sessions: (s: string, repo: string, id?: string) =>
     (id ? ['srv', s, 'repo', repo, 'sessions', id] : ['srv', s, 'repo', repo, 'sessions']) as QueryKey,
-  clarity: (s: string, repo: string) => ['srv', s, 'repo', repo, 'clarity'] as const,
+  consolidation: (s: string, repo: string) => ['srv', s, 'repo', repo, 'consolidation'] as const,
   runs: (s: string) => ['srv', s, 'runs'] as const,
   runList: (s: string, f: RunFilters = {}) => ['srv', s, 'runs', f] as const,
   run: (s: string, id: string) => ['srv', s, 'run', id] as const,
@@ -661,29 +661,29 @@ export function useExportAuditCsv() {
   return useApiMutation((api, f: AuditFilters) => exportAuditCsv(api, f), { errorTitle: "Couldn't export the audit" })
 }
 
-// ------------------------------------------------------------------ brainstorm, clarity, builds
+// ------------------------------------------------------------------ brainstorming, consolidation, builds
 
-export const useBrainstorm = (repo: string | undefined) =>
-  useApiQuery<BrainstormStatus>((s) => qk.brainstorm(s, repo ?? ''), `${repoPath(repo ?? '')}/brainstorm`, {
+export const useBrainstorming = (repo: string | undefined) =>
+  useApiQuery<BrainstormingStatus>((s) => qk.brainstorming(s, repo ?? ''), `${repoPath(repo ?? '')}/brainstorming`, {
     enabled: !!repo,
   })
 
-export const useClarity = (repo: string | undefined) =>
-  useApiQuery<ClarityStatus>((s) => qk.clarity(s, repo ?? ''), `${repoPath(repo ?? '')}/clarity`, { enabled: !!repo })
+export const useConsolidation = (repo: string | undefined) =>
+  useApiQuery<ConsolidationStatus>((s) => qk.consolidation(s, repo ?? ''), `${repoPath(repo ?? '')}/consolidation`, { enabled: !!repo })
 
-const clarityKeys = (s: string, repo: string) => [qk.clarity(s, repo), qk.brainstorm(s, repo)]
+const consolidationKeys = (s: string, repo: string) => [qk.consolidation(s, repo), qk.brainstorming(s, repo)]
 
-export function useValidateClarity(repo: string) {
-  return useApiMutation((api, _: void) => api.post<StartedRun>(`${repoPath(repo)}/clarity/validate`), {
+export function useValidateConsolidation(repo: string) {
+  return useApiMutation((api, _: void) => api.post<StartedRun>(`${repoPath(repo)}/consolidation/validate`), {
     errorTitle: "Couldn't validate",
-    invalidate: (s) => clarityKeys(s, repo),
+    invalidate: (s) => consolidationKeys(s, repo),
   })
 }
 
-export function useMergeClarity(repo: string) {
-  return useApiMutation((api, _: void) => api.post<ClarityMergeResult>(`${repoPath(repo)}/clarity/merge`), {
+export function useMergeConsolidation(repo: string) {
+  return useApiMutation((api, _: void) => api.post<ConsolidationMergeResult>(`${repoPath(repo)}/consolidation/merge`), {
     errorTitle: "Couldn't merge the documents",
-    invalidate: (s) => clarityKeys(s, repo),
+    invalidate: (s) => consolidationKeys(s, repo),
   })
 }
 

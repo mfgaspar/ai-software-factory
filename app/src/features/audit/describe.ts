@@ -50,10 +50,10 @@ const FIELD_LABEL: Record<string, string> = {
   note: 'Note',
   reason: 'Reason',
   message: 'Message',
-  then_clarity: 'Then clarity',
-  clarity_mode: 'Clarity mode',
+  then_consolidation: 'Then consolidation',
+  consolidation_mode: 'Fidelity Consolidation mode',
   mode: 'Mode',
-  after_brainstorm: 'After brainstorm',
+  after_brainstorming: 'After brainstorming',
   error: 'Why it didn’t start',
   questions: 'Questions answered',
   by: 'On behalf of',
@@ -71,7 +71,7 @@ const FIELD_ORDER = Object.keys(FIELD_LABEL)
 /** Text fields people wrote: shown as a quote. */
 const QUOTED = new Set(['note', 'reason', 'message', 'error'])
 /** Values that are commands, ids or names: shown in mono. */
-const CODE = new Set(['feature_workflow', 'bug_workflow', 'test_command', 'source_key', 'user_id', 'after_brainstorm', 'step_id', 'workflow', 'member'])
+const CODE = new Set(['feature_workflow', 'bug_workflow', 'test_command', 'source_key', 'user_id', 'after_brainstorming', 'step_id', 'workflow', 'member'])
 
 function fieldValue(key: string, value: unknown): DetailField['value'] | null {
   if (value === null || value === undefined || value === '') return null
@@ -79,7 +79,7 @@ function fieldValue(key: string, value: unknown): DetailField['value'] | null {
   if (key === 'admin') return value ? 'Admin' : 'Not an Admin'
   if (key === 'auto') return value ? 'The scheduler (auto start)' : 'A person'
   if (key === 'role' || key === 'needs') return role(value)
-  if (['choice', 'type', 'mode', 'clarity_mode', 'provider', 'source'].includes(key)) return humanize(String(value))
+  if (['choice', 'type', 'mode', 'consolidation_mode', 'provider', 'source'].includes(key)) return humanize(String(value))
   if (typeof value === 'boolean') return value ? 'Yes' : 'No'
   if (typeof value === 'object') return JSON.stringify(value)
   return String(value)
@@ -144,18 +144,18 @@ export function summary(entry: AuditEntry): string | null {
     case 'abort_run':
     case 'work_item_abort':
       return str(d.reason) ? quote(str(d.reason)!) : null
-    case 'start_brainstorm':
+    case 'start_brainstorming':
       return join(
         str(d.message) && quote(str(d.message)!),
-        d.then_clarity === true && `then clarity${str(d.clarity_mode) ? ` (${str(d.clarity_mode)})` : ''}`,
+        d.then_consolidation === true && `then consolidation${str(d.consolidation_mode) ? ` (${str(d.consolidation_mode)})` : ''}`,
       )
-    case 'brainstorm_message':
+    case 'brainstorming_message':
       return join(str(d.turn) && `Turn ${str(d.turn)}`, str(d.by) && `on behalf of ${str(d.by)}`)
-    case 'start_clarity':
-      return join(str(d.mode) && `${humanize(str(d.mode)!)} mode`, str(d.after_brainstorm) && 'after the brainstorm')
-    case 'start_clarity_refused':
+    case 'start_consolidation':
+      return join(str(d.mode) && `${humanize(str(d.mode)!)} mode`, str(d.after_brainstorming) && 'after the brainstorming')
+    case 'start_consolidation_refused':
       return str(d.error) ? quote(str(d.error)!) : null
-    case 'clarity_answers': {
+    case 'consolidation_answers': {
       const n = list(d.questions).length
       return join(n > 0 && plural(n, 'question'), str(d.by) && `on behalf of ${str(d.by)}`)
     }

@@ -104,10 +104,10 @@ describe('Project setup, step 2', () => {
     expect(stepChain(fixtures.workflowAutomated.definition.steps)).toContain('converge-loop (max ')
   })
 
-  it('goes back to the brainstorm with the repo', async () => {
+  it('goes back to the brainstorming with the repo', async () => {
     const user = userEvent.setup()
     const { router } = renderApp(null, { route: ROUTE })
-    await user.click(await screen.findByRole('button', { name: /Back to Brainstorm/ }))
+    await user.click(await screen.findByRole('button', { name: /Back to Brainstorming/ }))
     await waitFor(() => expect(router.state.location.pathname).toBe('/new-project'))
     expect(router.state.location.search).toBe(`?repo=${REPO}`)
   })

@@ -169,7 +169,7 @@ describe('SessionWorkspace', () => {
     server.use(
       http.post(`${DEMO_URL}/repos/:repo/documents`, async ({ request }) => {
         uploads.push(((await request.text()).match(/name="files"/g) ?? []).length)
-        return HttpResponse.json({ documents: [{ path: '.clarity/attachments/brief.md', size: 5 }] })
+        return HttpResponse.json({ documents: [{ path: '.consolidation/attachments/brief.md', size: 5 }] })
       }),
     )
     const user = userEvent.setup()
@@ -179,7 +179,7 @@ describe('SessionWorkspace', () => {
     await user.click(screen.getByRole('button', { name: 'Send' }))
     await waitFor(() =>
       expect(posts).toEqual([
-        { path: '/session/messages', body: { text: '', attachments: ['.clarity/attachments/brief.md'] } },
+        { path: '/session/messages', body: { text: '', attachments: ['.consolidation/attachments/brief.md'] } },
       ]),
     )
     expect(uploads).toEqual([1])
@@ -211,14 +211,14 @@ describe('SessionWorkspace', () => {
     expect(screen.queryByRole('button', { name: 'Stop' })).not.toBeInTheDocument()
   })
 
-  it('start fidelity review sends start', async () => {
+  it('start fidelity consolidation sends start', async () => {
     current = withState({}, [...base.items, handoff()])
     const user = userEvent.setup()
     renderWorkspace()
-    const card = await screen.findByRole('region', { name: 'Ready for Fidelity Review?' })
+    const card = await screen.findByRole('region', { name: 'Ready for Fidelity Consolidation?' })
     expect(within(card).getByText('invoices').tagName).toBe('STRONG')
     expect(within(card).getByText('Added a non-goal about refunds')).toBeInTheDocument()
-    await user.click(within(card).getByRole('button', { name: 'Start Fidelity Review' }))
+    await user.click(within(card).getByRole('button', { name: 'Start Fidelity Consolidation' }))
     await waitFor(() => expect(posts).toEqual([{ path: '/session/handoff/itm_h', body: { choice: 'start' } }]))
   })
 
@@ -226,7 +226,7 @@ describe('SessionWorkspace', () => {
     current = withState({}, [...base.items, handoff()])
     const user = userEvent.setup()
     renderWorkspace()
-    const card = await screen.findByRole('region', { name: 'Ready for Fidelity Review?' })
+    const card = await screen.findByRole('region', { name: 'Ready for Fidelity Consolidation?' })
     await user.click(within(card).getByRole('button', { name: 'Keep talking' }))
     await waitFor(() => expect(posts).toEqual([{ path: '/session/handoff/itm_h', body: { choice: 'keep_talking' } }]))
   })
@@ -234,15 +234,15 @@ describe('SessionWorkspace', () => {
   it('a decided handoff shows the decision and who made it', async () => {
     current = withState({}, [...base.items, handoff({ choice: 'start', by: 'Ana Demo', at })])
     renderWorkspace()
-    const card = await screen.findByRole('region', { name: 'Ready for Fidelity Review?' })
-    expect(within(card).getByText('Fidelity Review started by Ana Demo')).toBeInTheDocument()
+    const card = await screen.findByRole('region', { name: 'Ready for Fidelity Consolidation?' })
+    expect(within(card).getByText('Fidelity Consolidation started by Ana Demo')).toBeInTheDocument()
     expect(within(card).queryByRole('button')).not.toBeInTheDocument()
   })
 
   it('a decision with no name says someone made it', async () => {
     current = withState({}, [...base.items, handoff({ choice: 'keep_talking', by: null, at })])
     renderWorkspace()
-    const card = await screen.findByRole('region', { name: 'Ready for Fidelity Review?' })
+    const card = await screen.findByRole('region', { name: 'Ready for Fidelity Consolidation?' })
     expect(within(card).getByText('Someone chose to keep talking')).toBeInTheDocument()
   })
 
@@ -251,10 +251,10 @@ describe('SessionWorkspace', () => {
     renderWorkspace()
     await user.click(await screen.findByRole('button', { name: 'New session' }))
     let dialog = await screen.findByRole('dialog', { name: 'Start a new session?' })
-    // the brainstorm waits for an answer: New session ends it, and says so
+    // the brainstorming waits for an answer: New session ends it, and says so
     expect(
       within(dialog).getByText(
-        'The current one moves to history. The brainstorm in progress is ended there, and its unapproved design summary set aside.',
+        'The current one moves to history. The brainstorming in progress is ended there, and its unapproved design summary set aside.',
       ),
     ).toBeInTheDocument()
     await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
@@ -310,8 +310,8 @@ describe('SessionWorkspace', () => {
     expect(screen.queryByRole('textbox', { name: 'Message Compose' })).not.toBeInTheDocument()
     expect(within(archived).getByRole('button', { name: 'Answer' })).toBeDisabled()
     expect(within(archived).getByText('Archived sessions are read-only.', { selector: 'span' })).toBeInTheDocument()
-    const card = within(archived).getByRole('region', { name: 'Ready for Fidelity Review?' })
-    expect(within(card).queryByRole('button', { name: 'Start Fidelity Review' })).not.toBeInTheDocument()
+    const card = within(archived).getByRole('region', { name: 'Ready for Fidelity Consolidation?' })
+    expect(within(card).queryByRole('button', { name: 'Start Fidelity Consolidation' })).not.toBeInTheDocument()
     expect(within(archived).getByText('left in the queue')).toBeInTheDocument()
     expect(within(archived).getByText('engine crashed')).toBeInTheDocument()
     expect(within(archived).queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument()
@@ -338,7 +338,7 @@ describe('SessionWorkspace', () => {
     current = { ...withState({}, [restoredReply]), session: { ...base.session, id: 'ses_old' } }
     await user.click(within(archived).getByRole('button', { name: 'Restore' }))
     const dialog = await screen.findByRole('dialog', { name: 'Restore this session?' })
-    expect(within(dialog).getByText(/The brainstorm in progress is ended there/)).toBeInTheDocument()
+    expect(within(dialog).getByText(/The brainstorming in progress is ended there/)).toBeInTheDocument()
     expect(posts).toEqual([])
     await user.click(within(dialog).getByRole('button', { name: 'Restore session' }))
     await waitFor(() => expect(posts.map((p) => p.path)).toEqual(['/sessions/ses_old/restore']))
@@ -359,15 +359,15 @@ describe('SessionWorkspace', () => {
     const { unmount } = renderWorkspace()
     const header = await screen.findByRole('region', { name: 'Session' })
     expect(within(header).getByText('New project')).toBeInTheDocument()
-    expect(within(header).getByRole('listitem', { current: 'step' })).toHaveTextContent('Brainstorm')
+    expect(within(header).getByRole('listitem', { current: 'step' })).toHaveTextContent('Brainstorming')
     expect(within(header).getByText('Waiting for you')).toBeInTheDocument()
     unmount()
 
-    current = withState({ starting_point: 'existing_project', published_documents: 3, chapter: 'fidelity_review', state: 'working' })
+    current = withState({ starting_point: 'existing_project', published_documents: 3, chapter: 'fidelity_consolidation', state: 'working' })
     renderWorkspace()
     const next = await screen.findByRole('region', { name: 'Session' })
     expect(await within(next).findByText('3 published documents')).toBeInTheDocument()
-    expect(within(next).getByRole('listitem', { current: 'step' })).toHaveTextContent('Fidelity Review')
+    expect(within(next).getByRole('listitem', { current: 'step' })).toHaveTextContent('Fidelity Consolidation')
     expect(within(next).queryByText(/clarity/i)).not.toBeInTheDocument()
   })
 
@@ -410,7 +410,7 @@ describe('SessionWorkspace', () => {
     expect(await composer()).toBeEnabled()
   })
 
-  describe('documents Fidelity Review reports', () => {
+  describe('documents Fidelity Consolidation reports', () => {
     /** A stream the test writes events into, as the server would. */
     function pushableStream() {
       const encoder = new TextEncoder()
@@ -441,13 +441,13 @@ describe('SessionWorkspace', () => {
       await waitFor(() => expect(reads).toBe(1))
 
       index = { ...index, working: [{ path: 'goal/problem.md', size: 20 }] }
-      push({ chapter: 'fidelity_review', state: 'working', documents: [{ path: '.clarity/goal/problem.md', state: 'added' }] })
+      push({ chapter: 'fidelity_consolidation', state: 'working', documents: [{ path: '.consolidation/goal/problem.md', state: 'added' }] })
       const row = await within(rail).findByRole('button', { name: 'goal/problem.md' })
       expect(within(row).getByText('Added')).toBeInTheDocument()
       expect(reads).toBe(2)
     })
 
-    it('an open document reloads when Fidelity Review finishes changing it', async () => {
+    it('an open document reloads when Fidelity Consolidation finishes changing it', async () => {
       let text = '# Draft one'
       server.use(
         http.get(`${DEMO_URL}/repos/:repo/foundation/documents`, () =>
@@ -459,7 +459,7 @@ describe('SessionWorkspace', () => {
           return HttpResponse.json({ path: params.get('path'), text, size: text.length })
         }),
       )
-      current = withState({ chapter: 'fidelity_review', state: 'working', documents: [{ path: '.clarity/goal/problem.md', state: 'updating' }] })
+      current = withState({ chapter: 'fidelity_consolidation', state: 'working', documents: [{ path: '.consolidation/goal/problem.md', state: 'updating' }] })
       const push = pushableStream()
       const user = userEvent.setup()
       renderWorkspace()
@@ -469,7 +469,7 @@ describe('SessionWorkspace', () => {
       expect(await within(sheet).findByRole('heading', { name: 'Draft one' })).toBeInTheDocument()
 
       text = '# Draft two'
-      push({ documents: [{ path: '.clarity/goal/problem.md', state: 'added' }] })
+      push({ documents: [{ path: '.consolidation/goal/problem.md', state: 'added' }] })
       expect(await within(sheet).findByText(/Draft two/)).toBeInTheDocument()
       expect(within(sheet).queryByText(/Draft one/)).not.toBeInTheDocument()
     })
@@ -482,7 +482,7 @@ describe('SessionWorkspace', () => {
           return HttpResponse.json({ working: [], published: [], published_commit: null })
         }),
       )
-      current = withState({ documents: [{ path: '.clarity/goal/problem.md', state: 'updating' }] })
+      current = withState({ documents: [{ path: '.consolidation/goal/problem.md', state: 'updating' }] })
       const push = pushableStream()
       renderWorkspace()
       await screen.findByRole('region', { name: 'Fidelity documents' })
@@ -509,10 +509,10 @@ describe('SessionWorkspace', () => {
     function serveFidelity(verdict: typeof PASS | { result: string; incomplete: number; current: boolean }) {
       let validations = 0
       server.use(
-        http.get(`${DEMO_URL}/repos/:repo/clarity`, () =>
-          HttpResponse.json({ ...fixtures.clarity, started: true, verdict, build: { ok: false, warnings: [], problems: [] } }),
+        http.get(`${DEMO_URL}/repos/:repo/consolidation`, () =>
+          HttpResponse.json({ ...fixtures.consolidation, started: true, verdict, build: { ok: false, warnings: [], problems: [] } }),
         ),
-        http.post(`${DEMO_URL}/repos/:repo/clarity/validate`, () => {
+        http.post(`${DEMO_URL}/repos/:repo/consolidation/validate`, () => {
           validations += 1
           return HttpResponse.json({ ...fixtures.runGate, run_id: 'run_validate', warnings: [] }, { status: 202 })
         }),
@@ -522,10 +522,10 @@ describe('SessionWorkspace', () => {
 
     it('a stale PASS offers Validate on the closing card', async () => {
       const validations = serveFidelity({ ...PASS, current: false })
-      current = withState({ chapter: 'fidelity_review', state: 'done' }, [...base.items, closing])
+      current = withState({ chapter: 'fidelity_consolidation', state: 'done' }, [...base.items, closing])
       const user = userEvent.setup()
       renderWorkspace()
-      const card = await screen.findByRole('region', { name: 'Fidelity Review finished' })
+      const card = await screen.findByRole('region', { name: 'Fidelity Consolidation finished' })
       const validate = await within(card).findByRole('button', { name: 'Validate' })
       expect(within(card).getByRole('button', { name: 'Merge' })).toBeDisabled()
       await waitFor(() => expect(validate).toBeEnabled())
@@ -538,8 +538,8 @@ describe('SessionWorkspace', () => {
     it('once merged, the closing card opens the published document', async () => {
       const asked: string[] = []
       server.use(
-        http.get(`${DEMO_URL}/repos/:repo/clarity`, () =>
-          HttpResponse.json({ ...fixtures.clarity, started: true, verdict: PASS, build: { ok: true, warnings: [], problems: [] } }),
+        http.get(`${DEMO_URL}/repos/:repo/consolidation`, () =>
+          HttpResponse.json({ ...fixtures.consolidation, started: true, verdict: PASS, build: { ok: true, warnings: [], problems: [] } }),
         ),
         http.get(`${DEMO_URL}/repos/:repo/foundation/documents`, () =>
           HttpResponse.json({ working: [], published: [{ path: 'goal/problem.md', size: 9 }], published_commit: 'abc' }),
@@ -550,22 +550,22 @@ describe('SessionWorkspace', () => {
           return HttpResponse.json({ path: params.get('path'), text: '# Problem', size: 9 })
         }),
       )
-      const done = { ...closing, payload: { ...closing.payload, documents: [{ path: '.clarity/goal/problem.md', change: 'added' as const }] } }
-      current = withState({ chapter: 'fidelity_review', state: 'done' }, [...base.items, done])
+      const done = { ...closing, payload: { ...closing.payload, documents: [{ path: '.consolidation/goal/problem.md', change: 'added' as const }] } }
+      current = withState({ chapter: 'fidelity_consolidation', state: 'done' }, [...base.items, done])
       const user = userEvent.setup()
       renderWorkspace()
-      const card = await screen.findByRole('region', { name: 'Fidelity Review finished' })
+      const card = await screen.findByRole('region', { name: 'Fidelity Consolidation finished' })
       await within(card).findByText('Merged')
-      await user.click(within(card).getByRole('button', { name: '.clarity/goal/problem.md' }))
+      await user.click(within(card).getByRole('button', { name: '.consolidation/goal/problem.md' }))
       await waitFor(() => expect(asked).toContain('published'))
       expect(asked).not.toContain('working')
     })
 
     it('a current PASS on the closing card offers only Merge', async () => {
       serveFidelity(PASS)
-      current = withState({ chapter: 'fidelity_review', state: 'done' }, [...base.items, closing])
+      current = withState({ chapter: 'fidelity_consolidation', state: 'done' }, [...base.items, closing])
       renderWorkspace()
-      const card = await screen.findByRole('region', { name: 'Fidelity Review finished' })
+      const card = await screen.findByRole('region', { name: 'Fidelity Consolidation finished' })
       await waitFor(() => expect(within(card).getByRole('button', { name: 'Merge' })).toBeEnabled())
       expect(within(card).queryByRole('button', { name: 'Validate' })).not.toBeInTheDocument()
       expect(within(screen.getByRole('region', { name: 'Session' })).queryByRole('button', { name: 'Validate' })).not.toBeInTheDocument()

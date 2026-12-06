@@ -23,13 +23,13 @@ function currentStage({ state, activity_label }: HeaderState): Stage {
 
 /**
  * What New session (and Restore) does to the current session: it moves to history; a
- * brainstorm that is not working (waiting for you, stopped or failed) is ended, its
+ * brainstorming that is not working (waiting for you, stopped or failed) is ended, its
  * unapproved design summary set aside; queued messages are cancelled.
  */
 export function newSessionNote(state: HeaderState): string {
   const parts = ['The current one moves to history.']
-  if ((state.chapter ?? 'brainstorm') === 'brainstorm' && state.state !== 'idle') {
-    parts.push('The brainstorm in progress is ended there, and its unapproved design summary set aside.')
+  if ((state.chapter ?? 'brainstorming') === 'brainstorming' && state.state !== 'idle') {
+    parts.push('The brainstorming in progress is ended there, and its unapproved design summary set aside.')
   }
   if (state.queued > 0) parts.push(`${state.queued} queued ${state.queued === 1 ? 'message is' : 'messages are'} cancelled.`)
   return parts.join(' ')
@@ -42,7 +42,7 @@ function startingPoint(state: HeaderState): string {
 }
 
 /**
- * The session at a glance: the chapter stepper (Brainstorm → Fidelity Review) with the state
+ * The session at a glance: the chapter stepper (Brainstorming → Fidelity Consolidation) with the state
  * chip on the current one, what Compose works from, and New session (confirmed) / History.
  * While a past session is open it only says so (the chips describe the current session).
  */
@@ -67,12 +67,12 @@ export function SessionHeader({
   actions?: ReactNode
 }) {
   const [confirming, setConfirming] = useState(false)
-  const chapter: SessionPhase = state.chapter ?? 'brainstorm'
+  const chapter: SessionPhase = state.chapter ?? 'brainstorming'
   const current = currentStage(state)
   const stage = (phase: SessionPhase): Stage =>
     phase === chapter
       ? current
-      : phase === 'brainstorm'
+      : phase === 'brainstorming'
         ? { label: 'Done', tone: 'positive', detail: 'The design summary is approved.' }
         : { label: 'Next', tone: 'neutral', detail: 'Starts once you approve the design summary.' }
 
@@ -92,13 +92,13 @@ export function SessionHeader({
       ) : (
         <>
           <ol aria-label="Chapters" className="flex flex-wrap items-center gap-2">
-            <StageItem name="Brainstorm" stage={stage('brainstorm')} current={chapter === 'brainstorm'} live={chapter === 'brainstorm'} />
+            <StageItem name="Brainstorming" stage={stage('brainstorming')} current={chapter === 'brainstorming'} live={chapter === 'brainstorming'} />
             <li aria-hidden="true" className="hidden h-px w-6 bg-line-strong sm:block" />
             <StageItem
-              name="Fidelity Review"
-              stage={stage('fidelity_review')}
-              current={chapter === 'fidelity_review'}
-              live={chapter === 'fidelity_review'}
+              name="Fidelity Consolidation"
+              stage={stage('fidelity_consolidation')}
+              current={chapter === 'fidelity_consolidation'}
+              live={chapter === 'fidelity_consolidation'}
             />
           </ol>
           <span className="font-mono text-xs text-muted">{startingPoint(state)}</span>

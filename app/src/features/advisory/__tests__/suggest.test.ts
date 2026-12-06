@@ -88,7 +88,7 @@ const TABLE: Row[] = [
   ],
   [
     'message',
-    { status: 'needs_attention', run_id: 'r', waiting_for: { kind: 'message', step_id: 'brainstorm', role: 'member' } },
+    { status: 'needs_attention', run_id: 'r', waiting_for: { kind: 'message', step_id: 'brainstorming', role: 'member' } },
     member,
     'questions',
     true,

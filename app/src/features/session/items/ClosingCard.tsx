@@ -9,7 +9,7 @@ const NEXT: Record<'merge' | 'fix', string> = {
   fix: 'Next step: fix what failed, then Validate the documents again.',
 }
 
-/** What Fidelity Review produced: documents (open in the rail), verdict, next step. */
+/** What Fidelity Consolidation produced: documents (open in the rail), verdict, next step. */
 export function ClosingCard({
   item,
   onOpenDocument,
@@ -22,9 +22,9 @@ export function ClosingCard({
 }) {
   const { documents, verdict, next_step } = item.payload
   return (
-    <section aria-label="Fidelity Review finished" className="flex flex-col gap-3 rounded-control border border-ink bg-card p-4">
+    <section aria-label="Fidelity Consolidation finished" className="flex flex-col gap-3 rounded-control border border-ink bg-card p-4">
       <div className="flex items-center gap-2">
-        <h3 className="font-mono text-sm font-bold">Fidelity Review finished</h3>
+        <h3 className="font-mono text-sm font-bold">Fidelity Consolidation finished</h3>
         {verdict && <Badge variant={verdict === 'PASS' ? 'positive' : 'critical'}>{verdict}</Badge>}
       </div>
       {documents.length > 0 && (

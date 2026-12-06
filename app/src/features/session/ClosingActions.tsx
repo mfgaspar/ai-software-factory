@@ -1,18 +1,18 @@
 import { useState } from 'react'
 import { useCan } from '@/api/access'
 import { ApiError } from '@/api/client'
-import { useClarity, useMergeClarity, useValidateClarity } from '@/api/queries'
-import { clarityGate, isRunning } from '@/features/project-new/clarity'
+import { useConsolidation, useMergeConsolidation, useValidateConsolidation } from '@/api/queries'
+import { consolidationGate, isRunning } from '@/features/project-new/consolidation'
 import { Badge, Button, Tip } from '@/ui'
 
 /** The live Fidelity status: its gate (PASS, merged) and whether a run is in progress. */
 function useFidelity(repo: string) {
-  const status = useClarity(repo)
+  const status = useConsolidation(repo)
   const s = status.data
   const run = s?.active_run
   return {
     status: s,
-    gate: clarityGate(s),
+    gate: consolidationGate(s),
     runActive: !!run && (isRunning(run.status) || run.status === 'paused'),
   }
 }
@@ -22,9 +22,9 @@ function ValidateButton({ repo }: { repo: string }) {
   const { can } = useCan()
   const work = can('work', repo)
   const { status, runActive } = useFidelity(repo)
-  const validate = useValidateClarity(repo)
+  const validate = useValidateConsolidation(repo)
   return (
-    <Tip content={work.allowed ? (runActive ? 'Fidelity Review is running' : undefined) : work.reason}>
+    <Tip content={work.allowed ? (runActive ? 'Fidelity Consolidation is running' : undefined) : work.reason}>
       <Button
         size="sm"
         variant="secondary"
@@ -56,7 +56,7 @@ export function ValidateWhenNeeded({ repo }: { repo: string }) {
 export function ClosingActions({ repo, nextStep }: { repo: string; nextStep: 'merge' | 'fix' }) {
   const { can } = useCan()
   const { status, gate } = useFidelity(repo)
-  const merge = useMergeClarity(repo)
+  const merge = useMergeConsolidation(repo)
   const [pendingReason, setPendingReason] = useState<string | null>(null)
 
   if (nextStep === 'fix') return <ValidateButton repo={repo} />

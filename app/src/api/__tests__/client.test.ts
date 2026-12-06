@@ -43,15 +43,15 @@ describe('ApiClient', () => {
     server.use(
       http.post(`${BASE}/repos/app/runs`, () =>
         HttpResponse.json(
-          { detail: "The clarity foundation doesn't pass.", problems: [{ message: 'x', fix: 'compose clarity validate' }] },
+          { detail: "The consolidation foundation doesn't pass.", problems: [{ message: 'x', fix: 'compose consolidation validate' }] },
           { status: 409 },
         ),
       ),
     )
     const err = await new ApiClient({ baseUrl: BASE }).post('/repos/app/runs', {}).then(noError, (e: unknown) => e as ApiError)
     expect(err).toBeInstanceOf(ApiError)
-    expect(err).toMatchObject({ status: 409, detail: "The clarity foundation doesn't pass." })
-    expect(err.problems).toEqual([{ message: 'x', fix: 'compose clarity validate' }])
+    expect(err).toMatchObject({ status: 409, detail: "The consolidation foundation doesn't pass." })
+    expect(err.problems).toEqual([{ message: 'x', fix: 'compose consolidation validate' }])
   })
 
   it("renders FastAPI's 422 arrays readably", async () => {

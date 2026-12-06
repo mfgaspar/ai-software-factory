@@ -283,7 +283,7 @@ function Choices() {
   return (
     <Section title="Choices">
       <Row label="Switch">
-        <Field label="Enable Clarity" inline>
+        <Field label="Enable Fidelity Consolidation" inline>
           <Switch defaultChecked />
         </Field>
         <Field label="Off" inline>
