@@ -23,7 +23,7 @@
     "id": "brainstorming",
     "source": "builtin",
     "shadowed": false,
-    "name": "Brainstorming the design",
+    "name": "Design brainstorming",
     "version": "1.1.0",
     "description": "A conversation with a person, one engine turn per message, that writes the design summary (.consolidation/design-summary.md) and ends when the person approves it. compose checks the summary's format, records the approval and commits it on the consolidation branch. With an approved summary, the conversation revises it in design-summary.next.md.\n",
     "error": null,

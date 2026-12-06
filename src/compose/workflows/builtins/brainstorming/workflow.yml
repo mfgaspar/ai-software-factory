@@ -1,7 +1,7 @@
 schema_version: "1.0"
 workflow:
   id: brainstorming
-  name: Brainstorming the design
+  name: Design brainstorming
   version: 1.2.0
   scope: repo
   description: >

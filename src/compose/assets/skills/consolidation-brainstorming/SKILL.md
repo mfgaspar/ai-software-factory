@@ -4,7 +4,7 @@ description: Talk a rough idea through with a person, one question per message, 
 argument-hint: "[documents, folders or URLs to start from] [the idea, in your own words]"
 ---
 
-# Brainstorming the design
+# Design brainstorming
 
 What the person gave you on the first turn:
 
@@ -116,7 +116,7 @@ You work on exactly one file. Decide which on the first turn, before your first 
   normally copied it there already; if not, copy `design-summary.md` to
   `design-summary.next.md` unchanged, set its `status` to `draft`, and work on the copy. Never
   change `.consolidation/design-summary.md` in a revision. See **Revising**.
-- **A first brainstorming**: otherwise. The working file is `.consolidation/design-summary.md`. When
+- **A first brainstorming session**: otherwise. The working file is `.consolidation/design-summary.md`. When
   it already holds a draft (a first brainstorming session that stopped halfway), continue from it: your
   first message plays back what it holds and asks what is wrong or missing.
 

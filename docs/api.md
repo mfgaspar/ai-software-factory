@@ -450,7 +450,7 @@ summary); `revising` is true while a revision is in progress in `design-summary.
 `{"exists": false}`. The same
 object is the `brainstorming` key of `GET /repos/{repo}/consolidation`.
 
-- **A failed brainstorming** (the engine failed, the server stopped) takes a message too: the
+- **A failed brainstorming session** (the engine failed, the server stopped) takes a message too: the
   failed turn is rerun first, and the message is queued for the turn after it (the 202's
   `turn`). The queued message survives the rerun failing again. A second message while one is
   queued gets 409, naming the queued text. A queued message no turn took when the run completes

@@ -230,7 +230,7 @@ it('loads the selected conversation or consolidation details and handles missing
 })
 
 
-it('shows a brainstorming\'s linked conversation lineage, read-only: a past session is restored from History', async () => {
+it('shows the linked conversation lineage of a brainstorming session, read-only: a past session is restored from History', async () => {
   let restoreCalls = 0
   server.use(
     http.get(FOUNDATION, () => HttpResponse.json({ working: [], published: [], published_commit: null })),

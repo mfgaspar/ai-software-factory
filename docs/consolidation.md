@@ -44,23 +44,34 @@ under the old `clarity-*` names are removed when compose installs the new ones, 
 tracks them), `compose consolidation` and `compose brainstorming`, the API paths and the
 validator's `CONSOLIDATION: PASS` line. What was written before keeps working:
 
-- **The repo.** The first time compose works in a repo (the server starts, or a command needs
-  the worktree), it renames the `clarity` branch to `consolidation`, moves its worktree, and
-  renames `.clarity/` to `.consolidation/` (and `failures/brainstorm/` to
-  `failures/brainstorming/`) there in one commit, which reaches the default branch with the
-  next merge. Nothing is overwritten: a `.clarity/` next to an existing `.consolidation/` is
-  left as it is. Until that merge, a default branch (or checkout) that still has `.clarity/`
-  is read as it is, by the pre-run check too. The fingerprint hashes document paths in their
-  old `.clarity/` form, so verdicts, constitutions and memory indexes recorded before the
-  rename stay current.
+- **The repo.** When the server starts, and before a repo-scoped run starts (from the server
+  or a terminal), compose renames the `clarity` branch to `consolidation` and `.clarity/` to
+  `.consolidation/` (and `failures/brainstorm/` to `failures/brainstorming/`) in its worktree,
+  in one commit of exactly what was committed (uncommitted edits stay uncommitted), which
+  reaches the default branch with the next merge. It never does while a run is executing in
+  the repo (it waits for the repo lock to be free), and leaves a branch alone that someone has
+  checked out in a checkout of their own. A brainstorming session or consolidation run that is
+  paused (or failed and can be continued) keeps working in its old worktree folder
+  `~/.compose/worktrees/<repo>/clarity/`, since its engine session belongs to that folder; its
+  next turn is told where the design summary is now, and the folder moves to `consolidation/`
+  once the run has ended. A commit that can't be made (staged changes, a held `index.lock`)
+  puts the folders back and is tried again later. Nothing is overwritten: a `.clarity/` next
+  to an existing `.consolidation/` is left as it is. Until that merge, a default branch (or
+  checkout) that still has `.clarity/` is read as it is, by the pre-run check too. The
+  fingerprint hashes document paths in their old `.clarity/` form, so verdicts, constitutions
+  and memory indexes recorded before the rename stay current.
 - **The server's data.** A database migration rewrites the stored workflow ids, step types,
-  audit actions and session items (`brainstorm` and `fidelity_review` chapters, `.clarity/`
-  document paths). Older runs' folders keep the definition and events they were written with:
-  compose reads `type: clarity`, the old workflow ids, skill names and event names as the new
+  audit actions and their `then_clarity`/`clarity_mode` details, and session items
+  (`brainstorm` and `fidelity_review` chapters, `.clarity/` document paths). Older runs'
+  folders keep the definition, state and events they were written with: compose reads `type:
+  clarity`, the old workflow ids, skill names, event names and `.clarity/` paths as the new
   ones, so those runs still show, resume and replay.
 - **Clients.** `compose clarity` and `compose brainstorm`, and the `/repos/{repo}/clarity…` and
-  `/repos/{repo}/brainstorm…` routes, stay as deprecated aliases; `config.yml`'s `clarity:`
-  section is read as `consolidation:`.
+  `/repos/{repo}/brainstorm…` routes, stay as deprecated aliases, and the request fields
+  `then_clarity` and `clarity_mode` are still accepted (and ignored); `config.yml`'s
+  `clarity:` section is read as `consolidation:`. The old workflow ids still name the
+  built-ins (`compose run brainstorm`, `POST /runs {"workflow": "clarity-validate"}`, a `type:
+  workflow` step calling `clarity-validate`), unless a workflow of your own has that id.
 
 ## Brainstorming
 
