@@ -236,3 +236,17 @@ def test_cli_started_brainstorm_posts_into_session(
     assert [r.payload["text"] for r in replies] == [FIRST_REPLY]
     assert replies[0].run_id == run.id
     assert json.dumps(items[0].payload)
+
+
+def test_paused_brainstorm_turn_leaves_no_running_activity(
+    client: TestClient, repo: str, home: Home
+) -> None:
+    run_id = ok(client.post(f"/repos/{repo}/brainstorm", json={"message": "A counter"}), 202)[
+        "run_id"
+    ]
+    wait_turn(client, run_id, 1)
+    items = thread(home)
+    assert any(i.kind == ItemKind.RUN_STATUS and i.payload["state"] == "paused" for i in items)
+    activity = [i for i in items if i.kind == ItemKind.ACTIVITY and i.run_id == run_id]
+    assert activity
+    assert not any(i.payload["state"] == "running" for i in activity)

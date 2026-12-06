@@ -136,6 +136,7 @@ class SessionSink:
                 "step_id": event.get("step_id"),
             }
             store.append(self.db, session, ItemKind.RUN_STATUS, payload, run_id=run_id, key=key)
+            self._close_running(session, run_id, "done")  # waiting, not working
         elif kind == "run_finished" and event.get("status") in ("failed", "aborted"):
             status = str(event["status"])
             payload = {"state": status, "error": event.get("error") or event.get("reason")}
