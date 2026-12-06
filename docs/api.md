@@ -51,13 +51,13 @@ ignored: the person's name is recorded instead, and runs they start carry their 
 |---|---|---|
 | **Admin** | Whole server | Everything in every repo, plus: register and remove repos, name Superusers, read the whole audit trail |
 | **Superuser** | One repo | Everything a Tech lead can, plus: assign Tech leads and Members in that repo, change that repo's settings, read that repo's audit |
-| **Tech lead** | One repo | Everything a Member can, plus approvals: gate decisions (also `resume` with a `choice`), approving the brainstorm design summary, answering clarity approval questions, `clarity/merge` |
+| **Tech lead** | One repo | Everything a Member can, plus approvals: gate decisions (also `resume` with a `choice`), answering clarity approval questions, `clarity/merge` |
 | **Member** | One repo | Start, resume and abort runs; start clarity and builds; answer clarity questions; brainstorm messages |
 
-Each role includes the ones below it. Everyone signed in can read every repo. A brainstorm
-turn from someone without the Tech lead role can't approve the design summary: compose puts
-it back to draft, logs an `approval_refused` event (`{by, needs: "tech_lead"}`) and waits
-for the next message.
+Each role includes the ones below it. Everyone signed in can read every repo. The session's
+handoff card is not an approval gated by role: any project member (`Action.WORK`) may click
+**Start Fidelity Review**, and the click is the approval of the design summary. Only a clarity
+`approval`-kind question keeps its named-approver check.
 
 Every change made through the API writes an audit row (who, what, which repo and run), and
 so does every refusal (`result: denied`), and a person's first sign-in each day.
@@ -403,7 +403,10 @@ curl -s -X POST $API/repos/shop/session/handoff/$CARD -H 'content-type: applicat
 
 The routes below are **deprecated** (marked so in [OpenAPI](openapi.json)); the app no longer
 uses them. They stay for the CLI and older clients, and a brainstorm they start still posts
-into the active session's thread. New clients use the [session routes](#session).
+into the active session's thread. New clients use the [session routes](#session). A
+brainstorm paused at its handoff card waits for the card's decision, not a message: `POST
+/repos/{repo}/brainstorm` (with or without a message) and `…/brainstorm/messages` answer 409 naming
+`POST /repos/{repo}/session/handoff/{item_id}`.
 
 The optional first phase, [Brainstorm](clarity.md#brainstorm), over HTTP: a client sends one
 message at a time and streams the replies. Interactive mode needs a person in a Claude Code

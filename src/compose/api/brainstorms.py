@@ -15,6 +15,7 @@ from compose.core.locks import LockHeld
 from compose.core.models import Repo, Run, RunStatus
 from compose.runner.runner import Runner
 from compose.runner.state import RunFiles
+from compose.session.models import ItemKind, SessionItem
 from compose.tracking import views
 
 if TYPE_CHECKING:
@@ -22,6 +23,32 @@ if TYPE_CHECKING:
 
 NONE_WAITING = "No brainstorm is waiting for a message"
 TALK = "talk"  # the brainstorm workflow's conversation step
+
+
+def refuse_for_handoff(server: "Server", run: Run) -> None:
+    """409 when the brainstorm waits for the handoff decision, not a message, naming the
+    session route that decides it."""
+    if run.status is not RunStatus.PAUSED or views.waiting_handoff(server.home, run) is None:
+        return
+    repo = store.get(server.db, Repo, run.repo_id)
+    cards = [
+        c
+        for c in store.select(
+            server.db,
+            SessionItem,
+            "run_id = ? AND kind = ?",
+            (run.id, ItemKind.HANDOFF.value),
+            order_by="seq DESC",
+        )
+        if c.payload.get("decision") is None
+    ]
+    name = repo.name if repo else "{repo}"
+    where = f"/repos/{name}/session/handoff/{cards[0].id if cards else '{item_id}'}"
+    raise HTTPException(
+        409,
+        "The brainstorm is waiting for the handoff decision, not a message: decide it with"
+        f' POST {where} {{"choice": "start" | "keep_talking"}}',
+    )
 
 
 def busy_elsewhere(server: "Server", run_id: str) -> bool:
@@ -104,6 +131,7 @@ def prepare_send(
     executing it or it waits for no message."""
     if busy_elsewhere(server, run.id):
         raise HTTPException(409, NONE_WAITING)
+    refuse_for_handoff(server, run)
     runner = server.runner()
     if run.status is RunStatus.FAILED:
         state = RunFiles(server.home.run_dir(run.id)).read_state()

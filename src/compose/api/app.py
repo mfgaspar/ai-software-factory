@@ -40,6 +40,7 @@ from compose.api.brainstorms import (
     brainstorm_run,
     create_brainstorm,
     latest_brainstorm,
+    refuse_for_handoff,
     reserve_brainstorm,
     send,
 )
@@ -987,6 +988,7 @@ def create_app(
                     reservation.release()
         if server.busy(current.id):
             raise HTTPException(409, NONE_WAITING)
+        refuse_for_handoff(server, current)
         if body.message is not None:
             approves = can(server.db, p, Action.APPROVE, found.id)
             await send(server, current, body.message, by, approves)
@@ -1134,8 +1136,7 @@ def create_app(
     @app.get("/repos/{repo}/brainstorm", tags=["brainstorm"], deprecated=True, dependencies=auth)
     def brainstorm_status(repo: str, server: S) -> dict[str, Any]:
         """The design summary, the brainstorm in progress (and its turn) and whether clarity
-        accounts for the summary. A refused approved-summary Clarity handoff includes its
-        reason and mode for a client retry. No model call."""
+        accounts for the summary. No model call."""
         found = registry.get_repo(server.db, repo)
         return clarity.brainstorm_status(server.db, server.home, found, clarity_branch(server))
 
@@ -1175,8 +1176,8 @@ def create_app(
     ) -> dict[str, Any]:
         """Send the next message to the brainstorm waiting for one: ``turn`` is the turn it
         starts. A failed brainstorm reruns its failed turn first, then takes the message.
-        409 when no brainstorm is waiting for a message (none, or it is running). A
-        message from someone without the Tech lead role can't approve the design summary."""
+        409 when no brainstorm is waiting for a message (none, or it is running), and when
+        it waits for the handoff decision (POST /repos/{repo}/session/handoff/{item_id})."""
         found = registry.get_repo(server.db, repo)
         require(server.db, p, Action.WORK, found)
         approves = can(server.db, p, Action.APPROVE, found.id)

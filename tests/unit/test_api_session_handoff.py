@@ -208,6 +208,23 @@ def test_handoff_decided_twice_is_409(
     assert decide(client, ana, item, "approve").status_code == 422
 
 
+def test_old_routes_refuse_a_handoff_paused_run_and_point_to_the_card(
+    client: TestClient, ana: dict[str, str]
+) -> None:
+    run_id, item = card(client, ana)
+    pointer = f"/repos/app/session/handoff/{item['id']}"
+    for path, body in (
+        ("/repos/app/brainstorm/messages", {"message": "hello", "by": "Ana"}),
+        ("/repos/app/brainstorm", {"message": "hello"}),
+        ("/repos/app/brainstorm", {}),
+    ):
+        response = client.post(path, json=body, headers=ana)
+        assert response.status_code == 409, (path, body, response.text)
+        assert pointer in response.json()["detail"]
+    assert wait(client, ana, run_id, "paused")["status"] == "paused"  # untouched
+    assert ok(decide(client, ana, item, "keep_talking"))["item"]["payload"]["decision"]
+
+
 def test_answering_a_reviewer_card_is_the_next_turn(
     client: TestClient, fake: FakeEngine, scripts: Scripts, ana: dict[str, str]
 ) -> None:

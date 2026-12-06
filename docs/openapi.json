@@ -1774,7 +1774,7 @@
     "/repos/{repo}/brainstorm": {
       "get": {
         "deprecated": true,
-        "description": "The design summary, the brainstorm in progress (and its turn) and whether clarity\naccounts for the summary. A refused approved-summary Clarity handoff includes its\nreason and mode for a client retry. No model call.",
+        "description": "The design summary, the brainstorm in progress (and its turn) and whether clarity\naccounts for the summary. No model call.",
         "operationId": "brainstorm_status_repos__repo__brainstorm_get",
         "parameters": [
           {
@@ -1972,7 +1972,7 @@
       },
       "post": {
         "deprecated": true,
-        "description": "Send the next message to the brainstorm waiting for one: ``turn`` is the turn it\nstarts. A failed brainstorm reruns its failed turn first, then takes the message.\n409 when no brainstorm is waiting for a message (none, or it is running). A\nmessage from someone without the Tech lead role can't approve the design summary.",
+        "description": "Send the next message to the brainstorm waiting for one: ``turn`` is the turn it\nstarts. A failed brainstorm reruns its failed turn first, then takes the message.\n409 when no brainstorm is waiting for a message (none, or it is running), and when\nit waits for the handoff decision (POST /repos/{repo}/session/handoff/{item_id}).",
         "operationId": "brainstorm_message_repos__repo__brainstorm_messages_post",
         "parameters": [
           {
