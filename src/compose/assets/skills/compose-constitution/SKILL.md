@@ -1,6 +1,6 @@
 ---
 name: compose-constitution
-description: Create or amend the project constitution (.compose/memory/constitution.md), the principles every compose feature plan is checked against, in a project without a clarity foundation. Use when setting up a project's principles or changing them. With a clarity foundation the constitution is generated, and this skill says so.
+description: Create or amend the project constitution (.compose/memory/constitution.md), the principles every compose feature plan is checked against, in a project without a consolidation foundation. Use when setting up a project's principles or changing them. With a consolidation foundation the constitution is generated, and this skill says so.
 argument-hint: "[principles or changes to make]"
 ---
 
@@ -19,10 +19,10 @@ $ARGUMENTS
    is active).
 2. Load it. **If it is generated, stop.** When its first line is
    `<!-- memory-index: … -->` or `<!-- generated-from-clarity: … -->`, the project has a
-   clarity foundation: compose publishes `.compose/memory/` from the clarity documents,
-   with this file as its index, and overwrites it after every clarity run. Change nothing.
-   Tell the user that the rules belong in the clarity documents (`/clarity`, or
-   `/clarity-decision` for a decision), and that `compose clarity validate` publishes them
+   consolidation foundation: compose publishes `.compose/memory/` from the consolidation documents,
+   with this file as its index, and overwrites it after every consolidation run. Change nothing.
+   Tell the user that the rules belong in the consolidation documents (`/consolidation`, or
+   `/consolidation-decision` for a decision), and that `compose consolidation validate` publishes them
    again. If it doesn't exist yet, start from `.compose/templates/compose/constitution.md`; if
    that is missing too, create the file with the sections: core principles, constraints,
    development workflow, governance.

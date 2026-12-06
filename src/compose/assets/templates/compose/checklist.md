@@ -16,7 +16,7 @@
 - [ ] CHK001 [Question about the requirements] [Quality dimension, reference]
 - [ ] CHK002 [Question] [Quality dimension, reference]
 
-## [Category, e.g. Requirement clarity]
+## [Category, e.g. Requirement consolidation]
 
 - [ ] CHK003 [Question] [Quality dimension, reference]
 

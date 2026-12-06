@@ -20,7 +20,7 @@ $ARGUMENTS
    three required — if one is missing, name the skill that creates it and stop) and the
    constitution at `constitution_file` if it exists. When it is a memory index (its first
    line is `<!-- memory-index: … -->`), also read the guide at
-   `.compose/templates/compose/clarity.md` and open every file the index lists: analyze
+   `.compose/templates/compose/consolidation.md` and open every file the index lists: analyze
    is the step that reads them all.
 2. Build an inventory: requirements (`FR-…`) and success criteria from the spec, user
    stories with their acceptance scenarios, the plan's decisions and structure, and every
@@ -33,7 +33,7 @@ $ARGUMENTS
      acceptance scenarios, tasks referring to things defined nowhere.
    - **Constitution conflicts** — anything violating a MUST principle. These are always
      critical.
-   - **Clarity conflicts** (only with a memory index): the plan breaks a binding NFR,
+   - **Fidelity Consolidation conflicts** (only with a memory index): the plan breaks a binding NFR,
      constraint, standard or accepted ADR, or drifts from the API, data or UX conventions.
      These are critical, like constitution conflicts. Also flag a spec with no `Serves`
      goal, and failure mitigations that touch the feature but have no task.

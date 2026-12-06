@@ -24,7 +24,7 @@ $ARGUMENTS
    `[NEEDS CLARIFICATION]` markers.
    Read the constitution at `constitution_file` if it exists. When it is a memory index
    (its first line is `<!-- memory-index: … -->`), read the guide at
-   `.compose/templates/compose/clarity.md` and open the files the index lists for the
+   `.compose/templates/compose/consolidation.md` and open the files the index lists for the
    `clarify` step. An area the binding files already settle (users, non-functional
    qualities, constraints, conventions) counts as clear: cite the file instead of asking.
 3. Pick at most **five** questions whose answers would change the architecture, the data

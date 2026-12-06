@@ -19,7 +19,7 @@ $ARGUMENTS
    `research_file` and `quickstart.md` in the feature folder when they exist, and the
    constitution at `constitution_file`. When the constitution is a memory index (its first
    line is `<!-- memory-index: … -->`), also read the guide at
-   `.compose/templates/compose/clarity.md` and open the files the index lists for the
+   `.compose/templates/compose/consolidation.md` and open the files the index lists for the
    `implement` step, and those whose "when" fits what you are building.
 2. **Checklists.** If `checklists_dir` has checklists, count unchecked items per file. If
    any are incomplete: in an interactive session, show the table and ask whether to

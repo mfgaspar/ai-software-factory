@@ -29,7 +29,7 @@ If the description is empty, stop and ask the user what the feature should do.
 2. Load `spec.md` from `templates_dir` and keep its section order and headings.
    **Project memory.** Read the constitution at `constitution_file` if it exists. When it
    is a memory index (its first line is `<!-- memory-index: … -->`), read the guide at
-   `.compose/templates/compose/clarity.md` and open the files the index lists for the
+   `.compose/templates/compose/consolidation.md` and open the files the index lists for the
    `specify` step. They give the actors, the goals (`G-###`) the feature can serve, the
    scope boundaries and the rules that apply. Fill **Serves** with those IDs. Don't ask
    about anything they already answer. If the description names a goal or an item in the

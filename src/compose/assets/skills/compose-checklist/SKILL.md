@@ -16,7 +16,7 @@ A checklist is a **unit test for the requirements**: each item asks whether the 
 something completely, clearly and consistently. It never tests the implementation.
 
 - Good: "Are rate limits specified for every public endpoint? [Completeness, Spec §FR-012]"
-- Good: "Is 'fast' quantified with a measurable threshold? [Clarity, Spec §SC-002]"
+- Good: "Is 'fast' quantified with a measurable threshold? [Fidelity Consolidation, Spec §SC-002]"
 - Wrong: "Verify the endpoint returns 429" — that tests code.
 
 ## Steps
@@ -26,7 +26,7 @@ something completely, clearly and consistently. It never tests the implementatio
 2. Decide the topic from the input (default: general requirements quality). In an
    interactive session, if the topic is unclear, ask up to three short questions (scope,
    depth, audience); otherwise choose sensible defaults and say which.
-3. Write items grouped by quality dimension: completeness, clarity, consistency,
+3. Write items grouped by quality dimension: completeness, consolidation, consistency,
    measurability, scenario coverage (primary, alternate, error, recovery), edge cases,
    non-functional requirements, dependencies and assumptions.
 4. Each item is a question, numbered `CHK001` onward, ending with its dimension and a

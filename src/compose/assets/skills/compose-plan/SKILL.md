@@ -18,7 +18,7 @@ $ARGUMENTS
    and tell the user to run `/compose-specify`), the constitution at `constitution_file`
    if it exists, and the plan template `plan.md` in `templates_dir`.
    When the constitution is a memory index (its first line is `<!-- memory-index: … -->`),
-   also read the guide at `.compose/templates/compose/clarity.md` and open the files the
+   also read the guide at `.compose/templates/compose/consolidation.md` and open the files the
    index lists for the `plan` step, and those whose "when" fits this feature. These are the
    application's architecture, stack, accepted ADRs and conventions.
 2. If the spec still has `[NEEDS CLARIFICATION]` markers on things that change the design,
@@ -29,10 +29,10 @@ $ARGUMENTS
      type, performance goals, constraints, scale. Follow the user's direction and the
      repository's existing choices; mark real unknowns `NEEDS CLARIFICATION`.
    - **Constitution check**: one row per principle with how the plan complies (with a
-     memory index, the Clarity check below takes its place). A
+     memory index, the Fidelity Consolidation check below takes its place). A
      violation must be justified in "Complexity tracking", or the plan changed to remove
      it. Do not continue past an unjustified violation.
-   - **Clarity check** (only with a memory index): one row per applicable NFR, constraint,
+   - **Fidelity Consolidation check** (only with a memory index): one row per applicable NFR, constraint,
      standard, accepted ADR and convention file, from the binding files you opened. A
      violation is treated like a constitution violation. Technical context comes from the
      architecture and accepted ADRs. Don't pick a different stack. A conflict is handled
@@ -40,7 +40,7 @@ $ARGUMENTS
 4. **Phase 0 — research.** For every unknown and every key technology choice, decide and
    record in `research_file`: the decision, the rationale, the alternatives considered.
    Don't re-research what an accepted ADR settled: cite it. A new application-level
-   decision is marked `Proposed ADR`, and the report suggests `/clarity-decision`.
+   decision is marked `Proposed ADR`, and the report suggests `/consolidation-decision`.
    Look at the existing code to stay consistent with it. Resolve every
    `NEEDS CLARIFICATION` in the technical context.
 5. **Phase 1 — design**, in the feature folder:
