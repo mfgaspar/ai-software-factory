@@ -25,7 +25,7 @@ repo. This page is the authoritative description of the format and its behavior.
 | file | any path passed to `compose run` | e.g. `compose run ./my-flow.yml` |
 
 An id is looked up in the repo, then your user folder, then the built-ins. Workflows
-outside the built-ins cannot use `type: clarity` or `type: conversation` steps.
+outside the built-ins cannot use `type: consolidation` or `type: conversation` steps.
 
 A workflow folder can contain companion files (scripts, prompts, README). Its path is
 available to steps as `context.workflow_dir`. A run keeps a copy of the definition it
@@ -101,14 +101,14 @@ Unknown keys anywhere are errors, so typos are caught by `compose workflow valid
 `workflow.scope` says where a run works:
 
 - **`feature`** (the default): each run works on a feature, with its own numbered branch and
-  worktree, and passes the [clarity pre-run check](clarity.md#compose-build) first.
-- **`repo`**: the run works on the repo as a whole, in the clarity worktree
-  (`~/.compose/worktrees/<repo>/clarity`, on the `clarity` branch). It has no feature
+  worktree, and passes the [consolidation pre-run check](consolidation.md#compose-build) first.
+- **`repo`**: the run works on the repo as a whole, in the consolidation worktree
+  (`~/.compose/worktrees/<repo>/consolidation`, on the `consolidation` branch). It has no feature
   (`--feature` is refused, `context.feature` is null, `COMPOSE_FEATURE` is unset and
   `COMPOSE_SCOPE=repo`), skips the pre-run check, and only one repo-scoped run per repo can be
-  running or paused at a time; a failed `brainstorm` run also holds the repo until it is
-  resumed or aborted (see [the foundation lock](clarity.md#the-foundation-lock)). The
-  built-in `brainstorm`, `brainstorm-check`, `clarity` and `clarity-validate` workflows are
+  running or paused at a time; a failed `brainstorming` run also holds the repo until it is
+  resumed or aborted (see [the foundation lock](consolidation.md#the-foundation-lock)). The
+  built-in `brainstorming`, `brainstorming-check`, `consolidation` and `consolidation-validate` workflows are
   repo-scoped.
 
 ### Stages
@@ -262,12 +262,12 @@ Any other choice completes the gate with `output.choice` set and the run continu
 ```yaml
 - id: questions
   type: questions
-  file: .clarity/questions.yml   # relative to the run's working directory; may use {{ }}
+  file: .consolidation/questions.yml   # relative to the run's working directory; may use {{ }}
   ask: true                      # default; false only counts
   holding_kinds: [setup, gap, conflict, review]   # default: every kind but approval
 ```
 
-The file has the format of [the clarity questions file](clarity.md#the-questions-file). The step
+The file has the format of [the consolidation questions file](consolidation.md#the-questions-file). The step
 looks at its pending questions:
 
 - None pending, or `ask: false`: it completes and reports the counts.
@@ -275,8 +275,8 @@ looks at its pending questions:
   recommendation), records the answers with `answered_by` set to the git user name, and
   completes. An approval is asked only when the git user is its approver.
 - Otherwise, while a question of a holding kind is pending, the run **pauses** here. The
-  run's `waiting.questions` lists what it waits for. Answer with `compose clarity answer` or
-  `POST /repos/{repo}/clarity/answers` (both write into the file and resume the run once
+  run's `waiting.questions` lists what it waits for. Answer with `compose consolidation answer` or
+  `POST /repos/{repo}/consolidation/answers` (both write into the file and resume the run once
   nothing it asked is pending), or edit the file and `compose resume <run>`. On resume, the
   step pauses again if any are still pending; answers already given are kept.
 
@@ -374,14 +374,14 @@ The child runs in the same feature and worktree as a linked child run. Its decla
 `outputs` become this step's output. Calls nest up to 16 deep; a workflow cannot call
 itself directly or through others.
 
-`type: clarity` steps (recording the verdict, publishing the memory files, checking the
+`type: consolidation` steps (recording the verdict, publishing the memory files, checking the
 coverage record and the questions with `check-questions`, checking and recording the design
-summary with `check-design-summary`, failing a brainstorm that ran out of turns before an
-approval with `require-design-summary`, committing on the clarity branch and merging) are
-compose's own bookkeeping, internal to the built-in clarity and brainstorm workflows. So is
-`type: conversation`, the brainstorm's talk step: one engine turn per execution, resuming the
+summary with `check-design-summary`, failing a brainstorming session that ran out of turns before an
+approval with `require-design-summary`, committing on the consolidation branch and merging) are
+compose's own bookkeeping, internal to the built-in consolidation and brainstorming workflows. So is
+`type: conversation`, the brainstorming session's talk step: one engine turn per execution, resuming the
 previous turn's session, pausing for the person's next message (see
-[Brainstorm](clarity.md#brainstorm)). A workflow outside compose that uses either is
+[Brainstorming](consolidation.md#brainstorming)). A workflow outside compose that uses either is
 rejected.
 
 ### Step outputs
@@ -414,7 +414,7 @@ Every step also exposes its tracking values (see [Tracking](#tracking)):
 |---|---|
 | `context.run_id` | this run's id |
 | `context.workflow_dir` | folder of the workflow definition |
-| `context.worktree` | the worktree the run works in (the feature's, or the clarity worktree) |
+| `context.worktree` | the worktree the run works in (the feature's, or the consolidation worktree) |
 | `context.repo.id`, `context.repo.name`, `context.repo.dir` | the repo; `dir` is the run's working directory |
 | `context.feature.id`, `.name`, `.branch`, `.dir` | the feature; `dir` is `specs/<name>` relative to the worktree root. Null in a repo-scoped run |
 | `context.constitution_exists` | whether `.compose/memory/constitution.md` exists |
@@ -669,17 +669,17 @@ Run states: `created → running → completed | paused | failed | aborted`.
 | `automated` (default) | constitution (if missing or `with_constitution`) → specify → clarify + clarify review gate (unless `skip_clarify`) → plan → find skills + install gate when any are suggested (unless `with_skills=false`) → checklist (if `with_checklist`) → tasks → analyze → implement → converge loop → verification report (`buggy` if tasks are still open) | `spec`, `feature_name`, `with_constitution`, `with_skills`, `review_skills_verdict`, `with_checklist`, `checklist_topic`, `skip_clarify`, `review_clarify_verdict`, `reasoning`, `plan`, `code`, `allowed_tools` |
 | `quick` | specify → plan → tasks → implement → converge, no gates | `spec`, `feature_name`, `converge`, `allowed_tools` |
 | `full-cycle` | constitution (if missing) → specify → clarify (if `clarify`) → spec review gate → plan → plan review gate → tasks → analyze → implement → converge | `spec`, `feature_name`, `clarify`, `review_spec_verdict`, `review_plan_verdict`, `converge`, `allowed_tools` |
-| `clarity` (repo-scoped) | draft → (questions → apply), while non-approval questions are pending, at most 4 rounds, mixed only → publish memory → validate → record verdict, commit, merge on PASS | `sources`, `mode` (`mixed` or `auto`) |
-| `clarity-validate` (repo-scoped) | validate → record verdict → publish memory (on PASS) → commit, merge on PASS | none |
-| `brainstorm` (repo-scoped) | (talk → review the summary when the turn ends with a handoff → check design summary), one turn per message, until the person has decided **Start Fidelity Review** on the handoff card and the summary passes the check → commit | `sources`, `opening`, `context` (filled in by `compose serve`), `reasoning` |
-| `brainstorm-check` (repo-scoped) | check design summary (records the approval when clean) → commit; run after `compose brainstorm --mode interactive` | none |
+| `consolidation` (repo-scoped) | draft → (questions → apply), while non-approval questions are pending, at most 4 rounds, mixed only → publish memory → validate → record verdict, commit, merge on PASS | `sources`, `mode` (`mixed` or `auto`) |
+| `consolidation-validate` (repo-scoped) | validate → record verdict → publish memory (on PASS) → commit, merge on PASS | none |
+| `brainstorming` (repo-scoped) | (talk → review the summary when the turn ends with a handoff → check design summary), one turn per message, until the person has decided **Start Fidelity Consolidation** on the handoff card and the summary passes the check → commit | `sources`, `opening`, `context` (filled in by `compose serve`), `reasoning` |
+| `brainstorming-check` (repo-scoped) | check design summary (records the approval when clean) → commit; run after `compose brainstorming --mode interactive` | none |
 | `automated-retry` | retry the remaining work on an existing feature for up to 3 rounds, or just recheck the checklist with `verify_only=true` | `reasoning`, `code`, `allowed_tools`, `verify_only` |
 | `bugfix-retry` | the fix loop again on an existing feature (3 fresh tries) → bug test (verify, when the tests pass) → convergence check. Started with `feature=<existing name>` after a `bugfix` run failed at `converged-check` | `test_command`, `allowed_tools` |
 | `bugfix` | bug assess → assessment review gate → (bug fix → test) until the tests pass, at most 3 times and only while the fix changes files → bug test (verify, when the tests pass) → convergence check (fails the run, step `converged-check`, when the tests still fail or the bug test says `RESULT: failed`) | `report`, `test_command`, `feature_name`, `review_assessment_verdict`, `allowed_tools` |
 
-Start the clarity workflows with `compose clarity` and `compose clarity validate`, and the
-brainstorm with `compose brainstorm` (see [Clarity and build](clarity.md)); `compose run
-clarity` works too. `compose build` starts
+Start the consolidation workflows with `compose consolidation` and `compose consolidation validate`, and the
+brainstorming with `compose brainstorming` (see [Fidelity Consolidation and build](consolidation.md)); `compose run
+consolidation` works too. `compose build` starts
 `defaults.workflow` with the description as its first required string input.
 
 In a background run, implement (and bugfix's fix step) can only run the commands you allow:
@@ -792,7 +792,7 @@ resumable through it, and the other way round.
 | `GET /repos/{repo}/features[/{feature}]` | features, or one with its files, runs and totals |
 | `POST /repos/{repo}/runs` | `{workflow, feature?, inputs}`: start a run (202 with `warnings`; 409 if the feature is busy or the pre-run check refuses, with `problems`) |
 | `POST /repos/{repo}/builds` | `{spec, workflow?, feature?, inputs?}`: as `compose build` |
-| `POST/GET /repos/{repo}/clarity`, `…/clarity/questions`, `…/clarity/answers`, `…/clarity/validate`, `…/clarity/merge` | as `compose clarity …`; see [api.md](api.md#clarity-and-build) |
+| `POST/GET /repos/{repo}/consolidation`, `…/consolidation/questions`, `…/consolidation/answers`, `…/consolidation/validate`, `…/consolidation/merge` | as `compose consolidation …`; see [api.md](api.md#consolidation-and-build) |
 | `GET /runs?repo=&feature=&status=&since=&limit=` | root runs, newest first |
 | `GET /runs/{run}` | status, waiting gate (with `waiting.questions` at a questions step), every step, totals |
 | `GET /runs/{run}/steps/{exec_id}` | one step execution with hooks, files and actions |

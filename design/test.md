@@ -8,33 +8,33 @@
 ## 1. System Overview & Surfaces
 
 **Compose Build Automate** is an AI Software Factory platform structured into **2 core stages**:
-1. **Stage 1 — Clarity (Screen 1, Optional — Enabled by Default):** Project metadata definition, AI spec brainstorming, and synthesis/approval of the 8 mandatory engineering artifacts. When enabled, users **cannot proceed forward** until Clarity is completed and approved; when disabled, users can skip directly to Backlog Sync & Stage 2.
+1. **Stage 1 — Fidelity Consolidation (Screen 1, Optional — Enabled by Default):** Project metadata definition, AI spec brainstorming, and synthesis/approval of the 8 mandatory engineering artifacts. When enabled, users **cannot proceed forward** until Fidelity Consolidation is completed and approved; when disabled, users can skip directly to Backlog Sync & Stage 2.
 2. **Stage 2 — Build Automate (Screen 3+):** Autonomous feature and bug execution via structured **Build Automated - SDD Pipeline** workflows, Coding Agents, and `clarify-gate` verification.
 
 ### 1.1 Supported Surfaces & Capability Boundaries
 | Surface | Viewport | Primary Users | Included Capabilities | Explicitly Excluded |
 | :--- | :--- | :--- | :--- | :--- |
-| **Desktop Web App** | `1280px+` | Engineers, Tech Leads, Platform Admins | Full 3-step project wizard, optional Clarity stage, backlog sync, work item create/import, AI spec brainstorming, live streaming step logs, `clarify-gate` review, completion risk/verification evidence, and bi-directional Visual/YAML Workflow Builder. | — |
+| **Desktop Web App** | `1280px+` | Engineers, Tech Leads, Platform Admins | Full 3-step project wizard, optional Fidelity Consolidation stage, backlog sync, work item create/import, AI spec brainstorming, live streaming step logs, `clarify-gate` review, completion risk/verification evidence, and bi-directional Visual/YAML Workflow Builder. | — |
 | **Mobile Companion** | `390px` | On-the-Go Reviewers & Tech Leads | Project switcher, 2×3 status summary, queue cards with active Coding Agent & stage progress, `clarify-gate` Q&A diff review, sticky `Approve & Plan` / `Reject (Abort)` controls, and completed-only risk/test summary. | Streaming step logs, Admin Visual/YAML Workflow Builder, project creation wizard, and work item authoring. |
 
 ---
 
 ## 2. Functional Requirements & Expected Behaviour
 
-### FR-01: Stage 1 — Clarity, Project Metadata & AI Brainstorming (Step 1 of 3)
+### FR-01: Stage 1 — Fidelity Consolidation, Project Metadata & AI Brainstorming (Step 1 of 3)
 **Purpose:** Establish repository context and optionally synthesize & approve the 8 mandatory engineering documents before moving to Backlog Sync and Stage 2 (Build Automate).
 
 - **FR-01.1 Project Metadata:**
   - Inputs: **Project Name**, **Repository Target** (`Existing URL` vs. `New Repo` toggle), **Stack Tags** (language/framework chips), and **Project Description**.
   - Behaviour: Toggling `Existing URL` / `New Repo` updates the repository target input mode while preserving project metadata.
-- **FR-01.2 Optional Clarity Toggle & Forward Gating:**
-  - **Enabled by Default:** Clarity is active by default when creating a project.
-  - **Strict Gate When Enabled:** The forward action (**Continue to Backlog Sync →**) remains **disabled** until Clarity is both **Completed** (8/8 mandatory artifacts ready) and **Approved**.
-  - **Skip When Disabled:** Disabling the Clarity toggle dims/collapses the brainstorming & artifacts workspace and **immediately enables** the forward action (**Skip Clarity & Continue →**) so teams can proceed with metadata alone.
+- **FR-01.2 Optional Fidelity Consolidation Toggle & Forward Gating:**
+  - **Enabled by Default:** Fidelity Consolidation is active by default when creating a project.
+  - **Strict Gate When Enabled:** The forward action (**Continue to Backlog Sync →**) remains **disabled** until Fidelity Consolidation is both **Completed** (8/8 mandatory artifacts ready) and **Approved**.
+  - **Skip When Disabled:** Disabling the Fidelity Consolidation toggle dims/collapses the brainstorming & artifacts workspace and **immediately enables** the forward action (**Skip Fidelity Consolidation & Continue →**) so teams can proceed with metadata alone.
 - **FR-01.3 Split-Screen AI Brainstorming Agent:**
   - Displays conversational thread (`YOU` vs. `ARCHITECT AGENT`, e.g., `MODEL: o3-high`), inline artifact synthesis summaries, and clarifying questions.
   - Supports drag-and-drop attachment pills (`.md` specs, UI wireframes) with per-pill removal (`×`).
-  - Actions: **Start Brainstorming** (triggers/continues agent synthesis) and **Approve Clarity** (marks Clarity completed & approved, unlocking **Continue to Backlog Sync**).
+  - Actions: **Start Brainstorming** (triggers/continues agent synthesis) and **Approve Fidelity Consolidation** (marks Fidelity Consolidation completed & approved, unlocking **Continue to Backlog Sync**).
 - **FR-01.4 Mandatory Artifacts Checklist & Document Drawer:**
   - Tracks 8 required engineering documents with live status badges (`Ready`, `Generating`, `Needs Review`, `Pending`) and completion counter (`N/8`):
     1. Product Requirements Document (PRD)
@@ -93,7 +93,7 @@
   - **Bug** toggle sets branch prefix `fix/` and binds **Bug Convergence Hotfix v1.0.4**.
 - **FR-04.2 AI-Assisted Authoring (`Title` & `inputs.spec`):**
   - **Title:** Includes **Enhance with AI** button to refine/clarify the work item title.
-  - **Specification / Acceptance Criteria (`inputs.spec`):** Includes both **Brainstorm** toggle and **Enhance with AI** button.
+  - **Specification / Acceptance Criteria (`inputs.spec`):** Includes both **Brainstorming** toggle and **Enhance with AI** button.
   - **Inline Spec Brainstorming Agent:** Appears directly beneath `inputs.spec`, providing:
     - Agent prompt/guidance on failure modes, auth boundaries, and constraints.
     - Quick-insert constraint chips (e.g., `+ Edge cases & HTTP codes`, `+ DB & migration constraints`).
@@ -191,10 +191,10 @@
 ```
 DESKOP FLOW
 ===========
-[1. Project Creation & Metadata Wizard (Stage 1: Clarity — Optional)]
-   │  "Continue to Backlog Sync" (requires Clarity Completed & Approved, OR Clarity Disabled)
+[1. Project Creation & Metadata Wizard (Stage 1: Fidelity Consolidation — Optional)]
+   │  "Continue to Backlog Sync" (requires Fidelity Consolidation Completed & Approved, OR Fidelity Consolidation Disabled)
    ▼
-[2. Backlog Sync & AI Workflow Config] ◄──("Back to Brainstorm")──┘
+[2. Backlog Sync & AI Workflow Config] ◄──("Back to Brainstorming")──┘
    │  "Launch Project Factory"
    ▼
 [3. Project Dashboard & Work Item Queue] ◄──────────────────────────┐
@@ -228,9 +228,9 @@ MOBILE FLOW (390px)
 | Source Screen | Trigger / UI Control | Condition | Target Screen / Overlay | Data & State Passed |
 | :--- | :--- | :--- | :--- | :--- |
 | **1. Project Creation Wizard** | `Preview` / `Edit` on Mandatory Artifact | Any of 8 artifacts | **Document Preview & Editor Drawer** (in-screen) | Document ID, Title, Status, Mode (`preview` \| `edit`) |
-| **1. Project Creation Wizard** | `Continue to Backlog Sync` / `Skip Clarity & Continue` | Clarity Completed & Approved (8/8), **or** `Enable Clarity` unchecked | **2. Backlog Sync & AI Workflow Config** | `project_name`, `repo_target`, `stack_tags`, `clarity_enabled`, and 8 finalized `.md` specs (if Clarity enabled) |
+| **1. Project Creation Wizard** | `Continue to Backlog Sync` / `Skip Fidelity Consolidation & Continue` | Fidelity Consolidation Completed & Approved (8/8), **or** `Enable Fidelity Consolidation` unchecked | **2. Backlog Sync & AI Workflow Config** | `project_name`, `repo_target`, `stack_tags`, `consolidation_enabled`, and 8 finalized `.md` specs (if Fidelity Consolidation enabled) |
 | **1. Project Creation Wizard** | `Save & Exit` | Any time | **3. Project Dashboard** | Draft project state saved |
-| **2. Backlog Sync & Config** | `Back to Brainstorm` | Any time | **1. Project Creation Wizard** | Current backlog & workflow selections preserved |
+| **2. Backlog Sync & Config** | `Back to Brainstorming` | Any time | **1. Project Creation Wizard** | Current backlog & workflow selections preserved |
 | **2. Backlog Sync & Config** | `Launch Project Factory` | Valid config & >=1 tracker or manual setup | **3. Project Dashboard** | Selected upstream board, imported work items, default Coding Agents (`integration`), model bindings (`reasoning`, `plan`, `code`), pipeline flags |
 | **3. Project Dashboard** | `New Feature / Bug` or `+ New / Import` | Any time | **3b. Create & Import Work Item** | Active `project_id`, configured upstream tracker (e.g., `Jira · BILLING-ENG`), project default Coding Agent |
 | **3. Project Dashboard** | `Admin: Workflow Builder` (Header) | Admin/Engineer role | **5. Admin Visual Workflow Builder** | Active `workflow_id` (`pipeline` or `bug-hotfix`) |
@@ -254,7 +254,7 @@ MOBILE FLOW (390px)
 ### 3.3 End-to-End User Journeys
 
 1. **New Project Onboarding Journey:**
-   `1. Project Creation Wizard` (Project Metadata + **Stage 1: Clarity** enabled by default → AI Brainstorming + 8 Mandatory Artifacts → *Approve Clarity*, or disable Clarity to skip) → *Continue to Backlog Sync* → `2. Backlog Sync & AI Workflow Config` (Connect Jira/ADO/GitHub + Select Coding Agent & Models) → *Launch Project Factory* → `3. Project Dashboard` (**Stage 2: Build Automate**).
+   `1. Project Creation Wizard` (Project Metadata + **Stage 1: Fidelity Consolidation** enabled by default → AI Brainstorming + 8 Mandatory Artifacts → *Approve Fidelity Consolidation*, or disable Fidelity Consolidation to skip) → *Continue to Backlog Sync* → `2. Backlog Sync & AI Workflow Config` (Connect Jira/ADO/GitHub + Select Coding Agent & Models) → *Launch Project Factory* → `3. Project Dashboard` (**Stage 2: Build Automate**).
 2. **Work Item Authoring & Spec Brainstorming Journey:**
    `3. Project Dashboard` → *+ New / Import* → `3b. Create & Import Work Item` (Choose Feature/Bug, *Enhance with AI* on Title/Spec, use *Spec Brainstorming Agent* + *Apply to Spec*, or check upstream Jira issues) → *Create & Start Run* → `4. Feature Execution Detail` (live streaming logs).
 3. **Human-in-the-Loop (`clarify-gate`) Resolution Journey:**

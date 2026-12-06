@@ -41,7 +41,7 @@ the token's issuer and `sub` (user id `<issuer>|<sub>`); their email and name ar
 display. A person is an Admin while their token's groups include one of `admin_groups`.
 
 A request with `server.token` still works and acts as `service`, with Admin rights (for
-scripts). When a person is signed in, the `by` fields of brainstorm and clarity bodies are
+scripts). When a person is signed in, the `by` fields of brainstorming and consolidation bodies are
 ignored: the person's name is recorded instead, and runs they start carry their name in
 `started_by`.
 
@@ -51,12 +51,12 @@ ignored: the person's name is recorded instead, and runs they start carry their 
 |---|---|---|
 | **Admin** | Whole server | Everything in every repo, plus: register and remove repos, name Superusers, read the whole audit trail |
 | **Superuser** | One repo | Everything a Tech lead can, plus: assign Tech leads and Members in that repo, change that repo's settings, read that repo's audit |
-| **Tech lead** | One repo | Everything a Member can, plus approvals: gate decisions (also `resume` with a `choice`), answering clarity approval questions, `clarity/merge` |
-| **Member** | One repo | Start, resume and abort runs; start clarity and builds; answer clarity questions; brainstorm messages |
+| **Tech lead** | One repo | Everything a Member can, plus approvals: gate decisions (also `resume` with a `choice`), answering consolidation approval questions, `consolidation/merge` |
+| **Member** | One repo | Start, resume and abort runs; start consolidation and builds; answer consolidation questions; brainstorming messages |
 
 Each role includes the ones below it. Everyone signed in can read every repo. The session's
 handoff card is not an approval gated by role: any project member (`Action.WORK`) may click
-**Start Fidelity Review**, and the click is the approval of the design summary. Only a clarity
+**Start Fidelity Consolidation**, and the click is the approval of the design summary. Only a consolidation
 `approval`-kind question keeps its named-approver check.
 
 Every change made through the API writes an audit row (who, what, which repo and run), and
@@ -99,25 +99,25 @@ Errors are JSON `{"detail": "..."}`:
 | 401 | missing or wrong token; with sign-in, no token or an invalid one |
 | 403 | the caller's role doesn't allow it (the detail names the role needed) |
 | 404 | unknown repo, workflow, feature, run or step |
-| 409 | the feature already has an active run; the repo already has an active foundation run (a clarity run, or a brainstorm running, paused or failed); the run is in the wrong state (e.g. resuming a completed run, answering a gate it is not waiting at); the pre-run check refused a feature run (see below); a clarity merge is still pending; no brainstorm is waiting for a message, or a message is already queued for it |
-| 422 | missing or invalid inputs, an invalid workflow, an unknown engine, a bad query value, an invalid clarity answer, `mode: interactive`, a blank brainstorm message or `by`, an unknown field in a brainstorm body |
+| 409 | the feature already has an active run; the repo already has an active foundation run (a consolidation run, or a brainstorming running, paused or failed); the run is in the wrong state (e.g. resuming a completed run, answering a gate it is not waiting at); the pre-run check refused a feature run (see below); a consolidation merge is still pending; no brainstorming session is waiting for a message, or a message is already queued for it |
+| 422 | missing or invalid inputs, an invalid workflow, an unknown engine, a bad query value, an invalid consolidation answer, `mode: interactive`, a blank brainstorming message or `by`, an unknown field in a brainstorming body |
 
-When the [pre-run check](clarity.md#compose-build) refuses a feature run (`POST
+When the [pre-run check](consolidation.md#compose-build) refuses a feature run (`POST
 /repos/{repo}/runs` or `/builds`), the 409 body lists each problem with its fix:
 
 ```json
 {
-  "detail": "The clarity foundation doesn't pass (or changed since it was validated). Fix: compose clarity validate",
+  "detail": "The consolidation foundation doesn't pass (or changed since it was validated). Fix: compose consolidation validate",
   "problems": [
-    {"message": "The clarity foundation doesn't pass (or changed since it was validated).",
-     "fix": "compose clarity validate"}
+    {"message": "The consolidation foundation doesn't pass (or changed since it was validated).",
+     "fix": "compose consolidation validate"}
   ]
 }
 ```
 
 A run that starts returns 202 with the run brief plus `run_id` and `warnings`: the pre-run
-check's warnings (for example "No clarity foundation: building on a guessed constitution…"),
-empty when there are none. For clarity runs the only one is the draft design summary warning (see [Brainstorm](clarity.md#how-clarity-uses-the-summary)).
+check's warnings (for example "No consolidation foundation: building on a guessed constitution…"),
+empty when there are none. For consolidation runs the only one is the draft design summary warning (see [Brainstorming](consolidation.md#how-consolidation-uses-the-summary)).
 
 ## Routes
 
@@ -128,13 +128,13 @@ empty when there are none. For clarity runs the only one is the draft design sum
 | `POST /repos` | `{path}` or `{url}`, optional `name`: register or clone (201) |
 | `GET /repos/{repo}` · `DELETE /repos/{repo}?force=&delete_clone=` | show · unregister |
 | `GET /workflows` · `GET /workflows/{id}` | the server's workflows, shared by every repo: built-in and installed in `$COMPOSE_HOME/workflows` (no repo's own), with the same fields as below · one's definition |
-| `GET /repos/{repo}/workflows` | built-in and installed workflows, the server's and the repo's own (`.compose/workflows`, which shadow a server one with the same id); `work_item: true` on those a work item can run (a feature workflow with a required string input for the spec, not `brainstorm`, `brainstorm-check`, `clarity`, `clarity-validate` or a `-retry` one, and not shadowed) |
+| `GET /repos/{repo}/workflows` | built-in and installed workflows, the server's and the repo's own (`.compose/workflows`, which shadow a server one with the same id); `work_item: true` on those a work item can run (a feature workflow with a required string input for the spec, not `brainstorming`, `brainstorming-check`, `consolidation`, `consolidation-validate` or a `-retry` one, and not shadowed) |
 | `GET /repos/{repo}/workflows/{id}` | definition (with `stages`, null when the workflow declares none, see [Stages](workflow-reference.md#stages)) and effective hooks |
 | `GET /repos/{repo}/features` | features with run counts |
 | `GET /repos/{repo}/features/{feature}` | paths, which spec files exist, worktree, runs, totals |
 | `POST /repos/{repo}/runs` | `{workflow, feature?, inputs}`: start a run (202, with the pre-run check's `warnings`). `test_command` or `allowed_tools` in `inputs` needs the Superuser role (they are the repo's settings), as on `/builds` and `/runs/{run}/resume` |
 | `GET /runs?repo=&feature=&status=&since=&limit=` | root runs, newest first, with cost |
-| `GET /runs/{run}` | status, current step, `waiting` (the gate or questions step it's paused at; at a questions step, `waiting.questions` lists the pending questions it waits for; a brainstorm waiting for a message has `waiting.kind: "message"`, see [Brainstorm](#brainstorm)), every step, totals, `worktree` (the clarity worktree for repo-scoped runs) |
+| `GET /runs/{run}` | status, current step, `waiting` (the gate or questions step it's paused at; at a questions step, `waiting.questions` lists the pending questions it waits for; a brainstorming session waiting for a message has `waiting.kind: "message"`, see [Brainstorming](#brainstorming)), every step, totals, `worktree` (the consolidation worktree for repo-scoped runs) |
 | `GET /runs/{run}/steps/{exec_id}` | one step execution: totals, hooks, files, actions |
 | `GET /runs/{run}/trace?step=` | actions per step, hooks nested |
 | `GET /runs/{run}/changes?step=` | files and lines per step |
@@ -335,14 +335,14 @@ carriage return get a leading `'` so spreadsheets do not read them as formulas.
 
 Audited actions: `sign_in` (first sign-in each UTC day), `add_repo`, `remove_repo`,
 `server_settings`, `repo_settings`, `member_set`, `member_remove`, `start_run`, `resume_run`,
-`abort_run`, `decide_gate`, `start_brainstorm`, `reset_brainstorm`, `brainstorm_message`,
-`document_upload`, `start_clarity`
-(also written when the session's **Start Fidelity Review** starts one: detail `{mode,
-after_handoff}`), `start_clarity_refused` (that start was refused: detail `{mode,
-after_handoff, error}`, on the brainstorm's run), the session's `session_message`,
+`abort_run`, `decide_gate`, `start_brainstorming`, `reset_brainstorming`, `brainstorming_message`,
+`document_upload`, `start_consolidation`
+(also written when the session's **Start Fidelity Consolidation** starts one: detail `{mode,
+after_handoff}`), `start_consolidation_refused` (that start was refused: detail `{mode,
+after_handoff, error}`, on the brainstorming session's run), the session's `session_message`,
 `session_message_cancel`, `session_send_now`, `session_stop`, `session_new`, `session_restore`,
 `session_retry`, `session_answer` and `session_handoff`,
-`clarity_answers`, `clarity_merge`, `clarity_validate`, `start_build`, `work_item_create`,
+`consolidation_answers`, `consolidation_merge`, `consolidation_validate`, `start_build`, `work_item_create`,
 `work_item_edit`, `work_item_delete`, `work_item_start`, `work_item_pause`,
 `work_item_resume`, `work_item_retry`, `work_item_abort`, `work_item_gate`,
 `work_item_import`, and `denied:<action>` (`view`, `work`, `approve`, `manage_members`,
@@ -351,9 +351,9 @@ after_handoff, error}`, on the brainstorm's run), the session's `session_message
 ## Session
 
 The foundation conversation: one continuous, server-side **session** per project, shared by
-every member, in which Brainstorm and Fidelity Review are chapters. The app's Brainstorm page
-is a client of these routes; the [CLI](cli.md#clarity-and-build) posts into the same thread.
-See [The foundation session](clarity.md#the-foundation-session) for how it behaves.
+every member, in which Brainstorming and Fidelity Consolidation are chapters. The app's Brainstorming page
+is a client of these routes; the [CLI](cli.md#consolidation-and-build) posts into the same thread.
+See [The foundation session](consolidation.md#the-foundation-session) for how it behaves.
 
 Every route is under `/repos/{repo}`. Reads need `view`; every write (send, answer, decide the
 handoff, stop, new, restore, retry) needs the project work role, `Action.WORK`, and is audited.
@@ -362,28 +362,28 @@ handoff, stop, new, restore, retry) needs the project work role, `Action.WORK`, 
 |---|---|---|
 | `GET /session` | query `before_seq?` | the active session, created on first read: `{session, items, has_more, state}`: the newest page of items in `seq` order (or the page before `before_seq`), and the header state |
 | `GET /session/stream` | query `after_seq?`, `version?` | SSE of `item_added`, `item_updated` and `state_changed`, resumable by `seq` and the session `version`; ends when the client disconnects, and when the session is archived (New session, Restore): reconnect to follow the new active session |
-| `POST /session/messages` | `{text?, attachments?: [str]}` | 202 `{item}`. Appends a person's message (the text may be empty when files are attached; 422 for neither). Delivered at once when no foundation run is working (a Brainstorm turn, or a note to a paused Fidelity Review); otherwise stored with `delivery: "queued"` and delivered with any others as one turn, in arrival order, when the run is free |
+| `POST /session/messages` | `{text?, attachments?: [str]}` | 202 `{item}`. Appends a person's message (the text may be empty when files are attached; 422 for neither). Delivered at once when no foundation run is working (a Brainstorming turn, or a note to a paused Fidelity Consolidation); otherwise stored with `delivery: "queued"` and delivered with any others as one turn, in arrival order, when the run is free |
 | `DELETE /session/messages/{item_id}` | — | `{item}` with `delivery: "cancelled"`. Only the sender (the same signed-in person, not just the same name), only while queued (403, 409) |
 | `POST /session/messages/{item_id}/send` | — | 202. **Send now**: deliver the queued messages, continuing a stopped or failed run |
-| `POST /session/questions/{item_id}/answer` | `{values?: [str], other?: str}` | `{item, resumed_run}`. Answers a question card; a Brainstorm answer is posted into the thread as the person's reply, a Fidelity Review answer is written to `.clarity/questions.yml` and the run resumes when its last blocking question is answered. Approval-kind cards keep their approver role check (403 for anyone else); 409 for an answered or obsolete card; 422 for an option the card does not offer |
-| `POST /session/handoff/{item_id}` | `{choice: "start" \| "keep_talking"}` | `{item, run_id}`. Decides the **Ready for Fidelity Review?** card; any project member, and the click is the approval. `start` records the design-summary approval (credited to whoever clicked), completes the brainstorm and starts Fidelity Review; `keep_talking` lets the Brainstorm go on. 404 for no such card, 409 when it is already decided or the brainstorm no longer waits for it |
+| `POST /session/questions/{item_id}/answer` | `{values?: [str], other?: str}` | `{item, resumed_run}`. Answers a question card; a Brainstorming answer is posted into the thread as the person's reply, a Fidelity Consolidation answer is written to `.consolidation/questions.yml` and the run resumes when its last blocking question is answered. Approval-kind cards keep their approver role check (403 for anyone else); 409 for an answered or obsolete card; 422 for an option the card does not offer |
+| `POST /session/handoff/{item_id}` | `{choice: "start" \| "keep_talking"}` | `{item, run_id}`. Decides the **Ready for Fidelity Consolidation?** card; any project member, and the click is the approval. `start` records the design-summary approval (credited to whoever clicked), completes the brainstorming and starts Fidelity Consolidation; `keep_talking` lets the Brainstorming go on. 404 for no such card, 409 when it is already decided or the brainstorming no longer waits for it |
 | `POST /session/stop` | — | the run brief. Stops the working foundation run without discarding it (the turn is interrupted and the run fails, resumable; between steps it pauses). The thread stays and queued messages stay queued. 409 when nothing is working |
-| `POST /session/retry/{run_id}` | — | 202, the run brief. Reruns the same failed foundation run from the step that failed. For a brainstorm whose handoff **Start** could not start Fidelity Review (a failed `run_status` with `fidelity_start`), starts it again. 404, 409 (not failed, or another foundation run is active) |
-| `POST /session/new` | — | the new, empty active session. Archives the current one (readable in History; its queued messages are cancelled). A brainstorm that is not working (waiting for a message or its handoff, stopped or failed) is aborted, and its unapproved design summary archived beside its run and removed. 409 while a foundation run is working or a Fidelity Review is in progress |
+| `POST /session/retry/{run_id}` | — | 202, the run brief. Reruns the same failed foundation run from the step that failed. For a brainstorming session whose handoff **Start** could not start Fidelity Consolidation (a failed `run_status` with `fidelity_start`), starts it again. 404, 409 (not failed, or another foundation run is active) |
+| `POST /session/new` | — | the new, empty active session. Archives the current one (readable in History; its queued messages are cancelled). A brainstorming session that is not working (waiting for a message or its handoff, stopped or failed) is aborted, and its unapproved design summary archived beside its run and removed. 409 while a foundation run is working or a Fidelity Consolidation is in progress |
 | `GET /sessions` | — | the history, newest first: `[{id, status, created_at, archived_at, items, first_message}]` |
 | `GET /sessions/{session_id}` | query `before_seq?` | one session, read-only when archived |
-| `POST /sessions/{session_id}/restore` | — | the restored session, now the active one; the current one is archived (its queued messages cancelled), and a brainstorm that is not working is aborted, as for New session. 404, 409 (not archived, a foundation run is working, or a Fidelity Review is in progress) |
+| `POST /sessions/{session_id}/restore` | — | the restored session, now the active one; the current one is archived (its queued messages cancelled), and a brainstorming session that is not working is aborted, as for New session. 404, 409 (not archived, a foundation run is working, or a Fidelity Consolidation is in progress) |
 
 Items are append-only and ordered by a per-session `seq`. Their `kind` is `chapter_started`,
 `message`, `reply`, `activity`, `question`, `handoff`, `run_status` or `closing`. Only a
 question's `answer` and `obsolete`, an activity's `state` and `detail`, a handoff's `decision`,
-a message's `delivery` and a Fidelity Review `chapter_started`'s `documents` change in place,
+a message's `delivery` and a Fidelity Consolidation `chapter_started`'s `documents` change in place,
 and each change bumps the session `version`. A question's `select` is `single`, `multiple` or
 `text`; a message's `delivery` is `queued`, `sent` or `cancelled`.
 
 The header `state` is `{chapter, state, activity_label, queued, ...}` with `chapter` one of
-`brainstorm`, `fidelity_review` or `null`, and `state` one of `idle`, `working`,
-`waiting_for_you`, `done` or `failed`. While a Fidelity Review runs, its `chapter_started`
+`brainstorming`, `fidelity_consolidation` or `null`, and `state` one of `idle`, `working`,
+`waiting_for_you`, `done` or `failed`. While a Fidelity Consolidation runs, its `chapter_started`
 item carries `documents: [{path, state}]` (`updating`, then `changed` or `added`), which the
 app's Documents rail shows as badges and as a diff against the published version.
 
@@ -392,36 +392,36 @@ API=http://127.0.0.1:8765
 curl -s -X POST $API/repos/shop/session/messages -H 'content-type: application/json' \
   -d '{"text": "A wishlist service for our shop"}'
 curl -s $API/repos/shop/session | jq '.state'
-# {"chapter": "brainstorm", "state": "waiting_for_you", ...}
+# {"chapter": "brainstorming", "state": "waiting_for_you", ...}
 
 # when a handoff card is waiting, its id is in the thread:
 curl -s -X POST $API/repos/shop/session/handoff/$CARD -H 'content-type: application/json' \
   -d '{"choice": "start"}'
 ```
 
-## Brainstorm (deprecated routes)
+## Brainstorming (deprecated routes)
 
 The routes below are **deprecated** (marked so in [OpenAPI](openapi.json)); the app no longer
-uses them. They stay for the CLI and older clients, and a brainstorm they start still posts
+uses them. They stay for the CLI and older clients, and a brainstorming they start still posts
 into the active session's thread. New clients use the [session routes](#session). A
-brainstorm paused at its handoff card waits for the card's decision, not a message: `POST
-/repos/{repo}/brainstorm` (with or without a message) and `…/brainstorm/messages` answer 409 naming
+brainstorming paused at its handoff card waits for the card's decision, not a message: `POST
+/repos/{repo}/brainstorming` (with or without a message) and `…/brainstorming/messages` answer 409 naming
 `POST /repos/{repo}/session/handoff/{item_id}`.
 
-The optional first phase, [Brainstorm](clarity.md#brainstorm), over HTTP: a client sends one
+The optional first phase, [Brainstorming](consolidation.md#brainstorming), over HTTP: a client sends one
 message at a time and streams the replies. Interactive mode needs a person in a Claude Code
 session, so the API offers the tracked conversation only.
 
 | method and path | body | response |
 |---|---|---|
-| `POST /repos/{repo}/brainstorm` | `{sources?: [str], message?: str, by?: str, then_clarity?: bool (ignored), clarity_mode?: "mixed" \| "auto" (ignored)}` | 202, the run brief with `run_id` and `warnings` (always empty). Starts a brainstorm, with `message` as the person's opening idea, sent with the skill on turn 1; `by` (default the git user) is who starts the run and says it. `then_clarity` and `clarity_mode` are accepted and ignored (kept so older clients are not refused): Fidelity Review no longer starts by itself when a brainstorm completes, but from the session's handoff card (**Start Fidelity Review**). With a paused or failed brainstorm, continues it instead: a failed one reruns its failed turn, and `message` (by `by`, default the git user) is the next turn. 409 while another foundation run is active, or the brainstorm is running. Unknown fields (such as `mode`) give 422 |
-| `POST /repos/{repo}/brainstorm/reset` | `{then_clarity?: bool}` (ignored; kept for older clients) | 202, `{run_id: null, reset_from}` (the brainstorm it cleared, or null). Member. Clears the brainstorm and starts nothing: the next `POST /repos/{repo}/brainstorm` starts the fresh one with the person's opening message . It first waits briefly for a just-aborted turn to return, then refuses with 409 if any Foundation workflow holds the repo lock; otherwise it archives the current brainstorm's unapproved working summary beside that run, then deletes the active unapproved summary (but leaves an approved one untouched), keeps prior run records, and audits the operation as `reset_brainstorm`. Until the next brainstorm starts, `GET /repos/{repo}/brainstorm/messages` returns `[]`. Unknown fields give 422 |
-| `POST /repos/{repo}/brainstorm/restore` | `{run_id: str}` | 202, the linked continuation run brief with `run_id` and `warnings`. Member (`Action.WORK`). The selected run must be a completed or aborted root brainstorm in this repo; unknown, nested, other-repo, or non-brainstorm runs return 404, and a non-terminal brainstorm returns 409. The server reserves the Foundation lock through archiving, draft restoration and run creation; a conflicting Foundation run returns 409 without changing the working summary. The new root run links to the exact selected run through `restored_from_run_id`, preserving its inputs; restoring the same run more than once creates independent branches. The prior run is never reopened or modified. The current unapproved summary is archived before switching. A saved provider session is reused when supported; otherwise the saved transcript seeds a fresh provider conversation and a warning is returned. A missing or stale draft snapshot also returns a warning; approved work is never rolled back. If the operation fails, the current working summary is restored and the request can be retried. Unknown fields give 422 |
-| `GET /repos/{repo}/brainstorm` | — | `{summary, active_run, turn, accounted, cleared}`, as `compose brainstorm status --json` (below). No model call |
-| `GET /repos/{repo}/brainstorm/messages` | — | the conversation of the active brainstorm, else the latest one, in order, including its restored ancestors: `[{turn, from: "person" \| "agent" \| "compose", by?, text, at}]` (an opening message is turn 1's person message, by the run's starter, or `by` when given; a fix turn's request is `from: "compose"`, with no `by`) |
-| `POST /repos/{repo}/brainstorm/messages` | `{message: str, by: str}` | 202 `{run_id, turn}`, where `turn` is the turn the message starts; the turn then runs in the background. 409 `No brainstorm is waiting for a message` when none is paused for one (none, or it is running). 422 for a blank `message` or `by`, or an unknown field |
+| `POST /repos/{repo}/brainstorming` | `{sources?: [str], message?: str, by?: str, then_consolidation?: bool (ignored), consolidation_mode?: "mixed" \| "auto" (ignored)}` | 202, the run brief with `run_id` and `warnings` (always empty). Starts a brainstorming session, with `message` as the person's opening idea, sent with the skill on turn 1; `by` (default the git user) is who starts the run and says it. `then_consolidation` and `consolidation_mode` are accepted and ignored (kept so older clients are not refused): Fidelity Consolidation no longer starts by itself when a brainstorming completes, but from the session's handoff card (**Start Fidelity Consolidation**). With a paused or failed brainstorming, continues it instead: a failed one reruns its failed turn, and `message` (by `by`, default the git user) is the next turn. 409 while another foundation run is active, or the brainstorming is running. Unknown fields (such as `mode`) give 422 |
+| `POST /repos/{repo}/brainstorming/reset` | `{then_consolidation?: bool}` (ignored; kept for older clients) | 202, `{run_id: null, reset_from}` (the brainstorming it cleared, or null). Member. Clears the brainstorming and starts nothing: the next `POST /repos/{repo}/brainstorming` starts the fresh one with the person's opening message . It first waits briefly for a just-aborted turn to return, then refuses with 409 if any Foundation workflow holds the repo lock; otherwise it archives the current brainstorming session's unapproved working summary beside that run, then deletes the active unapproved summary (but leaves an approved one untouched), keeps prior run records, and audits the operation as `reset_brainstorming`. Until the next brainstorming starts, `GET /repos/{repo}/brainstorming/messages` returns `[]`. Unknown fields give 422 |
+| `POST /repos/{repo}/brainstorming/restore` | `{run_id: str}` | 202, the linked continuation run brief with `run_id` and `warnings`. Member (`Action.WORK`). The selected run must be a completed or aborted root brainstorming in this repo; unknown, nested, other-repo, or non-brainstorming runs return 404, and a non-terminal brainstorming returns 409. The server reserves the Foundation lock through archiving, draft restoration and run creation; a conflicting Foundation run returns 409 without changing the working summary. The new root run links to the exact selected run through `restored_from_run_id`, preserving its inputs; restoring the same run more than once creates independent branches. The prior run is never reopened or modified. The current unapproved summary is archived before switching. A saved provider session is reused when supported; otherwise the saved transcript seeds a fresh provider conversation and a warning is returned. A missing or stale draft snapshot also returns a warning; approved work is never rolled back. If the operation fails, the current working summary is restored and the request can be retried. Unknown fields give 422 |
+| `GET /repos/{repo}/brainstorming` | — | `{summary, active_run, turn, accounted, cleared}`, as `compose brainstorming status --json` (below). No model call |
+| `GET /repos/{repo}/brainstorming/messages` | — | the conversation of the active brainstorming, else the latest one, in order, including its restored ancestors: `[{turn, from: "person" \| "agent" \| "compose", by?, text, at}]` (an opening message is turn 1's person message, by the run's starter, or `by` when given; a fix turn's request is `from: "compose"`, with no `by`) |
+| `POST /repos/{repo}/brainstorming/messages` | `{message: str, by: str}` | 202 `{run_id, turn}`, where `turn` is the turn the message starts; the turn then runs in the background. 409 `No brainstorming session is waiting for a message` when none is paused for one (none, or it is running). 422 for a blank `message` or `by`, or an unknown field |
 
-A brainstorm waiting for a message shows it in `GET /runs/{run}`. `turn` is the last turn that
+A brainstorming session waiting for a message shows it in `GET /runs/{run}`. `turn` is the last turn that
 finished, `reply` its last message; the next message starts turn `turn + 1`:
 
 ```json
@@ -430,7 +430,7 @@ finished, `reply` its last message; the next message starts turn `turn + 1`:
              "reply": "Who will run this: just you, or the whole team?", "...": "..."}}
 ```
 
-`GET /repos/{repo}/brainstorm`:
+`GET /repos/{repo}/brainstorming`:
 
 ```json
 {
@@ -444,20 +444,20 @@ finished, `reply` its last message; the next message starts turn `turn + 1`:
 }
 ```
 
-`recorded` is true once compose recorded the approval (only then does clarity use the
+`recorded` is true once compose recorded the approval (only then does consolidation use the
 summary); `revising` is true while a revision is in progress in `design-summary.next.md`;
-`items` counts the items that aren't withdrawn. Without a clarity branch, `summary` is
+`items` counts the items that aren't withdrawn. Without a consolidation branch, `summary` is
 `{"exists": false}`. The same
-object is the `brainstorm` key of `GET /repos/{repo}/clarity`.
+object is the `brainstorming` key of `GET /repos/{repo}/consolidation`.
 
-- **A failed brainstorm** (the engine failed, the server stopped) takes a message too: the
+- **A failed brainstorming** (the engine failed, the server stopped) takes a message too: the
   failed turn is rerun first, and the message is queued for the turn after it (the 202's
   `turn`). The queued message survives the rerun failing again. A second message while one is
   queued gets 409, naming the queued text. A queued message no turn took when the run completes
   or is aborted is dropped, with a `queued_message_dropped` event in its log.
 - **compose owns `revision`, `approved_by` and `approved_at`**: a turn that changes them gets
   them put back (`design_fields_restored`), and during a revision a change to the recorded
-  `design-summary.md` is undone (`recorded_summary_restored`). A brainstorm that runs out of
+  `design-summary.md` is undone (`recorded_summary_restored`). A brainstorming session that runs out of
   turns (500) without a recorded approval fails; abort it and start another.
 - **Replies stream** through `GET /runs/{run}/events?stream=true`: each turn's
   `person_message` and `agent_reply` events, and the stream ends when the run pauses for the
@@ -465,42 +465,49 @@ object is the `brainstorm` key of `GET /repos/{repo}/clarity`.
 
 ```bash
 API=http://127.0.0.1:8765
-RUN=$(curl -s -X POST $API/repos/shop/brainstorm -H 'content-type: application/json' \
+RUN=$(curl -s -X POST $API/repos/shop/brainstorming -H 'content-type: application/json' \
   -d '{"message": "A wishlist service for our shop"}' | jq -r .run_id)
 
 curl -s $API/runs/$RUN | jq '.waiting | {turn, reply}'
-curl -s -X POST $API/repos/shop/brainstorm/messages -H 'content-type: application/json' \
+curl -s -X POST $API/repos/shop/brainstorming/messages -H 'content-type: application/json' \
   -d '{"message": "Signed-in customers only", "by": "Rui Costa"}'
 # {"run_id": "run_…", "turn": 2}
 
 # … until the reviewed summary is waiting for the handoff decision, then decide it
 # with the session route (the click is the approval): POST /repos/shop/session/handoff/{item}
-curl -s $API/repos/shop/brainstorm | jq '.summary | {status, revision, approved_by}'
+curl -s $API/repos/shop/brainstorming | jq '.summary | {status, revision, approved_by}'
 ```
 
-## Clarity and build
+## Fidelity Consolidation and build
 
-The two later phases of [Clarity and build](clarity.md), over HTTP. Interactive clarity needs a
-person in a Claude Code session, so the API offers `mixed` and `auto` only.
+The two later phases of [Fidelity Consolidation and build](consolidation.md), over HTTP.
+Interactive consolidation needs a person in a Claude Code session, so the API offers `mixed` and
+`auto` only.
+
+The paths from before the rename, `/repos/{repo}/clarity…` and `/repos/{repo}/brainstorm…`,
+answer exactly as `/repos/{repo}/consolidation…` and `/repos/{repo}/brainstorming…` do, and are
+marked deprecated in [OpenAPI](openapi.json). Response fields use the new names
+(`brainstorming`, `then_consolidation`, `consolidation_mode`); the old field names are not
+returned.
 
 | method and path | body | response |
 |---|---|---|
-| `POST /repos/{repo}/clarity` | `{sources?: [str], mode?: "mixed" \| "auto"}` (default `mixed`) | 202, the run brief with `run_id` and `warnings` (the draft design summary warning, when the summary isn't recorded). A recorded design summary is passed first. 409 while another foundation run is active (a clarity run running or paused, or a brainstorm running, paused or failed); 422 for `interactive` |
-| `GET /repos/{repo}/clarity` | — | the clarity status, as `compose clarity status --json` (below). No model call |
-| `GET /repos/{repo}/clarity/questions?include_answered=true` | — | the pending questions by default; with `include_answered=true`, all non-obsolete questions in the order they're asked, including recorded answers: a list of question objects (the fields of [the questions file](clarity.md#the-questions-file)) |
-| `POST /repos/{repo}/clarity/answers` | `{answers: {id: answer}, by: str, resume?: bool = true}` | `{recorded: [id], resumed_run: id \| null}`. All or nothing: any invalid answer (unknown or answered question, not one of the options, an approval from someone other than its approver) gives 422 and records nothing. With `resume`, the paused clarity run is resumed when nothing it asked is still pending (approvals aside) |
-| `POST /repos/{repo}/clarity/validate` | — | 202, the brief of a `clarity-validate` run |
-| `POST /repos/{repo}/clarity/merge` | — | `{merged: true}`, or 409 `{detail, merged: false, pending_reason}` |
+| `POST /repos/{repo}/consolidation` | `{sources?: [str], mode?: "mixed" \| "auto"}` (default `mixed`) | 202, the run brief with `run_id` and `warnings` (the draft design summary warning, when the summary isn't recorded). A recorded design summary is passed first. 409 while another foundation run is active (a consolidation run running or paused, or a brainstorming running, paused or failed); 422 for `interactive` |
+| `GET /repos/{repo}/consolidation` | — | the consolidation status, as `compose consolidation status --json` (below). No model call |
+| `GET /repos/{repo}/consolidation/questions?include_answered=true` | — | the pending questions by default; with `include_answered=true`, all non-obsolete questions in the order they're asked, including recorded answers: a list of question objects (the fields of [the questions file](consolidation.md#the-questions-file)) |
+| `POST /repos/{repo}/consolidation/answers` | `{answers: {id: answer}, by: str, resume?: bool = true}` | `{recorded: [id], resumed_run: id \| null}`. All or nothing: any invalid answer (unknown or answered question, not one of the options, an approval from someone other than its approver) gives 422 and records nothing. With `resume`, the paused consolidation run is resumed when nothing it asked is still pending (approvals aside) |
+| `POST /repos/{repo}/consolidation/validate` | — | 202, the brief of a `consolidation-validate` run |
+| `POST /repos/{repo}/consolidation/merge` | — | `{merged: true}`, or 409 `{detail, merged: false, pending_reason}` |
 | `POST /repos/{repo}/builds` | `{spec: str, workflow?, feature?, inputs?}` | 202, the run brief with `run_id` and `warnings`; 409 with `problems` when the pre-run check refuses. `spec` fills the workflow's first required string input (`spec` for the built-ins); don't also put it in `inputs` |
 
-`GET /repos/{repo}/clarity`:
+`GET /repos/{repo}/consolidation`:
 
 ```json
 {
   "repo": "shop",
   "started": true,
-  "branch": "clarity",
-  "worktree": "/home/me/.compose/worktrees/shop/clarity",
+  "branch": "consolidation",
+  "worktree": "/home/me/.compose/worktrees/shop/consolidation",
   "documents": {"goal/problem.md": "complete", "product/prd.md": "draft"},
   "fingerprint": "3f9c…",
   "verdict": {"result": "FAIL", "incomplete": 1, "fingerprint": "3f9c…",
@@ -509,17 +516,17 @@ person in a Claude Code session, so the API offers `mixed` and `auto` only.
   "constitution": {"fingerprint": "3f9c…", "current": true},
   "coverage": {"settled": 31, "inferred": 18, "needs-person": 4, "not-applicable": 2},
   "active_run": {"id": "run_…", "status": "paused", "...": "..."},
-  "brainstorm": {"summary": {"exists": false}, "active_run": null, "turn": null, "accounted": false},
+  "brainstorming": {"summary": {"exists": false}, "active_run": null, "turn": null, "accounted": false},
   "build": {"ok": false, "warnings": [],
-            "problems": [{"message": "Clarity is in progress on branch `clarity` and hasn't passed yet.",
-                          "fix": "compose clarity"}]}
+            "problems": [{"message": "Fidelity Consolidation is in progress on branch `consolidation` and hasn't passed yet.",
+                          "fix": "compose consolidation"}]}
 }
 ```
 
 `questions.holding` counts the pending questions that hold a run (all but approvals).
-Before clarity starts, `started` is false, `documents` is empty and `verdict` null.
+Before consolidation starts, `started` is false, `documents` is empty and `verdict` null.
 
-A paused clarity run shows what it waits for:
+A paused consolidation run shows what it waits for:
 
 ```json
 {"status": "paused",
@@ -537,42 +544,42 @@ These read-only endpoints use the same project and store as the CLI:
 | Method and path | Response |
 |---|---|
 | `GET /repos/{repo}/foundation` | `working` and `published` lists of `{path, text}`, plus `published_commit` (the default-branch commit read, or `null` if unpublished) |
-| `GET /repos/{repo}/foundation/documents` | `{working, published, published_commit}`; each document entry is `{path, size}` with `size` in UTF-8 bytes; working `.clarity/attachments/` files are excluded |
+| `GET /repos/{repo}/foundation/documents` | `{working, published, published_commit}`; each document entry is `{path, size}` with `size` in UTF-8 bytes; working `.consolidation/attachments/` files are excluded |
 | `GET /repos/{repo}/foundation/documents/content?state=working\|published&path=` | `{path, text, size}` for a document listed in the selected state; 404 for an unknown or unlisted path |
-| `GET /repos/{repo}/foundation/runs?limit=25&offset=0` | `{runs, has_more}`: the project's root Brainstorm, Clarity, and Clarity validation runs with their recorded verdicts, newest first; not feature runs |
-| `GET /repos/{repo}/foundation/runs/{run_id}` | the run brief (including `restored_from_run_id`) plus its recorded `verdict` (or `null`), saved Brainstorm `messages` including restored ancestors, and recorded Clarity `steps`; 404 if the run isn't a foundation run in this project |
+| `GET /repos/{repo}/foundation/runs?limit=25&offset=0` | `{runs, has_more}`: the project's root Brainstorming, Fidelity Consolidation, and Fidelity Consolidation validation runs with their recorded verdicts, newest first; not feature runs |
+| `GET /repos/{repo}/foundation/runs/{run_id}` | the run brief (including `restored_from_run_id`) plus its recorded `verdict` (or `null`), saved Brainstorming `messages` including restored ancestors, and recorded Fidelity Consolidation `steps`; 404 if the run isn't a foundation run in this project |
 
 Working documents can be newer than the published foundation. A revision pending merge
 doesn't replace what the published endpoint reads from the default branch.
 
 ### Project documents
 
-The documents Brainstorm and Clarity work with, read where they work: the clarity worktree,
+The documents Brainstorming and Fidelity Consolidation work with, read where they work: the consolidation worktree,
 or the default branch while there is none. They are the files at the top of the repo and
-under `docs/`, `specs/`, `.clarity/` and `.compose/memory/` with a document extension (`.md`,
+under `docs/`, `specs/`, `.consolidation/` and `.compose/memory/` with a document extension (`.md`,
 `.txt`, `.pdf`, `.docx`, `.csv`, `.json`, `.yaml`, images and a few more).
 
 | Method and path | Body | Response |
 |---|---|---|
-| `GET /repos/{repo}/documents` | | `{source, version, documents: [{path, group, size, modified}]}`, sorted by path; `group` is `project`, `foundation` (`.clarity/`, `.compose/memory/`) or `attachment`; `source` is `worktree` or `default_branch` (then `modified` is null); `version` changes whenever a document is added, removed or changed, so a client can poll it |
+| `GET /repos/{repo}/documents` | | `{source, version, documents: [{path, group, size, modified}]}`, sorted by path; `group` is `project`, `foundation` (`.consolidation/`, `.compose/memory/`) or `attachment`; `source` is `worktree` or `default_branch` (then `modified` is null); `version` changes whenever a document is added, removed or changed, so a client can poll it |
 | `GET /repos/{repo}/documents/content?path=` | | `{path, source, size, binary, truncated, text}` as for a work item's file. 404 for a path that isn't a document |
-| `POST /repos/{repo}/documents` | multipart, one `files` part per file (up to 10, 10 MB each) | 201 `{documents: [{path, size}]}`: saved in the clarity worktree (made from the default branch when there is none) under `.clarity/attachments/`, the name made safe and a taken one given `-2`, `-3`…; point the brainstorm at the paths (its `sources`, or the message). They are committed with the clarity documents. Member; audited as `document_upload` with `{paths}`. 422 for another file type, 413 for a file over 10 MB |
+| `POST /repos/{repo}/documents` | multipart, one `files` part per file (up to 10, 10 MB each) | 201 `{documents: [{path, size}]}`: saved in the consolidation worktree (made from the default branch when there is none) under `.consolidation/attachments/`, the name made safe and a taken one given `-2`, `-3`…; point the brainstorming at the paths (its `sources`, or the message). They are committed with the consolidation documents. Member; audited as `document_upload` with `{paths}`. 422 for another file type, 413 for a file over 10 MB |
 
-### Example: clarity, then a build
+### Example: consolidation, then a build
 
 ```bash
 API=http://127.0.0.1:8765
-RUN=$(curl -s -X POST $API/repos/shop/clarity -H 'content-type: application/json' \
+RUN=$(curl -s -X POST $API/repos/shop/consolidation -H 'content-type: application/json' \
   -d '{"sources": ["docs/"]}' | jq -r .run_id)
 
 curl -s $API/runs/$RUN | jq '.status, [.waiting.questions[]? | {id, question, recommended}]'
 
-curl -s -X POST $API/repos/shop/clarity/answers -H 'content-type: application/json' \
+curl -s -X POST $API/repos/shop/consolidation/answers -H 'content-type: application/json' \
   -d '{"answers": {"Q-001": "confirm", "Q-002": "3 roles (PRD)"}, "by": "Rui Costa"}'
 # {"recorded": ["Q-001", "Q-002"], "resumed_run": "run_…"}
 
 # … repeat until the run completes; then:
-curl -s $API/repos/shop/clarity | jq '.verdict.result, .build'
+curl -s $API/repos/shop/consolidation | jq '.verdict.result, .build'
 
 curl -s -X POST $API/repos/shop/builds -H 'content-type: application/json' \
   -d '{"spec": "Wishlist for signed-in users"}' | jq '{run_id, warnings}'

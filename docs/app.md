@@ -14,18 +14,18 @@ One React codebase in `app/` builds as a **web app** (static files) and runs ins
 |---|---|---|
 | Connect | `/connect` | the server list: add a server by URL, sign in, pick the active one |
 | Projects | `/` | the server's projects; a full-width overview above the project cards summarizes projects, action needed, running and completed work, and test failures for the selected date range, alongside a horizontal Features/Bugs activity heatmap with bucket counts (daily squares through 14 days, weekly totals through 84 days, then up to 7 longer-range periods; it does not show Git commits); each project card has its own **For you**, expanded by default to compact rows (the item, what to do, how long it has waited, Show me and the action), then how many are not started yet or waiting on others; spend remains on each project card; a **+** button opens that project's New work item screen |
-| New project | `/new-project`, then `/p/:repo/setup` | register a repo; Clarity (brainstorm chat, clarity documents, questions, verdict, merge); then the backlog sync and repo configuration |
+| New project | `/new-project`, then `/p/:repo/setup` | register a repo; Fidelity Consolidation (brainstorming chat, consolidation documents, questions, verdict, merge); then the backlog sync and repo configuration |
 | Dashboard | `/p/:repo` | Independent status toggles (All selects active statuses; Completed and Archived are off initially), the queue with per-status actions (Start, Pause, Review Plan, Answer, Retry, Resume, Relaunch, View), Archive/Unarchive for Pending or Stopped items, and per-row Guide me tours where available, an Action needed filter with a count, search, date range and spend |
-| Brainstorm | `/p/:repo/foundation` | open from the project dashboard with **Brainstorm**: the project's foundation session (one shared conversation from Brainstorm to Fidelity Review), the Fidelity Foundation documents, and run details |
+| Brainstorming | `/p/:repo/foundation` | open from the project dashboard with **Brainstorming**: the project's foundation session (one shared conversation from Brainstorming to Fidelity Consolidation), the Fidelity Foundation documents, and run details |
 | New work item | `/p/:repo/new` | create a feature or bug, or import from the backlog |
 | Work item | `/p/:repo/items/:key` | stepper, streaming step log, gate review, traceability JSON, the branch diff and files changed by the selected step (click one to read its current content), the item's audit; scores once completed |
 | Workflows | `/workflows` | the server's workflows, shared by every project (Config → Workflows): a read-only viewer, Visual, Split and YAML. A project picks which one its features and bugs run in its settings |
 | Audit | `/audit` | who did what: filters, paging, CSV export; every project is in the filter, and where you aren't Superuser it shows only your own entries |
 | Settings | `/settings`, `/p/:repo/settings` | server capacity; project members, roles and settings (test command, tools, engine, the feature and bug workflows) |
 
-The Brainstorm page is one continuous **foundation session** per project, the same thread for
-every member (see [The foundation session](clarity.md#the-foundation-session)). The header
-shows the project, the chapter (Brainstorm or Fidelity Review), and the state (Compose is
+The Brainstorming page is one continuous **foundation session** per project, the same thread for
+every member (see [The foundation session](consolidation.md#the-foundation-session)). The header
+shows the project, the chapter (Brainstorming or Fidelity Consolidation), and the state (Compose is
 working, Waiting for you, Done, Failed), with **Stop**, **New session** and **History**.
 
 - **The message box is always open.** A message sent while Compose works is queued, labelled
@@ -33,20 +33,20 @@ working, Waiting for you, Done, Failed), with **Stop**, **New session** and **Hi
   it, or **Send now** after a Stop.
 - **Question cards** (single choice, multiple choice or text, the recommended option marked,
   **Other...**) are answered in place by any member; answering is the reply.
-- **Activity** appears as folded steps in Brainstorm (what Compose read or looked up) and as a
-  live checklist while Fidelity Review runs.
-- **The handoff card**, **Ready for Fidelity Review?**, shows the reviewed summary with
-  **Keep talking** and **Start Fidelity Review**. Any member may click; the click is the
+- **Activity** appears as folded steps in Brainstorming (what Compose read or looked up) and as a
+  live checklist while Fidelity Consolidation runs.
+- **The handoff card**, **Ready for Fidelity Consolidation?**, shows the reviewed summary with
+  **Keep talking** and **Start Fidelity Consolidation**. Any member may click; the click is the
   approval.
-- **Fidelity Review** documents are highlighted in the Documents rail while it runs
+- **Fidelity Consolidation** documents are highlighted in the Documents rail while it runs
   (**Updating...**, then **Changed** or **Added**); open one to see what changed against the
   published version. A closing card lists what it produced and the next step (its document
   links open the published version once merged), and a failed run offers **Retry**.
-- **New session** (confirmed) archives the thread and starts an empty one. A brainstorm waiting
+- **New session** (confirmed) archives the thread and starts an empty one. A brainstorming session waiting
   for you, stopped or failed ends there, with its unapproved design summary set aside, and
-  queued messages are cancelled; while Compose is working or Fidelity Review is in progress it
+  queued messages are cancelled; while Compose is working or Fidelity Consolidation is in progress it
   is refused.
-- **History** lists archived sessions (including earlier brainstorms, migrated); open one
+- **History** lists archived sessions (including earlier brainstorming sessions, migrated); open one
   to read it, or **Restore** it (confirmed, as for New session) as the active session. **Run
   history** shows the individual runs' details, read-only.
 - If live updates stop (for example when the sign-in has expired), the page says so above the
@@ -54,7 +54,7 @@ working, Waiting for you, Done, Failed), with **Stop**, **New session** and **Hi
 
 ### Foundation workspace navigation
 
-Open **Brainstorm** from a project's dashboard to reach its Foundation page. The
+Open **Brainstorming** from a project's dashboard to reach its Foundation page. The
 **Fidelity Foundation** tab shows the session thread beside the Documents rail on
 wide desktop screens; choose **Run history** to inspect run details. Select a document to read it as Markdown or Raw Content.
 
@@ -182,9 +182,9 @@ role"). If the server still refuses (403), its reason shows in a toast.
   starts with "Imported from Jira ENG-102" (its own `work_item_create` audit row).
 - **Placeholder scores.** Merge danger, blast radius and the test matrix show only on Completed
   items, always with a "Placeholder" badge: the numbers are made up until real scoring exists.
-- **Not built** (the server has no API for them yet): AI "Enhance" and the inline spec brainstorm
+- **Not built** (the server has no API for them yet): AI "Enhance" and the inline spec brainstorming
   on the work item form; editing and publishing workflows (the builder is a viewer, Save &
-  Publish is disabled); previewing or editing clarity documents (the app shows their status);
+  Publish is disabled); previewing or editing consolidation documents (the app shows their status);
   per-stage model bindings and Gemini / OpenCode in the agent picker (only `auto`, `claude`,
   `copilot`).
 - Project stack tags and description are kept in the browser / desktop app only.

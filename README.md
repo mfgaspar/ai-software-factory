@@ -5,11 +5,11 @@
 A spec-driven software factory for coding engines: Claude Code and GitHub Copilot. It works in
 three phases:
 
-1. **`compose brainstorm`: the idea (optional).** A conversation, one question at a time,
-   that turns a rough idea into an approved design summary (`.clarity/design-summary.md`):
+1. **`compose brainstorming`: the idea (optional).** A conversation, one question at a time,
+   that turns a rough idea into an approved design summary (`.consolidation/design-summary.md`):
    the why, goals, non-goals, anti-goals, constraints and decisions, each with a stable ID.
    A project that already has good documents skips it.
-2. **`compose clarity`: the foundation.** compose drafts the application's why, rules and how
+2. **`compose consolidation`: the foundation.** compose drafts the application's why, rules and how
    (problem, non-functional requirements and standards, architecture, ADRs, product brief,
    conventions, setup) from the approved design summary, your documents and code, then asks
    people only what is still open, in batches. Every item of the design summary must be
@@ -18,17 +18,17 @@ three phases:
    feature work to read.
 3. **`compose build`: delivery.** You describe a feature in a sentence; compose has the
    engine specify, plan, break down and implement it on its own branch and worktree, inside
-   that foundation. A repo that started clarity only builds on a foundation that passed.
+   that foundation. A repo that started consolidation only builds on a foundation that passed.
 
 ```bash
-compose brainstorm                    # talk the idea through, until you approve a summary
-compose clarity docs/                 # draft from the summary and docs/, then answer what's open
+compose brainstorming                    # talk the idea through, until you approve a summary
+compose consolidation docs/                 # draft from the summary and docs/, then answer what's open
 compose build "Add a CSV export to the reports page"
 ```
 
 Each step's actions, cost, tokens and changed files are recorded. You can drive it from the
 command line, from an HTTP API, or by hand inside Claude Code with the same skills. See
-[Clarity and build](docs/clarity.md).
+[Fidelity Consolidation and build](docs/consolidation.md).
 
 - **Skills** for Claude Code: `/compose-specify`, `/compose-clarify`, `/compose-plan`,
   `/compose-tasks`, `/compose-analyze`, `/compose-checklist`, `/compose-implement`,
@@ -36,18 +36,18 @@ command line, from an HTTP API, or by hand inside Claude Code with the same skil
   `/compose-find-skills` (search and install other agent skills, with
   `npx skills`; adapted from vercel-labs/skills, MIT),
   `/compose-constitution`, and `/compose`, which operates compose itself.
-- **Clarity skills**, a separate family for the application-level why, rules and how:
-  `/clarity` writes and validates a project's problem, goals, non-functional requirements and
+- **Fidelity Consolidation skills**, a separate family for the application-level why, rules and how:
+  `/consolidation` writes and validates a project's problem, goals, non-functional requirements and
   standards, solution, failure analysis, architecture, ADRs, product brief, UX standards, API
-  conventions, data rules and setup guide in `.clarity/` (adapted from microsoft/clarity-agent,
-  MIT). Before it, `/clarity-brainstorm` talks a rough idea through, one question at a time,
-  into an approved design summary that `/clarity` reads first (adapted from the
+  conventions, data rules and setup guide in `.consolidation/` (adapted from microsoft/clarity-agent,
+  MIT). Before it, `/consolidation-brainstorming` talks a rough idea through, one question at a time,
+  into an approved design summary that `/consolidation` reads first (adapted from the
   `brainstorming` skill of obra/superpowers, MIT). The compose skills then specify and plan
-  each feature within those rules. See [Clarity and build](docs/clarity.md).
+  each feature within those rules. See [Fidelity Consolidation and build](docs/consolidation.md).
 - **Workflows**, the engine underneath, chain those skills with shell steps, review gates,
   question steps, loops, branches and hooks. `automated` (what `compose build` runs),
-  `quick`, `full-cycle` and `bugfix` are built in, plus `brainstorm`, `brainstorm-check`,
-  `clarity` and `clarity-validate`, and you can write your own.
+  `quick`, `full-cycle` and `bugfix` are built in, plus `brainstorming`, `brainstorming-check`,
+  `consolidation` and `consolidation-validate`, and you can write your own.
 - **Traceability:** every message, tool call and result per step, with hooks nested.
 - **Cost and change tracking** per step, run, feature, repo, day or user, hooks included.
 - **OpenTelemetry export** (optional, off by default): one trace per run with a span per step,
@@ -122,47 +122,47 @@ compose init
 
 This installs skills for the configured engine: `.claude/skills/` for Claude Code or
 `.github/skills/` for Copilot. It also installs the templates into
-`.compose/templates/compose/` and `.compose/templates/clarity/`, a starter constitution into
+`.compose/templates/compose/` and `.compose/templates/consolidation/`, a starter constitution into
 `.compose/memory/constitution.md`, adds compose's local folders to `.gitignore` and registers
 the repo. Commit those files so your team gets the skills.
 
-### 1. The idea: compose brainstorm (optional)
+### 1. The idea: compose brainstorming (optional)
 
 ```bash
-compose brainstorm docs/idea.md             # sources are optional; so is the whole phase
+compose brainstorming docs/idea.md             # sources are optional; so is the whole phase
 ```
 
 compose reads the repo and the sources, then asks one question at a time at a `you>` prompt,
 plays back what it understood, lays out two or three approaches and writes the design
 summary. When you approve it in the conversation, compose checks its format, records who
-approved it and commits it on the `clarity` branch. Empty input leaves the brainstorm paused;
-`compose brainstorm` continues it later, or answer from another terminal with
-`compose brainstorm say "…"`. If you start a brainstorm, finish it or abort it with
-`compose abort <run-id>` before running Clarity. Running brainstorm again on an approved
-summary revises it, and the next clarity run accounts for what changed.
-See [Brainstorm](docs/clarity.md#brainstorm).
+approved it and commits it on the `consolidation` branch. Empty input leaves the brainstorming paused;
+`compose brainstorming` continues it later, or answer from another terminal with
+`compose brainstorming say "…"`. If you start a brainstorming session, finish it or abort it with
+`compose abort <run-id>` before running Fidelity Consolidation. Running brainstorming again on an approved
+summary revises it, and the next consolidation run accounts for what changed.
+See [Brainstorming](docs/consolidation.md#brainstorming).
 
-### 2. The foundation: compose clarity
+### 2. The foundation: compose consolidation
 
 ```bash
-compose clarity docs/prd.md docs/notes.md   # mixed (the default): draft, then ask what's open
+compose consolidation docs/prd.md docs/notes.md   # mixed (the default): draft, then ask what's open
 ```
 
-compose drafts every document unattended on a `clarity` branch (an approved design summary
+compose drafts every document unattended on a `consolidation` branch (an approved design summary
 is read first, without being named), then asks the questions it
 couldn't settle, most important first: the proposed setup, gaps in mandatory documents, one
 review of the whole foundation and the approvals. On a terminal it asks them there; with
 `--detach`, or through the API, the run pauses until they're answered:
 
 ```bash
-compose clarity questions                   # what's pending, with recommendations
-compose clarity answer Q-003 confirm        # records it; resumes the run when it can go on
-compose clarity status                      # documents, verdict, whether a build can start
+compose consolidation questions                   # what's pending, with recommendations
+compose consolidation answer Q-003 confirm        # records it; resumes the run when it can go on
+compose consolidation status                      # documents, verdict, whether a build can start
 ```
 
 `--mode auto` only drafts and asks nothing (its questions wait for later). compose commits
-the clarity documents and the published memory files on the `clarity` branch as it goes, and
-when validation passes (`CLARITY: PASS`) it fast-forwards your local default branch to it. It
+the consolidation documents and the published memory files on the `consolidation` branch as it goes, and
+when validation passes (`CONSOLIDATION: PASS`) it fast-forwards your local default branch to it. It
 never pushes.
 
 ### 3. Delivery: compose build
@@ -172,9 +172,9 @@ compose build "Add a CSV export to the reports page" -i allowed_tools="Bash(npm 
 ```
 
 This runs the default `automated` workflow on a new feature, after a pre-run check: in a repo
-that started clarity, it refuses until the foundation passes and the constitution is current,
-saying how to fix it. Without clarity it builds anyway, with a warning that the foundation is a
-guessed constitution. See [Clarity and build](docs/clarity.md).
+that started consolidation, it refuses until the foundation passes and the constitution is current,
+saying how to fix it. Without consolidation it builds anyway, with a warning that the foundation is a
+guessed constitution. See [Fidelity Consolidation and build](docs/consolidation.md).
 
 ### Workflows
 
@@ -250,31 +250,31 @@ The skills work in Claude Code exactly as they do in a workflow, without trackin
 checkout. Or ask Claude Code to "run the quick compose workflow for …": the `compose`
 skill starts and follows runs for you, and leaves gate decisions to you.
 
-The clarity skills work by hand too, in your own checkout (you commit yourself):
+The consolidation skills work by hand too, in your own checkout (you commit yourself):
 
 ```text
-/clarity-brainstorm docs/idea.md        # talk the idea through into a design summary
-/clarity docs/prd.md docs/notes.md      # mixed: draft, ask only about what's open, apply
-/clarity docs/ interactive              # or the stage-by-stage conversation
-/clarity-validate                       # ends with CLARITY: PASS or CLARITY: FAIL (n incomplete)
+/consolidation-brainstorming docs/idea.md        # talk the idea through into a design summary
+/consolidation docs/prd.md docs/notes.md      # mixed: draft, ask only about what's open, apply
+/consolidation docs/ interactive              # or the stage-by-stage conversation
+/consolidation-validate                       # ends with CONSOLIDATION: PASS or CONSOLIDATION: FAIL (n incomplete)
 ```
 
-A summary approved by hand counts only once compose records the approval; clarity leaves
-it out, with a warning, until then. `compose brainstorm --mode interactive` holds the same
+A summary approved by hand counts only once compose records the approval; consolidation leaves
+it out, with a warning, until then. `compose brainstorming --mode interactive` holds the same
 conversation in Claude Code and records it when the session ends.
 
 ## HTTP API
 
 ```bash
 compose serve                        # http://127.0.0.1:8765, docs at /docs
-curl -X POST localhost:8765/repos/myrepo/brainstorm \
+curl -X POST localhost:8765/repos/myrepo/brainstorming \
   -H 'content-type: application/json' -d '{"message": "A word count tool for writers"}'
-curl -X POST localhost:8765/repos/myrepo/brainstorm/messages \
+curl -X POST localhost:8765/repos/myrepo/brainstorming/messages \
   -H 'content-type: application/json' -d '{"message": "Only me, on my laptop", "by": "Ana"}'
-curl -X POST localhost:8765/repos/myrepo/clarity \
+curl -X POST localhost:8765/repos/myrepo/consolidation \
   -H 'content-type: application/json' -d '{"sources": ["docs/"]}'
-curl localhost:8765/repos/myrepo/clarity/questions
-curl -X POST localhost:8765/repos/myrepo/clarity/answers \
+curl localhost:8765/repos/myrepo/consolidation/questions
+curl -X POST localhost:8765/repos/myrepo/consolidation/answers \
   -H 'content-type: application/json' -d '{"answers": {"Q-001": "confirm"}, "by": "Ana"}'
 curl -X POST localhost:8765/repos/myrepo/builds \
   -H 'content-type: application/json' -d '{"spec": "Add a CSV export"}'
@@ -292,15 +292,15 @@ other's. Live progress streams as Server-Sent Events from `/runs/{id}/events?str
 - [Deploying the server](docs/deploy.md): Docker Compose, Kubernetes and Helm
 - [Writing workflows and hooks](docs/custom-workflows.md)
 - [Workflow reference](docs/workflow-reference.md): every field and behavior
-- [Clarity and build](docs/clarity.md): the brainstorm and its design summary, modes, the
-  questions file, the clarity branch, the
-  pre-run check, and the clarity skills (documents, flow, config, approvals, validation)
+- [Fidelity Consolidation and build](docs/consolidation.md): the brainstorming and its design summary, modes, the
+  questions file, the consolidation branch, the
+  pre-run check, and the consolidation skills (documents, flow, config, approvals, validation)
 - [Design](docs/superpowers/specs/2026-11-21-compose-design.md) and
-  [implementation plan](docs/superpowers/plans/2026-11-21-compose-plan.md); clarity
+  [implementation plan](docs/superpowers/plans/2026-11-21-compose-plan.md); consolidation
   [design](docs/superpowers/specs/2026-11-22-clarity-skills-design.md) and
-  [plan](docs/superpowers/plans/2026-11-22-clarity-skills-plan.md); clarity and build
+  [plan](docs/superpowers/plans/2026-11-22-clarity-skills-plan.md); consolidation and build
   [design](docs/superpowers/specs/2026-11-23-clarity-and-build-design.md) and
-  [plan](docs/superpowers/plans/2026-11-23-clarity-and-build-plan.md); brainstorm
+  [plan](docs/superpowers/plans/2026-11-23-clarity-and-build-plan.md); brainstorming
   [design](docs/superpowers/specs/2026-11-26-brainstorm-phase-design.md) and
   [plan](docs/superpowers/plans/2026-11-26-brainstorm-phase-plan.md)
 
@@ -313,7 +313,7 @@ other's. Live progress streams as Server-Sent Events from `/runs/{id}/events?str
 | everything Claude did in a step: prompt, thinking, messages, every tool call and result | `~/.compose/runs/<run>/steps/<exec id>.transcript.jsonl` (`compose trace <run> --full`) |
 | what each step did (`steps/<exec id>.actions.jsonl`) and which files it changed (`steps/<exec id>.changes.jsonl`) | `~/.compose/runs/<run>/steps/` (`compose trace`, `compose changes`) |
 | feature worktrees | `~/.compose/worktrees/<repo>/<feature>/` |
-| the clarity worktree (branch `clarity`) | `~/.compose/worktrees/<repo>/clarity/` |
+| the consolidation worktree (branch `consolidation`) | `~/.compose/worktrees/<repo>/consolidation/` |
 | repos cloned from URLs | `~/.compose/repos/` |
 | settings | `~/.compose/config.yml` |
 
