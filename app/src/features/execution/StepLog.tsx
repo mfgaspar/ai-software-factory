@@ -26,7 +26,8 @@ export function StepLog({
   const [collapsed, setCollapsed] = useState(false)
   const shown = frozen ?? lines
   const buffered = frozen ? lines.length - frozen.length : 0
-  const streaming = live
+  // Only the step that is running now is working; the others are done.
+  const streaming = live && card.status === 'running'
   const title = card.command ?? card.id
   // A running step has no engine on its record yet: take it from its engine_started event.
   const started = useMemo(() => {

@@ -7,7 +7,7 @@ import type { CanAnswer } from './QuestionCard'
 type Handoff = Extract<SessionItem, { kind: 'handoff' }>
 
 function decisionText(decision: NonNullable<Handoff['payload']['decision']>): string {
-  if (decision.choice === 'start') return `Fidelity Consolidation started by ${decision.by ?? 'someone'}`
+  if (decision.choice === 'start') return `Consolidation started by ${decision.by ?? 'someone'}`
   return `${decision.by ?? 'Someone'} chose to keep talking`
 }
 
@@ -39,7 +39,7 @@ export function HandoffCard({
       className="flex flex-col gap-3 rounded-control border border-ink bg-card p-4"
     >
       <h3 id={`${uid}-title`} className="font-mono text-sm font-bold">
-        Ready for Fidelity Consolidation?
+        Ready for Consolidation?
       </h3>
       <MarkdownContent text={recap_markdown} className="text-sm" />
       {fixes.length > 0 && (
@@ -69,7 +69,7 @@ export function HandoffCard({
             </Button>
             <Tip content={canDecide.allowed ? undefined : canDecide.reason}>
               <Button variant="primary" disabled={disabled} loading={pending === 'start'} onClick={() => onDecide('start')}>
-                Start Fidelity Consolidation
+                Start Consolidation
               </Button>
             </Tip>
             {!canDecide.allowed && canDecide.reason && <span className="text-xs text-muted">{canDecide.reason}</span>}

@@ -8,7 +8,7 @@ import { ROLE_LABEL, canDo, holdsRole } from '@/api/access'
 import type { Me, Role, WorkItem } from '@/api/types'
 import { type PrimaryAction, isFailedRun, isPausedByPerson, notStarted, primaryAction } from '@/api/workItemActions'
 
-export type Situation = 'gate' | 'questions' | 'failed' | 'refused' | 'stalled' | 'buggy' | 'pending' | 'queued' | 'paused'
+export type Situation = 'gate' | 'questions' | 'failed' | 'refused' | 'stalled' | 'blocked' | 'buggy' | 'pending' | 'queued' | 'paused'
 /** The guided tours: one per situation that has something on screen to point at. */
 export type TourId = 'gate' | 'failed' | 'refused' | 'buggy' | 'pending' | 'paused'
 
@@ -82,6 +82,13 @@ function shapeOf(item: WorkItem): Shape | null {
       headline: 'It stopped without a reason. Open it to see what happened',
       tour: null,
       rank: 2,
+    }
+  if (item.status === 'blocked')
+    return {
+      situation: 'blocked',
+      headline: 'Verification needs a prerequisite. Resolve it, then retry verification',
+      tour: null,
+      rank: 1,
     }
   if (item.status === 'buggy')
     return {

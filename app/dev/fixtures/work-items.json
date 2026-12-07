@@ -728,16 +728,6 @@
     },
     "scores": {
       "placeholder": true,
-      "merge_danger": {
-        "score": 0,
-        "tier": "low",
-        "placeholder": true
-      },
-      "blast_radius": {
-        "services": 7,
-        "tier": "high",
-        "placeholder": true
-      },
       "tests": {
         "placeholder": true,
         "unit": {
@@ -804,16 +794,6 @@
     },
     "scores": {
       "placeholder": true,
-      "merge_danger": {
-        "score": 32,
-        "tier": "low",
-        "placeholder": true
-      },
-      "blast_radius": {
-        "services": 6,
-        "tier": "high",
-        "placeholder": true
-      },
       "tests": {
         "placeholder": true,
         "unit": {
@@ -880,16 +860,6 @@
     },
     "scores": {
       "placeholder": true,
-      "merge_danger": {
-        "score": 56,
-        "tier": "medium",
-        "placeholder": true
-      },
-      "blast_radius": {
-        "services": 6,
-        "tier": "high",
-        "placeholder": true
-      },
       "tests": {
         "placeholder": true,
         "unit": {

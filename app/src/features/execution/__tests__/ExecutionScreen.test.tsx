@@ -60,17 +60,164 @@ function asMember() {
   server.use(http.get(`${DEMO_URL}/me`, () => HttpResponse.json({ ...fixtures.me, admin: false, repos: { [REPO]: 'member' } })))
 }
 
+function serveRetryHistory() {
+  const originalId = fixtures.runCompleted.id
+  const retryId = 'run_retry'
+  const originalStep = fixtures.runCompleted.steps.find((step) => step.step_id === 'specify')!
+  const retryRun = {
+    ...fixtures.runCompleted,
+    id: retryId,
+    workflow_id: 'automated-retry',
+    steps: [{ ...originalStep, exec_id: 'exec_retry', run_id: retryId, step_id: 'verify-only' }],
+  }
+  const workflow = fixtures.workflowAutomated
+  const retryWorkflow = {
+    ...workflow,
+    id: 'automated-retry',
+    definition: {
+      ...workflow.definition,
+      workflow: { ...workflow.definition.workflow, id: 'automated-retry' },
+      steps: [{ ...workflow.definition.steps.find((step) => step.id === 'specify')!, id: 'verify-only' }],
+      stages: [{ name: 'verification', steps: ['verify-only'] }],
+    },
+  }
+  server.use(
+    http.get(`${DEMO_URL}/repos/:repo/work-items/:key`, () => HttpResponse.json({
+      ...fixtures.items.completed,
+      run_ids: [originalId, retryId],
+      run_id: retryId,
+    })),
+    http.get(`${DEMO_URL}/runs/:run`, ({ params }) =>
+      HttpResponse.json(String(params.run) === retryId ? retryRun : fixtures.runCompleted),
+    ),
+    http.get(`${DEMO_URL}/repos/:repo/workflows/:id`, ({ params }) =>
+      HttpResponse.json(params.id === 'automated-retry' ? retryWorkflow : workflow),
+    ),
+    http.get(`${DEMO_URL}/runs/${retryId}/events`, ({ request }) => HttpResponse.json({
+      run_id: retryId,
+      events: [],
+      next: Number(new URL(request.url).searchParams.get('after') ?? 0),
+    })),
+    http.get(`${DEMO_URL}/runs/${retryId}/changes`, () => HttpResponse.json({
+      ...fixtures.changes,
+      run_id: retryId,
+      steps: [],
+    })),
+  )
+  return { originalId, retryId, retryRun }
+}
+
 afterEach(() => vi.restoreAllMocks())
 
 describe('ExecutionScreen: completed', () => {
-  it('uses the branch diff total and shows files from the selected step', async () => {
+  it.each([
+    ['buggy', false, 'Buggy'],
+    ['blocked', true, 'Blocked'],
+  ])('shows the selected run’s %s verification rather than its completed execution', async (_, blocked, label) => {
+    const { originalId, retryId } = serveRetryHistory()
+    server.use(
+      http.get(`${DEMO_URL}/runs/${originalId}`, () => HttpResponse.json({
+        ...fixtures.runCompleted,
+        verification: { outcome: 'buggy', blocked },
+      })),
+      http.get(`${DEMO_URL}/runs/${retryId}`, () => HttpResponse.json({
+        ...fixtures.runCompleted,
+        id: retryId,
+        workflow_id: 'automated-retry',
+        verification: { outcome: 'verified', blocked: false },
+      })),
+    )
+    const user = userEvent.setup()
+    open('CB-1')
+
+    const history = await screen.findByRole('navigation', { name: 'Run history' })
+    expect(await within(history).findByText('Verified')).toBeInTheDocument()
+    await user.click(within(history).getByRole('button', { name: 'Run 1' }))
+    const selected = await screen.findByRole('navigation', { name: 'Run history' })
+    expect(await within(selected).findByText(label)).toBeInTheDocument()
+    expect(within(selected).queryByText('Verified')).not.toBeInTheDocument()
+    await user.click(within(selected).getByRole('button', { name: /Run 2.*latest/ }))
+    expect(await within(await screen.findByRole('navigation', { name: 'Run history' })).findByText('Verified')).toBeInTheDocument()
+  })
+
+  it('lets a retried feature inspect every run with its own pipeline and trace', async () => {
+    const { originalId } = serveRetryHistory()
+    const user = userEvent.setup()
+    open('CB-1')
+
+    const history = await screen.findByRole('navigation', { name: 'Run history' })
+    expect(within(history).getAllByRole('button')).toHaveLength(2)
+    expect(within(history).getByRole('button', { name: /Run 2.*latest/ })).toHaveAttribute('aria-pressed', 'true')
+    const pipeline = await screen.findByRole('navigation', { name: 'Pipeline' })
+    await user.click(await within(pipeline).findByRole('button', { name: /1\. verification/ }))
+    expect(await within(pipeline).findByRole('button', { name: 'verify-only, completed' })).toBeInTheDocument()
+
+    await user.click(within(history).getByRole('button', { name: /Run 1/ }))
+    const originalPipeline = await screen.findByRole('navigation', { name: 'Pipeline' })
+    await user.click(await within(originalPipeline).findByRole('button', { name: /1\. specify & clarify/ }))
+    expect(await within(originalPipeline).findByRole('button', { name: 'specify, completed' })).toBeInTheDocument()
+    expect(within(originalPipeline).queryByRole('button', { name: 'verify-only, completed' })).not.toBeInTheDocument()
+    await user.click(within(originalPipeline).getByRole('button', { name: 'specify, completed' }))
+    const log = await screen.findByRole('region', { name: 'Step log: specify' })
+    expect(await within(log).findByText('Reading the request and the codebase to scope the feature.')).toBeInTheDocument()
+    expect(await screen.findByText('specs/001-when-customer-upgrades-plan/spec.md')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'View Traceability JSON' }))
+    expect(await screen.findByRole('dialog', { name: 'Traceability JSON' })).toHaveTextContent(originalId)
+  })
+
+  it('keeps current-run actions while inspecting an older run', async () => {
+    const { originalId, retryId, retryRun } = serveRetryHistory()
+    server.use(
+      http.get(`${DEMO_URL}/repos/:repo/work-items/:key`, () => HttpResponse.json({
+        ...fixtures.items.completed,
+        status: 'started',
+        run_status: 'running',
+        run_ids: [originalId, retryId],
+        run_id: retryId,
+      })),
+      http.get(`${DEMO_URL}/runs/${retryId}`, () => HttpResponse.json({ ...retryRun, status: 'running', ended_at: null })),
+    )
+    const user = userEvent.setup()
+    open('CB-1')
+    await screen.findByText('automated-retry')
+    const currentHistory = screen.getByRole('navigation', { name: 'Run history' })
+    expect(within(currentHistory).getByText('Execution')).toBeInTheDocument()
+    expect(within(currentHistory).getByText('Running')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Pause' })).toBeInTheDocument()
+    await user.click(within(screen.getByRole('navigation', { name: 'Run history' })).getByRole('button', { name: /Run 1/ }))
+    expect(await within(screen.getByRole('navigation', { name: 'Run history' })).findByText('automated')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Pause' })).toBeInTheDocument()
+  })
+
+  it.each(['open-tasks', 'remaining-tasks'])('explains a verified legacy run whose %s scan was recorded failed', async (stepId) => {
+    const { retryId, retryRun } = serveRetryHistory()
+    const originalStep = fixtures.runCompleted.steps.find((step) => step.step_id === 'specify')!
+    server.use(http.get(`${DEMO_URL}/runs/${retryId}`, () => HttpResponse.json({
+      ...retryRun,
+      steps: [
+        { ...originalStep, exec_id: 'exec_scan', run_id: retryId, step_id: stepId, status: 'failed', error: 'exit code 1' },
+        { ...originalStep, exec_id: 'exec_verified', run_id: retryId, step_id: 'converged-check' },
+      ],
+      outputs: { ...retryRun.outputs, verification: { outcome: 'verified' } },
+    })))
+    open('CB-1')
+
+    const history = await screen.findByRole('navigation', { name: 'Run history' })
+    const note = await within(history).findByRole('note')
+    expect(note).toHaveTextContent('no unchecked tasks')
+    expect(note).toHaveTextContent('final verification is verified')
+  })
+
+  it('uses cumulative item activity in the header and shows files from the selected step', async () => {
     const user = userEvent.setup()
     open('CB-1')
 
     const total = (await screen.findByText('Total diff')).parentElement!
-    await waitFor(() => expect(total).toHaveTextContent(/\+42\s+−3\s+3 files/))
+    await waitFor(() => expect(total).toHaveTextContent(/\+114\s+−6\s+9 files/))
 
     const files = await screen.findByRole('region', { name: 'Changed files' })
+    expect(files).toHaveTextContent(/3 files · \+42 −3/)
     await user.click(await screen.findByRole('button', { name: /1\. specify & clarify/ }))
     await user.click(await screen.findByRole('button', { name: 'specify, completed' }))
     expect(
@@ -106,19 +253,93 @@ describe('ExecutionScreen: completed', () => {
     expect(screen.queryByRole('region', { name: 'Step log: specify' })).not.toBeInTheDocument()
   })
 
-  it('shows the header, metrics and the verification scores with the placeholder badge', async () => {
+  it('shows current Git evidence and unknown production impact, but only sample test counts', async () => {
     open('CB-1')
     expect(await screen.findByRole('heading', { level: 1, name: 'Prorate plan upgrades mid-cycle' })).toBeInTheDocument()
     expect(screen.getByText('HITL Gate Passed')).toBeInTheDocument()
     expect(screen.getByText(formatUsd(fixtures.items.completed.cost_usd))).toBeInTheDocument()
     const evidence = screen.getByRole('complementary', { name: 'Verification evidence' })
     expect(within(evidence).getByText('Test execution matrix')).toBeInTheDocument()
-    expect(within(evidence).getByText('56')).toBeInTheDocument()
-    expect(within(evidence).getAllByText('Placeholder')).toHaveLength(3)
+    expect(within(evidence).getAllByText('Placeholder')).toHaveLength(1)
+    expect(within(evidence).queryByText('Merge danger score')).not.toBeInTheDocument()
+    expect(within(evidence).queryByText('Blast radius')).not.toBeInTheDocument()
+    const assessment = await screen.findByRole('region', { name: 'Current branch assessment' })
+    expect(within(assessment).getByText('Fast-forward eligible (committed snapshot)')).toBeInTheDocument()
+    expect(within(assessment).getByText('No deployable mapping configured')).toBeInTheDocument()
+    expect(within(assessment).getByText('No linked deployment and production telemetry')).toBeInTheDocument()
     // security_lint is a pass count like the other rows
     const lint = fixtures.items.completed.scores!.tests.security_lint
     const row = within(evidence).getByRole('rowheader', { name: 'Security / Lint' }).closest('tr')!
     expect(row).toHaveTextContent(`${lint.passed} / ${lint.total}`)
+  })
+
+  it('does not call a clean trial merge ready when the target diverged, even on an older run', async () => {
+    serveRetryHistory()
+    server.use(http.get(`${DEMO_URL}/repos/:repo/work-items/:key/change-assessment`, () =>
+      HttpResponse.json({
+        version: 1,
+        as_of: '2026-12-07T10:00:00Z',
+        merge: {
+          status: 'diverged', target_branch: 'main', target_sha: 'abc123', feature_sha: 'def456',
+          trial: 'clean', conflicting_paths: [], uncommitted_changes: true,
+          reason: 'Default branch advanced; Compose requires a fast-forward',
+        },
+        blast_radius: { status: 'unknown', reason: 'No deployable mapping configured' },
+        production_disruption: { status: 'unknown', reason: 'No linked deployment and production telemetry' },
+      }),
+    ))
+    const user = userEvent.setup()
+    open('CB-1')
+    const assessment = await screen.findByRole('region', { name: 'Current branch assessment' })
+    await within(assessment).findByText('Cannot fast-forward')
+    expect(assessment).toHaveTextContent('Cannot fast-forward')
+    expect(assessment).toHaveTextContent('Trial merge: clean')
+    expect(assessment).toHaveTextContent('abc123')
+    expect(assessment).toHaveTextContent('def456')
+    expect(assessment).toHaveTextContent('Uncommitted changes are not included')
+    await user.click(within(screen.getByRole('navigation', { name: 'Run history' })).getByRole('button', { name: 'Run 1' }))
+    expect(await screen.findByRole('region', { name: 'Current branch assessment' })).toHaveTextContent('Cannot fast-forward')
+  })
+
+  it('lists conflicting paths without mistaking them for a fast-forward', async () => {
+    server.use(http.get(`${DEMO_URL}/repos/:repo/work-items/:key/change-assessment`, () =>
+      HttpResponse.json({
+        version: 1, as_of: '2026-12-07T10:00:00Z',
+        merge: {
+          status: 'diverged', target_branch: 'main', target_sha: 'abc123', feature_sha: 'def456',
+          trial: 'conflicts', conflicting_paths: ['src/file with spaces.py'],
+          uncommitted_changes: false, reason: 'Default branch advanced; Compose requires a fast-forward',
+        },
+        blast_radius: { status: 'unknown', reason: 'No deployable mapping configured' },
+        production_disruption: { status: 'unknown', reason: 'No linked deployment and production telemetry' },
+      }),
+    ))
+    open('CB-1')
+    const assessment = await screen.findByRole('region', { name: 'Current branch assessment' })
+    expect(await within(assessment).findByText('src/file with spaces.py')).toBeInTheDocument()
+    expect(assessment).toHaveTextContent('Trial merge: conflicts')
+    expect(assessment).toHaveTextContent('Cannot fast-forward')
+  })
+
+  it.each([404, 503])('shows assessment errors (%i) rather than treating missing evidence as safety', async (code) => {
+    server.use(http.get(`${DEMO_URL}/repos/:repo/work-items/:key/change-assessment`, () =>
+      HttpResponse.json({ detail: 'Git assessment unavailable' }, { status: code }),
+    ))
+    open('CB-1')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Git assessment unavailable')
+    expect(screen.queryByText('Fast-forward eligible (committed snapshot)')).not.toBeInTheDocument()
+  })
+
+  it('does not assess a pending item with no branch', async () => {
+    let requests = 0
+    server.use(http.get(`${DEMO_URL}/repos/:repo/work-items/:key/change-assessment`, () => {
+      requests++
+      return HttpResponse.json({ detail: 'Unexpected request' }, { status: 500 })
+    }))
+    open(fixtures.items.pending.key)
+    await screen.findByRole('heading', { level: 1, name: fixtures.items.pending.title })
+    expect(requests).toBe(0)
+    expect(screen.queryByRole('region', { name: 'Current branch assessment' })).not.toBeInTheDocument()
   })
 
   it('orders the stepper from the workflow definition, with statuses', async () => {
@@ -243,6 +464,24 @@ describe('ExecutionScreen: not completed', () => {
     open('CB-12')
     expect(await screen.findByText(fixtures.items.buggy.reason!)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Relaunch' })).toBeInTheDocument()
+  })
+
+  it('shows a blocked prerequisite and offers verification retry', async () => {
+    const item = {
+      ...fixtures.items.buggy,
+      status: 'blocked',
+      reason: '1 task blocked by a prerequisite.',
+      verification: {
+        outcome: 'buggy',
+        blocked: true,
+        tasks: [{ id: 'T010', reason: 'Safari automation is disabled', next_action: 'Enable Safari automation' }],
+      },
+    }
+    server.use(http.get(`${DEMO_URL}/repos/:repo/work-items/:key`, () => HttpResponse.json(item)))
+    open('CB-12')
+    expect(await screen.findByText('Verification blocked')).toBeInTheDocument()
+    expect(screen.getByText('Enable Safari automation', { exact: false })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Retry verification' })).toBeInTheDocument()
   })
 })
 
@@ -398,6 +637,26 @@ describe('ExecutionScreen: gate (4b)', () => {
 })
 
 describe('ExecutionScreen: mobile', () => {
+  it('shows cumulative item activity rather than the net branch diff', async () => {
+    mockViewport(true)
+    open('CB-1')
+
+    const diff = (await screen.findByText('diff')).parentElement!
+    expect(diff).toHaveTextContent(/\+114\s+−6\s+9 files/)
+  })
+
+  it('shows retry history and each run’s timeline', async () => {
+    serveRetryHistory()
+    mockViewport(true)
+    const user = userEvent.setup()
+    open('CB-1')
+    const history = await screen.findByRole('navigation', { name: 'Run history' })
+    expect(await screen.findByText('verify-only')).toBeInTheDocument()
+    await user.click(within(history).getByRole('button', { name: /Run 1/ }))
+    expect(await screen.findByText('specify')).toBeInTheDocument()
+    expect(screen.queryByText('verify-only')).not.toBeInTheDocument()
+  })
+
   it('shows the sticky gate bar and no terminal', async () => {
     mockViewport(true)
     serveGateRun()
@@ -430,10 +689,11 @@ describe('ExecutionScreen: mobile', () => {
     expect(streams).toEqual([])
   })
 
-  it('shows the scores of a completed item', async () => {
+  it('shows the sample test matrix and current assessment on mobile', async () => {
     mockViewport(true)
     open('CB-1')
-    expect((await screen.findAllByText('Placeholder')).length).toBe(3)
+    expect((await screen.findAllByText('Placeholder')).length).toBe(1)
+    expect(await screen.findByRole('region', { name: 'Current branch assessment' })).toHaveTextContent('Production disruption')
     expect(screen.queryByRole('log')).not.toBeInTheDocument()
   })
 })

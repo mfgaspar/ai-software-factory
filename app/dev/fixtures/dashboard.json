@@ -30,6 +30,11 @@
       "features": 3,
       "bugs": 1
     },
+    "blocked": {
+      "total": 0,
+      "features": 0,
+      "bugs": 0
+    },
     "buggy": {
       "total": 2,
       "features": 1,

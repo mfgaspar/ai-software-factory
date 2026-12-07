@@ -721,14 +721,31 @@ still missing to `tasks.md` as a new `Phase N: Convergence`. While `tasks.md` ha
 tasks, `implement-gaps` runs implement on them and converge checks again, up to 3 rounds.
 `automated` and `automated-retry` retry the remaining tasks if the previous attempt
 closed tasks or identified a concrete way to retry a still-open task. This can include
-a verification retry that makes no code changes. A task blocked on unavailable tooling
-or a manual check does not cause a retry by itself.
+a verification retry that makes no code changes. A task blocked on unavailable tooling or a manual check does not cause a retry by
+itself. Converge does not append another task for a gap already covered by an
+unchecked task; it reports the existing task ID and blocker instead.
 
 If work remains, the build finishes with a `buggy` verification outcome, the reason and
 recommended actions. It exits 1 and leaves the feature branch unmerged. Run JSON keeps
 `status` as the execution state (`completed`) and reports the result separately as
-`verification.outcome`. A work item linked to that run appears as `buggy`. A hard step
-failure still stops execution.
+`verification.outcome`. When all open tasks have valid `blocked` verification notes,
+`verification.blocked` is true and the linked work item appears as `blocked` with its
+tasks and next actions; mixed or missing notes leave it `buggy`. A hard step failure
+still stops execution. Resolving a prerequisite does not check off tasks: retry the
+verification and complete them only after the actual checks pass.
+The `open-tasks` and `remaining-tasks` checks both succeed when no unchecked
+tasks remain; the latter reports `no_remaining_tasks` after implementation.
+They still report a failure for an unreadable checklist or another shell error;
+the final `converged-check` decides the feature's verification outcome.
+Older runs retain a recorded failed task scan when grep found no matches;
+the work item page explains that legacy label when final verification was
+`verified`, without changing the saved run history.
+
+Workflows with known host prerequisites can declare an early shell check and gate
+before implementation, so the person can prepare the host before verification.
+Keep the final test and checklist check even when a gate has been approved; approval
+alone never verifies the feature. Unknown prerequisites are surfaced when a check
+first encounters them.
 
 Use `compose run automated-retry --feature <name>` to retry with the required tools
 available. Once you finish and record any manual checks, add `-i verify_only=true`

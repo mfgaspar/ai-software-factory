@@ -4,7 +4,7 @@ import { Link, useParams } from 'react-router-dom'
 import { useRepoDashboard, useWorkItems } from '@/api/queries'
 import type { WorkItemType } from '@/api/types'
 import { useDateRange } from '@/shell/dateRange'
-import { formatUsd, projectPath } from '@/shell/format'
+import { projectPath } from '@/shell/format'
 import { Breadcrumb } from '@/shell/Breadcrumb'
 import { Page } from '@/shell/Page'
 import { useIsMobile } from '@/shell/useIsMobile'
@@ -29,6 +29,7 @@ import { ItemActionsProvider } from './ItemActions'
 import { KpiStrip } from './KpiStrip'
 import { MobileQueue } from './MobileQueue'
 import { QueueTable } from './QueueTable'
+import { SpendBreakdown } from './SpendBreakdown'
 import { useLatest } from '@/features/work-items/useLatest'
 import { DEFAULT_QUEUE_STATUSES, useQueueFilters } from './useQueueFilters'
 
@@ -98,26 +99,19 @@ export function DashboardScreen() {
   return (
     <ItemActionsProvider repo={repo}>
       <Page fill className="flex flex-col gap-5">
-        <header className="flex flex-wrap items-end justify-between gap-4">
+        <header className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex min-w-0 flex-col gap-1">
             <Breadcrumb repo={repo} />
             <h1 className={mobile ? 'truncate text-heading font-semibold' : 'truncate text-display font-semibold'}>{repo}</h1>
           </div>
-          <div className="flex items-end gap-6">
-            <div className="flex flex-col items-end leading-tight">
-              <span className="font-mono text-caption font-semibold tracking-wider text-muted uppercase">
-                Spend · {range.label}
-              </span>
-              {dashboard.data ? (
-                <span className="font-mono text-base font-bold tabular-nums" data-testid="repo-spend">
-                  {formatUsd(dashboard.data.spend_usd)}
-                </span>
-              ) : (
-                <Skeleton className="mt-1 h-5 w-16" />
-              )}
-            </div>
+          <div className="flex flex-wrap items-stretch gap-6">
+            {dashboard.data ? (
+              <SpendBreakdown repo={repo} range={range} spend={dashboard.data.spend_usd} />
+            ) : (
+              <Skeleton className="mt-1 h-5 w-16" />
+            )}
             {!mobile && (
-              <div className="flex items-center gap-2">
+              <div className="flex items-start gap-2">
                 <Button asChild variant="secondary">
                   <Link to={projectPath(repo, 'foundation') + range.search}>
                     <LightningBoltIcon aria-hidden />

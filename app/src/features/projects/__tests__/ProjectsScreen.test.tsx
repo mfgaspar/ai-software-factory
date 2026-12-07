@@ -1,12 +1,28 @@
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { http, HttpResponse } from 'msw'
 import { describe, expect, it } from 'vitest'
 import { renderApp } from '@/test/render'
-import { fixtures } from '@/test/msw/handlers'
+import { DEMO_URL, fixtures } from '@/test/msw/handlers'
+import { server } from '@/test/msw/server'
 
 const card = () => screen.findByRole('article', { name: 'billing-engine-v2' })
 
 describe('ProjectsScreen', () => {
+  it('renders project totals when an older server omits the blocked count', async () => {
+    const { blocked: _globalBlocked, ...globalCounts } = fixtures.dashboard.counts
+    const { blocked: _repoBlocked, ...repoCounts } = fixtures.repoDashboard.counts
+    server.use(
+      http.get(`${DEMO_URL}/dashboard`, () => HttpResponse.json({ ...fixtures.dashboard, counts: globalCounts })),
+      http.get(`${DEMO_URL}/repos/:repo/dashboard`, () => HttpResponse.json({ ...fixtures.repoDashboard, counts: repoCounts })),
+    )
+    renderApp(null, { route: '/' })
+    const project = await card()
+    const count = Object.values(repoCounts).reduce((sum, entry) => sum + entry.total, 0)
+    expect(await within(project).findByText(`${count} items`)).toBeInTheDocument()
+    expect(screen.queryByText('Something went wrong')).not.toBeInTheDocument()
+  })
+
   it('keeps the all-projects overview above the independently scrolling project list', async () => {
     renderApp(null, { route: '/' })
     const list = await screen.findByRole('list', { name: 'Projects' })

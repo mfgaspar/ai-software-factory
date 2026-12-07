@@ -15,13 +15,14 @@ One React codebase in `app/` builds as a **web app** (static files) and runs ins
 | Connect | `/connect` | the server list: add a server by URL, sign in, pick the active one |
 | Projects | `/` | the server's projects; a full-width overview above the project cards summarizes projects, action needed, running and completed work, and test failures for the selected date range, alongside a horizontal Features/Bugs activity heatmap with bucket counts (daily squares through 14 days, weekly totals through 84 days, then up to 7 longer-range periods; it does not show Git commits); each project card has its own **For you**, expanded by default to compact rows (the item, what to do, how long it has waited, Show me and the action), then how many are not started yet or waiting on others; spend remains on each project card; a **+** button opens that project's New work item screen |
 | New project | `/new-project`, then `/p/:repo/setup` | register a repo; Fidelity Consolidation (brainstorming chat, consolidation documents, questions, verdict, merge); then the backlog sync and repo configuration |
-| Dashboard | `/p/:repo` | Independent status toggles (All selects active statuses; Completed and Archived are off initially), the queue with per-status actions (Start, Pause, Review Plan, Answer, Retry, Resume, Relaunch, View), Archive/Unarchive for Pending or Stopped items, and per-row Guide me tours where available, an Action needed filter with a count, search, date range and spend |
+| Dashboard | `/p/:repo` | Independent status toggles (All selects active statuses; Completed and Archived are off initially), the queue with per-status actions (Start, Pause, Review Plan, Answer, Retry, Resume, Relaunch, View), Archive/Unarchive for Pending or Stopped items, and per-row Guide me tours where available, an Action needed filter with a count, search, date range and project spend; the spend summary starts collapsed and expands to show Brainstorming, Fidelity consolidation, work items, and any other project activity; each row's Diff sums change activity across the item's runs and steps |
 | Brainstorming | `/p/:repo/foundation` | open from the project dashboard with **Brainstorming**: the project's foundation session (one shared conversation from Brainstorming to Fidelity Consolidation), the Fidelity Foundation documents, and run details |
 | New work item | `/p/:repo/new` | create a feature or bug, or import from the backlog |
-| Work item | `/p/:repo/items/:key` | stepper, streaming step log, gate review, traceability JSON, the branch diff and files changed by the selected step (click one to read its current content), the item's audit; scores once completed |
+| Work item | `/p/:repo/items/:key` | ordered run history for retries (latest selected by default; each run shows its verification result when available, otherwise execution status, and has its own workflow, pipeline, events, changes and traceability), stepper, streaming step log, gate review and actions for the latest run; Total diff matches the dashboard's cumulative run/step change activity, while the Changed files panel shows the current net branch diff or the selected step's files (click one to read its current content); current-branch Git assessment and unknown impact evidence, audit, and a sample test matrix on completed items when sample data is on |
 | Workflows | `/workflows` | the server's workflows, shared by every project (Config → Workflows): a read-only viewer, Visual, Split and YAML. A project picks which one its features and bugs run in its settings |
 | Audit | `/audit` | who did what: filters, paging, CSV export; every project is in the filter, and where you aren't Superuser it shows only your own entries |
 | Settings | `/settings`, `/p/:repo/settings` | server capacity; project members, roles and settings (test command, tools, engine, the feature and bug workflows) |
+| Documentation | `/documentation` | the in-app handbook: a first-work-item quickstart and detailed guides for connection, projects, Foundation, work items, runs, review, settings, and troubleshooting; topics use `?section=` links and a compact selector on mobile |
 
 The Brainstorming page is one continuous **foundation session** per project, the same thread for
 every member (see [The foundation session](consolidation.md#the-foundation-session)). The header
@@ -180,8 +181,14 @@ role"). If the server still refuses (403), its reason shows in a toast.
   import panel is the server's sample data, marked "Not connected" and "Sample data" (the server
   always says `connected: false`). Nothing reaches those tools. Each imported item's Activity
   starts with "Imported from Jira ENG-102" (its own `work_item_create` audit row).
-- **Placeholder scores.** Merge danger, blast radius and the test matrix show only on Completed
-  items, always with a "Placeholder" badge: the numbers are made up until real scoring exists.
+- **Change assessment.** For an item with a branch, the current Git commit and default
+  branch are checked for fast-forward eligibility; a diverged branch gets a non-mutating
+  trial merge. The panel names the assessed SHAs, conflicts and any uncommitted changes
+  excluded from the trial. It is about the current branch, not the selected historical run;
+  it does not certify CI, review or deployment safety. Blast radius and production disruption
+  remain Unknown until a deployable map and linked production telemetry exist. Assessment
+  failures are shown explicitly. With sample data enabled, completed items still show a
+  separate made-up test matrix with a Placeholder badge, never a measured test result.
 - **Not built** (the server has no API for them yet): AI "Enhance" and the inline spec brainstorming
   on the work item form; editing and publishing workflows (the builder is a viewer, Save &
   Publish is disabled); previewing or editing consolidation documents (the app shows their status);
@@ -205,7 +212,8 @@ it, served by `vite preview` on port 4173. Those ports must be free (`E2E_API_PO
 `E2E_WEB_PORT` change them; the demo server only allows `http://localhost:4173` as a preview
 origin). It needs `uv` and the Playwright browser (`npx playwright install chromium`). The tests
 check the dashboard counts and queue, approve a clarify gate from the quick review and see the
-item move on, the placeholder scores of a completed item, the gate decision in the audit trail,
+item move on, the current-branch assessment of a completed item without sample data,
+the gate decision in the audit trail,
 and the phone layout at 390 × 844.
 
 ## Design system

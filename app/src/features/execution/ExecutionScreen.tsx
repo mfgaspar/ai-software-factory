@@ -3,23 +3,24 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { errorMessage } from '@/api/client'
-import type { Diff, RunDetail, WorkItem, WorkItemDetail } from '@/api/types'
+import type { RunDetail, WorkItem, WorkItemDetail } from '@/api/types'
 import { medium } from '@/lib/motion'
 import { formatUsd, projectPath } from '@/shell/format'
 import { Breadcrumb } from '@/shell/Breadcrumb'
 import { Page, Pane, ScreenSkeleton } from '@/shell/Page'
 import { useIsMobile } from '@/shell/useIsMobile'
-import { useItemFiles } from '@/api/queries'
 import { ChangedFiles } from '@/features/files/ChangedFiles'
 import { Badge, Button, EmptyState, Panel, StatusBadge, statusLabel } from '@/ui'
 import { tourTarget } from '@/features/advisory/tour/target'
 import { Activity } from './Activity'
 import { BranchChip, DiffValue, Metric, ReasonCallout } from './parts'
+import { ChangeAssessment } from './ChangeAssessment'
 import { Evidence } from './Evidence'
 import { GateBanner, gateContext, useGateDecision } from './GateBanner'
 import { ItemActions } from './ItemActions'
 import { gatePassed } from './logLines'
 import { MobileExecution } from './MobileExecution'
+import { RunHistory } from './RunHistory'
 import { activeCard, allCards } from './pipeline'
 import { StepLog } from './StepLog'
 import { Stepper } from './Stepper'
@@ -45,14 +46,12 @@ function Header({
   item,
   run,
   passed,
-  diff,
   onTrace,
 }: {
   repo: string
   item: WorkItemDetail
   run: RunDetail | undefined
   passed: boolean
-  diff: Diff | undefined
   onTrace?: () => void
 }) {
   const meta: [string, string][] = [
@@ -89,7 +88,7 @@ function Header({
           <div className="flex gap-8">
             <Metric label="Total cost">{formatUsd(item.cost_usd)}</Metric>
             <Metric label="Total diff">
-              <DiffValue diff={diff} />
+              <DiffValue diff={item.diff} />
             </Metric>
           </div>
           <ItemActions
@@ -113,7 +112,6 @@ function Header({
 function Desktop({ repo, x }: { repo: string; x: Execution }) {
   const item = x.item.data!
   const run = x.run.data
-  const files = useItemFiles(repo, item.key, { live: x.live })
   const reduce = useReducedMotion()
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [closed, setClosed] = useState(true)
@@ -134,7 +132,7 @@ function Desktop({ repo, x }: { repo: string; x: Execution }) {
         return changes ? [changes] : []
       })
     : undefined
-  const atGate = item.waiting_for?.kind === 'gate'
+  const atGate = item.waiting_for?.kind === 'gate' && x.runId === x.latestRunId
   const waitingStep = atGate ? (item.waiting_for?.step_id ?? null) : null
   const ctx = useMemo(
     () => gateContext(item, run?.waiting, x.groups, x.events, x.changesByExec),
@@ -148,11 +146,11 @@ function Desktop({ repo, x }: { repo: string; x: Execution }) {
       <Header
         repo={repo}
         item={item}
-        run={run}
+        run={x.latestRun.data}
         passed={passed}
-        diff={files.data?.totals}
-        onTrace={item.run_id ? () => setTraceOpen(true) : undefined}
+        onTrace={x.runId ? () => setTraceOpen(true) : undefined}
       />
+      <RunHistory x={x} />
 
       <div className="grid gap-5 desk:min-h-0 desk:flex-1 desk:grid-rows-[auto_minmax(0,1fr)] lg:grid-cols-[minmax(300px,380px)_minmax(0,1fr)] lg:desk:grid-rows-[minmax(0,1fr)] 2xl:grid-cols-[420px_minmax(0,1fr)]">
         <Panel
@@ -187,7 +185,7 @@ function Desktop({ repo, x }: { repo: string; x: Execution }) {
         <Pane className="flex flex-col gap-5 desk:pr-1">
           {!atGate && <ReasonCallout item={item} />}
           {atGate && <GateBanner ctx={ctx} decision={decision} repo={repo} itemKey={item.key} />}
-          {item.waiting_for && !atGate && <WaitingElsewhere item={item} />}
+          {item.waiting_for && item.waiting_for.kind !== 'gate' && <WaitingElsewhere item={item} />}
           <div ref={logRef} className="scroll-mt-4">
           <AnimatePresence initial={false} mode="popLayout">
             {shown && shown.status !== 'paused' ? (
@@ -223,6 +221,13 @@ function Desktop({ repo, x }: { repo: string; x: Execution }) {
               <Evidence scores={item.scores} />
             </aside>
           )}
+          {item.branch && (
+            <ChangeAssessment
+              assessment={x.assessment.data}
+              loading={x.assessment.isPending}
+              error={x.assessment.error}
+            />
+          )}
           <ChangedFiles
             repo={repo}
             itemKey={item.key}
@@ -237,8 +242,8 @@ function Desktop({ repo, x }: { repo: string; x: Execution }) {
         </Pane>
       </div>
 
-      {item.run_id && (
-        <TraceabilitySheet open={traceOpen} onOpenChange={setTraceOpen} runId={item.run_id} events={x.events} />
+      {x.runId && (
+        <TraceabilitySheet open={traceOpen} onOpenChange={setTraceOpen} runId={x.runId} events={x.events} />
       )}
     </Page>
   )
@@ -266,7 +271,9 @@ export function ExecutionScreen() {
       </Page>
     )
   }
-  return mobile ? <MobileExecution repo={repo} x={x} /> : <Desktop key={`${repo}:${key}`} repo={repo} x={x} />
+  return mobile
+    ? <MobileExecution repo={repo} x={x} />
+    : <Desktop key={`${repo}:${key}:${x.runId}`} repo={repo} x={x} />
 }
 
 export default ExecutionScreen

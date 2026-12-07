@@ -6,6 +6,10 @@ import json
 import re
 from typing import Any, Literal, TypedDict
 
+from compose.core import store
+from compose.core.db import Database
+from compose.core.models import Run, StepExec
+
 NOTE_PREFIX = "COMPOSE_VERIFICATION:"
 AUTOMATED_WORKFLOWS = frozenset({"automated", "automated-retry"})
 _TASK_LINE = re.compile(r"^(\d+):\s*- \[ \]\s*(.*)$")
@@ -30,6 +34,7 @@ class VerificationReport(TypedDict):
     kind: Literal["compose-checklist"]
     outcome: Literal["verified", "buggy"]
     code: Literal["verified", "open_tasks", "missing_tasks"]
+    blocked: bool
     reason: str
     next_action: str
     tasks: list[VerificationTask]
@@ -118,6 +123,7 @@ def build_verification_report(check_stdout: str, notes_text: str) -> Verificatio
             "kind": "compose-checklist",
             "outcome": "verified",
             "code": "verified",
+            "blocked": False,
             "reason": "",
             "next_action": "",
             "tasks": [],
@@ -127,6 +133,7 @@ def build_verification_report(check_stdout: str, notes_text: str) -> Verificatio
             "kind": "compose-checklist",
             "outcome": "buggy",
             "code": "missing_tasks",
+            "blocked": False,
             "reason": "The verification checklist is missing.",
             "next_action": "Restore tasks.md in the feature folder and verify its tasks.",
             "tasks": [],
@@ -140,12 +147,31 @@ def build_verification_report(check_stdout: str, notes_text: str) -> Verificatio
         if ident is not None and ident in notes:
             task["reason"] = notes[ident]["reason"]
             task["next_action"] = notes[ident]["next_action"]
+    blocked = all(
+        task["id"] is not None
+        and task["id"] in notes
+        and notes[task["id"]]["disposition"] == "blocked"
+        for task in tasks
+    )
+    actions = {task["next_action"] for task in tasks}
+    next_action = "Complete the open tasks and record the results before rechecking."
+    if blocked:
+        next_action = (
+            next(iter(actions))
+            if len(actions) == 1
+            else "Resolve the blocked tasks listed in run verification, then retry."
+        )
     return {
         "kind": "compose-checklist",
         "outcome": "buggy",
         "code": "open_tasks",
-        "reason": f"{len(tasks)} unfinished task(s) in tasks.md.",
-        "next_action": "Complete the open tasks and record the results before rechecking.",
+        "blocked": blocked,
+        "reason": (
+            f"{len(tasks)} task(s) blocked by a prerequisite."
+            if blocked
+            else f"{len(tasks)} unfinished task(s) in tasks.md."
+        ),
+        "next_action": next_action,
         "tasks": tasks,
     }
 
@@ -155,3 +181,34 @@ def verification_report(outputs: dict[str, Any] | None) -> dict[str, Any] | None
     if isinstance(report, dict) and report.get("kind") == "compose-checklist":
         return report
     return None
+
+
+def run_verification_report(db: Database, run: Run) -> VerificationReport | dict[str, Any] | None:
+    report = verification_report(run.outputs)
+    if report is None or report.get("code") != "open_tasks" or "blocked" in report:
+        return report
+    checks = store.select(
+        db,
+        StepExec,
+        "run_id = ? AND step_id = ? AND parent_exec_id IS NULL",
+        (run.id, "converged-check"),
+        order_by="id DESC",
+    )
+    attempts = store.select(
+        db,
+        StepExec,
+        "run_id = ? AND step_id = ?",
+        (run.id, "implement-remaining"),
+        order_by="id DESC",
+    )
+    if not checks or not attempts:
+        return report
+    check_stdout = (checks[0].output or {}).get("stdout")
+    notes_text = (attempts[0].output or {}).get("text")
+    if not isinstance(check_stdout, str) or not isinstance(notes_text, str):
+        return report
+    try:
+        rebuilt = build_verification_report(check_stdout, notes_text)
+    except ValueError:
+        return report
+    return rebuilt if rebuilt["blocked"] else report

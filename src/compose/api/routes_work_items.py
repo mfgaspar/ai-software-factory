@@ -11,12 +11,13 @@ from compose.access.principal import Action, Principal, require
 from compose.api import gates
 from compose.api.deps import P, S, speaker
 from compose.consolidation.preflight import PreflightError
-from compose.core.models import Repo
-from compose.repos import registry
+from compose.core import store
+from compose.core.models import Feature, Repo
+from compose.repos import git, registry
 from compose.repos.files import FileError
 from compose.runner.errors import RunError
+from compose.workitems import assessment, service
 from compose.workitems import files as item_changes
-from compose.workitems import service
 from compose.workitems import status as work_status
 from compose.workitems.models import EngineName, ItemType, Priority, StartMode, WorkItem
 from compose.workitems.service import WorkItemError
@@ -194,6 +195,18 @@ def get_item(repo: str, item: str, server: S, p: P) -> dict[str, Any]:
         **_shown(server, shown),
         "audit": [e.model_dump(mode="json") for e in entries],
     }
+
+
+@router.get("/{item}/change-assessment")
+def change_assessment(repo: str, item: str, server: S, p: P) -> dict[str, Any]:
+    """Assess the item's current committed branch, not a particular run."""
+    found = _repo(server, p, repo, Action.VIEW)
+    shown = _item(server, found, item)
+    feature = store.get(server.db, Feature, shown.feature_id) if shown.feature_id else None
+    try:
+        return assessment.assess_change(found, feature)
+    except git.GitError as exc:
+        raise HTTPException(503, f"Could not assess current branch: {exc}") from exc
 
 
 @router.get("/{item}/files")

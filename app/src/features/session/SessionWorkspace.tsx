@@ -62,6 +62,7 @@ export function SessionWorkspace({ repo }: { repo: string }) {
       <QuestionCard
         item={item}
         canAnswer={answerAccess(item, can, repo)}
+        pending={answer.isPending && answer.variables?.itemId === item.id}
         onAnswer={(body) => answer.mutate({ itemId: item.id, ...body })}
       />
     ) : (

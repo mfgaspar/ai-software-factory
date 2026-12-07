@@ -500,6 +500,10 @@ async def test_automated_skips_skills_when_opted_out(builtin: Env) -> None:
     run = await builtin.runner().start(builtin.repo, workflow("automated"), inputs)
     assert run.status is RunStatus.COMPLETED, run.error
     assert "compose-find-skills" not in called(builtin)
+    (scan,) = builtin.exec_of(run, "open-tasks")
+    assert scan.status.value == "completed"
+    assert scan.output and scan.output["stdout"] == ""
+    assert builtin.exec_of(run, "implement-remaining") == []
 
 
 async def test_automated_finds_skills_after_plan_and_waits(builtin: Env, fake_npx: Path) -> None:

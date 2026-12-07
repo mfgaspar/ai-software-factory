@@ -347,7 +347,15 @@ export const useAnswerCard = (repo: string) =>
         `${sessionPath(repo)}/questions/${enc(v.itemId)}/answer`,
         { values: v.values, other: v.other ?? null },
       ),
-    { errorTitle: "Couldn't send the answer", invalidate: (s) => refresh(s, repo) },
+    {
+      errorTitle: "Couldn't send the answer",
+      // the card shows its answer at once, not after the refetch
+      onData: (qc, s, data) =>
+        qc.setQueryData<SessionView>(qk.session(s, repo), (cur) =>
+          cur ? { ...cur, items: mergeSessionItems(cur.items, [data.item]) } : cur,
+        ),
+      invalidate: (s) => refresh(s, repo),
+    },
   )
 
 /** Decide the handoff card: start Fidelity Consolidation, or keep talking. */

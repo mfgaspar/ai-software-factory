@@ -1,4 +1,4 @@
-"""Work items: records, the actions on them, and the six statuses derived from their runs.
+"""Work items: records, actions, and statuses derived from their runs.
 
 The built-in ``automated``/``bugfix`` (and retry) workflows are shadowed by small ones in the
 test repo, so each test runs in well under a second on the fake engine.
@@ -303,6 +303,50 @@ steps:
     got = _status(env, item)
     assert got.run is not None and got.run.status is RunStatus.COMPLETED
     assert (got.status, got.reason) == ("buggy", "1 unfinished task(s) in tasks.md.")
+
+
+async def test_blocked_verification_keeps_tasks_open_and_can_retry(
+    env: Env, server: Server
+) -> None:
+    _install(
+        env,
+        """
+workflow: {id: automated, name: Automated, verification_check: converged-check}
+inputs: {spec: {type: string, required: true}}
+steps:
+  - {id: implement-remaining, prompt: verify}
+  - id: converged-check
+    run: printf '%s\\n' open_tasks '1:- [ ] T027 Verify Safari'
+""",
+    )
+    _install(env, RETRY, "automated-retry")
+    env.fake.scripts = lambda *args: Script(
+        [],
+        final_text=(
+            'COMPOSE_VERIFICATION: [{"task_id":"T027","disposition":"blocked",'
+            '"reason":"Safari automation is disabled","next_action":"Enable Safari automation"}]'
+        ),
+    )
+    item = await _started(server, env)
+    run = await _settled(server, item)
+    assert run.status is RunStatus.COMPLETED
+    assert run.outputs and run.outputs["verification"]["outcome"] == "buggy"
+    shown = service.view(env.db, env.home, _fresh(env, item))
+    assert shown["status"] == "blocked"
+    assert "Enable Safari automation" in shown["reason"]
+    assert shown["verification"]["tasks"][0]["id"] == "T027"
+
+    assert run.outputs is not None
+    run.outputs["verification"].pop("blocked")
+    store.update(env.db, run)
+    assert _status(env, item).status == "blocked"
+    assert service.view(env.db, env.home, _fresh(env, item))["verification"]["blocked"]
+
+    retried = await service.retry(server, item, "Bea")
+    retry_run = await _settled(server, retried)
+    assert retry_run.workflow_id == "automated-retry"
+    assert retry_run.feature_id == run.feature_id
+    assert _status(env, retried).status == "completed"
 
 
 async def test_status_needs_attention_after_restart(env: Env, server: Server) -> None:

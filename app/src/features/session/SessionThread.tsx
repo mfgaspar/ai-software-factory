@@ -29,8 +29,19 @@ export interface SessionThreadProps {
 
 /** What the person is waiting for: set from their message until the agent's reply shows up. */
 export function awaitingReply(items: SessionItem[], state: HeaderState | undefined): string | null {
-  if (!state || state.state === 'failed' || state.state === 'done') return null
+  if (!state || state.state === 'failed') return null
   const turn = items.findLast((i) => ['message', 'reply', 'question', 'handoff', 'closing'].includes(i.kind))
+  // Brainstorming is done the moment Start is clicked, before Consolidation's run shows up.
+  if (turn?.kind === 'handoff' && turn.payload.decision?.choice === 'start') return state.activity_label ?? 'Working on it ...'
+  if (state.state === 'done') return null
+  // An answered question card resumes the run without a message of its own (Consolidation).
+  if (turn?.kind === 'question') {
+    const answered = turn.payload.answer !== null && !turn.payload.obsolete
+    // The header state can trail the run resuming, so "waiting for you" still counts here.
+    return answered ? (state.activity_label ?? 'Working on it ...') : null
+  }
+  // A decided handoff card (Start, or keep talking) sets the run going without a message.
+  if (turn?.kind === 'handoff') return turn.payload.decision !== null ? (state.activity_label ?? 'Working on it ...') : null
   if (turn?.kind !== 'message') return null
   const { delivery } = turn.payload
   // A queued message waits for Compose to be free; a held one is not being worked on.
@@ -41,10 +52,10 @@ export function awaitingReply(items: SessionItem[], state: HeaderState | undefin
 type Block = { key: string; item: SessionItem } | { key: string; activity: ActivityItem[] }
 
 /**
- * A lone step that has not failed says nothing the thread doesn't: each turn of the chat is
- * one "Discussing the design" step, and the working row already shows what is running.
+ * Steps that went fine say nothing the thread doesn't: the working row already shows what is
+ * running. Only a group with a failed step is worth the person's attention.
  */
-const worthShowing = (b: Block) => !('activity' in b) || b.activity.length > 1 || b.activity[0].payload.state === 'failed'
+const worthShowing = (b: Block) => !('activity' in b) || b.activity.some((a) => a.payload.state === 'failed')
 
 /** Consecutive activity items become one group. */
 function toBlocks(items: SessionItem[]): Block[] {

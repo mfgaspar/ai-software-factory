@@ -28,11 +28,12 @@ from compose.tracking import aggregate
 from compose.workflows import loader
 from compose.workflows.loader import LoadedWorkflow, WorkflowError
 from compose.workflows.schema import Workflow
+from compose.workflows.verification import run_verification_report
 from compose.workitems import samples, status
 from compose.workitems.models import INPUTS, WORKFLOWS, WorkItem
 
 NO_TEST_COMMAND = "Set the repo's test command before starting a bug"
-RETRY_SUFFIX = "-retry"  # <workflow>-retry: what retrying a buggy item of <workflow> runs
+RETRY_SUFFIX = "-retry"  # <workflow>-retry: what retrying an unverified item runs
 # run inputs a repo's settings own (a Superuser sets them): what runs, with which tools
 REPO_OWNED_INPUTS = frozenset({"test_command", "allowed_tools"})
 EDITABLE = frozenset(
@@ -450,18 +451,17 @@ async def _continue(server: Host, item: WorkItem, run_id: str, by: str) -> WorkI
 
 
 async def retry(server: Host, item: WorkItem, by: str) -> WorkItem:
-    """Buggy: a new run on the item's feature, of ``<workflow>-retry`` (fresh fix-and-test
-    rounds) when that workflow exists, else of the item's workflow again. Failed for any
-    other reason: resume the failed run from the failed step."""
+    """Buggy or blocked: start a fresh ``<workflow>-retry`` run on the same feature
+    (or rerun the original workflow). Other failures resume at the failed step."""
     db = server.db
     found = status.derive(db, server.home, item)
     run = found.run
-    if found.status == "buggy" and run is not None:
+    if found.status in ("buggy", "blocked") and run is not None:
         return await _retry_run(server, item, run, by)
     if found.status == "needs_attention" and run is not None and run.status is RunStatus.FAILED:
         return await _continue(server, item, run.id, by)
     raise WorkItemError(
-        f"{item.id} is {found.status}; only a buggy item or one whose run failed can be retried"
+        f"{item.id} is {found.status}; only buggy, blocked, or failed items can be retried"
     )
 
 
@@ -476,7 +476,7 @@ async def _retry_run(server: Host, item: WorkItem, failed: Run, by: str) -> Work
     await server.settle(failed.id)  # its task may still hold the feature lock
     item = _reread(db, item)  # a person may have acted meanwhile (an abort, a retry)
     now = status.derive(db, server.home, item)
-    if now.status != "buggy" or item.latest_run_id != failed.id:
+    if now.status not in ("buggy", "blocked") or item.latest_run_id != failed.id:
         raise WorkItemError(f"{item.id} is {now.status} now; nothing was retried")
     runner = server.runner()
     # no await from the read of ``item`` until the new run is recorded on it
@@ -549,7 +549,7 @@ def _progress(db: Database, home: Home, run: Run) -> dict[str, int] | None:
 
 def view(db: Database, home: Home, item: WorkItem, *, sample_data: bool = False) -> dict[str, Any]:
     """The item as the API shows it: its fields, status, its latest run's status, branch,
-    progress, cost and diff; with ``sample_data``, a completed item's placeholder scores."""
+    progress, cost and diff; with ``sample_data``, a completed item's sample test matrix."""
     found = status.derive(db, home, item)
     run = found.run
     feature = store.get(db, Feature, item.feature_id) if item.feature_id else None
@@ -562,6 +562,7 @@ def view(db: Database, home: Home, item: WorkItem, *, sample_data: bool = False)
         "label": item.label,
         "status": found.status,
         "reason": found.reason,
+        "verification": run_verification_report(db, run) if run else None,
         "waiting_for": found.waiting_for,
         "run_id": item.latest_run_id,
         "run_status": run.status.value if run else None,

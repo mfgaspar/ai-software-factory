@@ -27,19 +27,23 @@ export interface TerminalProps {
   className?: string
 }
 
-/* Each kind has its own colour AND a text tag, so meaning never rests on colour alone. */
-const KIND: Record<TerminalLineKind, { tag: string; className: string }> = {
-  message: { tag: 'msg', className: 'text-term-text' },
-  tool: { tag: 'tool', className: 'text-term-tool' },
-  result: { tag: 'out', className: 'text-term-result' },
-  error: { tag: 'err', className: 'text-term-error' },
-  system: { tag: 'sys', className: 'text-term-system' },
+/*
+ * Reads like a coding agent's feed: what the agent says is prose, what it does is a short quiet
+ * line with a marker, errors and notes stand out. Each kind has a marker and a hidden word, so
+ * meaning never rests on colour alone.
+ */
+const KIND: Record<TerminalLineKind, { mark: string; word: string; row: string; text: string }> = {
+  message: { mark: '', word: 'Agent: ', row: 'py-1.5', text: 'font-sans text-sm leading-relaxed text-term-text' },
+  tool: { mark: '›', word: 'Action: ', row: '', text: 'text-term-tool' },
+  result: { mark: '↳', word: 'Result: ', row: '', text: 'text-term-result' },
+  error: { mark: '!', word: 'Problem: ', row: 'py-1', text: 'font-sans text-sm font-semibold text-term-error' },
+  system: { mark: '·', word: 'Step: ', row: 'pt-2', text: 'font-sans text-xs tracking-wide text-term-system' },
 }
 
 const STICK_THRESHOLD = 24
 
 /**
- * Dark-canvas log view for streaming agent output. Follows the bottom as lines arrive unless the
+ * Dark-canvas feed of what the agent says and does. Follows the bottom as lines arrive unless the
  * person scrolled up; then a "Jump to latest" button brings them back.
  */
 export function Terminal({ lines, label = 'Step log', live = false, emptyText = 'No output yet.', header, className }: TerminalProps) {
@@ -72,7 +76,7 @@ export function Terminal({ lines, label = 'Step log', live = false, emptyText = 
                 animate={reduce ? undefined : { opacity: [1, 0.25, 1] }}
                 transition={reduce ? undefined : { duration: 1.4, repeat: Infinity, ease: 'easeInOut' }}
               />
-              Live · Streaming
+              Working
             </span>
           )}
         </div>
@@ -92,10 +96,13 @@ export function Terminal({ lines, label = 'Step log', live = false, emptyText = 
           lines.map((line, i) => {
             const kind = KIND[line.kind]
             return (
-              <div key={line.id ?? i} className={cn('grid grid-cols-[auto_2.5rem_1fr] gap-x-3', kind.className)} data-kind={line.kind}>
-                <span className="text-term-system tabular-nums">{line.time ?? ''}</span>
-                <span className="text-term-system select-none">{kind.tag}</span>
-                <span className="break-words whitespace-pre-wrap">{line.text}</span>
+              <div key={line.id ?? i} className={cn('grid grid-cols-[1rem_1fr_auto] gap-x-2', kind.row)} data-kind={line.kind}>
+                <span aria-hidden className={cn('select-none', kind.text)}>{kind.mark}</span>
+                <span className={cn('break-words whitespace-pre-wrap', kind.text)}>
+                  <span className="sr-only">{kind.word}</span>
+                  {line.text}
+                </span>
+                <span className="text-term-system/70 tabular-nums">{line.time ?? ''}</span>
               </div>
             )
           })

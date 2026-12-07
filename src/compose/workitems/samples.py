@@ -159,26 +159,14 @@ def not_connected(provider: Provider, repo_name: str) -> dict[str, Any]:
     }
 
 
-def _tier(score: int, medium: int, high: int) -> str:
-    return "low" if score < medium else "medium" if score < high else "high"
-
-
 def scores(item_id: str) -> dict[str, Any]:
-    """Made-up quality scores for a completed item, the same every time for the same id."""
+    """Sample test counts for a completed item, stable for the same id."""
     rng = random.Random(item_id)
-    danger = rng.randint(0, 100)
-    services = rng.randint(1, 8)
     tests: dict[str, Any] = {"placeholder": True}
     for kind, top in (("unit", 400), ("integration", 80), ("e2e", 30), ("security_lint", 40)):
         total = rng.randint(max(top // 4, 1), top)
         tests[kind] = {"passed": total, "total": total}
     return {
         "placeholder": True,
-        "merge_danger": {"score": danger, "tier": _tier(danger, 34, 67), "placeholder": True},
-        "blast_radius": {
-            "services": services,
-            "tier": _tier(services, 3, 6),
-            "placeholder": True,
-        },
         "tests": tests,
     }

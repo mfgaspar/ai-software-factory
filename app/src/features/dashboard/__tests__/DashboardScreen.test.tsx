@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -49,6 +49,19 @@ const kpis = () => screen.findByRole('toolbar', { name: 'Filter work items by st
 afterEach(() => vi.restoreAllMocks())
 
 describe('DashboardScreen (desktop)', () => {
+  it('renders when an older server omits the blocked count', async () => {
+    const { blocked: _blocked, ...counts } = fixtures.repoDashboard.counts
+    server.use(
+      http.get(`${DEMO_URL}/repos/:repo/dashboard`, () =>
+        HttpResponse.json({ ...fixtures.repoDashboard, counts }),
+      ),
+    )
+    render()
+    await waitFor(() => expect(statusButton('Pending')).toHaveTextContent(String(counts.pending.total)))
+    expect(screen.queryByText('Something went wrong')).not.toBeInTheDocument()
+    expect(statusButton('Blocked')).toHaveTextContent('0')
+  })
+
   it('renders status counts and spend without a separate Action needed panel', async () => {
     render()
     const visibleCount = fixtures.workItems.filter((item) => item.status !== 'completed').length
@@ -68,6 +81,72 @@ describe('DashboardScreen (desktop)', () => {
       expect(within(rows[0].closest('table')!).getAllByRole('row')).toHaveLength(visibleCount + 1),
     )
     expect(within(await table()).getByRole('button', { name: 'Review Plan CB-6' })).toBeInTheDocument()
+  })
+
+  it('starts collapsed, expands and collapses the spend breakdown, and follows the date range', async () => {
+    const user = userEvent.setup()
+    const requested: string[] = []
+    server.use(
+      http.get(`${DEMO_URL}/repos/:repo/dashboard`, () =>
+        HttpResponse.json({ ...fixtures.repoDashboard, spend_usd: 0.913862695 }),
+      ),
+      http.get(`${DEMO_URL}/repos/:repo/spend`, ({ request }) => {
+        requested.push(new URL(request.url).searchParams.get('since') ?? '')
+        return HttpResponse.json({
+          spend_usd: 0.913862695, brainstorming_usd: 0.33641,
+          consolidation_usd: 0.29485, work_items_usd: 0.282602695, other_usd: 0,
+        })
+      }),
+    )
+    const { router } = render()
+    const breakdown = await screen.findByRole('region', { name: 'Project spend' })
+    expect(within(breakdown).getByTestId('repo-spend')).toHaveTextContent('$0.91')
+    const expand = within(breakdown).getByRole('button', { name: 'Expand spend breakdown' })
+    expect(expand).toHaveAttribute('aria-expanded', 'false')
+    expect(requested).toHaveLength(0)
+    expect(within(breakdown).queryByText('Brainstorming')).not.toBeInTheDocument()
+    await user.click(expand)
+    expect(within(breakdown).getByRole('button', { name: 'Collapse spend breakdown' })).toHaveAttribute('aria-expanded', 'true')
+    expect((await within(breakdown).findByText('Brainstorming')).nextElementSibling).toHaveTextContent('$0.34')
+    expect(within(breakdown).getByText('Fidelity consolidation').nextElementSibling).toHaveTextContent('$0.29')
+    expect(within(breakdown).getByText('Work items').nextElementSibling).toHaveTextContent('$0.28')
+    expect(within(breakdown).queryByText('Other project activity')).not.toBeInTheDocument()
+    expect(requested).toHaveLength(1)
+    await user.click(within(breakdown).getByRole('button', { name: 'Collapse spend breakdown' }))
+    expect(within(breakdown).getByRole('button', { name: 'Expand spend breakdown' })).toHaveAttribute('aria-expanded', 'false')
+    expect(within(breakdown).getByText('Brainstorming')).not.toBeVisible()
+    expect(within(breakdown).getByTestId('repo-spend')).toHaveTextContent('$0.91')
+
+    await act(async () => { await router.navigate(`${ROUTE}?since=30d`) })
+    expect(requested).toHaveLength(1)
+    await user.click(await screen.findByRole('button', { name: 'Expand spend breakdown' }))
+    await waitFor(() => expect(requested).toHaveLength(2))
+    expect(requested[1]).not.toBe(requested[0])
+    expect(within(await screen.findByRole('region', { name: 'Project spend' })).getByText('Spend · Last 30 days')).toBeInTheDocument()
+  })
+
+  it('shows other project activity when it has a cost', async () => {
+    const user = userEvent.setup()
+    server.use(
+      http.get(`${DEMO_URL}/repos/:repo/spend`, () => HttpResponse.json({
+        spend_usd: 0.95, brainstorming_usd: 0.34, consolidation_usd: 0.29,
+        work_items_usd: 0.28, other_usd: 0.04,
+      })),
+    )
+    render()
+    const breakdown = await screen.findByRole('region', { name: 'Project spend' })
+    await user.click(within(breakdown).getByRole('button', { name: 'Expand spend breakdown' }))
+    expect((await within(breakdown).findByText('Other project activity')).nextElementSibling).toHaveTextContent('$0.04')
+  })
+
+  it('shows spend breakdown failures rather than empty totals on mobile', async () => {
+    mockViewport(true)
+    const user = userEvent.setup()
+    server.use(http.get(`${DEMO_URL}/repos/:repo/spend`, () => HttpResponse.json({ detail: 'Unavailable' }, { status: 500 })))
+    render()
+    const breakdown = await screen.findByRole('region', { name: 'Project spend' })
+    await user.click(within(breakdown).getByRole('button', { name: 'Expand spend breakdown' }))
+    expect(await within(breakdown).findByRole('alert')).toHaveTextContent("Couldn't load spend breakdown")
   })
 
   it('guides only tour-eligible rows from the table using the existing item tour', async () => {
@@ -244,6 +323,7 @@ describe('DashboardScreen (desktop)', () => {
       'stopped',
       'needs_attention',
       'completed',
+      'blocked',
       'buggy',
     ])
 
@@ -582,7 +662,7 @@ describe('DashboardScreen (mobile)', () => {
     const user = userEvent.setup()
     const { router } = render()
     const strip = await kpis()
-    expect(within(strip).getAllByRole('button')).toHaveLength(8)
+    expect(within(strip).getAllByRole('button')).toHaveLength(9)
     const all = statusButton('All')
     expect(all).toHaveAttribute('aria-pressed', 'false')
     const needsAttention = within(strip).getByRole('button', { name: /^Needs Attention/ })

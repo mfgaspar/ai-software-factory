@@ -216,7 +216,7 @@ steps:
     type: do-while
     max_iterations: 3
     condition: >-
-      {{ steps.open-tasks.output.exit_code == 0 and
+      {{ steps.open-tasks.output.exit_code == 0 and steps.open-tasks.output.stdout != '' and
          (steps.implement-remaining.output.text | default('') |
           verification_retry(steps.open-tasks.output.stdout, steps.remaining-tasks.output.stdout)) }}
     steps:
@@ -226,12 +226,18 @@ steps:
         continue_on_error: true
       - id: open-tasks
         type: shell
-        run: grep -nE '^[[:space:]]*- \[ \]' "{{ context.feature.dir }}/tasks.md"
+        run: |
+          if grep -nE '^[[:space:]]*- \[ \]' "{{ context.feature.dir }}/tasks.md"; then
+            :
+          else
+            code=$?
+            [ "$code" -eq 1 ] || exit "$code"
+          fi
         capture: true
         continue_on_error: true
       - id: gaps-check
         type: if
-        condition: "{{ steps.open-tasks.output.exit_code == 0 }}"
+        condition: "{{ steps.open-tasks.output.exit_code == 0 and steps.open-tasks.output.stdout != '' }}"
         then:
           - id: implement-remaining
             command: compose-implement
@@ -247,7 +253,14 @@ steps:
               allowed_tools: ["{{ inputs.allowed_tools | split(',') }}"]
           - id: remaining-tasks
             type: shell
-            run: grep -nE '^[[:space:]]*- \[ \]' "{{ context.feature.dir }}/tasks.md"
+            run: |
+              if grep -nE '^[[:space:]]*- \[ \]' "{{ context.feature.dir }}/tasks.md"; then
+                :
+              else
+                code=$?
+                [ "$code" -eq 1 ] || exit "$code"
+                echo no_remaining_tasks
+              fi
             capture: true
             continue_on_error: true
 

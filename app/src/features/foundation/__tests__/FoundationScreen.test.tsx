@@ -52,7 +52,7 @@ function closing(seq: number, nextStep: 'merge' | 'fix', verdict: 'PASS' | 'FAIL
   }
 }
 
-/** The session fixture with Fidelity Consolidation finished: its closing cards after the brainstorming. */
+/** The session fixture with Consolidation finished: its closing cards after the brainstorming. */
 function finishedSession(...cards: SessionItem[]): SessionView {
   const base = fixtures.session as SessionView
   return {
@@ -147,7 +147,7 @@ it('merge is offered from the closing card', async () => {
   )
   const user = userEvent.setup()
   renderApp(null, { route: `${ROUTE}/foundation` })
-  const card = await screen.findByRole('region', { name: 'Fidelity Consolidation finished' })
+  const card = await screen.findByRole('region', { name: 'Consolidation finished' })
   expect(within(card).getByText('Next step: merge the documents.')).toBeVisible()
   expect(within(card).queryByRole('button', { name: 'Validate' })).not.toBeInTheDocument()
   const merge = within(card).getByRole('button', { name: 'Merge' })
@@ -169,7 +169,7 @@ it('shows why a merge is still pending on the closing card', async () => {
   )
   const user = userEvent.setup()
   renderApp(null, { route: `${ROUTE}/foundation` })
-  const card = await screen.findByRole('region', { name: 'Fidelity Consolidation finished' })
+  const card = await screen.findByRole('region', { name: 'Consolidation finished' })
   const merge = within(card).getByRole('button', { name: 'Merge' })
   await waitFor(() => expect(merge).toBeEnabled())
   await user.click(merge)
@@ -188,7 +188,7 @@ it('a closing card that asks for fixes offers Validate', async () => {
   )
   const user = userEvent.setup()
   renderApp(null, { route: `${ROUTE}/foundation` })
-  const card = await screen.findByRole('region', { name: 'Fidelity Consolidation finished' })
+  const card = await screen.findByRole('region', { name: 'Consolidation finished' })
   expect(within(card).queryByRole('button', { name: 'Merge' })).not.toBeInTheDocument()
   const validate = within(card).getByRole('button', { name: 'Validate' })
   await waitFor(() => expect(validate).toBeEnabled())
@@ -202,8 +202,8 @@ it('only the latest closing card offers the next step', async () => {
     http.get(CONSOLIDATION, () => HttpResponse.json(consolidationStatus({ started: true, verdict: PASS, build: UNMERGED }))),
   )
   renderApp(null, { route: `${ROUTE}/foundation` })
-  await waitFor(() => expect(screen.getAllByRole('region', { name: 'Fidelity Consolidation finished' })).toHaveLength(2))
-  const [older, latest] = screen.getAllByRole('region', { name: 'Fidelity Consolidation finished' })
+  await waitFor(() => expect(screen.getAllByRole('region', { name: 'Consolidation finished' })).toHaveLength(2))
+  const [older, latest] = screen.getAllByRole('region', { name: 'Consolidation finished' })
   expect(within(older).queryByRole('button', { name: 'Validate' })).not.toBeInTheDocument()
   expect(within(latest).getByRole('button', { name: 'Merge' })).toBeInTheDocument()
 })
@@ -219,7 +219,7 @@ it('opens a document from the closing card in the documents rail', async () => {
   )
   const user = userEvent.setup()
   renderApp(null, { route: `${ROUTE}/foundation` })
-  const card = await screen.findByRole('region', { name: 'Fidelity Consolidation finished' })
+  const card = await screen.findByRole('region', { name: 'Consolidation finished' })
   await user.click(within(card).getByRole('button', { name: '.consolidation/goal/problem.md' }))
   expect(await screen.findByRole('dialog', { name: 'goal/problem.md' })).toBeVisible()
 })

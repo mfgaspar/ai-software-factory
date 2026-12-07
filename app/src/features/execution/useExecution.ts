@@ -1,14 +1,12 @@
-import { useEffect, useMemo, useRef } from 'react'
-import { useChanges, useRun, useRunEventLog, useWorkflow, useWorkItem } from '@/api/queries'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useChangeAssessment, useChanges, useRun, useRunEventLog, useWorkflow, useWorkItem } from '@/api/queries'
 import { useRunEvents } from '@/api/sse'
 import type { RunEvent, StepChanges } from '@/api/types'
 import { buildPipeline } from './pipeline'
 
 /**
- * Everything the execution screen shows: the item (polled), its latest run (polled until it
- * ends), the workflow definition, the run's events (streamed while it runs, the stored log
- * otherwise) and its changes per step. `stream: false` (mobile: no log is shown) never opens
- * the event stream.
+ * The item's latest run remains live for actions; the selected run supplies its own pipeline,
+ * events and changes. `stream: false` (mobile: no log is shown) never opens the event stream.
  */
 export function useExecution(
   repo: string | undefined,
@@ -16,15 +14,26 @@ export function useExecution(
   { stream: streamOn = true }: { stream?: boolean } = {},
 ) {
   const item = useWorkItem(repo, key)
-  const runId = item.data?.run_id ?? undefined
-  const run = useRun(runId)
-  const workflow = useWorkflow(repo, item.data?.workflow)
+  const assessment = useChangeAssessment(repo, key, !!item.data?.branch)
+  const latestRunId = item.data?.run_id ?? undefined
+  const runIds = item.data?.run_ids ?? []
+  const [selection, setSelection] = useState<{ itemKey: string; runId: string } | null>(null)
+  const itemKey = `${repo}/${key}`
+  const runId = selection?.itemKey === itemKey && runIds.includes(selection.runId) ? selection.runId : latestRunId
+  const latestRun = useRun(latestRunId)
+  const historicalRun = useRun(runId !== latestRunId ? runId : undefined)
+  const run = runId === latestRunId ? latestRun : historicalRun
+  const workflow = useWorkflow(repo, run.data?.workflow_id ?? (runId === latestRunId ? item.data?.workflow : undefined))
   const runStatus = run.data?.status
   const live = runStatus === 'created' || runStatus === 'running'
+  const latestLive = latestRun.data?.status === 'created' || latestRun.data?.status === 'running'
 
-  const stream = useRunEvents(runId, { enabled: live && streamOn })
+  const stream = useRunEvents(latestRunId, { enabled: latestLive && streamOn })
   const log = useRunEventLog(runId, { enabled: !!run.data && !live })
   const changes = useChanges(runId)
+  const selectRun = (id: string) => {
+    if (runIds.includes(id)) setSelection({ itemKey, runId: id })
+  }
 
   // The stored log and the changes go stale when the run moves on: refetch on each change of
   // status, and the changes on each poll while it runs.
@@ -42,8 +51,12 @@ export function useExecution(
     if (live && run.dataUpdatedAt) void refetchChanges()
   }, [live, run.dataUpdatedAt, refetchChanges])
 
-  const events: RunEvent[] = live ? stream.events : (log.data ?? stream.events)
-  const definition = workflow.data?.definition
+  const events: RunEvent[] = live && runId === latestRunId
+    ? stream.events
+    : (log.data ?? (runId === latestRunId ? stream.events : []))
+  const definition = workflow.data?.id === run.data?.workflow_id || (runId === latestRunId && !run.data)
+    ? workflow.data?.definition
+    : undefined
   const steps = run.data?.steps
   const completed = runStatus === 'completed'
   const groups = useMemo(() => buildPipeline(definition, steps ?? [], completed), [definition, steps, completed])
@@ -55,9 +68,14 @@ export function useExecution(
 
   return {
     item,
+    assessment,
     run,
+    latestRun,
     workflow,
     runId,
+    runIds,
+    latestRunId,
+    selectRun,
     live,
     stream,
     events,

@@ -66,6 +66,16 @@ def repo_dashboard(
     )  # fmt: skip
 
 
+@router.get("/repos/{repo}/spend")
+def repo_spend(
+    repo: str, server: S, p: P, since: datetime | None = None, until: datetime | None = None
+) -> dict[str, float]:
+    """Project spend by activity for the same window as the dashboard."""
+    found = registry.get_repo(server.db, repo)
+    start, end = _window(since, until)
+    return dashboard.spend_breakdown(server.db, found, since=start, until=end)
+
+
 @router.get("/repos/{repo}/backlog/providers")
 def backlog_providers(repo: str, server: S, p: P) -> list[dict[str, Any]]:
     """Return built-in provider options and configured REST web hooks."""

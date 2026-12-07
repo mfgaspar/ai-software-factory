@@ -39,6 +39,7 @@ export function reasonOf(item: WorkItem): { title: string; text: string; tone: '
   if (item.abort_reason)
     return { title: `Aborted${item.aborted_by ? ` by ${item.aborted_by}` : ''}`, text: item.abort_reason, tone: 'neutral' }
   if (!item.reason) return null
+  if (item.status === 'blocked') return { title: 'Verification blocked', text: item.reason, tone: 'attention' }
   if (item.status === 'buggy') return { title: 'Failed', text: item.reason, tone: 'critical' }
   if (item.status === 'needs_attention')
     return { title: item.waiting_for ? 'Waiting' : 'Failed', text: item.reason, tone: item.waiting_for ? 'attention' : 'critical' }
@@ -59,6 +60,16 @@ export function ReasonCallout({ item, className }: { item: WorkItem; className?:
     <div role="status" className={cn('rounded-sm border-l-4 px-4 py-3', TONE[r.tone], className)} {...tourTarget('reason')}>
       <p className="font-mono text-xs font-bold uppercase">{r.title}</p>
       <p className="mt-0.5 text-sm break-words">{r.text}</p>
+      {item.status === 'blocked' && item.verification?.tasks && (
+        <ul className="mt-2 list-disc space-y-1 pl-5 text-sm">
+          {item.verification.tasks.map((task, index) => (
+            <li key={task.id ?? index}>
+              {task.id && <strong>{task.id}: </strong>}
+              {task.reason} {task.next_action && <>Next: {task.next_action}</>}
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   )
 }

@@ -278,7 +278,6 @@ test('Brainstorming page: the session with an open composer, and a card answered
   const composer = page.getByRole('textbox', { name: 'Message Compose' })
   await expect(composer).toBeVisible()
   await expect(composer).toBeEnabled()
-  await expect(page.getByRole('main')).not.toContainText('Fidelity Consolidation')
 
   const thread = page.getByRole('log', { name: 'Session thread' })
   await expect(thread.getByText('We want a billing engine for invoices.')).toBeVisible()

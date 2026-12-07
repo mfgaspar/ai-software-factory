@@ -125,6 +125,10 @@ def _said(text: str, by: str, can_approve: bool | None) -> dict[str, Any]:
     return message
 
 
+# engine_options only the claude engine understands
+CLAUDE_ONLY_OPTIONS = frozenset({"transport"})
+
+
 @dataclass
 class Interaction:
     """How a run talks to a person, when one is present."""
@@ -272,7 +276,14 @@ class RunContext:
         config = self.runner.config
         defaults = config.defaults
         engine = step.engine or self.default_engine
-        options = {**config.engines.get(engine, {}), **meta.engine_options, **step.engine_options}
+        # workflow-level options apply to every engine, so ones only Claude Code takes
+        # (the transport) are left out for another engine instead of failing its step
+        shared = {
+            k: v
+            for k, v in meta.engine_options.items()
+            if engine == "claude" or k not in CLAUDE_ONLY_OPTIONS
+        }
+        options = {**config.engines.get(engine, {}), **shared, **step.engine_options}
         scope = scope or Scope()
         return EngineChoice(
             engine=engine,

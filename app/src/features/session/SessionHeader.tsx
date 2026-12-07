@@ -42,7 +42,7 @@ function startingPoint(state: HeaderState): string {
 }
 
 /**
- * The session at a glance: the chapter stepper (Brainstorming → Fidelity Consolidation) with the state
+ * The session at a glance: the chapter stepper (Brainstorming → Consolidation) with the state
  * chip on the current one, what Compose works from, and New session (confirmed) / History.
  * While a past session is open it only says so (the chips describe the current session).
  */
@@ -95,7 +95,7 @@ export function SessionHeader({
             <StageItem name="Brainstorming" stage={stage('brainstorming')} current={chapter === 'brainstorming'} live={chapter === 'brainstorming'} />
             <li aria-hidden="true" className="hidden h-px w-6 bg-line-strong sm:block" />
             <StageItem
-              name="Fidelity Consolidation"
+              name="Consolidation"
               stage={stage('fidelity_consolidation')}
               current={chapter === 'fidelity_consolidation'}
               live={chapter === 'fidelity_consolidation'}

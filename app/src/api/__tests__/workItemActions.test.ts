@@ -115,6 +115,7 @@ const TABLE: Row[] = [
     [],
   ],
   ['buggy', { status: 'buggy', run_id: RUN }, run('failed'), ['retry', 'Relaunch'], ['retry', 'abort']],
+  ['blocked', { status: 'blocked', run_id: RUN }, run('completed'), ['retry', 'Retry verification'], ['retry']],
   ['completed', { status: 'completed', run_id: RUN }, run('completed'), ['view', 'View'], []],
   ['completed, run not loaded', { status: 'completed', run_id: RUN, run_status: 'completed' }, null, ['view', 'View'], []],
 ]
@@ -128,8 +129,9 @@ describe('itemActions', () => {
     expect(VERBS.filter((v) => a[v])).toEqual(verbs)
   })
 
-  it('labels retry Relaunch only for a buggy item', () => {
+  it('distinguishes verification retry from a relaunch or failed run', () => {
     expect(itemActions(item({ status: 'buggy', run_id: RUN })).retryLabel).toBe('Relaunch')
+    expect(itemActions(item({ status: 'blocked', run_id: RUN })).retryLabel).toBe('Retry verification')
     expect(itemActions(item({ status: 'needs_attention', run_id: RUN })).retryLabel).toBe('Retry')
   })
 

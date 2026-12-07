@@ -26,7 +26,7 @@ from compose.runner.errors import InputError
 from compose.runner.state import RunFiles
 from compose.tracking import aggregate, journal
 from compose.tracking.journal import Action, FileChange
-from compose.workflows.verification import AUTOMATED_WORKFLOWS, open_tasks, verification_report
+from compose.workflows.verification import AUTOMATED_WORKFLOWS, open_tasks, run_verification_report
 
 
 class ViewError(Exception):
@@ -328,7 +328,7 @@ def run_detail(db: Database, home: Home, run_id: str) -> dict[str, Any]:
     children = [i for i in run_tree(db, run.id) if i != run.id]
     feature = store.get(db, Feature, run.feature_id) if run.feature_id else None
     steps = step_execs(db, run.id)
-    report = verification_report(run.outputs)
+    report = run_verification_report(db, run)
     if report is None and run.status is RunStatus.FAILED and run.workflow_id in AUTOMATED_WORKFLOWS:
         report = _legacy_verification(run, steps)
     return {

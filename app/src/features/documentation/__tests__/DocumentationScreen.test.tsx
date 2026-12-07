@@ -47,6 +47,22 @@ describe('DocumentationScreen', () => {
     expect(screen.getByRole('navigation', { name: 'Documentation topics' })).toBeInTheDocument()
   })
 
+  it('walks a newcomer through the first work item and links to the detailed guides', async () => {
+    const user = userEvent.setup()
+    const { router } = renderApp(<DocumentationScreen />, { route: '/documentation' })
+
+    const quickstart = (await screen.findByRole('heading', { level: 3, name: 'Quickstart: your first work item' }))
+      .closest('section')
+    expect(quickstart).not.toBeNull()
+    expect(within(quickstart!).getAllByRole('listitem')).toHaveLength(7)
+    expect(within(quickstart!).getByText(/Create & Start Run/)).toBeInTheDocument()
+    expect(within(quickstart!).getByText(/if the workflow requests a decision/i)).toBeInTheDocument()
+
+    await user.click(within(quickstart!).getByRole('link', { name: 'Create or import work' }))
+    await waitFor(() => expect(router.state.location.search).toBe('?section=work-items'))
+    expect(await screen.findByRole('heading', { level: 2, name: 'Create or import work' })).toBeInTheDocument()
+  })
+
   it('allows pointer and keyboard resizing and remembers the documentation navigation width', async () => {
     const storageKey = 'compose.documentation.navigation-width'
     localStorage.removeItem(storageKey)
@@ -149,6 +165,9 @@ describe('DocumentationScreen', () => {
     const selector = await screen.findByRole('combobox', { name: 'Documentation topic' })
     expect(screen.queryByRole('navigation', { name: 'Documentation topics' })).not.toBeInTheDocument()
     expect(screen.queryByRole('separator', { name: 'Resize documentation navigation' })).not.toBeInTheDocument()
+    const quickstart = screen.getByRole('heading', { level: 3, name: 'Quickstart: your first work item' })
+      .closest('section')
+    expect(within(quickstart!).getByText(/creating work is not available in the phone layout/)).toBeInTheDocument()
     await user.click(selector)
     await user.click(await screen.findByRole('option', { name: 'Audit' }))
 

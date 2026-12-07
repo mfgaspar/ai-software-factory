@@ -96,9 +96,9 @@ describe('QuestionCard', () => {
     expect(onAnswer).not.toHaveBeenCalled()
   })
 
-  it('labels Fidelity Consolidation questions', () => {
+  it('labels Consolidation questions', () => {
     setup(question({ source: 'fidelity' }))
-    expect(screen.getByText('Fidelity Consolidation asks')).toBeInTheDocument()
+    expect(screen.getByText('Consolidation asks')).toBeInTheDocument()
   })
 
   it('answered card shows who answered', () => {

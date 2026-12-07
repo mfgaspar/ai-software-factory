@@ -453,3 +453,18 @@ def test_state_round_trip_and_atomic_write(tmp_path: Path) -> None:
     atomic_write(target, json.dumps(state.to_json()))
     assert RunState.from_json(json.loads(target.read_text())) == state
     assert [p.name for p in target.parent.iterdir()] == ["state.json"]
+
+
+async def test_workflow_transport_is_left_off_non_claude_engines(env: Env) -> None:
+    wf = env.workflow(
+        """
+        workflow: {id: tr, name: T, engine_options: {transport: sdk, a: 1}}
+        steps:
+          - {id: one, prompt: "one"}
+          - {id: two, prompt: "two", engine_options: {transport: step}}
+        """
+    )
+    await env.runner().start(env.repo, wf)
+    assert env.fake.calls[0][2].engine_options == {"a": 1}
+    # a step's own option is still passed through (and rejected by an engine that can't take it)
+    assert env.fake.calls[1][2].engine_options == {"a": 1, "transport": "step"}

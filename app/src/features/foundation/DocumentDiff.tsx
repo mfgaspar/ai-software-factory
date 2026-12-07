@@ -6,9 +6,9 @@ import { lineDiff, type DiffLine } from '@/lib/lineDiff'
 import { Button, Skeleton } from '@/ui'
 
 const MARKS: Record<DiffLine['op'], { mark: string; word: string; tone: string }> = {
-  same: { mark: ' ', word: '', tone: 'text-ink' },
-  add: { mark: '+', word: 'Added: ', tone: 'bg-positive-tint text-positive-ink' },
-  del: { mark: '-', word: 'Removed: ', tone: 'bg-critical-surface text-critical-ink line-through' },
+  same: { mark: ' ', word: '', tone: 'text-term-text' },
+  add: { mark: '+', word: 'Added: ', tone: 'bg-term-result/15 text-term-result' },
+  del: { mark: '-', word: 'Removed: ', tone: 'bg-term-error/15 text-term-error line-through' },
 }
 
 /**
@@ -49,10 +49,10 @@ export function DocumentDiff({ repo, path, document }: { repo: string; path: str
           <Skeleton className="h-4 w-3/4" />
         </div>
       ) : (
-        <div role="group" aria-label="Changes" className="min-h-0 flex-1 overflow-auto bg-canvas p-5 font-mono text-xs">
-          {lines.every((line) => line.op === 'same') && <p className="mb-2 text-muted">No changes.</p>}
+        <div role="group" aria-label="Changes" className="min-h-0 flex-1 overflow-auto bg-canvas py-5 font-mono text-xs">
+          {lines.every((line) => line.op === 'same') && <p className="mb-2 px-5 text-term-system">No changes.</p>}
           {lines.map((line, index) => (
-            <div key={index} data-op={line.op} className={cn('flex gap-2 px-2 whitespace-pre-wrap break-words', MARKS[line.op].tone)}>
+            <div key={index} data-op={line.op} className={cn('flex gap-2 px-5 whitespace-pre-wrap break-words', MARKS[line.op].tone)}>
               <span aria-hidden="true" className="select-none">{MARKS[line.op].mark}</span>
               <span className="sr-only">{MARKS[line.op].word}</span>
               <span>{line.text}</span>

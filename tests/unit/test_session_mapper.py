@@ -18,7 +18,7 @@ from compose.core.db import Database, open_database
 from compose.core.home import Home
 from compose.core.ids import new_id
 from compose.core.models import Repo, Run
-from compose.engines.fake import FakeEngine, Script
+from compose.engines.fake import Act, FakeEngine, Script
 from compose.runner.state import RunFiles
 from compose.session import store as sessions
 from compose.session.mapper import SessionSink, activity_label
@@ -314,6 +314,35 @@ def test_agent_reply_with_question_block_yields_reply_and_question(
         "answer": None,
         "obsolete": False,
     }
+
+
+def test_what_the_agent_says_reaches_the_thread_while_its_turn_runs(
+    client: TestClient, repo: str, home: Home, fake: FakeEngine
+) -> None:
+    original = fake.scripts
+
+    def script(task: Any, cwd: Any, options: Any) -> Any:
+        if task.text == "slow":
+            return Script(
+                actions=[Act(say="Let me check."), Act(tool="Read", sleep=1.5)],
+                final_text="All checked.",
+            )
+        return original(task, cwd, options)
+
+    fake.scripts = script
+    run_id = ok(client.post(f"/repos/{repo}/brainstorming", json={"message": "A counter"}), 202)[
+        "run_id"
+    ]
+    wait_turn(client, run_id, 1)
+    ok(client.post(f"/repos/{repo}/brainstorming/messages", json={"message": "slow", "by": "Rui"}), 202)
+
+    def said() -> list[str]:
+        return [i.payload["text"] for i in thread(home) if i.kind == ItemKind.REPLY]
+
+    until(lambda: "Let me check." in said())  # before the turn is over
+    wait_turn(client, run_id, 2)
+    assert said()[-2:] == ["Let me check.", "All checked."]
+    assert said().count("Let me check.") == 1
 
 
 def test_handoff_block_marks_reply_without_a_card(db: Database, home: Home) -> None:

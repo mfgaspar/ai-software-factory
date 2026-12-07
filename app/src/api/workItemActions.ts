@@ -7,7 +7,7 @@
  *   start   no run yet (pending, or a refused auto start: needs_attention without a run)
  *   pause   the run is created or running (started)
  *   resume  the run is paused and a person paused it (stopped "paused by …", not aborted)
- *   retry   buggy (Relaunch: a new retry run), or needs_attention whose run failed (Retry)
+ *   retry   buggy or blocked (a new retry run), or needs_attention whose run failed (Retry)
  *   abort   a run exists and is neither completed nor aborted
  *   edit / delete  no run yet
  *
@@ -46,8 +46,8 @@ export interface ItemActionSet {
   pause: boolean
   resume: boolean
   retry: boolean
-  /** `Relaunch` for a buggy item (a new run), `Retry` for a failed one (resumes it). */
-  retryLabel: 'Retry' | 'Relaunch'
+  /** A blocked item reruns verification; buggy relaunches, failed resumes. */
+  retryLabel: 'Retry' | 'Relaunch' | 'Retry verification'
   abort: boolean
   edit: boolean
   delete: boolean
@@ -100,6 +100,7 @@ export function canAbort(item: ActionItem, run?: ActionRun | null): boolean {
   switch (item.status) {
     case 'started':
     case 'needs_attention':
+    case 'blocked':
     case 'buggy':
       return true
     case 'stopped':
@@ -139,6 +140,8 @@ export function primaryAction(
         : { kind: 'view', label: 'View', needs: null }
     case 'buggy':
       return { kind: 'retry', label: 'Relaunch', needs: 'work' }
+    case 'blocked':
+      return { kind: 'retry', label: 'Retry verification', needs: 'work' }
     default:
       return { kind: 'view', label: 'View', needs: null }
   }
@@ -162,8 +165,8 @@ export function itemActions(
     start: fresh,
     pause: item.status === 'started',
     resume: isPausedByPerson(item, run),
-    retry: item.status === 'buggy' || isFailedRun(item, run),
-    retryLabel: item.status === 'buggy' ? 'Relaunch' : 'Retry',
+    retry: item.status === 'buggy' || item.status === 'blocked' || isFailedRun(item, run),
+    retryLabel: item.status === 'buggy' ? 'Relaunch' : item.status === 'blocked' ? 'Retry verification' : 'Retry',
     abort: canAbort(item, run),
     edit: fresh,
     delete: fresh,

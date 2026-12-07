@@ -7,6 +7,7 @@ event's line number in the run's log, so replaying the log adds nothing twice.
 
 from __future__ import annotations
 
+import hashlib
 import logging
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
@@ -128,6 +129,7 @@ class SessionSink:
         self.consolidation_branch = consolidation_branch
         self._runs: dict[str, _RunInfo | None] = {}
         self._cursor: dict[str, tuple[int, int]] = {}  # run id -> (bytes read, lines counted)
+        self._talking: set[str] = set()  # exec ids of conversation steps (their text goes live)
 
     def __call__(self, event: dict[str, Any]) -> None:
         try:
@@ -168,6 +170,8 @@ class SessionSink:
         elif kind == "approval_refused":
             self._approval_refused(session, run_id, key)
         elif kind == "step_started":
+            if event.get("step_type") == "conversation" and info.phase is Phase.BRAINSTORMING:
+                self._talking.add(str(event.get("exec_id")))
             self._step_started(session, run_id, event)
         elif kind == "step_finished":
             self._step_finished(session, run_id, event)
@@ -337,7 +341,14 @@ class SessionSink:
         if warnings:
             log.warning("agent reply %s: %s", key, "; ".join(warnings))
             payload["warnings"] = warnings
-        store.append(self.db, session, ItemKind.REPLY, payload, run_id=run_id, key=key)
+        # the turn's last message was already said while it ran: it only gains the flags
+        said = self._said(session, run_id, event.get("exec_id"), event.get("text") or "")
+        if said is not None:
+            extra = {k: v for k, v in payload.items() if k != "text"}
+            if extra:
+                store.update_payload(self.db, said, **extra)
+        else:
+            store.append(self.db, session, ItemKind.REPLY, payload, run_id=run_id, key=key)
         if isinstance(block, QuestionBlock):
             question = {
                 "question_id": question_id or f"B-{event.get('turn')}",
@@ -494,7 +505,31 @@ class SessionSink:
         if item is not None and state is not None and item.payload.get("state") != state:
             store.update_payload(self.db, item, state=state)
 
+    @staticmethod
+    def _say_key(run_id: str, exec_id: Any, text: str) -> str:
+        return f"{run_id}:say:{exec_id}:{hashlib.sha1(text.encode()).hexdigest()[:12]}"
+
+    def _said(self, session: Any, run_id: str, exec_id: Any, text: str) -> SessionItem | None:
+        """The reply already posted for this text while its turn ran, if any."""
+        found = core_store.select(
+            self.db,
+            SessionItem,
+            "session_id = ? AND key = ?",
+            (session.id, self._say_key(run_id, exec_id, text)),
+        )
+        return found[0] if found else None
+
     def _engine_event(self, session: Any, run_id: str, event: dict[str, Any]) -> None:
+        inner = event.get("event") or {}
+        exec_id = event.get("exec_id")
+        if inner.get("kind") == "message" and str(exec_id) in self._talking:
+            # what the agent says reaches the thread as it says it, not when its turn ends
+            text = str(inner.get("text") or "")
+            prose = parse_reply(text)[0]
+            if prose.strip():
+                key = self._say_key(run_id, exec_id, text)
+                store.append(self.db, session, ItemKind.REPLY, {"text": prose}, run_id=run_id, key=key)
+            return
         label = activity_label(event)
         if label is None:
             return

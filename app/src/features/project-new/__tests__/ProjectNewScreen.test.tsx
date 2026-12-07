@@ -255,7 +255,7 @@ describe('Fidelity Consolidation gate', () => {
     const cont = await screen.findByRole('button', { name: /Continue to Backlog Sync/ })
     expect(cont).toBeDisabled()
     // Merge is the closing card's next step
-    const card = await screen.findByRole('region', { name: 'Fidelity Consolidation finished' })
+    const card = await screen.findByRole('region', { name: 'Consolidation finished' })
     const merge = within(card).getByRole('button', { name: 'Merge' })
     await waitFor(() => expect(merge).toBeEnabled())
     await user.click(merge)
@@ -277,7 +277,7 @@ describe('Fidelity Consolidation gate', () => {
     serveFinishedSession()
     const user = userEvent.setup()
     renderApp(null, { route: `/new-project?repo=${REPO}` })
-    const card = await screen.findByRole('region', { name: 'Fidelity Consolidation finished' })
+    const card = await screen.findByRole('region', { name: 'Consolidation finished' })
     const merge = within(card).getByRole('button', { name: 'Merge' })
     await waitFor(() => expect(merge).toBeEnabled())
     await user.click(merge)

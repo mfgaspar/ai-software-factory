@@ -38,6 +38,10 @@ function Note({ title, children }: { title: string; children: ReactNode }) {
 
 const linkClass = 'font-semibold text-ink underline underline-offset-2'
 
+function TopicLink({ id, children }: { id: string; children: ReactNode }) {
+  return <Link to={`/documentation?section=${id}`} className={linkClass}>{children}</Link>
+}
+
 function ApiReferenceLinks() {
   const active = useActiveServer()
   if (!active) return <p>Connect to a server to open its API reference.</p>
@@ -71,6 +75,54 @@ export const DOC_TOPICS: DocumentationTopic[] = [
     summary: 'Understand the app’s basic workflow and where to begin.',
     content: (
       <>
+        <Section title="Quickstart: your first work item">
+          <p>
+            You need a Compose server URL and access to a project. Use the desktop app or a
+            browser window at least 768 px wide: creating work is not available in the phone
+            layout. You can work in an existing project as a Member; only an Admin can register
+            a new project.
+          </p>
+          <Steps>
+            <li>
+              Open Connect if the app has no server, add your server URL, and sign in if prompted.
+              Choose Open on the server you want to use. See <TopicLink id="connect">Connect to a server</TopicLink> for
+              the sign-in and server-switching details.
+            </li>
+            <li>
+              On Projects, open an existing project. If there are none, ask an Admin to register
+              a repository with New project and finish Brainstorming, Fidelity Consolidation,
+              and setup before continuing. See <TopicLink id="projects">Projects</TopicLink>.
+            </li>
+            <li>
+              On the project dashboard, choose New / Import, then the Create tab. If you are
+              looking at someone else's project, confirm the project name in the header first.
+            </li>
+            <li>
+              Choose Feature or Bug. Enter a Title and Specification / Acceptance Criteria:
+              describe the outcome and how to tell it is done. Leave the project workflow and
+              Coding Agent defaults unless you need a specific one. See{' '}
+              <TopicLink id="work-items">Create or import work</TopicLink> for the other choices.
+            </li>
+            <li>
+              Choose Create &amp; Start Run to open the new item's run. If starting is blocked
+              because a required test command is missing, ask a Superuser to set one before
+              running. If you prefer to wait for capacity, Create &amp; Queue schedules it
+              when a slot is free; Just Create leaves it Pending outside the queue. Queueing
+              does not bypass a missing test command or start the item immediately.
+            </li>
+            <li>
+              On the item page, follow the stepper, live log, and changed files. You can leave
+              and return using the item key or title in the dashboard queue. See{' '}
+              <TopicLink id="runs-gates">Follow runs and answer gates</TopicLink>.
+            </li>
+            <li>
+              If the workflow requests a decision, read its request and changes, then use an
+              available response; approval needs the appropriate role. A run may never present
+              a gate. Review the item's Activity or <TopicLink id="audit">Audit</TopicLink> to
+              see what happened.
+            </li>
+          </Steps>
+        </Section>
         <Section title="What Compose Build does">
           <p>
             Compose Build is a desktop and web app for tracking software work on one or more
@@ -85,11 +137,10 @@ export const DOC_TOPICS: DocumentationTopic[] = [
         </Section>
         <Section title="From project setup to completed work">
           <Steps>
-            <li>Connect to a server and open a project.</li>
-            <li>Review the project dashboard, or complete project setup if this is a new project.</li>
-            <li>Create or import a work item, then queue it or start its run.</li>
-            <li>Follow the run and respond when it pauses for a decision.</li>
-            <li>Use Audit and the item activity to understand what happened.</li>
+            <li>Register a repository and agree its design in Brainstorming.</li>
+            <li>Validate and merge the Fidelity Foundation before setting up the backlog.</li>
+            <li>Create or import work, then choose when and how it should run.</li>
+            <li>Follow run history, respond to requested decisions, and inspect the audit trail.</li>
           </Steps>
         </Section>
         <Note title="Find your way around">
@@ -111,24 +162,33 @@ export const DOC_TOPICS: DocumentationTopic[] = [
       <>
         <Section title="Add a server">
           <Steps>
-            <li>Open the server switcher in the header and choose Add server. If no server has been added, the app opens Connect automatically.</li>
-            <li>Enter the Compose server URL and add it. The app checks the server before saving it.</li>
-            <li>If sign-in is enabled, choose Sign in and complete the sign-in flow in the browser.</li>
-            <li>Choose Open to make a server active. Switching servers changes the projects and activity shown in the app.</li>
+            <li>Open the server switcher and choose Add server. With no saved servers, Connect opens automatically.</li>
+            <li>Enter the Compose server's address in Server URL and choose Connect. The app checks the server before adding it; an error under the field means the URL or server needs attention.</li>
+            <li>Find the new server in the Servers list. If it says Sign-in on, choose Sign in and finish the browser sign-in. If it says Sign-in off, no account is needed.</li>
+            <li>Choose Open on that server. The Projects screen now shows repositories from that server, not from other saved servers.</li>
           </Steps>
         </Section>
         <Section title="Switch, rename, or remove a server">
           <p>
-            Choose Manage servers from the server switcher to open Connect. The Connect screen
-            lists saved servers and their connection and sign-in state. From a server row you can
-            open it, sign in or out, rename it, or remove it. Sign-in is kept separately for each
-            server.
+            Choose Manage servers from the server switcher to return to Connect. Each row shows
+            the server URL, version, sign-in setting, connection state, and whether it is Active.
+            Open switches the active server; Sign out ends that server's session without removing
+            its saved entry. Rename changes only the name displayed in this app. Remove forgets
+            the saved server and its sign-in here; it does not delete projects on the server.
+          </p>
+          <p>
+            The desktop app encrypts saved tokens in its data folder. In a browser, the server
+            list is kept in local storage and sign-in tokens are kept for the tab session. Sign-in
+            is separate for each server, so switching to another one may require signing in again.
           </p>
         </Section>
         <Note title="If a server needs sign-in">
           If your session expires, the app shows a sign-in prompt. Sign in again to continue; your
-          current page is retained where possible.
+          current page is retained where possible. If Connect cannot reach the server, confirm
+          the address and ask your administrator whether the server is running; browser connections
+          also require the server to allow the app's origin.
         </Note>
+        <p>Once connected, <TopicLink id="projects">open a project</TopicLink> to see its work.</p>
       </>
     ),
   },
@@ -141,29 +201,33 @@ export const DOC_TOPICS: DocumentationTopic[] = [
       <>
         <Section title="Open an existing project">
           <p>
-            The Projects screen lists repositories registered with the active server. Each card
-            summarizes its queue, items needing attention, and spend for the selected date range.
-            Above the project cards, the All projects overview shows server-wide KPIs and a
-            horizontal activity heatmap of Features and Bugs created in the selected date range
-            alongside the other metrics, with activity counts inside each square. It shows daily
-            squares for ranges up to 14 days, weekly totals through 84 days, then up to 7
-            longer-range periods. The heatmap tracks work-item creation,
-            not Git commits; spend remains on each project card. Select the project name or Open
-            to view its dashboard.
+            Projects shows repositories registered with the active server. Select a project name
+            or Open to reach its dashboard. If a project is missing, check the server switcher
+            first: the project list belongs to the selected server.
+          </p>
+          <p>
+            The All projects overview summarizes projects, work needing action, running and
+            completed items, and test failures for the selected date range. Its Features/Bugs
+            heatmap counts work items created, not Git commits: daily squares up to 14 days,
+            weekly totals through 84 days, then up to seven longer periods. Project cards have
+            their own For you rows with Show me and the next available action, plus project spend.
+            Use the header date range to change time-based summaries without switching projects.
           </p>
         </Section>
         <Section title="Register a project">
           <Steps>
-            <li>Choose New project. You need the Admin role to register a project.</li>
-            <li>Enter a project name and choose an existing repository path on the server or a Git URL for the server to clone.</li>
-            <li>Add optional stack tags and a description. These details are stored on this device, not on the Compose server.</li>
-            <li>Start Brainstorming to discuss the design. Approving its summary automatically hands the project to the Fidelity Foundation before backlog setup can continue.</li>
+            <li>On Projects, choose New project. Registering a repository requires the Admin role; other members can use projects that already exist.</li>
+            <li>Enter Project Name. Choose Existing path for a Git repository already on the server, or Git URL to have the server clone it. A path on your laptop is not a path on the server.</li>
+            <li>Optionally enter Stack Tags and Project Description. These are stored on this device only. Choose Create project to register the repository.</li>
+            <li>In Brainstorming, discuss the project's purpose and answer questions. Review the handoff summary, then choose Keep talking or Start Consolidation. The latter begins Fidelity Consolidation.</li>
+            <li>Answer any Consolidation questions, validate its documents, and merge after a current PASS verdict. Complete the remaining backlog and project setup steps before starting new work.</li>
           </Steps>
         </Section>
         <Note title="Repository paths">
           An existing path is on the server machine, not on your own computer. If the repository
           is not already available there, use a Git URL.
         </Note>
+        <p>For the document review and merge, see <TopicLink id="foundation">Fidelity Foundation</TopicLink>.</p>
       </>
     ),
   },
@@ -176,37 +240,45 @@ export const DOC_TOPICS: DocumentationTopic[] = [
       <>
         <Section title="Create the Fidelity Foundation">
           <p>
-            During project setup, Brainstorming lets you discuss the project with the architect agent.
-            Describe what you want to build, answer follow-up questions, and attach files from your
-            computer when they provide useful context. The agent produces a design summary for
-            review.
+            During project setup, Brainstorming is a shared conversation for the whole project,
+            not a private thread. Describe the goal and constraints, answer the question cards,
+            and attach files when they provide useful context. Messages sent while Compose is
+            working are queued and delivered when it is free; you can cancel your own queued
+            message or send it after stopping the run.
           </p>
           <p>
-            Approving the summary automatically hands it to the Fidelity Foundation. Fidelity Consolidation drafts
-            project documents and groups any questions in the Brainstorming conversation; answer them
-            there, then explicitly run Validate and review the verdict. Merging requires an eligible
-            approval role and a current PASS verdict.
+            When the handoff card says Ready for Consolidation?, read its summary and reviewer
+            fixes. Keep talking returns to the conversation; Start Consolidation approves the
+            handoff and starts drafting the Fidelity Foundation. Answer questions in the same
+            conversation, then use Validate to review the verdict. A Member can validate;
+            merging needs an approval role and a current PASS verdict. If documents change after
+            validation, validate again before merging.
           </p>
         </Section>
         <Section title="Review or update Fidelity Foundation">
           <p>
-            From a project dashboard, choose Brainstorming to open the Fidelity Foundation
-            workspace. Brainstorming and Fidelity Consolidation share one conversation; Run history remains separate.
-            The document rail shows Fidelity Consolidation documents only, grouped into Published and Working
-            files. Published documents reflect the default branch; Working documents can contain
-            newer changes not yet published.
+            Choose Brainstorming on the project dashboard. The Session tab contains the shared
+            thread and the Fidelity Foundation document rail; Run history is a separate,
+            read-only view of individual runs. The rail groups documents into Published (the
+            default branch) and Working (newer changes). Open a document to read it as Markdown
+            or Raw Content, and compare a working change with its published version when offered.
           </p>
           <p>
-            Use Brainstorming to revisit design decisions; approving the summary automatically starts
-            the Fidelity Foundation refresh. The document rail lets you inspect generated files;
-            it is not a general-purpose document editor. Validate and merge remain explicit
-            actions.
+            For a later change, continue Brainstorming, review the new handoff, and choose Start
+            Consolidation again. The document rail is for inspecting generated files, not editing
+            them. A completed run's closing card offers Merge after a passing validation, or
+            Validate after fixes are needed; a failed Consolidation run offers Retry. Merge can
+            remain pending when there are uncommitted changes under the Consolidation directory;
+            read the displayed reason rather than assuming it succeeded.
           </p>
         </Section>
         <Note title="Fidelity Consolidation questions">
-          The grouped questions appear in the shared conversation. Select an unanswered free-text
-          question to answer it there; the Fidelity Foundation resumes when you send the answer.
+          Question cards appear in the shared conversation. Answer a choice card in place, or
+          select an unanswered free-text question and send the answer there. History shows
+          archived conversations; restoring one replaces the active session after confirmation,
+          whereas Run history only lets you read earlier runs.
         </Note>
+        <p>For who can validate and merge, see <TopicLink id="roles-settings">Roles and settings</TopicLink>.</p>
       </>
     ),
   },
@@ -219,23 +291,30 @@ export const DOC_TOPICS: DocumentationTopic[] = [
       <>
         <Section title="Find and filter work">
           <p>
-            The project dashboard summarizes work by status, highlights items that need attention,
-            and shows the queue. Toggle statuses independently to choose which items to show. All
-            selects every status; completed items are off initially. The Action needed filter shows
-            the count of items requiring action from your role and enables their statuses when
-            selected. Combine it with status, type, and search filters, or clear filters to start
-            over.
+            Open a project to see its queue. Each status tab is an independent toggle; All
+            selects all statuses. Completed and Archived are off initially, so a finished item
+            may be hidden until you enable its status. Search by key or title, choose Features or
+            Bugs, and turn on Action needed to show items that need your role's attention. Its
+            count excludes manual items you have not started yet and waiting-on-others items.
+            Combine filters as needed; use Clear filters if nothing matches.
           </p>
           <p>
-            The date range in the header filters time-based activity and spend where those are
-            shown. A project with no work items can start with New / Import.
+            The date range in the header changes time-based activity and spend, not the active
+            project. Expand the spend summary to see how much came from Brainstorming, Fidelity
+            Consolidation, work items, and other activity. A project with no work items shows
+            New / Import on desktop.
           </p>
         </Section>
         <Section title="Open an item and choose an action">
+          <Steps>
+            <li>Select the item key or title to see its run, files, and Activity.</li>
+            <li>Use the row's available action for its current state: Start for a Pending item, Pause during a run, or Review Plan/Answer when a decision is needed. Retry, Resume, and Relaunch appear only when applicable.</li>
+            <li>Archive a Pending, Queued, or Stopped item to clear it from the usual queue without deleting its record; enable Archived to find and unarchive it later.</li>
+          </Steps>
           <p>
-            Select an item key or title to open its details. Available actions depend on its state:
-            for example, an unstarted item can be started, a running item can be paused, and an
-            item waiting for input can be resumed or answered.
+            Show me on a project's For you row and Guide me on an eligible dashboard row point
+            out the next step without taking it for you. These row tours are not on mobile.
+            For creating a new item, see <TopicLink id="work-items">Create or import work</TopicLink>.
           </p>
         </Section>
         <Section title="Get notified when work needs you">
@@ -245,6 +324,11 @@ export const DOC_TOPICS: DocumentationTopic[] = [
             while it is focused, it shows an in-app toast instead. Existing items are not announced
             at startup or when you switch servers. The web app keeps the Advisory Tour list but does not
             send operating system notifications.
+          </p>
+          <p>
+            Open Advisory Tour to begin with the first actionable item; use Next item to continue.
+            The tour highlights controls and explains the action, but it never approves, starts,
+            or changes work on your behalf.
           </p>
           <Note title="Operating system settings">
             Your operating system's notification settings can suppress desktop alerts. Advisory Tour
@@ -268,20 +352,27 @@ export const DOC_TOPICS: DocumentationTopic[] = [
         <Section title="Create a feature or bug">
           <Steps>
             <li>From a project dashboard, choose New / Import and select Create.</li>
-            <li>Choose Feature or Bug, then enter a title and a specification or acceptance criteria. These two fields are required.</li>
-            <li>Review the selected workflow. It defaults to the project's workflow for that item type.</li>
-            <li>Choose an engine, priority, and any inputs offered by the workflow.</li>
-            <li>Choose Just Create to save it as Pending without queuing or running it, Create &amp; Queue to schedule it when capacity is free, or Create &amp; Start Run to start it immediately.</li>
-            <li>Use Remove from Queue on a queued item to keep it Pending without scheduling it.</li>
+            <li>Choose Feature or Bug. Enter a required Title and Specification / Acceptance Criteria. For a feature, describe the goal and measurable acceptance criteria; for a bug, include reproduction steps, expected behavior, and actual behavior. Markdown is accepted.</li>
+            <li>Check Workflow. It follows the project's default for that item type unless you choose another. Execution parameters include Coding Agent (auto uses the project default), Priority, and any switches declared by the workflow.</li>
+            <li>Choose Just Create to save a Pending item outside the queue, Create &amp; Queue to start automatically when a slot is free, or Create &amp; Start Run to try starting now and open the item page. A start error leaves the item created and shows why it did not run.</li>
           </Steps>
         </Section>
-        <Section title="Import backlog issues">
+        <Section title="After creation">
           <p>
-            Choose Import from upstream, select a provider or configured Web hook, and search by
-            issue key or title. Select the items to import and choose their start mode. The
-            imported items appear in the project queue. Server administrators configure Web
-            hooks and credentials in the server configuration.
+            Queued items wait for a run slot and are scheduled by priority, then age. On a
+            queued item, Remove from Queue returns it to Pending; Start on a Pending item tries
+            to run it. Before the first run, Edit can change its details or Delete can remove
+            it. Once a run exists, inspect its pipeline and any Run history rather than editing
+            its original specification. See <TopicLink id="runs-gates">Follow runs and answer gates</TopicLink>.
           </p>
+        </Section>
+        <Section title="Import backlog issues">
+          <Steps>
+            <li>Choose New / Import, then Import from upstream. Pick Jira Cloud, Azure DevOps, GitHub Issues, or a configured Web hook.</li>
+            <li>Check Connected versus Not connected and any Sample data badge before selecting. Search by source key or title and tick the issues to import; changing provider clears the selection.</li>
+            <li>Set Start mode to Manual to wait for a person to start each imported item, or Start automatically when capacity frees up to schedule by priority and age. Choose Import Selected to Queue.</li>
+            <li>Return to the project dashboard to find the imported items. Their source keys and import actions are recorded on the item and in Activity.</li>
+          </Steps>
         </Section>
         <Note title="Before starting a bug">
           Some workflows run the project's test command. If one is required but missing, a
@@ -290,7 +381,8 @@ export const DOC_TOPICS: DocumentationTopic[] = [
         <Note title="Backlog connection status">
           A provider marked Not connected is not reading from that external service. If Sample
           data is also shown, the server supplied made-up issues for trying the import flow; they
-          are not live backlog data.
+          are not live backlog data. Without an integration or sample data, the panel has no
+          issues to import; your server administrator configures integrations outside this app.
         </Note>
       </>
     ),
@@ -304,31 +396,51 @@ export const DOC_TOPICS: DocumentationTopic[] = [
       <>
         <Section title="Track a run’s progress">
           <p>
-            Open a work item to see its current status, workflow stepper, live step log, evidence,
-            changed files, and activity. The available controls change with the item's state and
-            your project role. Depending on the state, you may be able to Start, Pause, Resume,
-            Retry, Relaunch, or Abort a run.
+            Open a work item by key or title. The header shows its status, branch, cost, and
+            available actions. Pipeline groups workflow steps by stage; select a step to inspect
+            its log and changes. The log updates during a live run; Pause stream stops only the
+            displayed stream, not the run itself. Changed files and Activity sit below the
+            run details. A work item with a branch shows current Git integration evidence and
+            explicitly unknown blast radius and production disruption. With sample data on,
+            completed items may also show a placeholder test matrix.
+          </p>
+          <p>
+            Pause requests a stop at the end of the current step. Resume continues a
+            person-paused item; Retry or Relaunch starts another run when offered. Abort
+            requires a reason. If a run fails or is blocked, read its reason callout before
+            retrying; the action shown depends on its state and your role.
+          </p>
+        </Section>
+        <Section title="Compare retries">
+          <p>
+            Run history appears after an item has multiple runs. Choose Run 1, Run 2, and so
+            on to inspect each run's own pipeline, log, changes, and verification result
+            where available; the newest run is selected initially. Older runs are for
+            inspection. Switch to the latest run to review a current gate or take a run
+            action. A completed execution is not necessarily a verified result: check the
+            verification badge or failure reason.
           </p>
         </Section>
         <Section title="Review a decision request">
           <Steps>
-            <li>Open the item marked as needing your decision.</li>
-            <li>Read the gate request and proposed resolutions. Review the files changed by the step before deciding.</li>
-            <li>Choose one of the responses shown at the gate. Add an optional note when more context is useful.</li>
-            <li>If the action is disabled, read its tooltip; your role may not allow that decision.</li>
+            <li>Open an item marked Needs your decision and switch to its latest run if you were viewing an earlier one.</li>
+            <li>Read the gate request, proposed resolutions, and the step's changed files or QA diff. Check what the workflow says will happen on rejection.</li>
+            <li>Use the offered approval or rejection action; labels depend on the gate, such as Approve &amp; Plan and Reject (Abort). The optional Clarification override or abort reason is recorded in the audit trail.</li>
+            <li>If an action is disabled, focus or hover it for the role requirement. A Tech lead or Superuser can make approval decisions; do not assume every workflow has a gate.</li>
           </Steps>
         </Section>
         <Section title="Continue when a run needs Foundation input">
           <p>
             Brainstorming messages and Fidelity Consolidation questions are answered in the project's setup or
             Foundation workspace, not on the work item's run page. Use the link shown on the item
-            to open the right place.
+            to open the right place. After answering, return to the item to check whether the
+            run continued; an item waiting on another action is not the same as a gate.
           </p>
         </Section>
         <Note title="Mobile review">
           On a phone, the run page uses a vertical timeline and keeps gate decisions in a sticky
           action area. The detailed step log and authoring controls are intended for a wider
-          screen.
+          screen. See <TopicLink id="mobile">Using Compose Build on mobile</TopicLink>.
         </Note>
       </>
     ),
@@ -341,21 +453,23 @@ export const DOC_TOPICS: DocumentationTopic[] = [
     content: (
       <>
         <Section title="Review changed files">
-          <p>
-            A work item page lists files changed during its run. Select a file to open the file
-            viewer and inspect its contents or diff where available. At a gate, select a changed
-            file path in the review to inspect it before deciding. Foundation documents are
-            available in the project Foundation workspace.
-          </p>
+          <Steps>
+            <li>Open an item and select the run you want to inspect. Choose a pipeline step to see the changes and output for that step.</li>
+            <li>In Changed files, select a path to inspect the file's current content; use the branch diff and change summary to understand the run's overall change. A step's file view and the overall diff answer different questions.</li>
+            <li>At a gate, inspect the files or QA diff linked from its review before approving. To read project guidance instead, open the document rail in <TopicLink id="foundation">Fidelity Foundation</TopicLink>.</li>
+          </Steps>
         </Section>
         <Section title="Follow the item’s history">
           <p>
-            The item activity combines run events with recorded actions such as starting work or
-            answering a gate. Use it to follow the sequence for one item; use Audit when you need
-            to filter actions across projects or people.
+            Activity shows the item's recorded actions in a timeline: who acted, what they did,
+            and when. A note on a gate decision appears there, and denied actions are marked.
+            Hover or focus a relative time for its absolute timestamp. For run output, select
+            a step's log instead; for retries, switch runs in Run history.
           </p>
           <p>
-            Where offered, View Traceability opens the structured traceability data for the item.
+            Where offered, View Traceability JSON opens structured traceability for the selected
+            run. Use <TopicLink id="audit">Audit</TopicLink> to search recorded actions across
+            items and projects or export filtered results.
           </p>
         </Section>
       </>
@@ -369,17 +483,20 @@ export const DOC_TOPICS: DocumentationTopic[] = [
     content: (
       <>
         <Section title="See what a workflow does">
-          <p>
-            Open Config, then Workflows, to view workflows installed on the active server. Select
-            a workflow and use Visual Builder, Split View, or YAML to inspect its steps, inputs,
-            gates, and definition.
-          </p>
+          <Steps>
+            <li>Open Config, then Workflows on a desktop or wide browser window. The list belongs to the active server; it can include built-in and server-installed workflows.</li>
+            <li>Choose a workflow. Split View shows its graph beside read-only YAML; Visual Builder focuses on the graph; YAML Editor focuses on the definition.</li>
+            <li>Select a step in the graph to examine its command, inputs, gates, and error handling. An unavailable workflow may show a loading or definition error rather than usable steps.</li>
+          </Steps>
         </Section>
         <Section title="Choose default workflows for a project">
           <p>
-            Project settings choose the default workflow for features and bugs. A work item can
-            use another available workflow when it is created. The workflow picker explains the
-            selected workflow where a description is available.
+            In <TopicLink id="roles-settings">Project settings</TopicLink>, a Superuser chooses
+            the Feature workflow and Bug workflow when the server supports per-type defaults.
+            The Create form starts with the selected project's default for the chosen type;
+            you can pick another available workflow for that particular item. Its description
+            appears under the picker when provided. The workflow's declared switches appear
+            under Pipeline inputs, so changing workflows may change the form.
           </p>
         </Section>
         <Note title="Read-only">
@@ -397,21 +514,24 @@ export const DOC_TOPICS: DocumentationTopic[] = [
     content: (
       <>
         <Section title="Search the audit log">
-          <p>
-            Open <Link to="/audit" className={linkClass}>Audit</Link> from the header. Filter by
-            project, person, action, or work item; text filters update after you finish typing.
-            Use the date range control and page controls to narrow the results.
-          </p>
+          <Steps>
+            <li>Open <Link to="/audit" className={linkClass}>Audit</Link> from the header (or the mobile Menu). Start with All projects and Everyone to see everything your role permits.</li>
+            <li>Choose Project, Person, or Action. Person includes named people and system actors; Another actor id lets you enter an exact id when needed.</li>
+            <li>Enter a Work item key to follow one item. Set From and To to narrow the dates; text filters apply after a short pause. Use the page controls for more results.</li>
+            <li>Choose Clear filters to return to the permitted overview. For one item's sequence, its <TopicLink id="files-activity">Activity</TopicLink> is usually faster.</li>
+          </Steps>
         </Section>
         <Section title="Export filtered entries">
           <p>
-            Choose Export CSV to download the entries matching the current filters. If there are
-            no results, clear or adjust the filters and try again.
+            Set filters first, then choose Export CSV to download matching entries. The export
+            follows the same visibility rules as the on-screen log. If no results appear,
+            check the date bounds, project, work item key, and actor selection before exporting.
           </p>
         </Section>
         <Note title="Who can see entries">
           Admins can see every entry. Other users see their own entries and entries from projects
-          where they are Superuser.
+          where they are Superuser. A missing entry may be outside your role's visibility,
+          not necessarily absent from the server.
         </Note>
       </>
     ),
@@ -425,7 +545,7 @@ export const DOC_TOPICS: DocumentationTopic[] = [
       <>
         <Section title="Project roles">
           <Bullets>
-            <li><strong>Member:</strong> start, resume, and abort runs; start builds; answer Fidelity Consolidation questions; and send Brainstorming messages.</li>
+            <li><strong>Member:</strong> create work, start, resume, and abort runs; start builds; answer Fidelity Consolidation questions; and send Brainstorming messages.</li>
             <li><strong>Tech lead:</strong> Member actions plus approvals, including gate decisions and Fidelity Consolidation approval or merge.</li>
             <li><strong>Superuser:</strong> Tech lead permissions plus project settings, member management, and project audit visibility.</li>
             <li><strong>Admin:</strong> server-wide access, including registering projects and assigning Superusers.</li>
@@ -433,20 +553,27 @@ export const DOC_TOPICS: DocumentationTopic[] = [
           <p>
             Each role includes the permissions below it. Everyone signed in can read every
             project. Actions that your role cannot perform are disabled and explain the required
-            role when you focus or hover their tooltip.
+            role when you focus or hover their tooltip. For example, a Member can prepare an
+            item but cannot approve its gate; a Superuser can set a test command but a
+            Tech lead cannot change project settings. A server rejection also displays its
+            reason rather than silently taking the action.
           </p>
         </Section>
         <Section title="Project settings">
-          <p>
-            Open a project's Config menu and choose Project settings. Depending on your role, you
-            can review members and roles, test command, allowed tools, default engine, and the
-            feature and bug workflows.
-          </p>
+          <Steps>
+            <li>Open the project's Config menu, then Project settings. Anyone with access can inspect the configuration; editing it needs Superuser or Admin access.</li>
+            <li>In Members, review who has which project role. A Superuser can manage project members; assigning a Superuser needs Admin access.</li>
+            <li>In Project settings, set the Test command a test-running workflow needs, Allowed tools (empty means the agent defaults), and Default engine used when an item selects auto.</li>
+            <li>Where supported, select separate Feature workflow and Bug workflow defaults. Choose Save for changes or Reset to discard unsaved edits; existing items keep their own selected workflow.</li>
+          </Steps>
         </Section>
         <Section title="Server settings">
           <p>
-            Open Config and choose Server settings to review server health and run capacity.
-            Admins can change the number of runs the server may execute at once.
+            Open Config and choose Server settings to review health and run capacity. An Admin
+            can set capacity to a whole number from 1 to 50. This limits concurrent runs;
+            it does not force a queued item to start before higher-priority or older work.
+            To choose which workflow an item runs, use Project settings or the Create form,
+            not the server capacity control.
           </p>
         </Section>
         <p>
@@ -463,19 +590,23 @@ export const DOC_TOPICS: DocumentationTopic[] = [
     content: (
       <>
         <Section title="What you can do on a phone">
-          <p>
-            The mobile companion focuses on the project queue and following work: status cards,
-            work item cards, a vertical run timeline, file and activity views, and gate decisions.
-            Use the Menu for projects, Audit, Documentation, and Settings.
-          </p>
+          <Steps>
+            <li>Open the browser app on a phone and select a server and project. The queue becomes work item cards with a compact status overview and an Action needed switch.</li>
+            <li>Open an item card to see its status, vertical run timeline, changed files, and Activity. Follow the reason shown if it is blocked or waiting for input.</li>
+            <li>When a gate is waiting on the latest run and your role allows it, review the request and use the sticky Reject or Approve actions. These are real decisions, not tour buttons.</li>
+            <li>Use Menu to reach projects, Audit, Documentation, and Settings; the handbook's topic selector replaces its desktop sidebar.</li>
+          </Steps>
         </Section>
         <Section title="When to switch to a wider screen">
           <p>
-            Creating or editing work items, project setup, and the workflow builder need more
-            space and are not available in the phone layout. Open Compose Build in a desktop app
-            window or a wider browser window to use those screens.
+            The phone layout is a responsive web companion, not a native mobile app. Creating
+            or editing work items, project setup, and the workflow viewer are not available
+            there. Open the desktop app or a wider browser window to do authoring; a missing
+            New / Import button on a phone is expected, not a permission problem. Desktop row
+            tours and the detailed live step log also need a wider screen.
           </p>
         </Section>
+        <p>For reviewing decisions on any screen, see <TopicLink id="runs-gates">Follow runs and answer gates</TopicLink>.</p>
       </>
     ),
   },
@@ -488,21 +619,24 @@ export const DOC_TOPICS: DocumentationTopic[] = [
       <>
         <Section title="Common problems and fixes">
           <Bullets>
-            <li><strong>Can't see a project or action?</strong> Check the active server and project. A disabled action usually includes a tooltip explaining the required role.</li>
-            <li><strong>A bug will not start?</strong> Check whether its workflow requires a test command; a Superuser can set one in Project settings.</li>
-            <li><strong>No backlog issues appear?</strong> The provider may not be connected. Sample data is clearly labeled and is not fetched from Jira, Azure DevOps, or GitHub.</li>
-            <li><strong>A run is waiting for input?</strong> Open the item and follow its link to project setup or Foundation if it is waiting for Brainstorming or Fidelity Consolidation.</li>
-            <li><strong>A screen failed to load?</strong> Read the displayed error and use its retry action when available. Check with your server administrator if the server is unreachable.</li>
+            <li><strong>Can't see a project?</strong> Check the active server in the header, then return to Projects. A new project also needs registration and setup before work can begin.</li>
+            <li><strong>Can't take an action?</strong> Focus or hover the disabled control for the role required. On a phone, authoring controls are intentionally absent; use a wider window instead.</li>
+            <li><strong>An item was created but will not start?</strong> Read its start error or reason callout. A workflow that runs tests needs a Test command in Project settings; a Superuser can add one. A queued item may also be waiting for capacity.</li>
+            <li><strong>No backlog issues appear?</strong> Check the Connected/Not connected and Sample data badges, change the provider, clear Search issues, or ask your administrator about the integration. Sample data is made up on the server, not fetched from Jira, Azure DevOps, or GitHub.</li>
+            <li><strong>A run is waiting for input?</strong> Check whether it is a gate on the latest run, a question in the Foundation workspace, or another waiting state. Follow the link on the item for Brainstorming or Consolidation questions.</li>
+            <li><strong>A screen failed to load?</strong> Read the displayed error and use Try again when available. If the server is unreachable or sign-in has expired, reconnect or sign in before retrying.</li>
           </Bullets>
         </Section>
         <Section title="What the app does not support yet">
           <Bullets>
             <li>Workflows can be inspected but not edited or published.</li>
             <li>Backlog providers marked Not connected do not access the external tracker; sample issues are illustrative only.</li>
-            <li>Merge danger, blast radius, and test-matrix scores on completed items are placeholders.</li>
+            <li>Service blast radius and production disruption cannot be measured without a deployable map and linked production telemetry. The optional test matrix is sample data, not measured test results.</li>
             <li>Stack tags and project descriptions are kept on this device.</li>
+            <li>AI Enhance and inline specification brainstorming are not available on the work-item form; write the specification yourself.</li>
           </Bullets>
         </Section>
+        <p>For a first successful run, return to <TopicLink id="overview">Getting started</TopicLink>.</p>
       </>
     ),
   },
@@ -516,10 +650,17 @@ export const DOC_TOPICS: DocumentationTopic[] = [
         <Section title="Active server API">
           <p>
             The interactive reference and machine-readable specification are served by the
-            currently selected Compose server. The links open in your browser.
+            currently selected Compose server. Open Interactive API docs to explore endpoints
+            and request/response shapes in your browser; use OpenAPI specification (JSON) for
+            tooling or offline inspection. These are server API references, not instructions
+            for using the app, and they require an active server connection.
           </p>
           <ApiReferenceLinks />
         </Section>
+        <Note title="No active server">
+          If no server is selected, connect first. The links always point to your active
+          server, so check the server switcher before sharing a reference with teammates.
+        </Note>
       </>
     ),
   },

@@ -71,7 +71,7 @@ so does every refusal (`result: denied`), and a person's first sign-in each day.
 
 | method and path | what it does |
 |---|---|
-| `GET /server` | no sign-in: `{name, version, auth: {enabled, issuer, client_id}, sample_data}`, what a client needs to connect; `sample_data` says whether the server serves [sample data](#dashboard-sample-backlog-and-placeholder-scores) |
+| `GET /server` | no sign-in: `{name, version, auth: {enabled, issuer, client_id}, sample_data}`, what a client needs to connect; `sample_data` says whether the server serves [sample data](#dashboard-sample-backlog-and-test-matrix) |
 | `GET /me` | `{id, name, email, admin, kind, repos: {"<repo>": "<role>"}}`; `kind` is `person`, `service` or `local` |
 | `GET /users` | people who have signed in, `[{id, name, email, last_seen}]` (a Superuser of any repo, or Admin) |
 | `GET /repos/{repo}/members` | the repo's members, highest role first; `pending` for one added by email who hasn't signed in |
@@ -143,7 +143,7 @@ empty when there are none. For consolidation runs the only one is the draft desi
 | `POST /runs/{run}/resume` | `{inputs?, choice?}`: continue a paused or failed run (202). A work item's run keeps the repo settings' `test_command` and `allowed_tools`, whatever `inputs` says |
 | `POST /runs/{run}/gates/{step}` | `{choice}`: answer the waiting gate and resume (202) |
 | `POST /runs/{run}/abort` | `{reason?}`: abort. A work item's run needs a `reason` (422 without one), shown on the item with who aborted it |
-| `GET /dashboard?since=&until=` · `GET /repos/{repo}/dashboard?since=&until=` | work item counts per status, spend and the items waiting for you, see [Dashboard](#dashboard-sample-backlog-and-placeholder-scores) |
+| `GET /dashboard?since=&until=` · `GET /repos/{repo}/dashboard?since=&until=` | work item counts per status, spend and the items waiting for you, see [Dashboard](#dashboard-sample-backlog-and-test-matrix) |
 | `GET /repos/{repo}/backlog/providers` | built-in provider options and configured REST web hooks |
 | `GET /repos/{repo}/backlog?provider=` | live REST web hook backlog, or a **sample** backlog when sample data is on |
 | `POST /repos/{repo}/work-items/import` | `{provider, source_keys, start_mode?}`: create work items from the selected backlog (201) |
@@ -171,7 +171,7 @@ item's key, and the run's id when there is one.
 | `DELETE /{item}` | | delete a pending item |
 | `POST /{item}/start` | | start a pending item |
 | `POST /{item}/pause` · `/resume` | | pause at the end of the current step · continue a run a person paused |
-| `POST /{item}/retry` | | buggy: a new run on the item's feature of `<workflow>-retry` when the repo has that workflow (`automated-retry`, `bugfix-retry`), else of the item's workflow again; failed otherwise (a restart included): resume from the failed step |
+| `POST /{item}/retry` | | buggy or blocked: a new run on the item's feature of `<workflow>-retry` when the repo has that workflow (`automated-retry`, `bugfix-retry`), else of the item's workflow again; failed otherwise (a restart included): resume from the failed step |
 | `POST /{item}/abort` | `{reason}` | abort; a blank reason is 422 |
 | `POST /{item}/archive` · `/unarchive` | | archive a pending, queued or stopped item · restore its original status; archived items must be unarchived before editing, deleting, starting or resuming |
 | `POST /{item}/remove-from-queue` | | take an unstarted queued item out of the queue, leaving it pending and manually startable; 409 if no longer queued |
@@ -190,10 +190,12 @@ goes in the workflow's first required string input (`spec`, or `report` for `bug
 `inputs` holds the boolean `with_checklist`, passed when the workflow declares it (the
 `automated` workflow's `with_constitution` and `skip_clarify` are for `compose run`; switches
 stored on older items other than `with_checklist` are ignored). An item's body adds `key`,
-`label`, `status`, `queued`, `archived` (a reversible visibility flag), `reason`, `waiting_for` (`{kind, step_id, role}`), `run_id` (the latest
+`label`, `status`, `queued`, `archived` (a reversible visibility flag), `reason`, `verification` (the latest run's checklist report, if any, including blocked tasks and next actions), `waiting_for` (`{kind, step_id, role}`), `run_id` (the latest
 run), `run_status` (that run's status: `created`, `running`, `paused`, `failed`, `completed` or
 `aborted`; null before the first run), `branch`, `current_step`, `progress` (`{step, of}`), `cost_usd` and `diff`
-(`{files, added, removed}`).
+(`{files, added, removed}`), summed across every run's step executions (a file changed in
+multiple steps counts multiple times). This activity total can differ from the net branch
+diff returned by `GET /{item}/files`.
 
 Bad input is 422; an action the status doesn't allow (editing a started item, starting twice,
 retrying a running one) is 409. If `start: true` is refused (for example a bug whose repo has no
@@ -206,8 +208,9 @@ test command), the item stays pending and the 201 body carries `"start_error": "
 | `started` | its run is created or running |
 | `needs_attention` | the run waits at a gate, a question or a message; failed for any reason but unconverged (a server restart included: `reason` is "interrupted by a server restart"); or an automatic start was refused |
 | `stopped` | paused by a person, or aborted (`reason` says who and why) |
-| `completed` | the run completed |
-| `buggy` | the run failed at `converged-check`: open tasks remain (`automated`), or the tests still fail or the bug's verification failed (`bugfix`) |
+| `completed` | the run completed with successful verification (if required) |
+| `blocked` | a completed run has unchecked tasks, all explicitly reported as blocked on prerequisites; resolve them, then retry verification |
+| `buggy` | a completed run has unchecked tasks not all reported as blocked (`automated`), or the run failed at `converged-check` (older runs or `bugfix`) |
 
 Archive does not change the derived status, run history or spend. The queue hides archived
 items by default and offers an Archived filter for finding and unarchiving them.
@@ -237,7 +240,7 @@ curl -s -X POST $API/repos/shop/work-items/CB-1/gate -H 'content-type: applicati
   -d '{"choice": "approve", "note": "Reviewed the plan"}'
 ```
 
-## Dashboard, sample backlog and placeholder scores
+## Dashboard, sample backlog and test matrix
 
 `GET /dashboard` covers every repo, `GET /repos/{repo}/dashboard` one. Both take `since`
 (inclusive) and `until` (exclusive) as ISO datetimes; the default window is the last 7 days
@@ -245,17 +248,31 @@ ending now. Viewing needs no role.
 
 ```json
 {"counts": {"pending": {"total": 2, "features": 1, "bugs": 1}, "queued": {...}, "started": {...}, "stopped": {...},
-            "needs_attention": {...}, "completed": {...}, "buggy": {...}, "archived": {...}},
+            "needs_attention": {...}, "completed": {...}, "blocked": {...}, "buggy": {...}, "archived": {...}},
  "spend_usd": 1.25,
  "attention": [{"key": "CB-4", "status": "needs_attention", "waiting_for": {"kind": "gate", "role": "tech_lead"}, "...": "..."}]}
 ```
 
-`counts` has all seven derived statuses plus an `archived` bucket (zero when empty). Archived
+`counts` has all derived statuses plus an `archived` bucket (zero when empty). Older
+servers may omit `blocked`; the app treats that single missing count as zero until the
+server is upgraded. Other missing status counts remain invalid responses. Archived
 items count only in that bucket and do not appear in `attention`. `spend_usd` is the cost of work done in
-the window on those repos. `attention` lists the `needs_attention` items the caller can act on:
+the window on those repos. `attention` lists the `needs_attention` and `blocked` items the caller can act on:
 those waiting for a role they hold (a gate needs Tech lead, a question or message needs
 Member), and those waiting for nobody in particular (a refused start, a failed run) for any
 member of the repo. An admin sees all of them.
+
+`GET /repos/{repo}/spend` takes the same `since` and `until` window as the project
+dashboard and breaks that project's spend down by root run:
+
+```json
+{"spend_usd": 0.95, "brainstorming_usd": 0.34, "consolidation_usd": 0.29,
+ "work_items_usd": 0.28, "other_usd": 0.04}
+```
+
+Work items include all their runs and retries, even when archived. Other is any
+project run not owned by a work item or a Brainstorming/Fidelity consolidation
+workflow; all five amounts use the dashboard's step-cost accounting and date window.
 
 **Built-in and REST web hook sources.** Jira, Azure DevOps and GitHub remain available as
 provider options. They show made-up issues only when sample data is explicitly enabled; otherwise
@@ -292,13 +309,41 @@ isn't in that provider's backlog is 422 and nothing is created. One `work_item_i
 is written per call, with detail `{provider, source_keys}`, and each item gets its own
 `work_item_create` row (with its `work_item_id`, detail `{source, source_key, "import": true}`).
 
-**Scores are placeholders.** With sample data on, a `completed` work item's view carries `scores` with
-`"placeholder": true`: `merge_danger` and `blast_radius` (each with a `tier` of `low`,
-`medium` or `high`) and `tests` (`unit`, `integration`, `e2e` and `security_lint`, each as
-`{passed, total}`). Each of `merge_danger`, `blast_radius` and `tests` also carries
-`"placeholder": true`. The numbers are made up, seeded by the item id, so they never
-change for an item. Items in any other status, and every item without sample data, have no
-`scores`.
+**Sample test matrix.** With sample data on, a `completed` work item's view carries
+`scores` with `"placeholder": true` and `tests` (`unit`, `integration`, `e2e` and
+`security_lint`, each as `{passed, total}`), also marked `"placeholder": true`. These counts
+are made up and seeded by item id. No merge or blast-radius score is fabricated. Items in
+any other status, and every item without sample data, have no `scores`.
+
+**Current change assessment.** `GET /repos/{repo}/work-items/{key}/change-assessment`
+requires view access and evaluates the current branch on demand, independently of any
+selected run. It is not calculated for work-item list or dashboard requests.
+
+```json
+{
+  "version": 1, "as_of": "2026-12-07T10:00:00Z",
+  "merge": {
+    "status": "diverged", "target_branch": "main",
+    "target_sha": "<commit SHA>", "feature_sha": "<commit SHA>",
+    "trial": "clean", "conflicting_paths": [],
+    "uncommitted_changes": false,
+    "reason": "Default branch advanced; Compose requires a fast-forward"
+  },
+  "blast_radius": {"status": "unknown", "reason": "No deployable mapping configured"},
+  "production_disruption": {
+    "status": "unknown", "reason": "No linked deployment and production telemetry"
+  }
+}
+```
+
+`merge.status` is `fast_forward`, `diverged`, `already_integrated` or `unknown`.
+`merge.trial` is `clean`, `conflicts`, `not_needed` or `unknown`. A clean trial on
+diverged commits does **not** make a branch mergeable under Compose's fast-forward-only
+policy. The trial uses committed snapshots only: `uncommitted_changes` flags staged,
+unstaged or untracked work in the feature checkout, and is `null` when no checkout can
+be inspected. A missing branch/ref gives `unknown` with an explicit reason and null
+SHA; an operational Git failure returns 503 with a diagnostic. The assessment does not
+check CI, reviews, service topology, deployments, or production health.
 
 ## Audit
 

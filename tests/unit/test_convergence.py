@@ -9,7 +9,7 @@ import pytest
 
 from compose.engines.fake import Script, edit
 from compose.workflows import loader
-from compose.workflows.verification import verification_retry
+from compose.workflows.verification import build_verification_report, verification_retry
 from tests.unit.runner_helpers import Env
 
 
@@ -58,6 +58,42 @@ def test_converged_check_needs_tasks_md(name: str, tmp_path: Path) -> None:
     tasks.unlink()
     tasks.mkdir()
     assert check().returncode == 2
+
+
+@pytest.mark.parametrize("name", ["automated", "automated-retry"])
+@pytest.mark.parametrize("step_id", ["open-tasks", "remaining-tasks"])
+def test_task_scan_reports_no_work_without_failing(name: str, step_id: str, tmp_path: Path) -> None:
+    steps = loader.resolve(name, None).definition.steps
+    if name == "automated-retry":
+        steps = next(s for s in steps if s.id == "retry-if-needed").then
+    loop = next(s for s in steps if s.id == "converge-loop")
+    if step_id == "remaining-tasks":
+        branch = next(s for s in loop.steps if s.id == "gaps-check")
+        check_step = next(s for s in branch.then if s.id == step_id)
+    else:
+        check_step = next(s for s in loop.steps if s.id == step_id)
+    assert check_step.run is not None
+    run = check_step.run.replace("{{ context.feature.dir }}", str(tmp_path))
+    tasks = tmp_path / "tasks.md"
+
+    def check() -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            ["sh", "-c", run],
+            env={"TASKS_FILE": str(tasks), "PATH": "/usr/bin:/bin"},
+            capture_output=True,
+            text=True,
+        )
+
+    tasks.write_text("- [x] T001 done\n")
+    clear = check()
+    expected = "no_remaining_tasks\n" if step_id == "remaining-tasks" else ""
+    assert clear.returncode == 0 and clear.stdout == expected
+    tasks.write_text("- [x] T001 done\n- [ ] T002 open\n")
+    open_tasks = check()
+    assert open_tasks.returncode == 0 and open_tasks.stdout == "2:- [ ] T002 open\n"
+    tasks.unlink()
+    missing = check()
+    assert missing.returncode == 2 and "No such file" in missing.stderr
 
 
 def test_invalid_or_conflicting_retry_notes_do_not_authorize_another_attempt() -> None:
@@ -131,9 +167,26 @@ async def test_verification_retry_policy(
     assert attempts == expected_attempts
     assert retry.outputs is not None
     assert retry.outputs["verification"]["outcome"] == expected_outcome
+    if mode == "retryable":
+        checks = env.exec_of(retry, "remaining-tasks")
+        assert [step.output["exit_code"] for step in checks if step.output] == [0, 0]
+        assert checks[-1].status.value == "completed"
+        assert checks[-1].output and checks[-1].output["stdout"] == "no_remaining_tasks\n"
     if mode == "blocked":
+        assert retry.outputs["verification"]["blocked"] is True
         (task,) = retry.outputs["verification"]["tasks"]
         assert task["next_action"] == "Run the Safari quickstart"
+
+
+def test_mixed_or_missing_verification_notes_are_not_blocked() -> None:
+    tasks = "1:- [ ] T001 Verify Safari\n2:- [ ] T002 Check Firefox\n"
+    blocked = (
+        'COMPOSE_VERIFICATION: [{"task_id":"T001","disposition":"blocked",'
+        '"reason":"Safari unavailable","next_action":"Enable remote automation"}]'
+    )
+    assert build_verification_report("open_tasks\n" + tasks, blocked)["blocked"] is False
+    assert build_verification_report("open_tasks\n" + tasks, "")["blocked"] is False
+    assert build_verification_report("verified\n", "")["blocked"] is False
 
 
 @pytest.mark.parametrize("name", ["bugfix", "bugfix-retry"])

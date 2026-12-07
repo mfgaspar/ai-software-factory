@@ -17,7 +17,9 @@ from compose.core import store
 from compose.core.config import SAMPLE_DATA_ENV, BacklogHook
 from compose.core.db import utcnow
 from compose.core.models import Run, StepExec
+from compose.repos import registry
 from compose.workitems import samples
+from compose.workitems.models import WorkItem
 from tests.unit.oidc_helpers import FakeIssuer
 from tests.unit.test_api_access import db_of, grant, ok, uid
 from tests.unit.test_api_work_items import (  # noqa: F401  (fixtures)
@@ -40,6 +42,7 @@ STATUS_NAMES = {
     "stopped",
     "needs_attention",
     "completed",
+    "blocked",
     "buggy",
     "archived",
 }
@@ -104,6 +107,60 @@ def test_spend_in_window(client: TestClient, repo: str, admin: dict[str, str]) -
         "until": (now - timedelta(days=2)).isoformat(),
     }
     assert ok(client.get("/dashboard", params=before, headers=admin))["spend_usd"] == 0.0
+
+
+def test_spend_breakdown_reconciles_project_runs(
+    client: TestClient, repo: str, admin: dict[str, str]
+) -> None:
+    db = db_of(client)
+    project = registry.get_repo(db, repo)
+    now = utcnow()
+    empty = ok(client.get(f"/repos/{repo}/spend", headers=admin))
+    assert empty == {
+        "spend_usd": 0.0, "brainstorming_usd": 0.0, "consolidation_usd": 0.0,
+        "work_items_usd": 0.0, "other_usd": 0.0,
+    }
+
+    ok(client.post(BASE, json={**NEW, "start": True}, headers=admin), 201)
+    item = store.get(db, WorkItem, "CB-1")
+    assert item is not None
+    step = store.select(db, StepExec, "run_id = ?", (item.run_ids[0],))[0]
+    step.cost_usd = 0.26
+    store.update(db, step)
+
+    def run_with_cost(
+        run_id: str, workflow: str, cost: float, when: timedelta = timedelta()
+    ) -> None:
+        store.insert(
+            db, Run(id=run_id, repo_id=project.id, workflow_id=workflow, workflow_version="1")
+        )
+        store.insert(
+            db, StepExec(
+                id=f"step_{run_id}", run_id=run_id, step_id="work", step_type="prompt",
+                started_at=now + when, cost_usd=cost,
+            ),
+        )
+
+    run_with_cost("retry", "automated-retry", 0.02)
+    item.run_ids.append("retry")
+    store.update(db, item)
+    run_with_cost("brainstorm", "brainstorming", 0.34)
+    run_with_cost("consolidate", "consolidation", 0.29)
+    run_with_cost("unassigned", "custom", 0.04)
+    run_with_cost("old", "brainstorming", 0.5, -timedelta(days=10))
+
+    window = {
+        "since": (now - timedelta(days=2)).isoformat(),
+        "until": (now + timedelta(days=1)).isoformat(),
+    }
+    breakdown = ok(client.get(f"/repos/{repo}/spend", params=window, headers=admin))
+    assert breakdown == pytest.approx({
+        "spend_usd": 0.95, "brainstorming_usd": 0.34, "consolidation_usd": 0.29,
+        "work_items_usd": 0.28, "other_usd": 0.04,
+    })
+    assert breakdown["spend_usd"] == pytest.approx(
+        ok(client.get(f"/repos/{repo}/dashboard", params=window, headers=admin))["spend_usd"]
+    )
 
 
 def test_attention_only_for_my_role(
@@ -256,14 +313,11 @@ def test_scores_stable_and_only_when_completed(
 ) -> None:
     first = samples.scores("CB-7")
     assert first == samples.scores("CB-7") and first["placeholder"] is True
-    assert 0 <= first["merge_danger"]["score"] <= 100
-    assert first["merge_danger"]["tier"] in {"low", "medium", "high"}
-    assert 1 <= first["blast_radius"]["services"] <= 8
+    assert set(first) == {"placeholder", "tests"}
     for kind in ("unit", "integration", "e2e", "security_lint"):
         assert set(first["tests"][kind]) == {"passed", "total"}
         assert 1 <= first["tests"][kind]["passed"] == first["tests"][kind]["total"]
-    for score in ("merge_danger", "blast_radius", "tests"):
-        assert first[score]["placeholder"] is True, score
+    assert first["tests"]["placeholder"] is True
     ok(client.post(BASE, json=NEW, headers=admin), 201)
     ok(client.post(BASE, json={**NEW, "start": True}, headers=admin), 201)
     assert "scores" not in ok(client.get(f"{BASE}/CB-1", headers=admin))

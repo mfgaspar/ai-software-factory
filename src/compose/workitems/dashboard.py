@@ -8,9 +8,12 @@ from typing import Any
 from compose.access import members
 from compose.access.models import Role
 from compose.access.principal import Principal
+from compose.consolidation.service import BRAINSTORMING
+from compose.core import store
 from compose.core.db import Database
 from compose.core.home import Home
-from compose.core.models import Repo
+from compose.core.models import Repo, Run
+from compose.runner.steps.consolidation import CONSOLIDATION_WORKFLOWS
 from compose.tracking import aggregate
 from compose.workitems import service
 from compose.workitems.status import STATUSES
@@ -37,7 +40,7 @@ def summary(
     until: datetime,
     principal: Principal,
 ) -> dict[str, Any]:
-    """Counts per status (all seven, zero-filled, split by type), spend in ``[since, until)``
+    """Counts per status (zero-filled, split by type), spend in ``[since, until)``
     and the items waiting for ``principal``."""
     counts = {s: {"total": 0, "features": 0, "bugs": 0} for s in (*STATUSES, "archived")}
     attention: list[dict[str, Any]] = []
@@ -51,8 +54,37 @@ def summary(
             bucket["features" if item.type == "feature" else "bugs"] += 1
             if (
                 not item.archived
-                and shown["status"] == "needs_attention"
+                and shown["status"] in ("needs_attention", "blocked")
                 and _may_act(db, principal, repo, shown)
             ):
                 attention.append(shown)
     return {"counts": counts, "spend_usd": float(spend), "attention": attention}
+
+
+def spend_breakdown(
+    db: Database, repo: Repo, *, since: datetime, until: datetime
+) -> dict[str, float]:
+    """Attribute the dashboard's spend window to the root runs that incurred it."""
+    roots = {
+        run.id: run
+        for run in store.select(db, Run, "repo_id = ? AND parent_run_id IS NULL", (repo.id,))
+    }
+    work_item_runs = {run_id for item in service.items(db, repo.id) for run_id in item.run_ids}
+    breakdown = {
+        "brainstorming_usd": 0.0,
+        "consolidation_usd": 0.0,
+        "work_items_usd": 0.0,
+        "other_usd": 0.0,
+    }
+    for total in aggregate.totals(db, "run", repo_id=repo.id, since=since, until=until):
+        run = roots[total.key]
+        if run.id in work_item_runs:
+            category = "work_items_usd"
+        elif run.workflow_id == BRAINSTORMING:
+            category = "brainstorming_usd"
+        elif run.workflow_id in CONSOLIDATION_WORKFLOWS:
+            category = "consolidation_usd"
+        else:
+            category = "other_usd"
+        breakdown[category] += total.cost_usd
+    return {"spend_usd": sum(breakdown.values()), **breakdown}

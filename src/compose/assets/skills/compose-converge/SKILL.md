@@ -63,18 +63,22 @@ log.
    reference, evidence (file or area) and the remaining work, then counts: items checked
    by kind, findings by gap type and by severity.
 7. **Append, or report converged.**
-   - With findings: find the highest task number (`T…`) and the highest phase number in
-     `tasks_file`. At the very end of the file add one section `## Phase N: Convergence`
-     (N = highest phase + 1) with one unchecked task per finding, CRITICAL first, then by
-     severity, numbered on from the highest task:
+   - Before appending, compare each finding against *all* unchecked tasks, including
+     earlier Convergence phases. If an open task already covers the same remaining work,
+     cite its ID in the report instead of adding another task. A blocked host prerequisite
+     already tracked by an open task is not a new code gap, even if it still prevents a
+     check from passing. Never mark it complete without passing the check.
+   - For findings not already tracked: find the highest task number (`T…`) and the
+     highest phase number in `tasks_file`. At the very end of the file add one section
+     `## Phase N: Convergence` (N = highest phase + 1) with one unchecked task per
+     *new* finding, CRITICAL first, then by severity, numbered on from the highest task:
 
      ```markdown
      - [ ] T043 Validate the email format on sign-up per FR-004 (partial)
      ```
 
-     Each line names its reference and gap type. Add a new phase even if an earlier
-     Convergence phase exists.
-   - With no findings: don't touch `tasks_file`.
+     Each line names its reference and gap type. Add a new phase only when a new task
+     is needed. With no new findings, don't touch `tasks_file`.
 
 ## Report
 
@@ -84,3 +88,5 @@ End with exactly one of these lines, on its own, so a workflow can tell the outc
   changes and opening a pull request.
 - `TASKS APPENDED: <n> in Phase <N>: Convergence` — and suggest `/compose-implement` to do
   them, then `/compose-converge` again.
+- `GAPS ALREADY TRACKED: <task IDs>` — when findings remain but all have unchecked
+  tasks; report what blocks those tasks and suggest resolving the blocker.

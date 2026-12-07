@@ -2,7 +2,7 @@ import { motion, useReducedMotion } from 'motion/react'
 import { Badge, type BadgeVariant } from './Badge'
 
 /** Work item statuses, exactly as the server names them. */
-export type WorkItemStatus = 'pending' | 'queued' | 'started' | 'stopped' | 'needs_attention' | 'completed' | 'buggy'
+export type WorkItemStatus = 'pending' | 'queued' | 'started' | 'stopped' | 'needs_attention' | 'completed' | 'blocked' | 'buggy'
 export type QueueStatus = WorkItemStatus | 'archived'
 /** Run states (a run's own status). */
 export type RunState = 'created' | 'running' | 'paused' | 'needs_attention' | 'completed' | 'failed' | 'aborted' | 'skipped'
@@ -28,7 +28,7 @@ export type ProgressTone = 'ink' | 'positive' | 'critical'
 export const STATUS_META: Record<Status, StatusMeta> = {
   pending: { label: 'Pending', variant: 'neutral', progress: 'ink', marker: 'bg-line-strong' },
   queued: { label: 'Queued', variant: 'neutral', progress: 'ink', marker: 'bg-line-strong' },
-  started: { label: 'Started', variant: 'info', live: true, progress: 'ink', marker: 'bg-line-strong' },
+  started: { label: 'Running', variant: 'info', live: true, progress: 'ink', marker: 'bg-line-strong' },
   stopped: { label: 'Stopped', variant: 'neutral', progress: 'ink', marker: 'bg-line-strong' },
   needs_attention: {
     label: 'Needs Attention',
@@ -38,6 +38,13 @@ export const STATUS_META: Record<Status, StatusMeta> = {
     marker: 'bg-line-strong',
   },
   completed: { label: 'Completed', variant: 'positive', progress: 'positive', marker: 'bg-ink' },
+  blocked: {
+    label: 'Blocked',
+    variant: 'attention',
+    chip: 'bg-attention-tint text-attention-ink',
+    progress: 'ink',
+    marker: 'bg-line-strong',
+  },
   buggy: {
     label: 'Buggy',
     variant: 'critical',
@@ -54,7 +61,7 @@ export const STATUS_META: Record<Status, StatusMeta> = {
   skipped: { label: 'Skipped', variant: 'neutral', progress: 'ink', marker: 'bg-line-strong' },
 }
 
-/** The seven work item statuses in dashboard order. */
+/** Work item statuses in dashboard order. */
 export const WORK_ITEM_STATUSES: WorkItemStatus[] = [
   'pending',
   'queued',
@@ -62,6 +69,7 @@ export const WORK_ITEM_STATUSES: WorkItemStatus[] = [
   'stopped',
   'needs_attention',
   'completed',
+  'blocked',
   'buggy',
 ]
 export const QUEUE_STATUSES: QueueStatus[] = [...WORK_ITEM_STATUSES, 'archived']

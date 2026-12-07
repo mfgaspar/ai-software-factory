@@ -21,6 +21,7 @@ import type {
   BacklogProvider,
   BacklogProviderInfo,
   BrainstormingStatus,
+  ChangeAssessment,
   Changes,
   ConsolidationMergeResult,
   ConsolidationStatus,
@@ -41,6 +42,7 @@ import type {
   Me,
   Member,
   NewWorkItemBody,
+  ProjectSpend,
   RemoveRepoResult,
   Repo,
   RepoSettings,
@@ -131,10 +133,14 @@ export const qk = {
   /** repo null: the server-wide dashboard. */
   dashboard: (s: string, repo: string | null, w: DateWindow = {}) =>
     ['srv', s, 'dashboard', repo ?? '*', w.since ?? null, w.until ?? null] as const,
+  spend: (s: string, repo: string, w: DateWindow = {}) =>
+    [...qk.repo(s, repo), 'spend', w.since ?? null, w.until ?? null] as const,
   items: (s: string, repo: string) => ['srv', s, 'repo', repo, 'items'] as const,
   itemList: (s: string, repo: string, f: WorkItemFilters = {}) =>
     ['srv', s, 'repo', repo, 'items', { status: f.status ?? null, type: f.type ?? null, q: f.q ?? null }] as const,
   item: (s: string, repo: string, key: string) => ['srv', s, 'repo', repo, 'item', key] as const,
+  changeAssessment: (s: string, repo: string, key: string) =>
+    [...qk.item(s, repo, key), 'change-assessment'] as const,
   itemFiles: (s: string, repo: string, key: string) => ['srv', s, 'repo', repo, 'item', key, 'files'] as const,
   itemFile: (s: string, repo: string, key: string, path: string) =>
     ['srv', s, 'repo', repo, 'item', key, 'files', path] as const,
@@ -207,12 +213,18 @@ export function noConn(): never {
 export function useApiQuery<T>(
   key: (s: string) => QueryKey,
   path: string,
-  opts: { query?: Record<string, string | number | boolean | null | undefined>; enabled?: boolean; live?: boolean } = {},
+  opts: {
+    query?: Record<string, string | number | boolean | null | undefined>
+    enabled?: boolean
+    live?: boolean
+    select?: (data: T) => T
+  } = {},
 ) {
   const { conn, enabled } = useConn()
   return useQuery<T>({
     queryKey: conn ? key(conn.serverId) : [...NO_SERVER, path],
     queryFn: ({ signal }) => (conn ? conn.api.get<T>(path, opts.query, signal) : noConn()),
+    select: opts.select,
     enabled: enabled && (opts.enabled ?? true),
     ...(opts.live ? live : {}),
   })
@@ -221,6 +233,8 @@ export function useApiQuery<T>(
 interface MutationOptions<TVars, TData> {
   /** Keys to invalidate once it succeeded. */
   invalidate?: (s: string, vars: TVars, data: TData) => QueryKey[]
+  /** Runs first on success, e.g. to put the response straight into a cache. */
+  onData?: (qc: QueryClient, s: string, data: TData) => void
   errorTitle?: string
   silent?: boolean
 }
@@ -235,6 +249,7 @@ export function useApiMutation<TVars, TData>(
     mutationFn: (vars) => (conn ? fn(conn.api, vars) : noConn()),
     meta: { errorTitle: opts.errorTitle, silent: opts.silent },
     onSuccess: async (data, vars) => {
+      if (conn) opts.onData?.(qc, conn.serverId, data)
       if (!conn || !opts.invalidate) return
       await Promise.all(opts.invalidate(conn.serverId, vars, data).map((queryKey) => qc.invalidateQueries({ queryKey })))
     },
@@ -308,13 +323,33 @@ export function useRemoveRepo() {
 
 // ------------------------------------------------------------------ dashboard
 
+function withBlockedCount(dashboard: Dashboard): Dashboard {
+  if (Object.prototype.hasOwnProperty.call(dashboard.counts, 'blocked')) return dashboard
+  return {
+    ...dashboard,
+    counts: { ...dashboard.counts, blocked: { total: 0, features: 0, bugs: 0 } },
+  }
+}
+
 export const useDashboard = (w: DateWindow = {}) =>
-  useApiQuery<Dashboard>((s) => qk.dashboard(s, null, w), '/dashboard', { query: { ...w }, live: true })
+  useApiQuery<Dashboard>((s) => qk.dashboard(s, null, w), '/dashboard', {
+    query: { ...w },
+    live: true,
+    select: withBlockedCount,
+  })
 
 export const useRepoDashboard = (repo: string | undefined, w: DateWindow = {}) =>
   useApiQuery<Dashboard>((s) => qk.dashboard(s, repo ?? '', w), `${repoPath(repo ?? '')}/dashboard`, {
     query: { ...w },
     enabled: !!repo,
+    live: true,
+    select: withBlockedCount,
+  })
+
+export const useRepoSpend = (repo: string, w: DateWindow, enabled: boolean) =>
+  useApiQuery<ProjectSpend>((s) => qk.spend(s, repo, w), `${repoPath(repo)}/spend`, {
+    query: { ...w },
+    enabled,
     live: true,
   })
 
@@ -326,6 +361,7 @@ export function useRepoDashboards(repos: string[], w: DateWindow = {}) {
       queryKey: conn ? qk.dashboard(conn.serverId, repo, w) : [...NO_SERVER, 'dashboard', repo],
       queryFn: ({ signal }: { signal: AbortSignal }) =>
         conn ? conn.api.get<Dashboard>(`${repoPath(repo)}/dashboard`, { ...w }, signal) : noConn(),
+      select: withBlockedCount,
       enabled,
       ...live,
     })),
@@ -361,6 +397,13 @@ export const useWorkItem = (repo: string | undefined, key: string | undefined) =
     enabled: !!repo && !!key,
     live: true,
   })
+
+export const useChangeAssessment = (repo: string | undefined, key: string | undefined, enabled: boolean) =>
+  useApiQuery<ChangeAssessment>(
+    (s) => qk.changeAssessment(s, repo ?? '', key ?? ''),
+    `${itemPath(repo ?? '', key ?? '')}/change-assessment`,
+    { enabled: !!repo && !!key && enabled, live: true },
+  )
 
 /** What a work item change makes stale: the item, the lists, dashboards and runs. */
 function itemKeys(s: string, repo: string, key?: string): QueryKey[] {

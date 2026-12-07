@@ -2,17 +2,18 @@ import { ArrowLeftIcon } from '@radix-ui/react-icons'
 import { motion, useReducedMotion } from 'motion/react'
 import { useMemo } from 'react'
 import { Link } from 'react-router-dom'
-import { useItemFiles } from '@/api/queries'
 import { ChangedFiles } from '@/features/files/ChangedFiles'
 import { cn } from '@/lib/cn'
 import { medium } from '@/lib/motion'
 import { formatUsd, projectPath } from '@/shell/format'
 import { Badge, Eyebrow, Field, Panel, STATUS_META, StatusBadge, Textarea, statusLabel } from '@/ui'
 import { Activity } from './Activity'
+import { ChangeAssessment } from './ChangeAssessment'
 import { Evidence } from './Evidence'
 import { DiffValue, ReasonCallout } from './parts'
 import { GateButtons, gateContext, QaDiff, Resolutions, useGateDecision } from './GateBanner'
 import { ItemActions } from './ItemActions'
+import { RunHistory } from './RunHistory'
 import { formatDuration } from './pipeline'
 import type { Execution } from './useExecution'
 
@@ -20,9 +21,8 @@ import type { Execution } from './useExecution'
 export function MobileExecution({ repo, x }: { repo: string; x: Execution }) {
   const item = x.item.data!
   const run = x.run.data
-  const files = useItemFiles(repo, item.key, { live: x.live })
   const reduce = useReducedMotion()
-  const atGate = item.waiting_for?.kind === 'gate'
+  const atGate = item.waiting_for?.kind === 'gate' && x.runId === x.latestRunId
   const ctx = useMemo(
     () => gateContext(item, run?.waiting, x.groups, x.events, x.changesByExec),
     [item, run?.waiting, x.groups, x.events, x.changesByExec],
@@ -44,6 +44,7 @@ export function MobileExecution({ repo, x }: { repo: string; x: Execution }) {
         {item.archived && <span className="text-xs text-muted">Was {statusLabel(item.status)}</span>}
       </header>
       <h1 className="text-heading font-semibold break-words">{item.title}</h1>
+      <RunHistory x={x} />
       <dl className="grid grid-cols-3 gap-3 font-mono text-xs">
         <div>
           <dt className="text-muted">agent</dt>
@@ -57,14 +58,14 @@ export function MobileExecution({ repo, x }: { repo: string; x: Execution }) {
           <div>
             <dt className="text-muted">diff</dt>
             <dd className="font-bold tabular-nums">
-              <DiffValue diff={files.data?.totals} />
+              <DiffValue diff={item.diff} />
             </dd>
           </div>
         )}
       </dl>
 
       {!atGate && <ReasonCallout item={item} />}
-      {!atGate && <ItemActions repo={repo} item={item} run={run} size="md" authoring={false} />}
+      {!atGate && <ItemActions repo={repo} item={item} run={x.latestRun.data} size="md" authoring={false} />}
 
       {atGate && (
         <section aria-label="Gate review" className="flex flex-col gap-3 rounded-sm border border-attention-ink bg-attention-tint p-4">
@@ -88,6 +89,13 @@ export function MobileExecution({ repo, x }: { repo: string; x: Execution }) {
       )}
 
       {completed && item.scores && <Evidence scores={item.scores} />}
+      {item.branch && (
+        <ChangeAssessment
+          assessment={x.assessment.data}
+          loading={x.assessment.isPending}
+          error={x.assessment.error}
+        />
+      )}
 
       <Panel title="Timeline">
         <ol className="relative flex flex-col gap-3 border-l border-line pl-4" aria-label="Pipeline">

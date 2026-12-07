@@ -10,6 +10,7 @@
 |                   | refused (``start_error``)                                         |
 | ``stopped``         | paused by a person, or aborted                                    |
 | ``completed``       | run completed                                                     |
+| ``blocked``         | verification requires a human-controlled prerequisite            |
 | ``buggy``           | unfinished verification, or a run failed at ``converged-check`` |
 """
 
@@ -25,11 +26,11 @@ from compose.core.models import ExecStatus, Run, RunStatus, StepExec
 from compose.runner.recovery import DIED
 from compose.runner.state import RunFiles
 from compose.tracking import views
-from compose.workflows.verification import verification_report
+from compose.workflows.verification import run_verification_report
 from compose.workitems.models import WorkItem
 
 StatusName = Literal[
-    "pending", "queued", "started", "stopped", "needs_attention", "completed", "buggy"
+    "pending", "queued", "started", "stopped", "needs_attention", "completed", "blocked", "buggy"
 ]
 STATUSES: tuple[StatusName, ...] = (
     "pending",
@@ -38,6 +39,7 @@ STATUSES: tuple[StatusName, ...] = (
     "stopped",
     "needs_attention",
     "completed",
+    "blocked",
     "buggy",
 )
 CONVERGED_CHECK = "converged-check"
@@ -66,8 +68,10 @@ def derive(db: Database, home: Home, item: WorkItem) -> Status:
     if run.status in (RunStatus.CREATED, RunStatus.RUNNING):
         return Status("started", run=run)
     if run.status is RunStatus.COMPLETED:
-        report = verification_report(run.outputs)
+        report = run_verification_report(db, run)
         if report is not None and report["outcome"] == "buggy":
+            if report.get("blocked"):
+                return Status("blocked", f"{report['reason']} {report['next_action']}", run=run)
             return Status("buggy", report["reason"], run=run)
         return Status("completed", run=run)
     if run.status is RunStatus.ABORTED:

@@ -17,10 +17,13 @@ export function QuestionCard({
   item,
   onAnswer,
   canAnswer,
+  pending = false,
 }: {
   item: Question
   onAnswer: (body: AnswerCardBody) => void
   canAnswer: CanAnswer
+  /** The answer is on its way: the card is closed to a second click. */
+  pending?: boolean
 }) {
   const { select, prompt, details, options, recommended, allow_other, answer, obsolete, source } = item.payload
   const uid = useId()
@@ -33,7 +36,7 @@ export function QuestionCard({
   const [text, setText] = useState('')
 
   const locked = obsolete || answer !== null
-  const disabled = locked || !canAnswer.allowed
+  const disabled = locked || pending || !canAnswer.allowed
   const otherText = other.trim()
   const ready =
     select === 'text' ? text.trim() !== '' : select === 'single' ? values.length === 1 || otherText !== '' : values.length > 0 || otherText !== ''
@@ -56,7 +59,7 @@ export function QuestionCard({
       className={cn('flex flex-col gap-3 rounded-control border border-line-strong bg-card p-4', obsolete && 'opacity-70')}
     >
       <div className="flex items-center gap-2 text-xs text-muted">
-        <span>{source === 'fidelity' ? 'Fidelity Consolidation asks' : `Question · ${select === 'multiple' ? 'pick any' : select === 'single' ? 'pick one' : 'answer in words'}`}</span>
+        <span>{source === 'fidelity' ? 'Consolidation asks' : `Question · ${select === 'multiple' ? 'pick any' : select === 'single' ? 'pick one' : 'answer in words'}`}</span>
         {obsolete && <Badge variant="neutral">No longer needed</Badge>}
       </div>
       <p id={`${uid}-prompt`} className={cn('font-mono text-sm font-bold', obsolete && 'line-through')}>

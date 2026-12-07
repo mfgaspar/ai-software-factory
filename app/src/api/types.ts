@@ -14,7 +14,7 @@ export type Engine = 'auto' | 'claude' | 'copilot'
 export type Priority = 'P0' | 'P1' | 'P2'
 export type StartMode = 'manual' | 'auto'
 export type WorkItemType = 'feature' | 'bug'
-export type WorkItemStatus = 'pending' | 'queued' | 'started' | 'stopped' | 'needs_attention' | 'completed' | 'buggy'
+export type WorkItemStatus = 'pending' | 'queued' | 'started' | 'stopped' | 'needs_attention' | 'completed' | 'blocked' | 'buggy'
 export type RunStatus = 'created' | 'running' | 'paused' | 'completed' | 'failed' | 'aborted'
 export type ExecStatus = 'pending' | 'running' | 'completed' | 'failed' | 'skipped' | 'paused' | 'aborted'
 export type BacklogProvider = string
@@ -155,13 +155,9 @@ export interface PassCount {
   total: number
 }
 
-export type RiskTier = 'low' | 'medium' | 'high'
-
-/** Made-up numbers: the whole and each of its three parts carry `placeholder: true`. */
+/** The demo test matrix is sample data, never evidence of tests actually run. */
 export interface Scores {
   placeholder: true
-  merge_danger: { score: number; tier: RiskTier; placeholder: true }
-  blast_radius: { services: number; tier: RiskTier; placeholder: true }
   tests: {
     placeholder: true
     unit: PassCount
@@ -169,6 +165,24 @@ export interface Scores {
     e2e: PassCount
     security_lint: PassCount
   }
+}
+
+/** Current committed branch assessment, independent of the selected historical run. */
+export interface ChangeAssessment {
+  version: 1
+  as_of: IsoDate
+  merge: {
+    status: 'fast_forward' | 'diverged' | 'already_integrated' | 'unknown'
+    target_branch: string
+    target_sha: string | null
+    feature_sha: string | null
+    trial: 'clean' | 'conflicts' | 'not_needed' | 'unknown'
+    conflicting_paths: string[]
+    uncommitted_changes: boolean | null
+    reason: string | null
+  }
+  blast_radius: { status: 'unknown'; reason: string }
+  production_disruption: { status: 'unknown'; reason: string }
 }
 
 export interface WorkItemInputs {
@@ -206,6 +220,12 @@ export interface WorkItem {
   workflow: string
   status: WorkItemStatus
   reason: string | null
+  /** Latest run's checklist verification, when available. */
+  verification?: {
+    outcome: 'verified' | 'buggy'
+    blocked?: boolean
+    tasks: { id: string | null; reason: string; next_action: string }[]
+  } | null
   waiting_for: WaitingFor | null
   /** The latest run. */
   run_id: string | null
@@ -277,6 +297,14 @@ export interface Dashboard {
   counts: Record<WorkItemStatus | 'archived', StatusCount>
   spend_usd: number
   attention: WorkItem[]
+}
+
+export interface ProjectSpend {
+  spend_usd: number
+  brainstorming_usd: number
+  consolidation_usd: number
+  work_items_usd: number
+  other_usd: number
 }
 
 export interface DateWindow {
@@ -405,6 +433,8 @@ export interface RunDetail extends RunBrief {
   worktree: string | null
   inputs: Record<string, unknown>
   outputs: Record<string, unknown> | null
+  /** The server's verification result for this run, including reconstructed legacy reports. */
+  verification?: { outcome: 'verified' | 'buggy'; blocked?: boolean } | null
   waiting: RunWaiting | null
   children: string[]
   steps: RunStep[]

@@ -141,6 +141,37 @@ steps:
     assert "verify_only=true" in text
 
 
+def test_blocked_verification_reports_human_action(
+    cli: Callable[..., Result], fake: FakeEngine, repo: Path, tmp_path: Path
+) -> None:
+    fake.scripts = {
+        "verify": Script(
+            [],
+            final_text=(
+                'COMPOSE_VERIFICATION: [{"task_id":"T027","disposition":"blocked",'
+                '"reason":"Safari unavailable","next_action":"Enable remote automation"}]'
+            ),
+        )
+    }
+    workflow = tmp_path / "verification.yml"
+    workflow.write_text("""
+workflow: {id: automated, name: Automated, verification_check: converged-check}
+steps:
+  - {id: implement-remaining, prompt: verify}
+  - id: converged-check
+    run: printf '%s\\n' open_tasks '3:- [ ] T027 Verify Safari'
+""")
+    result = cli("run", str(workflow), "--json")
+    assert result.exit_code == 1, result.output
+    data = as_json(result)
+    assert data["status"] == "completed"
+    assert data["verification"]["blocked"] is True
+    text = cli("status", data["id"]).output
+    assert "Run finished: blocked" in text
+    assert "Enable remote automation" in text
+    assert "After resolving the blocker:" in text
+
+
 def test_run_reports_steps_cost_and_changes(
     cli: Callable[..., Result], fake: FakeEngine, repo: Path, workflows: dict[str, Path]
 ) -> None:

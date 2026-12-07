@@ -103,7 +103,7 @@ function FoundationPage({ repo }: { repo: string }) {
         <Eyebrow>Fidelity Foundation</Eyebrow>
         <h1 className="text-display font-semibold">Brainstorming</h1>
         <p className="max-w-3xl text-sm text-muted">
-          Talk the project through with Compose. When you agree on the design, start Fidelity Consolidation: it writes the
+          Talk the project through with Compose. When you agree on the design, start Consolidation: it writes the
           project documents and says what comes next.
         </p>
       </header>

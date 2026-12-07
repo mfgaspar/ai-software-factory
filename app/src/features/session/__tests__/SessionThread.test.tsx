@@ -75,6 +75,28 @@ describe('awaitingReply', () => {
     expect(awaitingReply([said('sent'), replied()], working)).toBeNull()
   })
 
+  it('is set from an answered question card while the run works on', () => {
+    const card = (answer: { values: string[]; other: null; by: string; at: string } | null) =>
+      item('question', {
+        question_id: 'q', source: 'fidelity', select: 'single', prompt: 'p', details: [], options: ['a'],
+        recommended: [], allow_other: false, required: true, answer, obsolete: false,
+      })
+    const answer = { values: ['a'], other: null, by: ME, at: '2026-01-01T00:00:00Z' }
+    expect(awaitingReply([card(answer)], headerState('working', 'Checking'))).toBe('Checking')
+    expect(awaitingReply([card(answer)], headerState('waiting_for_you'))).toBe('Working on it ...')
+    expect(awaitingReply([card(answer)], headerState('done'))).toBeNull()
+    expect(awaitingReply([card(null)], headerState('working'))).toBeNull()
+  })
+
+  it('is set from a decided handoff card, not an open one', () => {
+    const card = (decision: unknown) => item('handoff', { decision } as never)
+    const decided = { choice: 'start', by: ME, at: '2026-01-01T00:00:00Z' }
+    expect(awaitingReply([card(decided)], headerState('waiting_for_you'))).toBe('Working on it ...')
+    expect(awaitingReply([card(null)], headerState('waiting_for_you'))).toBeNull()
+    expect(awaitingReply([card(decided)], headerState('done'))).toBe('Working on it ...') // Start: Consolidation is next
+    expect(awaitingReply([card({ ...decided, choice: 'keep_talking' })], headerState('done'))).toBeNull()
+  })
+
   it('is not set for a held or cancelled message, a failed run, or a past session', () => {
     expect(awaitingReply([said('queued')], headerState('idle'))).toBeNull()
     expect(awaitingReply([said('queued')], headerState('working'))).not.toBeNull()
@@ -114,23 +136,23 @@ describe('SessionThread', () => {
     ])
     expect(screen.getByRole('log')).toHaveAttribute('aria-live', 'polite')
     const dividers = screen.getAllByRole('separator')
-    expect(dividers.map((d) => d.textContent)).toEqual(['Brainstorming', 'Fidelity Consolidation'])
+    expect(dividers.map((d) => d.textContent)).toEqual(['Brainstorming', 'Consolidation'])
     const text = screen.getByRole('log').textContent ?? ''
     expect(text.indexOf('Hello there')).toBeLessThan(text.indexOf('Tell me'))
     expect(text.indexOf('Tell me')).toBeLessThan(text.indexOf('engine crashed'))
     expect(screen.getByText('more').tagName).toBe('STRONG')
   })
 
-  it('folds consecutive activity into one group', async () => {
+  it('folds consecutive activity into one group when one failed', async () => {
     const user = userEvent.setup()
     renderThread([
       item('reply', { text: 'Looking' }),
       activity('Read product/prd.md', 'done'),
-      activity('Searched the code', 'done'),
+      activity('Searched the code', 'failed'),
       item('reply', { text: 'Done looking' }),
       activity('Checked sections', 'done'),
     ])
-    // the lone "Checked sections" step is not worth a card of its own
+    // finished steps are not worth a card; the group with a failure is
     const toggles = screen.getAllByRole('button', { name: /step/i })
     expect(toggles).toHaveLength(1)
     expect(screen.queryByText('Checked sections')).not.toBeInTheDocument()
@@ -142,8 +164,13 @@ describe('SessionThread', () => {
     expect(screen.getByText('Searched the code')).toBeInTheDocument()
   })
 
-  it('hides a lone finished step but shows a lone failed one', () => {
-    renderThread([activity('Discussing the design', 'done'), item('reply', { text: 'Hi' }), activity('Broken', 'failed')])
+  it('hides finished steps, however many, but shows a failed one', () => {
+    renderThread([
+      activity('Reviewing the design', 'done'),
+      activity('Discussing the design', 'done'),
+      item('reply', { text: 'Hi' }),
+      activity('Broken', 'failed'),
+    ])
     expect(screen.queryByText('Discussing the design')).not.toBeInTheDocument()
     expect(screen.getAllByRole('button', { name: /step/i })).toHaveLength(1)
   })

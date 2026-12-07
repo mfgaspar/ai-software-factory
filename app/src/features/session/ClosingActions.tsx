@@ -24,7 +24,7 @@ function ValidateButton({ repo }: { repo: string }) {
   const { status, runActive } = useFidelity(repo)
   const validate = useValidateConsolidation(repo)
   return (
-    <Tip content={work.allowed ? (runActive ? 'Fidelity Consolidation is running' : undefined) : work.reason}>
+    <Tip content={work.allowed ? (runActive ? 'Consolidation is running' : undefined) : work.reason}>
       <Button
         size="sm"
         variant="secondary"

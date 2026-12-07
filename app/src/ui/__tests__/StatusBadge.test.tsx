@@ -5,24 +5,26 @@ describe('StatusBadge', () => {
   it.each([
     ['pending', 'Pending'],
     ['queued', 'Queued'],
-    ['started', 'Started'],
+    ['started', 'Running'],
     ['stopped', 'Stopped'],
     ['needs_attention', 'Needs Attention'],
     ['completed', 'Completed'],
+    ['blocked', 'Blocked'],
     ['buggy', 'Buggy'],
   ])('labels %s as %s', (status, label) => {
     render(<StatusBadge status={status} />)
     expect(screen.getByText(label)).toBeInTheDocument()
   })
 
-  it('lists the seven statuses in dashboard order', () => {
+  it('lists the work item statuses in dashboard order', () => {
     expect(WORK_ITEM_STATUSES.map(statusLabel)).toEqual([
       'Pending',
       'Queued',
-      'Started',
+      'Running',
       'Stopped',
       'Needs Attention',
       'Completed',
+      'Blocked',
       'Buggy',
     ])
   })

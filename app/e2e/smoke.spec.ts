@@ -147,17 +147,19 @@ test('approve a clarify gate from the quick review; the item moves on', async ({
   await expect(page.getByText('HITL Gate Passed')).toBeVisible()
 })
 
-test('a completed item shows the placeholder scores', async ({ page }) => {
+test('a completed item shows current change evidence without made-up scores', async ({ page }) => {
   await page.goto(`/p/${REPO}?status=completed`)
   const row = page.getByRole('table', { name: 'Work item queue' }).locator('tr[data-key]').first()
   await expect(row).toBeVisible()
   await row.getByRole('link').first().click()
   await expect(page).toHaveURL(new RegExp(`/p/${REPO}/items/`))
   await expect(page.locator('main span[data-status]').first()).toHaveAttribute('data-status', 'completed')
-  for (const title of ['Test execution matrix', 'Merge danger score', 'Blast radius']) {
-    await expect(page.getByRole('heading', { name: title })).toBeVisible()
-  }
-  await expect(page.getByLabel(/^Placeholder:/)).toHaveCount(3)
+  await expect(page.getByRole('heading', { name: 'Test execution matrix' })).toHaveCount(0)
+  await expect(page.getByLabel(/^Placeholder:/)).toHaveCount(0)
+  const assessment = page.getByRole('region', { name: 'Current branch assessment' })
+  await expect(assessment).toBeVisible()
+  await expect(assessment).toContainText('Blast radius: Unknown')
+  await expect(assessment).toContainText('Production disruption: Unknown')
 })
 
 test('the audit trail lists the gate decision', async ({ page }) => {

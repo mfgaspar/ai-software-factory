@@ -58,6 +58,7 @@ EXIT_CODES = {
 STATUS_STYLE = {
     "completed": "green",
     "buggy": "yellow",
+    "blocked": "yellow",
     "running": "cyan",
     "paused": "yellow",
     "failed": "red",
@@ -794,8 +795,11 @@ def _print_outcome(detail: dict[str, Any]) -> None:
         parts.append(f"{files} (+{changes['added']} -{changes['removed']})")
     report = detail.get("verification") or {}
     buggy = report.get("outcome") == "buggy"
+    blocked = buggy and report.get("blocked")
     style = "yellow" if buggy else STATUS_STYLE.get(status, "")
-    title = "! Run finished: buggy" if buggy else f"{SYMBOL.get(status, '·')} Run {status}"
+    title = f"{SYMBOL.get(status, '·')} Run {status}"
+    if buggy:
+        title = "! Run finished: blocked" if blocked else "! Run finished: buggy"
     console.print()
     console.print(
         Text.assemble(
@@ -866,7 +870,11 @@ def _print_verification_actions(detail: dict[str, Any], report: dict[str, Any]) 
         )
     if retry and report.get("code") == "open_tasks":
         console.print(
-            Text(f"If the remaining checks can run automatically: {retry}"),
+            Text(
+                f"After resolving the blocker: {retry}"
+                if report.get("blocked")
+                else f"If the remaining checks can run automatically: {retry}"
+            ),
             soft_wrap=True,
         )
 
@@ -1066,7 +1074,9 @@ def _step_name(step: dict[str, Any]) -> str:
 
 def _print_detail(detail: dict[str, Any]) -> None:
     report = detail.get("verification") or {}
-    status = "buggy" if report.get("outcome") == "buggy" else detail["status"]
+    status = detail["status"]
+    if report.get("outcome") == "buggy":
+        status = "blocked" if report.get("blocked") else "buggy"
     console.print(
         Text.assemble(
             ("Run ", ""),

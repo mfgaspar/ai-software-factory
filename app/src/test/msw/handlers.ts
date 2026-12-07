@@ -183,6 +183,18 @@ export function createHandlers(base = DEMO_URL): HttpHandler[] {
             attention: [],
           }),
     ),
+    http.get(u('/repos/:repo/spend'), ({ params }) => {
+      const spend = params.repo === 'billing-engine-v2'
+        ? fixtures.repoDashboard.spend_usd
+        : fixtures.dashboard.spend_usd - fixtures.repoDashboard.spend_usd
+      return HttpResponse.json({
+        spend_usd: spend,
+        brainstorming_usd: 0,
+        consolidation_usd: 0,
+        work_items_usd: spend,
+        other_usd: 0,
+      })
+    }),
     http.get(u('/repos/:repo/work-items'), ({ request }) => {
       const url = new URL(request.url)
       const status = url.searchParams.get('status')
@@ -201,6 +213,22 @@ export function createHandlers(base = DEMO_URL): HttpHandler[] {
       const item = itemByKey(String(params.key))
       return item ? HttpResponse.json({ audit: [], ...item }) : notFound(`Work item ${String(params.key)}`)
     }),
+    http.get(u('/repos/:repo/work-items/:key/change-assessment'), () => HttpResponse.json({
+      version: 1,
+      as_of: '2026-12-07T10:00:00Z',
+      merge: {
+        status: 'fast_forward',
+        target_branch: 'main',
+        target_sha: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+        feature_sha: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
+        trial: 'not_needed',
+        conflicting_paths: [],
+        uncommitted_changes: false,
+        reason: null,
+      },
+      blast_radius: { status: 'unknown', reason: 'No deployable mapping configured' },
+      production_disruption: { status: 'unknown', reason: 'No linked deployment and production telemetry' },
+    })),
     http.post(u('/repos/:repo/work-items'), async ({ request }) => {
       const body = (await request.json()) as Partial<WorkItem>
       return HttpResponse.json({ ...fixtures.items.pending, ...body, key: 'CB-99', id: 'CB-99' }, { status: 201 })

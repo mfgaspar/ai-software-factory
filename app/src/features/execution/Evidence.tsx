@@ -14,12 +14,6 @@ export function PlaceholderBadge() {
   )
 }
 
-const TIER: Record<string, 'positive' | 'attention' | 'critical'> = { low: 'positive', medium: 'attention', high: 'critical' }
-
-function TierBadge({ tier }: { tier: string }) {
-  return <Badge variant={TIER[tier] ?? 'neutral'}>{tier} risk</Badge>
-}
-
 function Row({ label, passed, total }: { label: string } & PassCount) {
   const ok = passed === total
   return (
@@ -37,11 +31,7 @@ function Row({ label, passed, total }: { label: string } & PassCount) {
   )
 }
 
-/**
- * Verification evidence: only rendered for Completed items (FR-07.1). Every panel always
- * carries the Placeholder badge: compose has no real scoring yet (the spec's rule), whatever
- * the payload's own `placeholder` flags say.
- */
+/** Demo test counts remain visibly marked as placeholders, not actual run evidence. */
 export function Evidence({ scores, className }: { scores: Scores; className?: string }) {
   const t = scores.tests
   return (
@@ -55,24 +45,6 @@ export function Evidence({ scores, className }: { scores: Scores; className?: st
             <Row label="Security / Lint" {...t.security_lint} />
           </tbody>
         </table>
-      </Panel>
-      <Panel title="Merge danger score" actions={<PlaceholderBadge />}>
-        <div className="flex items-end justify-between gap-3">
-          <p className="font-mono text-display font-bold tabular-nums">
-            {scores.merge_danger.score}
-            <span className="text-sm text-muted"> / 100</span>
-          </p>
-          <TierBadge tier={scores.merge_danger.tier} />
-        </div>
-      </Panel>
-      <Panel title="Blast radius" actions={<PlaceholderBadge />}>
-        <div className="flex items-end justify-between gap-3">
-          <p className="font-mono text-display font-bold tabular-nums">
-            {scores.blast_radius.services}
-            <span className="text-sm text-muted"> services</span>
-          </p>
-          <TierBadge tier={scores.blast_radius.tier} />
-        </div>
       </Panel>
     </div>
   )

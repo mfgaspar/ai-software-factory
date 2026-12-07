@@ -18,9 +18,13 @@ from fastapi.testclient import TestClient
 from compose.access import audit
 from compose.access.oidc import TokenVerifier
 from compose.api.app import create_app
+from compose.core import store
 from compose.core.home import Home
+from compose.core.models import Feature
 from compose.engines.fake import FakeEngine
 from compose.engines.registry import EngineRegistry
+from compose.repos import git
+from compose.workitems import assessment
 from tests.unit.oidc_helpers import FakeIssuer
 from tests.unit.test_api_access import CONFIG, as_, db_of, grant, ok, started_by, uid
 
@@ -136,6 +140,58 @@ def test_create_and_start(client: TestClient, repo: str, admin: dict[str, str]) 
     assert done["run_id"] == made["run_id"] and done["run_id"]
     actions = [r.action for r in audit.query(db_of(client), repo_ids=None, work_item_id="CB-1")]
     assert actions == ["work_item_start", "work_item_create"]
+
+
+def test_change_assessment_uses_current_refs(
+    client: TestClient, repo: str, admin: dict[str, str], git_repo: Path,
+    run_git: Callable[..., str],
+) -> None:
+    ok(client.post(BASE, json=NEW, headers=admin), 201)
+    endpoint = f"{BASE}/CB-1/change-assessment"
+    pending = ok(client.get(endpoint, headers=admin))
+    assert pending["version"] == 1 and pending["merge"]["status"] == "unknown"
+    assert pending["merge"]["reason"]
+    assert pending["blast_radius"]["status"] == "unknown"
+    assert pending["production_disruption"]["status"] == "unknown"
+    assert client.get(f"{BASE}/CB-404/change-assessment", headers=admin).status_code == 404
+
+    ok(client.post(f"{BASE}/CB-1/start", headers=admin))
+    item = status_of(client, admin, "CB-1", "completed")
+    feature = store.get(db_of(client), Feature, item["feature_id"])
+    assert feature is not None and feature.worktree_path is not None
+    worktree = Path(feature.worktree_path)
+    (worktree / "feature.txt").write_text("feature\n")
+    run_git(worktree, "add", "feature.txt")
+    run_git(worktree, "commit", "-qm", "feature")
+    feature_head = run_git(worktree, "rev-parse", "HEAD")
+    first = ok(client.get(endpoint, headers=admin))
+    assert first["merge"]["status"] == "fast_forward"
+    assert first["merge"]["feature_sha"] == feature_head
+    assert first["merge"]["uncommitted_changes"] is False
+
+    (git_repo / "default.txt").write_text("default\n")
+    run_git(git_repo, "add", "default.txt")
+    run_git(git_repo, "commit", "-qm", "default moved")
+    current = ok(client.get(endpoint, headers=admin))
+    assert current["merge"]["status"] == "diverged"
+    assert current["merge"]["target_sha"] == run_git(git_repo, "rev-parse", "main")
+    assert current["merge"]["feature_sha"] == feature_head
+    assert current["merge"]["trial"] == "clean"
+    assert "change_assessment" not in ok(client.get(BASE, headers=admin))[0]
+
+
+def test_change_assessment_surfaces_git_errors(
+    client: TestClient, repo: str, admin: dict[str, str], monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ok(client.post(BASE, json=NEW, headers=admin), 201)
+
+    def broken(*_args: object) -> assessment.MergeAssessment:
+        raise git.GitError(["merge-tree"], 128, "trial failed")
+
+    monkeypatch.setattr(assessment, "assess_merge", broken)
+    response = client.get(f"{BASE}/CB-1/change-assessment", headers=admin)
+    assert response.status_code == 503
+    assert "trial failed" in response.json()["detail"]
 
 
 def test_create_with_refused_start_keeps_item(

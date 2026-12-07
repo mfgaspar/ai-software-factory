@@ -121,6 +121,17 @@ const TABLE: Row[] = [
     1,
   ],
   [
+    'blocked',
+    { status: 'blocked', run_id: 'r', run_status: 'completed', reason: 'Enable Safari WebDriver' },
+    member,
+    'blocked',
+    true,
+    'Verification needs a prerequisite. Resolve it, then retry verification',
+    null,
+    null,
+    1,
+  ],
+  [
     'stalled',
     { status: 'needs_attention', run_id: 'r', run_status: 'paused', waiting_for: null },
     member,

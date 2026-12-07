@@ -53,7 +53,48 @@ function usd(n: number | undefined | null): string {
   return `$${(n ?? 0).toFixed(4).replace(/0{1,2}$/, '')}`
 }
 
-/** One event as a terminal line, or null for events the log doesn't show. */
+/** The input's main string (a path, command, pattern, …), or ''. */
+function target(input: unknown): string {
+  if (input && typeof input === 'object' && !Array.isArray(input)) {
+    const obj = input as Record<string, unknown>
+    const key = SUMMARY_KEYS.find((k) => typeof obj[k] === 'string' && obj[k])
+    if (key) return truncate(String(obj[key]).replace(/\s+/g, ' '), SUMMARY_MAX)
+  }
+  const summary = summarizeInput(input)
+  return summary === '{}' ? '' : summary
+}
+
+/** What a tool call does, in plain words ("Read src/app.ts", "Ran npm test"). */
+export function describeTool(name: string, input: unknown): string {
+  const what = target(input)
+  const key = name.toLowerCase()
+  const verbs: Record<string, string> = {
+    read: 'Read',
+    write: 'Wrote',
+    edit: 'Edited',
+    multiedit: 'Edited',
+    notebookedit: 'Edited',
+    bash: 'Ran',
+    grep: 'Searched for',
+    glob: 'Looked for files matching',
+    websearch: 'Searched the web for',
+    webfetch: 'Opened',
+    task: 'Asked a helper:',
+    agent: 'Asked a helper:',
+  }
+  if (key === 'todowrite') return 'Updated the task list'
+  const verb = verbs[key]
+  if (verb) return what ? `${verb} ${what}` : verb
+  return what ? `Used ${name}: ${what}` : `Used ${name}`
+}
+
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
+
+/**
+ * One event as a line of the step's feed, or null for events the log doesn't show: what the
+ * agent says and does in plain words; raw tool output, token counts and timings stay out
+ * (a failed tool call still shows what went wrong).
+ */
 export function eventToLine(e: RunEvent): TerminalLine | null {
   const base = { id: e.seq, time: clock(e.ts) }
   switch (e.type) {
@@ -62,57 +103,37 @@ export function eventToLine(e: RunEvent): TerminalLine | null {
       switch (ev.kind) {
         case 'message':
           return { ...base, kind: 'message', text: ev.text }
-        case 'tool_call': {
-          const summary = summarizeInput(ev.input)
-          return { ...base, kind: 'tool', text: summary ? `${ev.name} ${summary}` : ev.name }
-        }
-        case 'tool_result': {
-          const out = truncate(String(ev.output ?? ''), RESULT_MAX)
-          const took = ev.duration_ms !== null && ev.duration_ms !== undefined ? ` (${ev.duration_ms} ms)` : ''
+        case 'tool_call':
+          return { ...base, kind: 'tool', text: describeTool(ev.name, ev.input) }
+        case 'tool_result':
           return ev.is_error
-            ? { ...base, kind: 'error', text: `error${took}: ${out}` }
-            : { ...base, kind: 'result', text: `${out}${took}` }
-        }
-        case 'usage_update': {
-          const u = ev.usage
-          return {
-            ...base,
-            kind: 'system',
-            text: `usage · in ${u.input_tokens} · out ${u.output_tokens} · ${usd(u.cost_usd)}`,
-          }
-        }
+            ? { ...base, kind: 'error', text: `That did not work: ${truncate(String(ev.output ?? ''), RESULT_MAX)}` }
+            : null
         default:
           return null
       }
     }
     case 'step_started':
-      return { ...base, kind: 'system', text: `▸ step ${e.step_id} started (${e.step_type})` }
-    case 'step_finished':
-      return {
-        ...base,
-        kind: e.status === 'failed' ? 'error' : 'system',
-        text: `■ step ${e.step_id} ${e.status}${e.cost_usd ? ` · ${usd(e.cost_usd)}` : ''}${e.error ? ` · ${e.error}` : ''}`,
-      }
+      return { ...base, kind: 'system', text: `Started ${e.step_id}` }
+    case 'step_finished': {
+      const cost = e.cost_usd ? ` · ${usd(e.cost_usd)}` : ''
+      if (e.status === 'failed') return { ...base, kind: 'error', text: `${e.step_id} failed${e.error ? `: ${e.error}` : ''}` }
+      return { ...base, kind: 'system', text: `Finished ${e.step_id}${e.status === 'completed' ? '' : ` (${e.status})`}${cost}` }
+    }
     case 'engine_started':
-      return {
-        ...base,
-        kind: 'system',
-        text: `engine ${e.engine}${e.model ? ` · ${e.model}` : ''} · ${truncate(e.task, SUMMARY_MAX)}`,
-      }
+      return { ...base, kind: 'system', text: `${e.engine}${e.model ? ` (${e.model})` : ''} started working` }
     case 'hook_started':
-      return { ...base, kind: 'system', text: `hook ${e.event} ${e.name}` }
+      return null
     case 'hook_finished':
-      return {
-        ...base,
-        kind: e.status === 'failed' && !e.optional ? 'error' : 'system',
-        text: `hook ${e.event} ${e.name} ${e.status}${e.error ? ` · ${e.error}` : ''}`,
-      }
+      return e.status === 'failed' && !e.optional
+        ? { ...base, kind: 'error', text: `The ${e.name} check failed${e.error ? `: ${e.error}` : ''}` }
+        : null
     case 'changes_recorded':
-      return { ...base, kind: 'system', text: `changes · ${e.files} files · +${e.added} −${e.removed}` }
+      return { ...base, kind: 'system', text: `Changed ${plural(e.files, 'file')} (+${e.added} −${e.removed})` }
     case 'gate_waiting':
-      return { ...base, kind: 'system', text: `gate ${e.step_id} waiting · ${e.message} [${e.options.join(' / ')}]` }
+      return { ...base, kind: 'system', text: `Waiting for you: ${e.message} (${e.options.join(' or ')})` }
     case 'gate_decided':
-      return { ...base, kind: 'system', text: `gate ${e.step_id} decided · ${e.choice}` }
+      return { ...base, kind: 'system', text: `Decision: ${e.choice}` }
     default:
       return null
   }
