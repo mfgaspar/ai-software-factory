@@ -45,6 +45,7 @@ class CopilotOptions:
     model: str | None = None
     reasoning_effort: str | None = None
     max_ai_credits: int | None = None
+    max_turns: int | None = None
     allowed_tools: list[str] = field(default_factory=list)
     disallowed_tools: list[str] = field(default_factory=list)
     allowed_urls: list[str] = field(default_factory=list)

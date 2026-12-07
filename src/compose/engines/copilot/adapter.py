@@ -36,6 +36,7 @@ EFFORTS = ("none", "minimal", "low", "medium", "high", "xhigh", "max")
 
 # engine_options a workflow may set for Copilot (workflow, step or hook level)
 ENGINE_OPTIONS = {
+    "transport": "how compose runs Copilot: cli (default) or sdk",
     "permission_mode": "permission mode: " + ", ".join(PERMISSION_FLAGS),
     "allowed_tools": "tools allowed without asking (list)",
     "disallowed_tools": "tools never allowed (list)",
@@ -132,6 +133,8 @@ def build_options(cwd: Path, options: EngineOptions) -> CopilotOptions:
     if unknown:
         known = ", ".join(sorted(ENGINE_OPTIONS))
         raise EngineError(f"unknown Copilot engine_options: {', '.join(unknown)} ({known})")
+    if extra.get("transport", "cli") not in ("cli", "sdk"):
+        raise EngineError("engine_options.transport must be cli or sdk")
     mode = extra.get("permission_mode", DEFAULT_PERMISSION_MODE)
     if mode not in PERMISSION_FLAGS:
         raise EngineError(
@@ -148,6 +151,7 @@ def build_options(cwd: Path, options: EngineOptions) -> CopilotOptions:
         model=options.model,
         reasoning_effort=effort,
         max_ai_credits=None if cap is None else credits_for(cap),
+        max_turns=options.max_turns,
         allowed_tools=list(dict.fromkeys(allowed)),
         disallowed_tools=_rules(extra.get("disallowed_tools", []), "disallowed_tools"),
         allowed_urls=_list(extra.get("allowed_urls", []), "allowed_urls"),
@@ -163,9 +167,26 @@ class CopilotEngine:
     resumes_sessions = True
 
     def start(self, task: EngineTask, cwd: Path, options: EngineOptions) -> EngineRun:
-        return CopilotRun(
-            prompt_for(task, cwd), build_options(cwd, options), Transcript(options.transcript)
-        )
+        configured = build_options(cwd, options)
+        prompt = prompt_for(task, cwd)
+        transcript = Transcript(options.transcript)
+        if options.engine_options.get("transport") == "sdk":
+            from compose.engines.copilot.sdk import CopilotSdkRun
+
+            if configured.permission_mode != "allow-all":
+                raise EngineError("Copilot SDK Foundation chat requires allow-all permission mode")
+            if options.engine_options.get("allowed_tools") or configured.disallowed_tools:
+                raise EngineError("Copilot SDK transport does not support CLI tool rules")
+            if (
+                configured.allowed_urls
+                or configured.add_dirs
+                or configured.max_ai_credits is not None
+            ):
+                raise EngineError(
+                    "Copilot SDK transport does not support URL, directory or credit rules"
+                )
+            return CopilotSdkRun(prompt, configured, transcript)
+        return CopilotRun(prompt, configured, transcript)
 
     def install(self, path: Path, *, worktree: bool = False) -> list[Path]:
         return installer.install(path, worktree=worktree)

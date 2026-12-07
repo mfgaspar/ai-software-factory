@@ -5,10 +5,19 @@ from __future__ import annotations
 import json
 import sys
 import time
+from datetime import UTC, datetime
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from copilot.session_events import (
+    AssistantMessageData,
+    AssistantTurnEndData,
+    SessionErrorData,
+    SessionIdleData,
+    SessionMode,
+)
 
 from compose.engines.base import (
     EngineOptions,
@@ -20,6 +29,7 @@ from compose.engines.base import (
     UsageEvent,
 )
 from compose.engines.copilot import install as installer
+from compose.engines.copilot import sdk as copilot_sdk
 from compose.engines.copilot.adapter import CopilotEngine, build_options, prompt_for, tool_rule
 from compose.engines.copilot.cli import CopilotRun, build_command
 from compose.engines.copilot.mapping import CopilotMapper, credits_for
@@ -213,12 +223,108 @@ def test_permission_modes(tmp_path: Path) -> None:
 
 
 def test_rejects_what_copilot_cannot_take(tmp_path: Path) -> None:
-    with pytest.raises(EngineError, match="unknown Copilot engine_options: transport"):
-        build_options(tmp_path, EngineOptions(engine_options={"transport": "sdk"}))
+    with pytest.raises(EngineError, match="transport"):
+        CopilotEngine().start(
+            EngineTask.prompt("hello"),
+            tmp_path,
+            EngineOptions(engine_options={"transport": "unknown"}),
+        )
     with pytest.raises(EngineError, match="reasoning_effort"):
         build_options(tmp_path, EngineOptions(reasoning_effort="extreme"))
     with pytest.raises(EngineError, match="allowed_tools must be a list"):
         build_options(tmp_path, EngineOptions(engine_options={"allowed_tools": [1]}))
+
+
+def test_sdk_transport_does_not_change_default_cli(tmp_path: Path) -> None:
+    engine = CopilotEngine()
+    sdk = engine.start(
+        EngineTask.prompt("hello"),
+        tmp_path,
+        EngineOptions(engine_options={"transport": "sdk"}, resume_session="session-1"),
+    )
+    assert type(sdk).__name__ == "CopilotSdkRun"
+    assert sdk.options.resume_session == "session-1"
+    assert isinstance(
+        engine.start(
+            EngineTask.prompt("hello"),
+            tmp_path,
+            EngineOptions(engine_options={"cli_path": "/opt/copilot"}),
+        ),
+        CopilotRun,
+    )
+    with pytest.raises(EngineError, match="does not support CLI tool rules"):
+        engine.start(
+            EngineTask.prompt("hello"),
+            tmp_path,
+            EngineOptions(
+                engine_options={"transport": "sdk", "disallowed_tools": ["shell(git:*)"]}
+            ),
+        )
+
+
+@pytest.mark.asyncio
+async def test_sdk_streams_and_resumes_without_a_cli_process(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls: list[tuple[str, object]] = []
+
+    class FakeSession:
+        session_id = "session-1"
+
+        def on(self, callback: Any) -> Any:
+            self.callback = callback
+            return lambda: None
+
+        async def send(self, prompt: str, *, max_tool_turns: int | None = None) -> str:
+            calls.append(("send", prompt))
+            for kind, data in [
+                ("assistant.message", AssistantMessageData(content="Hello.", message_id="m1")),
+                ("assistant.turn_end", AssistantTurnEndData(turn_id="t1")),
+                ("session.idle", SessionIdleData(mode=SessionMode.INTERACTIVE)),
+            ]:
+                self.callback(
+                    SimpleNamespace(
+                        type=kind, agent_id=None, data=data, timestamp=datetime.now(UTC)
+                    )
+                )
+            return "request-1"
+
+        async def disconnect(self) -> None:
+            calls.append(("disconnect", self.session_id))
+
+    class FakeClient:
+        def __init__(self, **_: Any) -> None:
+            pass
+
+        async def __aenter__(self) -> FakeClient:
+            return self
+
+        async def __aexit__(self, *_: Any) -> None:
+            pass
+
+        async def resume_session(self, session_id: str, **_: Any) -> FakeSession:
+            calls.append(("resume", session_id))
+            return FakeSession()
+
+    monkeypatch.setattr(copilot_sdk, "CopilotClient", FakeClient)
+    run = CopilotEngine().start(
+        EngineTask.prompt("hello"),
+        tmp_path,
+        EngineOptions(engine_options={"transport": "sdk"}, resume_session="session-1"),
+    )
+    events = [event async for event in run.events()]
+    assert events[0] == MessageEvent("Hello.")
+    assert run.result.status == "completed" and run.result.session_id == "session-1"
+    assert run.result.final_text == "Hello." and run.result.usage.turns == 1
+    assert calls == [("resume", "session-1"), ("send", "hello"), ("disconnect", "session-1")]
+
+
+def test_sdk_error_event_is_not_a_success(tmp_path: Path) -> None:
+    run = CopilotEngine().start(
+        EngineTask.prompt("hello"), tmp_path, EngineOptions(engine_options={"transport": "sdk"})
+    )
+    assert run._map(SessionErrorData(error_type="query", message="Model unavailable")) == []
+    assert run.mapper.errors == ["Model unavailable"]
 
 
 def test_missing_cli(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
