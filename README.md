@@ -55,6 +55,15 @@ command line, from an HTTP API, or by hand inside Claude Code with the same skil
 - **One worktree and branch per feature**; runs on different features run in parallel.
 - **One store, many repos**: register local clones or clone from a git URL.
 
+## Compose Build app
+
+Compose Build is the web and desktop app for driving compose through a server, without using the
+CLI. It brings together project and work-item queues, live run progress, plan and gate review,
+Foundation conversations, change inspection and audit history. Teams can also manage project
+settings and view shared workflows. The responsive web app supports monitoring work and reviewing
+gates on mobile; authoring workflows and work items is available on wider screens.
+See the [Desktop and web app guide](docs/app.md) for screens, sign-in, and setup.
+
 ## Install
 
 You need Python 3.11+, [uv](https://docs.astral.sh/uv/), git, and one coding engine.
