@@ -645,7 +645,11 @@ function groupActivityEvents(events: GrillEvent[]): ConversationEntry[] {
     if (event.kind === 'activity') group.events.push(event)
     else if (!group.progress || event.seq > group.progress.seq) group.progress = event
   }
-  return entries
+  return entries.sort((a, b) => {
+    const aSeq = a.kind === 'activity-group' ? a.group.latestSeq : a.event.seq
+    const bSeq = b.kind === 'activity-group' ? b.group.latestSeq : b.event.seq
+    return aSeq - bSeq
+  })
 }
 
 function ActivityGroup({

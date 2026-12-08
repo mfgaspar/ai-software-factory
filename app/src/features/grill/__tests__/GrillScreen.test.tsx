@@ -1079,12 +1079,15 @@ it('coalesces_progress_and_tracks_reply_order', async () => {
     payload: { turn_id: 'turn_current', role: 'assistant', text: 'Here is the update.' },
   })
   expect(await within(log).findByText('Here is the update.')).toBeVisible()
+  const reply = within(log).getByText('Here is the update.')
   await waitFor(() => expect(log.querySelector('details')).not.toHaveAttribute('open'))
 
   send(progress(4, 'skill', 'Using skill'))
   expect(await within(log).findByText('Using skill', { exact: true })).toBeVisible()
   send(progress(5, 'skill', 'Using foundation-guide'))
-  expect(await within(log).findByText('Using skill: foundation-guide')).toBeVisible()
+  const status = await within(log).findByText('Using skill: foundation-guide')
+  expect(status).toBeVisible()
+  expect(reply.compareDocumentPosition(status) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   expect(within(log).queryByText('Using skill', { exact: true })).not.toBeInTheDocument()
   expect(log.querySelector('details')).toHaveAttribute('open')
   send(progress(6, 'unknown', 'Do not render this'))
