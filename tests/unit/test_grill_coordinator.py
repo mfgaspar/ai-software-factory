@@ -338,10 +338,11 @@ def test_coordinator_persists_only_safe_progress_event_payloads(
                     tool="Skill",
                     tool_input={
                         "command": "private tool command",
-                        "path": "/private/skill.md",
+                        "path": "docs/private-skill.md",
                         "content": "private skill content",
                         "search": "private search text",
                     },
+                    call_id_suffix="#secondary",
                 ),
             ],
             final_text="Finished",
@@ -410,6 +411,7 @@ def test_coordinator_persists_only_safe_progress_event_payloads(
         and event.payload.get("label") == "Using skill"
     ]
     assert len(skill_starts) == 1
+    assert "path" not in skill_starts[0].payload
     skill_completions = [
         event
         for event in events
@@ -423,7 +425,7 @@ def test_coordinator_persists_only_safe_progress_event_payloads(
             private_value in str(event.payload)
             for private_value in (
                 "private skill content",
-                "/private/skill.md",
+                "docs/private-skill.md",
                 "private tool command",
                 "private search text",
             )

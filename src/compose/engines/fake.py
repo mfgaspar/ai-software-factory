@@ -37,6 +37,7 @@ class Act:
     progress: ProgressEvent | None = None
     usage: Usage | None = None
     sleep: float = 0.0
+    call_id_suffix: str = ""
 
 
 @dataclass
@@ -102,7 +103,7 @@ class FakeRun:
             if act.progress is not None:
                 yield act.progress
             if act.tool is not None:
-                call_id = f"call-{i}"
+                call_id = f"call-{i}{act.call_id_suffix}"
                 use = {"type": "tool_use", "id": call_id, "name": act.tool, "input": act.tool_input}
                 log({"type": "assistant", "message": {"content": [use]}})
                 yield ToolCallEvent(call_id, act.tool, dict(act.tool_input))

@@ -115,6 +115,8 @@ def _activity_summary(
         "category": category,
         "count": count,
     }
+    if tool == "skill":
+        return summary
     for key in _ACTIVITY_PATH_KEYS:
         value = inputs.get(key)
         if not isinstance(value, str):
@@ -138,6 +140,10 @@ def _activity_summary(
             summary["path"] = relative_path.removeprefix("./")
             break
     return summary
+
+
+def _normalize_call_id(call_id: str) -> str:
+    return call_id.split("#", 1)[0]
 
 
 class GrillCoordinator:
@@ -442,10 +448,11 @@ class GrillCoordinator:
                             "state": "running",
                         },
                     )
-                    call_id = event.call_id.split("#", 1)[0]
+                    call_id = _normalize_call_id(event.call_id)
                     activity_ids.setdefault(call_id, []).append(activity.seq)
                 elif isinstance(event, ToolResultEvent):
-                    activity_seqs = activity_ids.pop(event.call_id, []) or [None]
+                    call_id = _normalize_call_id(event.call_id)
+                    activity_seqs = activity_ids.pop(call_id, []) or [None]
                     for activity_seq in activity_seqs:
                         completion: dict[str, object] = {
                             "turn_id": turn.id,
