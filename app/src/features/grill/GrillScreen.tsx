@@ -1,0 +1,903 @@
+import { ArrowDownIcon } from '@radix-ui/react-icons'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useParams } from 'react-router-dom'
+import { useCan } from '@/api/access'
+import { useActiveGrill, useChangeGrillPreset, useGrillEvents, useGrillPresets, useSendGrillMessage } from './api'
+import { GrillComposer } from './GrillComposer'
+import {
+  GrillDocuments,
+  type GrillGuidance,
+} from './GrillDocuments'
+import type { GrillCoverageMode, GrillEvent, GrillPreset, GrillSessionView } from '@/api/types'
+import { errorMessage } from '@/api/client'
+import { Breadcrumb } from '@/shell/Breadcrumb'
+import { Page } from '@/shell/Page'
+import { useIsMobile } from '@/shell/useIsMobile'
+import { GrillSplitPane } from './GrillSplitPane'
+import { GrillQuestionCard, parseGrillMessage } from './GrillQuestions'
+import {
+  Badge,
+  Button,
+  Field,
+  Panel,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+  RadioGroup,
+  RadioGroupItem,
+  Skeleton,
+} from '@/ui'
+import { MarkdownContent } from '@/ui/MarkdownContent'
+
+export default function GrillScreen() {
+  const repo = useParams().repo ?? ''
+  const mobile = useIsMobile()
+  const { can } = useCan()
+  const work = can('work', repo)
+  const active = useActiveGrill(repo)
+  const presets = useGrillPresets(repo)
+  const changePreset = useChangeGrillPreset(repo)
+  const sendQuickAnswer = useSendGrillMessage(repo)
+  const [createdView, setCreatedView] = useState<GrillSessionView | null>(null)
+  const [newSession, setNewSession] = useState(false)
+  const [preset, setPreset] = useState<GrillPreset>('shipped-defaults')
+  const [customSelection, setCustomSelection] = useState<boolean | null>(null)
+  const [customPaths, setCustomPaths] = useState<string[] | null>(null)
+  const [guidanceDraft, setGuidanceDraft] = useState<string[] | null>(null)
+  const [guidanceOpen, setGuidanceOpen] = useState(false)
+  const [mobileDocumentsOpen, setMobileDocumentsOpen] = useState(false)
+  const [coverageMode, setCoverageMode] = useState<GrillCoverageMode>('optional')
+  const [startPending, setStartPending] = useState(false)
+  const [presetError, setPresetError] = useState<string | null>(null)
+  const [guidanceError, setGuidanceError] = useState<string | null>(null)
+  const [questionAnswerError, setQuestionAnswerError] = useState<string | null>(null)
+  const [conversationAtLatest, setConversationAtLatest] = useState(true)
+  const [unreadAgentMessages, setUnreadAgentMessages] = useState(false)
+  const conversationLog = useRef<HTMLDivElement>(null)
+  const seenAgentMessages = useRef<{ sessionId: string | null; seqs: Set<number> }>({
+    sessionId: null,
+    seqs: new Set(),
+  })
+  const activeView = active.data
+  useEffect(() => {
+    if (createdView?.session && activeView?.session?.id === createdView.session.id) {
+      setCreatedView(null)
+    }
+  }, [activeView, createdView])
+
+  const view = createdView ?? (newSession ? null : activeView)
+  const session = view?.session ?? null
+  const selectedCoverageMode = session?.coverage_mode ?? coverageMode
+  const selectedCoverageLabel = selectedCoverageMode === 'mandatory' ? 'Mandatory' : 'Optional'
+  const eventStream = useGrillEvents(repo, session?.id ?? null)
+  const events = useMemo(() => {
+    const bySeq = new Map<number, GrillEvent>()
+    for (const event of [...(view?.events ?? []), ...eventStream.events]) bySeq.set(event.seq, event)
+    return [...bySeq.values()].sort((a, b) => a.seq - b.seq)
+  }, [eventStream.events, view?.events])
+  const displayEvents = useMemo(() => mergeActivityEvents(events), [events])
+  const turns = view?.turns ?? []
+  const selectedPreset = session?.preset ?? preset
+  const selectedPresetDetails = presets.data?.find((item) => item.id === selectedPreset)
+  const customActive =
+    customSelection ?? (session?.custom_document_paths !== null && session?.custom_document_paths !== undefined)
+  const appliedCustomPaths = customPaths ?? session?.custom_document_paths ?? null
+  const catalogPaths = useMemo(
+    () => presets.data?.find((item) => item.id === 'all')?.included_documents ?? [],
+    [presets.data],
+  )
+  const selectedDocumentPaths = useMemo(
+    () =>
+      customActive
+        ? appliedCustomPaths ?? selectedPresetDetails?.included_documents ?? []
+        : selectedPresetDetails?.included_documents ?? [],
+    [appliedCustomPaths, customActive, selectedPresetDetails?.included_documents],
+  )
+  const guidance = useMemo<GrillGuidance | null>(
+    () =>
+      guidanceOpen
+        ? {
+            presetLabel: customActive ? 'Custom' : selectedPresetDetails?.label ?? 'Document guidance',
+            coverageMode: session?.coverage_mode ?? coverageMode,
+            catalogPaths: catalogPaths.map((path) => `.fidelity/${path}`),
+            selectedPaths: (customActive
+              ? guidanceDraft ?? appliedCustomPaths ?? selectedPresetDetails?.included_documents ?? []
+              : selectedDocumentPaths).map((path) =>
+              path.startsWith('.fidelity/') ? path : `.fidelity/${path}`,
+            ),
+            editable: customActive && session?.status !== 'archived',
+          }
+        : null,
+    [
+      catalogPaths,
+      coverageMode,
+      customActive,
+      guidanceOpen,
+      guidanceDraft,
+      appliedCustomPaths,
+      selectedDocumentPaths,
+      selectedPresetDetails?.included_documents,
+      selectedPresetDetails?.label,
+      session?.coverage_mode,
+      session?.status,
+    ],
+  )
+  const activeTurn = turns.find((turn) => turn.status === 'running' || turn.status === 'queued')
+  const latestTurn = turns.reduce(
+    (latest, turn) => !latest || turn.seq > latest.seq ? turn : latest,
+    turns[0],
+  )
+  const latestConversationMessage = [...events].reverse().find((event) => event.kind === 'message')
+  const latestMessageText = latestConversationMessage?.payload.text
+  const waitingForUser =
+    session?.status === 'active' &&
+    !activeTurn &&
+    latestConversationMessage?.payload.role === 'assistant' &&
+    typeof latestMessageText === 'string' &&
+    parseGrillMessage(latestMessageText).parts.some((part) => part.kind === 'question')
+  const conversationEntries = useMemo(
+    () => groupActivityEvents(displayEvents),
+    [displayEvents],
+  )
+  const latestActivityGroup = conversationEntries.reduce<ConversationEntry | null>(
+    (latest, entry) =>
+      entry.kind === 'activity-group' &&
+        (latest?.kind !== 'activity-group' || entry.group.latestSeq > latest.group.latestSeq)
+        ? entry
+        : latest,
+    null,
+  )
+  const latestActivitySeq =
+    latestActivityGroup?.kind === 'activity-group' ? latestActivityGroup.group.latestSeq : 0
+  const latestAssistantMessage = [...conversationEntries].reverse().find(
+    (entry) =>
+      entry.kind === 'event' &&
+      entry.event.kind === 'message' &&
+      entry.event.payload.role === 'assistant',
+  )
+  const expandedActivityTurnId =
+    latestActivityGroup?.kind === 'activity-group'
+      ? latestAssistantMessage?.kind === 'event' &&
+        latestAssistantMessage.event.seq > latestActivitySeq
+        ? null
+        : latestActivityGroup.group.turnId
+      : activeTurn?.id ?? latestTurn?.id ?? null
+  useLayoutEffect(() => {
+    const log = conversationLog.current
+    if (log) {
+      setConversationAtLatest(log.scrollHeight - log.scrollTop - log.clientHeight <= 24)
+    }
+  }, [activeTurn?.status, conversationEntries, expandedActivityTurnId])
+  useEffect(() => {
+    const sessionId = session?.id ?? null
+    if (seenAgentMessages.current.sessionId !== sessionId) {
+      seenAgentMessages.current = {
+        sessionId,
+        seqs: new Set(
+          (view?.events ?? [])
+            .filter((event) => event.kind === 'message' && event.payload.role === 'assistant')
+            .map((event) => event.seq),
+        ),
+      }
+      setUnreadAgentMessages(false)
+      return
+    }
+
+    const tracker = seenAgentMessages.current
+    let hasNewAgentMessage = false
+    for (const event of events) {
+      if (event.kind !== 'message' || event.payload.role !== 'assistant') continue
+      if (!tracker.seqs.has(event.seq)) {
+        tracker.seqs.add(event.seq)
+        hasNewAgentMessage = true
+      }
+    }
+    if (hasNewAgentMessage && !conversationAtLatest) setUnreadAgentMessages(true)
+  }, [conversationAtLatest, events, session?.id, view?.events])
+  const questionAnswerDisabled =
+    !work.allowed ||
+    !session ||
+    session.status !== 'active' ||
+    !!activeTurn ||
+    sendQuickAnswer.isPending
+
+  const onQuestionAnswer = async (question: string, answer: string) => {
+    if (questionAnswerDisabled || !session) return
+    setQuestionAnswerError(null)
+    try {
+      await sendQuickAnswer.mutateAsync({
+        sessionId: session.id,
+        key: crypto.randomUUID(),
+        text: `Question: ${question}\nAnswer: ${answer}`,
+        attachments: [],
+      })
+    } catch (reason) {
+      setQuestionAnswerError(errorMessage(reason))
+    }
+  }
+
+  const openGuidance = () => {
+    setGuidanceError(null)
+    if (guidanceDraft === null) {
+      setGuidanceDraft(customActive
+        ? [...(appliedCustomPaths ?? selectedDocumentPaths)]
+        : [...selectedDocumentPaths])
+    }
+    setGuidanceOpen(true)
+  }
+
+  const onPresetChange = async (value: string) => {
+    setPresetError(null)
+    if (value === 'custom') {
+      const currentPaths = customActive
+        ? appliedCustomPaths ?? selectedPresetDetails?.included_documents ?? []
+        : selectedPresetDetails?.included_documents ?? []
+      setGuidanceError(null)
+      setCustomSelection(true)
+      setGuidanceDraft([...currentPaths])
+      setGuidanceOpen(true)
+      return
+    }
+    const next = value as GrillPreset
+    if (!session) {
+      setPreset(next)
+      setCustomSelection(false)
+      setCustomPaths(null)
+      return
+    }
+    try {
+      await changePreset.mutateAsync({ sessionId: session.id, preset: next })
+      setPreset(next)
+      setCustomSelection(false)
+      setCustomPaths(null)
+    } catch (reason) {
+      setPresetError(errorMessage(reason))
+    }
+  }
+
+  const applyGuidance = async () => {
+    const paths = (guidanceDraft ?? []).map((path) => path.replace(/^\.fidelity\//, ''))
+    setGuidanceError(null)
+    try {
+      if (session) {
+        await changePreset.mutateAsync({
+          sessionId: session.id,
+          preset: selectedPreset,
+          custom_document_paths: paths,
+        })
+      }
+      setCustomSelection(true)
+      setCustomPaths(paths)
+    } catch (reason) {
+      setGuidanceError(errorMessage(reason))
+    }
+  }
+
+  return (
+    <Page
+      fill
+      className={`flex min-w-0 flex-col ${mobile
+        ? 'h-[calc(100dvh_-_var(--layout-header-height))] gap-3 overflow-y-auto'
+        : 'gap-5'}`}
+    >
+      <header className={`flex flex-wrap items-start justify-between ${mobile ? 'gap-2' : 'gap-4'}`}>
+        <div className="flex min-w-0 flex-col gap-1">
+          <Breadcrumb repo={repo} trail={[{ label: 'Fidelity Foundation' }]} />
+          <h1 className={`${mobile ? 'text-heading' : 'text-display'} font-semibold`}>Fidelity Foundation</h1>
+          <p className={`${mobile ? 'text-xs' : 'text-sm'} max-w-3xl text-muted`}>
+            Grill on the project with your configured coding agent. Relevant Foundation documents are drafted as decisions emerge.
+          </p>
+        </div>
+        <details
+          open={!mobile}
+          className={mobile ? 'w-full rounded-sm border border-line bg-card px-3 py-2' : 'w-full max-w-sm'}
+        >
+          <summary className={`${mobile ? 'cursor-pointer font-mono text-xs font-semibold' : 'hidden'} focus-visible:outline focus-visible:outline-2 focus-visible:outline-ink`}>
+            Document guidance · {customActive ? 'Custom' : selectedPresetDetails?.label ?? 'Loading'} · {selectedCoverageLabel}
+          </summary>
+          <div className={mobile ? 'pt-3' : ''}>
+            <div
+              role="group"
+              aria-label="Document guidance controls"
+              className="flex flex-wrap items-end gap-2"
+            >
+              <div className="min-w-40 flex-1">
+                <Field label="Document guidance">
+                  <Select
+                    value={customActive ? 'custom' : selectedPreset}
+                    disabled={presets.isPending || changePreset.isPending || session?.status === 'archived'}
+                    onValueChange={(value) => void onPresetChange(value)}
+                  >
+                    <SelectTrigger aria-label="Document guidance">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {(presets.data ?? []).map((item) => (
+                        <SelectItem key={item.id} value={item.id}>{item.label}</SelectItem>
+                      ))}
+                      <SelectItem value="custom">Custom</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </Field>
+              </div>
+              <Button
+                size="md"
+                variant="secondary"
+                disabled={presets.isPending || !selectedPresetDetails}
+                onClick={openGuidance}
+              >
+                Review documents
+              </Button>
+            </div>
+            <div className="mt-3 border-t border-line pt-3">
+              {session ? (
+                <p className="text-xs text-muted">
+                  Question coverage is {selectedCoverageLabel} (fixed for this session).
+                </p>
+              ) : (
+                <Field label="Question coverage">
+                  <RadioGroup
+                    value={coverageMode}
+                    orientation="horizontal"
+                    disabled={startPending}
+                    aria-label="Question coverage"
+                    className="grid grid-cols-2 gap-1 rounded-control border border-line p-1"
+                    onValueChange={(value) => {
+                      if (value === 'optional' || value === 'mandatory') setCoverageMode(value)
+                    }}
+                  >
+                    <RadioGroupItem
+                      value="optional"
+                      label="Optional"
+                      variant="segmented"
+                    />
+                    <RadioGroupItem
+                      value="mandatory"
+                      label="Mandatory"
+                      variant="segmented"
+                    />
+                  </RadioGroup>
+                </Field>
+              )}
+            </div>
+            {presets.isError && <p role="alert" className="mt-1 text-xs text-critical-ink">Couldn&apos;t load document guidance: {errorMessage(presets.error)}</p>}
+            {presetError && <p role="alert" className="mt-1 text-xs text-critical-ink">{presetError}</p>}
+          </div>
+        </details>
+      </header>
+
+      {active.isError ? (
+        <p role="alert" className="rounded-sm bg-critical-surface px-4 py-3 text-sm text-critical-ink">
+          Couldn&apos;t load Fidelity Foundation: {errorMessage(active.error)}
+        </p>
+      ) : active.isPending && !view ? (
+        <div role="status" aria-label="Loading Fidelity Foundation" className="flex flex-col gap-3">
+          <Skeleton className="h-48 w-full" />
+          <Skeleton className="h-24 w-full" />
+        </div>
+      ) : (
+        <GrillSplitPane
+          repo={repo}
+          mobileDocumentsOpen={mobileDocumentsOpen}
+          onMobileDocumentsOpenChange={setMobileDocumentsOpen}
+          conversation={
+            <Panel
+              title="Conversation"
+              aria-label="Fidelity Foundation conversation"
+              actions={session && (
+                <>
+                  {waitingForUser && (
+                    <Badge variant="attention" role="status" aria-label="Waiting for user">
+                      Waiting for user
+                    </Badge>
+                  )}
+                  <Button
+                    size="sm"
+                    variant="tertiary"
+                    disabled={!!activeTurn}
+                    onClick={() => {
+                      setPreset(session.preset)
+                      setCustomSelection(false)
+                      setCustomPaths(null)
+                      setGuidanceDraft(null)
+                      setCoverageMode('optional')
+                      setStartPending(false)
+                      setCreatedView(null)
+                      setGuidanceOpen(false)
+                      setMobileDocumentsOpen(false)
+                      setNewSession(true)
+                    }}
+                  >
+                    New Grill session
+                  </Button>
+                </>
+              )}
+              className={`flex min-w-0 flex-col ${mobile ? 'min-h-0 flex-1' : 'min-h-[420px]'} desk:min-h-0 desk:flex-1`}
+              bodyClassName="flex min-h-0 flex-1 flex-col"
+              flush
+            >
+              <div className="flex min-h-0 flex-1 flex-col">
+                <div className="relative flex min-h-0 flex-1 flex-col">
+                  <div
+                    ref={conversationLog}
+                    role="log"
+                    aria-label="Grill conversation"
+                    aria-live="polite"
+                    tabIndex={0}
+                    onScroll={() => {
+                      const log = conversationLog.current
+                      if (log) {
+                        const atLatest =
+                          log.scrollHeight - log.scrollTop - log.clientHeight <= 24
+                        setConversationAtLatest(atLatest)
+                        if (atLatest) setUnreadAgentMessages(false)
+                      }
+                    }}
+                    className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ink"
+                  >
+                    {!session && events.length === 0 && (
+                      <p className="max-w-prose text-sm text-muted">
+                        Start with your project intention. The agent will ask focused questions and update the documents as the project takes shape.
+                      </p>
+                    )}
+                    {conversationEntries.map((entry) =>
+                      entry.kind === 'activity-group'
+                        ? (
+                          <ActivityGroup
+                            key={`activity-${entry.group.turnId}`}
+                            group={entry.group}
+                            expanded={entry.group.turnId === expandedActivityTurnId}
+                          />
+                        )
+                        : (
+                          <EventItem
+                            key={entry.event.id}
+                            event={entry.event}
+                            questionAnswerDisabled={questionAnswerDisabled}
+                            onQuestionAnswer={onQuestionAnswer}
+                          />
+                        ),
+                    )}
+                    {activeTurn?.status === 'running' && (
+                      <WorkingTime startedAt={activeTurn.updated_at} />
+                    )}
+                    {activeTurn?.status === 'queued' && (
+                      <p role="status" className="text-xs text-muted">Waiting for the coding agent…</p>
+                    )}
+                  </div>
+                  {!conversationAtLatest && (
+                    <Button
+                      size="sm"
+                      variant="primary"
+                      className="absolute bottom-3 left-1/2 z-10 -translate-x-1/2"
+                      onClick={() => {
+                        const log = conversationLog.current
+                        if (!log) return
+                        log.scrollTop = log.scrollHeight
+                        setConversationAtLatest(true)
+                        setUnreadAgentMessages(false)
+                      }}
+                    >
+                      <ArrowDownIcon aria-hidden />
+                      {unreadAgentMessages && (
+                        <span
+                          role="status"
+                          className="rounded-control bg-inverse px-2 py-0.5 text-caption text-ink"
+                        >
+                          New messages
+                        </span>
+                      )}
+                      Jump to latest
+                    </Button>
+                  )}
+                </div>
+                {eventStream.error && (
+                  <div role="alert" className="flex items-center justify-between gap-3 border-t border-line px-4 py-2 text-xs text-critical-ink">
+                    <span>Live updates stopped: {eventStream.error}</span>
+                    <Button size="sm" variant="tertiary" onClick={eventStream.reconnect}>Reconnect</Button>
+                  </div>
+                )}
+                {questionAnswerError && (
+                  <p role="alert" className="border-t border-line px-4 py-2 text-xs text-critical-ink">
+                    Couldn&apos;t send the selected answer: {questionAnswerError}
+                  </p>
+                )}
+                <GrillComposer
+                  repo={repo}
+                  session={session}
+                  preset={selectedPreset}
+                  customDocumentPaths={customActive ? appliedCustomPaths : null}
+                  coverageMode={coverageMode}
+                  onStartPendingChange={setStartPending}
+                  turnActive={!!activeTurn}
+                  guidancePending={!session && customActive && appliedCustomPaths === null}
+                  onSessionCreated={(created) => {
+                    setNewSession(false)
+                    setCreatedView(created)
+                  }}
+                />
+              </div>
+            </Panel>
+          }
+          documents={
+            <GrillDocuments
+              repo={repo}
+              session={session}
+              guidance={guidance}
+              onCloseGuidance={() => setGuidanceOpen(false)}
+              onGuidanceChange={(paths) =>
+                setGuidanceDraft(paths.map((path) => path.replace(/^\.fidelity\//, '')))
+              }
+              onApplyGuidance={applyGuidance}
+              applyingGuidance={changePreset.isPending}
+              guidanceError={guidanceError}
+            />
+          }
+        />
+      )}
+    </Page>
+  )
+}
+
+function EventItem({
+  event,
+  questionAnswerDisabled,
+  onQuestionAnswer,
+}: {
+  event: GrillEvent
+  questionAnswerDisabled: boolean
+  onQuestionAnswer: (question: string, answer: string) => void
+}) {
+  const payload = event.payload
+  if (event.kind === 'message') {
+    const assistant = payload.role === 'assistant'
+    const text = typeof payload.text === 'string' ? payload.text : ''
+    if (!text) return null
+    const parsed = assistant
+      ? parseGrillMessage(text)
+      : { parts: [{ kind: 'text' as const, text }], invalidQuestionCount: 0 }
+    if (parsed.parts.length === 0 && parsed.invalidQuestionCount === 0) return null
+    return (
+      <div className={`flex w-full ${assistant ? 'justify-start' : 'justify-end'}`}>
+        <article
+          aria-label={assistant ? 'Agent message' : 'Your message'}
+          className={`w-fit min-w-0 max-w-[80%] rounded-sm border border-line p-3 ${
+            assistant ? 'bg-card' : 'bg-paper-2'
+          }`}
+        >
+          <h2 className="mb-2 font-mono text-caption font-semibold tracking-wider text-muted uppercase">
+            {assistant ? 'Agent' : 'You'}
+          </h2>
+          {parsed.parts.map((part, index) => (
+            part.kind === 'text'
+              ? <MarkdownContent key={`text-${index}`} text={part.text} />
+              : (
+                <GrillQuestionCard
+                  key={`question-${index}`}
+                  question={part.question}
+                  disabled={questionAnswerDisabled}
+                  onAnswer={onQuestionAnswer}
+                />
+              )
+          ))}
+          {parsed.invalidQuestionCount > 0 && (
+            <p role="status" className="text-xs text-muted">
+              A question card could not be displayed. You can still answer in Message the Grill.
+            </p>
+          )}
+        </article>
+      </div>
+    )
+  }
+  if (event.kind === 'activity') {
+    return <ActivityItem event={event} />
+  }
+  if (event.kind === 'error') {
+    return (
+      <p role="alert" className="rounded-sm bg-critical-surface px-3 py-2 text-sm text-critical-ink">
+        {typeof payload.error === 'string' ? payload.error : 'The Grill turn failed.'}
+      </p>
+    )
+  }
+  if (event.kind === 'status' && payload.state === 'failed') {
+    return <p role="alert" className="text-sm text-critical-ink">The coding agent turn failed. Review the error above before continuing.</p>
+  }
+  return null
+}
+
+type ActivityCategory = 'read' | 'search' | 'command' | 'file_change' | 'other'
+
+interface GrillActivityGroup {
+  turnId: string
+  firstSeq: number
+  latestSeq: number
+  events: GrillEvent[]
+  progress: GrillEvent | null
+}
+
+type ConversationEntry =
+  | { kind: 'event'; event: GrillEvent }
+  | { kind: 'activity-group'; group: GrillActivityGroup }
+
+function groupActivityEvents(events: GrillEvent[]): ConversationEntry[] {
+  const entries: ConversationEntry[] = []
+  const groups = new Map<string, GrillActivityGroup>()
+  for (const event of events) {
+    if (event.kind !== 'activity' && event.kind !== 'progress') {
+      entries.push({ kind: 'event', event })
+      continue
+    }
+    if (event.kind === 'progress' && !progressLabel(event)) continue
+    const turnId =
+      typeof event.payload.turn_id === 'string' && event.payload.turn_id
+        ? event.payload.turn_id
+        : `unassigned-${event.seq}`
+    let group = groups.get(turnId)
+    if (!group) {
+      group = { turnId, firstSeq: event.seq, latestSeq: event.seq, events: [], progress: null }
+      groups.set(turnId, group)
+      entries.push({ kind: 'activity-group', group })
+    }
+    group.firstSeq = Math.min(group.firstSeq, event.seq)
+    group.latestSeq = Math.max(group.latestSeq, event.seq)
+    if (event.kind === 'activity') group.events.push(event)
+    else if (!group.progress || event.seq > group.progress.seq) group.progress = event
+  }
+  return entries
+}
+
+function ActivityGroup({
+  group,
+  expanded,
+}: {
+  group: GrillActivityGroup
+  expanded: boolean
+}) {
+  return (
+    <details name="grill-activity" open={expanded} className="ml-1 border-l border-line pl-3">
+      <summary className="cursor-pointer font-mono text-xs text-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-ink">
+        {summarizeActivity(group.events)}
+      </summary>
+      <div className="mt-2 flex flex-col gap-2">
+        {[...group.events, ...(group.progress ? [group.progress] : [])]
+          .sort((a, b) => a.seq - b.seq)
+          .map((event) =>
+            event.kind === 'progress'
+              ? <ProgressItem key={event.id} event={event} />
+              : <ActivityItem key={event.id} event={event} />,
+          )}
+      </div>
+    </details>
+  )
+}
+
+function ProgressItem({ event }: { event: GrillEvent }) {
+  const label = progressLabel(event)
+  if (!label) return null
+  return <p role="status" className="font-mono text-xs text-muted">{label}</p>
+}
+
+function progressLabel(event: GrillEvent): string | null {
+  const stage = event.payload.stage
+  if (stage === 'thinking') return 'Thinking'
+  if (stage === 'intent') {
+    if (typeof event.payload.label !== 'string') return null
+    const label = event.payload.label.replace(/\p{Cc}/gu, '').trim().slice(0, 120)
+    return label || null
+  }
+  if (stage === 'skill') {
+    const label = event.payload.label
+    if (label === 'Using skill') return 'Using skill'
+    if (typeof label !== 'string') return 'Using skill'
+    const skillName = label.startsWith('Using skill: ')
+      ? label.slice('Using skill: '.length)
+      : label.startsWith('Using ')
+        ? label.slice('Using '.length)
+        : ''
+    return /^[A-Za-z0-9._-]{1,64}$/.test(skillName)
+      ? `Using skill: ${skillName}`
+      : 'Using skill'
+  }
+  return null
+}
+
+function summarizeActivity(events: GrillEvent[]): string {
+  const counts: Record<ActivityCategory, number> = {
+    read: 0,
+    search: 0,
+    command: 0,
+    file_change: 0,
+    other: 0,
+  }
+  let failures = 0
+  let durationMs = 0
+  for (const event of events) {
+    const category = activityCategory(event)
+    const rawCount = event.payload.count
+    counts[category] +=
+      typeof rawCount === 'number' && Number.isFinite(rawCount) && rawCount > 0
+        ? Math.floor(rawCount)
+        : 1
+    if (event.payload.state === 'failed') failures += 1
+    const duration = event.payload.duration_ms
+    if (typeof duration === 'number' && Number.isFinite(duration) && duration >= 0) {
+      durationMs += duration
+    }
+  }
+  const parts: string[] = []
+  if (counts.read) parts.push(`Read ${pluralize(counts.read, 'file')}`)
+  if (counts.search) parts.push(`Searched for ${pluralize(counts.search, 'phrase')}`)
+  if (counts.command) parts.push(`Ran ${pluralize(counts.command, 'command')}`)
+  if (counts.file_change) parts.push(`Changed ${pluralize(counts.file_change, 'file')}`)
+  if (counts.other) parts.push(`${counts.other} ${counts.other === 1 ? 'other step' : 'other steps'}`)
+  if (failures) parts.push(`${failures} failed`)
+  if (durationMs) parts.push(formatActivityDuration(durationMs))
+  return parts.join(' · ') || 'Agent activity'
+}
+
+function pluralize(count: number, noun: string): string {
+  return `${count} ${noun}${count === 1 ? '' : 's'}`
+}
+
+function activityCategory(event: GrillEvent): ActivityCategory {
+  const category = event.payload.category
+  if (
+    category === 'read' ||
+    category === 'search' ||
+    category === 'command' ||
+    category === 'file_change' ||
+    category === 'other'
+  ) {
+    return category
+  }
+  const label = typeof event.payload.label === 'string' ? event.payload.label.toLowerCase() : ''
+  if (label === 'read' || label === 'read file' || label === 'view') return 'read'
+  if (label === 'grep' || label === 'search files') return 'search'
+  if (label === 'bash' || label === 'run command') return 'command'
+  if (['edit', 'edit file', 'edit files', 'create', 'create file', 'write', 'write file']
+    .includes(label)) return 'file_change'
+  return 'other'
+}
+
+function ActivityItem({ event }: { event: GrillEvent }) {
+  const state = event.payload.state
+  const label = activityLabel(event)
+  const path = typeof event.payload.path === 'string' ? ` · ${event.payload.path}` : ''
+  const duration =
+    typeof event.payload.duration_ms === 'number' &&
+    Number.isFinite(event.payload.duration_ms) &&
+    event.payload.duration_ms >= 0
+      ? ` · ${formatActivityDuration(event.payload.duration_ms)}`
+      : ''
+  return (
+    <p
+      className="font-mono text-xs text-muted"
+      role={state === 'running' ? 'status' : undefined}
+    >
+      {state === 'done'
+        ? 'Completed'
+        : state === 'failed'
+          ? 'Failed'
+          : state === 'stopped'
+            ? 'Stopped'
+            : 'Working'}: {label}{path}{duration}
+    </p>
+  )
+}
+
+function activityLabel(event: GrillEvent): string {
+  const category = activityCategory(event)
+  if (category === 'read') return 'Read file'
+  if (category === 'search') return 'Search files'
+  if (category === 'command') return 'Run command'
+  const label = event.payload.label
+  if (category === 'other') {
+    if (label === 'glob' || label === 'Find files') return 'Find files'
+    if (label === 'ls' || label === 'List files') return 'List files'
+    return 'Agent action'
+  }
+  if (
+    label === 'Create file' ||
+    label === 'Edit file' ||
+    label === 'Edit files' ||
+    label === 'Write file'
+  ) {
+    return label
+  }
+  return 'Change file'
+}
+
+function mergeActivityEvents(events: GrillEvent[]): GrillEvent[] {
+  const bySeq = new Map<number, GrillEvent>()
+  for (const event of events) {
+    const activitySeq = event.payload.activity_seq
+    const state = event.payload.state
+    if (
+      event.kind === 'activity' &&
+      typeof activitySeq === 'number' &&
+      state !== 'running'
+    ) {
+      const started = bySeq.get(activitySeq)
+      if (started?.kind === 'activity') {
+        bySeq.set(activitySeq, {
+          ...started,
+          payload: {
+            ...started.payload,
+            state,
+            ...(typeof event.payload.duration_ms === 'number'
+              ? { duration_ms: event.payload.duration_ms }
+              : {}),
+          },
+        })
+      } else {
+        bySeq.set(event.seq, {
+          ...event,
+          payload: {
+            turn_id: event.payload.turn_id,
+            label: 'Agent activity',
+            state,
+            ...(typeof event.payload.duration_ms === 'number'
+              ? { duration_ms: event.payload.duration_ms }
+              : {}),
+          },
+        })
+      }
+      continue
+    }
+    bySeq.set(event.seq, event)
+  }
+
+  const terminalStates = new Map<string, string>()
+  for (const event of events) {
+    if (event.kind !== 'status' || typeof event.payload.turn_id !== 'string') continue
+    const state = event.payload.state
+    if (state === 'completed') terminalStates.set(event.payload.turn_id, 'done')
+    if (state === 'failed' || state === 'needs_reconciliation') {
+      terminalStates.set(event.payload.turn_id, 'failed')
+    }
+    if (state === 'stopped') terminalStates.set(event.payload.turn_id, 'stopped')
+  }
+  for (const [seq, event] of bySeq) {
+    if (
+      event.kind !== 'activity' ||
+      event.payload.state !== 'running' ||
+      typeof event.payload.turn_id !== 'string'
+    ) {
+      continue
+    }
+    const terminalState = terminalStates.get(event.payload.turn_id)
+    if (terminalState) {
+      bySeq.set(seq, { ...event, payload: { ...event.payload, state: terminalState } })
+    }
+  }
+  return [...bySeq.values()].sort((a, b) => a.seq - b.seq)
+}
+
+function WorkingTime({ startedAt }: { startedAt: string }) {
+  const [now, setNow] = useState(Date.now)
+  useEffect(() => {
+    const interval = window.setInterval(() => setNow(Date.now()), 1000)
+    return () => window.clearInterval(interval)
+  }, [])
+  const started = Date.parse(startedAt)
+  const elapsed = Number.isFinite(started) ? Math.max(0, now - started) : 0
+  return (
+    <p role="timer" aria-label="Agent working time" className="font-mono text-xs text-muted">
+      Working · {formatElapsed(elapsed)}
+    </p>
+  )
+}
+
+function formatElapsed(milliseconds: number): string {
+  const seconds = Math.floor(milliseconds / 1000)
+  const minutes = Math.floor(seconds / 60)
+  return minutes > 0 ? `${minutes}m ${seconds % 60}s` : `${seconds}s`
+}
+
+function formatActivityDuration(milliseconds: number): string {
+  if (milliseconds < 1000) return `${Math.round(milliseconds)}ms`
+  if (milliseconds < 10_000) return `${(milliseconds / 1000).toFixed(1)}s`
+  return formatElapsed(milliseconds)
+}

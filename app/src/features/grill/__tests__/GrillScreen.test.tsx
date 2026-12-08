@@ -1,0 +1,1712 @@
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { http, HttpResponse } from 'msw'
+import { afterEach, expect, it, vi } from 'vitest'
+import { DEMO_URL } from '@/test/msw/handlers'
+import { server } from '@/test/msw/server'
+import { renderApp } from '@/test/render'
+
+const REPO = 'billing-engine-v2'
+const ROUTE = `/p/${REPO}/foundation`
+const API = `${DEMO_URL}/repos/${REPO}/grill`
+
+afterEach(() => vi.restoreAllMocks())
+
+function mockMobileViewport() {
+  vi.spyOn(window, 'matchMedia').mockImplementation(
+    (query: string) =>
+      ({
+        matches: query.includes('max-width: 767px') || query.includes('max-width: 1199px'),
+        media: query,
+        onchange: null,
+        addListener: () => {},
+        removeListener: () => {},
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        dispatchEvent: () => false,
+      }) as MediaQueryList,
+  )
+}
+
+const sessionView = {
+  session: {
+    id: 'grill_1',
+    status: 'active',
+    version: 1,
+    intention: 'Build a billing engine',
+    preset: 'lean',
+    preset_label: 'Lean',
+    document_paths: ['goal/problem.md'],
+    coverage_mode: 'optional',
+    engine: 'copilot',
+    model: 'test-model',
+    branch: 'fidelity-foundation/grill-1',
+    created_at: '2026-12-08T10:00:00Z',
+    archived_at: null,
+  },
+  turns: [],
+  events: [],
+  attachments: [],
+  spend_usd: 0.05,
+}
+
+function mockDocumentRoutes() {
+  const presets = [
+    { id: 'lean', label: 'Lean', included_documents: ['goal/problem.md'], omitted_documents: ['goal/glossary.md', 'architecture/decisions/long-running-project-context.md', 'solution/solution.md'] },
+    { id: 'minimum', label: 'Minimum', included_documents: ['goal/problem.md'], omitted_documents: ['goal/glossary.md', 'architecture/decisions/long-running-project-context.md', 'solution/solution.md'] },
+    { id: 'shipped-defaults', label: 'Shipped defaults', included_documents: ['goal/problem.md'], omitted_documents: ['goal/glossary.md', 'architecture/decisions/long-running-project-context.md', 'solution/solution.md'] },
+    { id: 'all', label: 'All', included_documents: ['goal/problem.md', 'goal/glossary.md', 'architecture/decisions/long-running-project-context.md', 'solution/solution.md'], omitted_documents: [] },
+  ]
+  const documents = {
+    source: 'default_branch',
+    version: 'v1',
+    documents: [
+      { path: '.fidelity/goal/problem.md', size: 20, modified: null },
+      { path: '.fidelity/solution/solution.md', size: 30, modified: null },
+    ],
+  }
+  const content = (path: string | null) => ({
+    path: path ?? '.fidelity/goal/problem.md',
+    text: path?.endsWith('solution.md')
+      ? '# Solution\n\nA simple solution.'
+      : '---\nstatus: draft\nreason: ""\ndepends_on:\n  - goal/requirements.md\n---\n\n# Project problem\n\nInvoices are difficult.',
+    binary: false,
+    truncated: false,
+  })
+  server.use(
+    http.get(`${API}/presets`, () => HttpResponse.json(presets)),
+    http.get(`${API}/documents`, () => HttpResponse.json(documents)),
+    http.get(`${API}/sessions/:id/documents`, () => HttpResponse.json({ ...documents, source: 'worktree' })),
+    http.get(`${API}/documents/content`, ({ request }) =>
+      HttpResponse.json(content(new URL(request.url).searchParams.get('path'))),
+    ),
+    http.get(`${API}/sessions/:id/documents/content`, ({ request }) =>
+      HttpResponse.json(content(new URL(request.url).searchParams.get('path'))),
+    ),
+    http.get(`${API}/sessions/:id/events`, () =>
+      HttpResponse.text(': keepalive\n\n', { headers: { 'Content-Type': 'text/event-stream' } }),
+    ),
+  )
+}
+
+it('lists Foundation documents and opens their live content in a sheet', async () => {
+  mockMobileViewport()
+  mockDocumentRoutes()
+  let created: unknown
+  let sent: unknown
+  server.use(
+    http.get(API, () => HttpResponse.json({ session: null, spend_usd: 0 })),
+    http.post(`${API}/sessions`, async ({ request }) => {
+      created = await request.json()
+      return HttpResponse.json(sessionView, { status: 201 })
+    }),
+    http.post(`${API}/sessions/:id/messages`, async ({ request }) => {
+      sent = await request.json()
+      return HttpResponse.json({ id: 'turn_1' }, { status: 202 })
+    }),
+  )
+  const user = userEvent.setup()
+  renderApp(null, { route: ROUTE })
+
+  expect(await screen.findByRole('heading', { name: 'Fidelity Foundation' })).toBeVisible()
+  await user.click(await screen.findByText('Fidelity Foundation documents', { selector: 'summary' }))
+  expect(await screen.findByRole('button', { name: 'Preview .fidelity/goal/problem.md' })).toBeVisible()
+  expect(screen.getByRole('button', { name: 'Preview .fidelity/solution/solution.md' })).toBeVisible()
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+
+  await user.click(screen.getByRole('button', { name: 'Preview .fidelity/goal/problem.md' }))
+  const documentSheet = await screen.findByRole('dialog')
+  expect(await within(documentSheet).findByRole('heading', { name: 'Project problem' })).toBeVisible()
+  expect(within(documentSheet).getByRole('tabpanel')).not.toHaveTextContent('status: draft')
+  expect(within(documentSheet).getByRole('tabpanel')).toHaveTextContent('Invoices are difficult.')
+  await user.click(within(documentSheet).getByRole('tab', { name: 'Raw content' }))
+  expect(within(documentSheet).getByRole('tabpanel')).toHaveTextContent('status: draft')
+  await user.click(within(documentSheet).getByRole('button', { name: 'Close' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+
+  await user.click(screen.getByRole('button', { name: 'Preview .fidelity/solution/solution.md' }))
+  const solutionSheet = await screen.findByRole('dialog')
+  expect(await within(solutionSheet).findByRole('heading', { name: 'Solution' })).toBeVisible()
+  await user.click(within(solutionSheet).getByRole('button', { name: 'Close' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+
+  const guidanceSummary = screen.getByText(/Document guidance · Shipped defaults/, { selector: 'summary' })
+  expect(guidanceSummary).toHaveTextContent('Optional')
+  expect(guidanceSummary.closest('details')).not.toHaveAttribute('open')
+  await user.click(guidanceSummary)
+  expect(guidanceSummary.closest('details')).toHaveAttribute('open')
+  expect(screen.queryByText(/Included documents guide priorities/)).not.toBeInTheDocument()
+  const optionalRadio = screen.getByRole('radio', { name: 'Optional' })
+  expect(optionalRadio).toHaveAttribute('aria-checked', 'true')
+  expect(optionalRadio.closest('details')).toBe(guidanceSummary.closest('details'))
+  await user.click(screen.getByRole('combobox', { name: 'Document guidance' }))
+  await user.click(await screen.findByRole('option', { name: 'Lean' }))
+  const controls = screen.getByRole('group', { name: 'Document guidance controls' })
+  expect(within(controls).getByRole('combobox', { name: 'Document guidance' })).toBeVisible()
+  const reviewButton = within(controls).getByRole('button', { name: 'Review documents' })
+  expect(reviewButton).toBeVisible()
+  expect(within(controls).queryByRole('button', { name: /Included \(/ })).not.toBeInTheDocument()
+  expect(within(controls).queryByRole('button', { name: /Not included \(/ })).not.toBeInTheDocument()
+
+  const documentsPanel = screen.getByRole('region', { name: 'Fidelity Foundation documents' })
+  await user.click(reviewButton)
+  const guidanceSheet = await screen.findByRole('dialog')
+  expect(within(guidanceSheet).getByRole('heading', { name: 'Included (1)' })).toBeVisible()
+  expect(within(guidanceSheet).getByRole('heading', { name: 'Not included (3)' })).toBeVisible()
+  const problemDocument = within(guidanceSheet).getByRole('button', {
+    name: 'Preview .fidelity/goal/problem.md',
+  })
+  expect(problemDocument).toBeVisible()
+  expect(problemDocument.closest('li')?.textContent).toContain('Covered')
+  const existingSolution = within(guidanceSheet).getByRole('button', {
+    name: 'Preview .fidelity/solution/solution.md',
+  })
+  expect(existingSolution.closest('li')?.textContent).toContain('Covered')
+  const missingGlossary = within(guidanceSheet).getByRole('button', {
+    name: 'Preview .fidelity/goal/glossary.md',
+  })
+  expect(missingGlossary).toBeVisible()
+  expect(missingGlossary.closest('li')?.textContent).not.toContain('Covered')
+  expect(within(guidanceSheet).queryByRole('checkbox')).not.toBeInTheDocument()
+  await user.click(within(guidanceSheet).getByRole('button', { name: 'Close' }))
+  expect(within(documentsPanel).getByRole('button', {
+    name: 'Preview .fidelity/goal/problem.md',
+  })).toBeVisible()
+
+  await user.click(screen.getByRole('combobox', { name: 'Document guidance' }))
+  await user.click(await screen.findByRole('option', { name: 'All' }))
+  await user.click(within(controls).getByRole('button', { name: 'Review documents' }))
+  const allGuidanceSheet = await screen.findByRole('dialog')
+  expect(within(allGuidanceSheet).getByRole('heading', { name: 'Included (4)' })).toBeVisible()
+  expect(within(allGuidanceSheet).getByRole('heading', { name: 'Not included (0)' })).toBeVisible()
+  expect(within(allGuidanceSheet).getByText('All catalog documents are included.')).toBeVisible()
+  await user.click(within(allGuidanceSheet).getByRole('button', { name: 'Close' }))
+  await user.click(screen.getByRole('combobox', { name: 'Document guidance' }))
+  await user.click(await screen.findByRole('option', { name: 'Lean' }))
+  await user.type(screen.getByRole('textbox', { name: 'Project intention' }), 'Build a billing engine')
+  await user.click(screen.getByRole('button', { name: 'Start Grill' }))
+
+  await waitFor(() =>
+    expect(created).toEqual({
+      intention: 'Build a billing engine',
+      preset: 'lean',
+      coverage_mode: 'optional',
+    }),
+  )
+  await waitFor(() => expect(sent).toMatchObject({ text: 'Build a billing engine', attachments: [] }))
+  const conversation = screen.getByRole('region', { name: 'Fidelity Foundation conversation' })
+  const conversationLog = within(conversation).getByRole('log', { name: 'Grill conversation' })
+  expect(within(conversation).getByRole('button', { name: 'New Grill session' })).toBeVisible()
+  expect(within(conversationLog).queryByRole('button', { name: 'New Grill session' })).not.toBeInTheDocument()
+  expect(within(conversation).queryByText(/Fidelity Foundation spend/)).not.toBeInTheDocument()
+  expect(conversationLog).not.toHaveTextContent('Fidelity Foundation spend')
+})
+
+it('shows a jump-to-latest button only when the conversation is scrolled up', async () => {
+  mockDocumentRoutes()
+  server.use(http.get(API, () => HttpResponse.json(sessionView)))
+  const user = userEvent.setup()
+  renderApp(null, { route: ROUTE })
+
+  const conversationLog = await screen.findByRole('log', { name: 'Grill conversation' })
+  Object.defineProperties(conversationLog, {
+    scrollHeight: { configurable: true, value: 1000 },
+    clientHeight: { configurable: true, value: 400 },
+  })
+
+  expect(screen.queryByRole('button', { name: 'Jump to latest' })).not.toBeInTheDocument()
+
+  conversationLog.scrollTop = 575
+  fireEvent.scroll(conversationLog)
+  await screen.findByRole('button', { name: 'Jump to latest' })
+
+  conversationLog.scrollTop = 576
+  fireEvent.scroll(conversationLog)
+  expect(screen.queryByRole('button', { name: 'Jump to latest' })).not.toBeInTheDocument()
+
+  conversationLog.scrollTop = 575
+  fireEvent.scroll(conversationLog)
+  const visibleJumpButton = await screen.findByRole('button', { name: 'Jump to latest' })
+  expect(visibleJumpButton).toHaveClass(
+    'bg-ink',
+    'text-inverse',
+    'bottom-3',
+    'left-1/2',
+    '-translate-x-1/2',
+  )
+  visibleJumpButton.focus()
+  await user.keyboard('{Enter}')
+
+  expect(conversationLog.scrollTop).toBe(conversationLog.scrollHeight)
+  expect(screen.queryByRole('button', { name: 'Jump to latest' })).not.toBeInTheDocument()
+})
+
+it('shows jump-to-latest when an existing conversation initially overflows', async () => {
+  vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(function (this: HTMLElement) {
+    return this.getAttribute('aria-label') === 'Grill conversation' ? 1000 : 0
+  })
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (this: HTMLElement) {
+    return this.getAttribute('aria-label') === 'Grill conversation' ? 400 : 0
+  })
+  mockDocumentRoutes()
+  server.use(http.get(API, () => HttpResponse.json({
+    ...sessionView,
+    events: [{
+      id: 'event_old',
+      seq: 1,
+      kind: 'message',
+      at: '2026-12-08T10:00:00Z',
+      by: null,
+      payload: { role: 'assistant', text: 'Earlier project discussion.' },
+    }],
+  })))
+  renderApp(null, { route: ROUTE })
+
+  expect(await screen.findByRole('button', { name: 'Jump to latest' })).toBeVisible()
+})
+
+it('warns about new agent messages received while scrolled up', async () => {
+  mockDocumentRoutes()
+  let pushEvent: ((event: object) => void) | undefined
+  let resolveStreamReady!: () => void
+  const streamReady = new Promise<void>((resolve) => {
+    resolveStreamReady = resolve
+  })
+  server.use(
+    http.get(API, () => HttpResponse.json({
+      ...sessionView,
+      events: [{
+        id: 'event_old_agent',
+        seq: 1,
+        kind: 'message',
+        at: '2026-12-08T10:00:00Z',
+        by: null,
+        payload: { role: 'assistant', text: 'An earlier agent reply.' },
+      }],
+    })),
+    http.get(`${API}/sessions/:id/events`, () =>
+      new HttpResponse(new ReadableStream<Uint8Array>({
+        start(controller) {
+          pushEvent = (event) => {
+            controller.enqueue(new TextEncoder().encode(
+              `event: grill_event\ndata: ${JSON.stringify(event)}\n\n`,
+            ))
+          }
+          resolveStreamReady()
+        },
+      }), { headers: { 'Content-Type': 'text/event-stream' } }),
+    ),
+  )
+  const user = userEvent.setup()
+  renderApp(null, { route: ROUTE })
+
+  const log = await screen.findByRole('log', { name: 'Grill conversation' })
+  await streamReady
+  Object.defineProperties(log, {
+    scrollHeight: { configurable: true, value: 1000 },
+    clientHeight: { configurable: true, value: 400 },
+  })
+  log.scrollTop = 500
+  fireEvent.scroll(log)
+  expect(screen.getByRole('button', { name: /Jump to latest/ })).toBeVisible()
+  expect(screen.queryByText('New messages')).not.toBeInTheDocument()
+
+  const send = (event: object) => {
+    if (!pushEvent) throw new Error('Grill event stream is not ready')
+    pushEvent(event)
+  }
+  send({
+    id: 'event_user_new',
+    seq: 2,
+    kind: 'message',
+    at: '2026-12-08T10:00:02Z',
+    by: null,
+    payload: { role: 'user', text: 'A new user message.' },
+  })
+  expect(await within(log).findByText('A new user message.')).toBeVisible()
+  expect(screen.queryByText('New messages')).not.toBeInTheDocument()
+
+  send({
+    id: 'event_activity_new',
+    seq: 3,
+    kind: 'activity',
+    at: '2026-12-08T10:00:03Z',
+    by: null,
+    payload: { label: 'Read file', category: 'read', count: 1, state: 'running' },
+  })
+  expect(await within(log).findByText(/Working: Read file/)).toBeVisible()
+  expect(screen.queryByText('New messages')).not.toBeInTheDocument()
+
+  const newAgentMessage = {
+    id: 'event_agent_new',
+    seq: 4,
+    kind: 'message',
+    at: '2026-12-08T10:00:04Z',
+    by: null,
+    payload: { role: 'assistant', text: 'A new agent reply.' },
+  }
+  send(newAgentMessage)
+  expect(await within(log).findByText('A new agent reply.')).toBeVisible()
+  const messageStatus = await screen.findByText('New messages')
+  expect(messageStatus).toHaveAttribute('role', 'status')
+  expect(messageStatus).toBeVisible()
+  expect(screen.getByRole('button', { name: /New messages.*Jump to latest/ })).toBeVisible()
+
+  await user.click(screen.getByRole('button', { name: /New messages.*Jump to latest/ }))
+  expect(screen.queryByText('New messages')).not.toBeInTheDocument()
+
+  send({
+    ...newAgentMessage,
+    id: 'event_agent_at_latest',
+    seq: 5,
+    payload: { role: 'assistant', text: 'A reply at the latest position.' },
+  })
+  expect(await within(log).findByText('A reply at the latest position.')).toBeVisible()
+  expect(screen.queryByText('New messages')).not.toBeInTheDocument()
+
+  log.scrollTop = 500
+  fireEvent.scroll(log)
+  send({
+    ...newAgentMessage,
+    id: 'event_agent_while_away',
+    seq: 6,
+    payload: { role: 'assistant', text: 'A reply while reading older messages.' },
+  })
+  expect(await screen.findByText('New messages')).toBeVisible()
+
+  log.scrollTop = 600
+  fireEvent.scroll(log)
+  expect(screen.queryByText('New messages')).not.toBeInTheDocument()
+
+  log.scrollTop = 500
+  fireEvent.scroll(log)
+  send({
+    ...newAgentMessage,
+    id: 'event_agent_before_new_session',
+    seq: 7,
+    payload: { role: 'assistant', text: 'A final reply before a new session.' },
+  })
+  expect(await screen.findByText('New messages')).toBeVisible()
+
+  await user.click(screen.getByRole('button', { name: 'New Grill session' }))
+  await waitFor(() => expect(screen.queryByText('New messages')).not.toBeInTheDocument())
+})
+
+it('opens the guidance sheet without expanding the mobile workspace disclosure', async () => {
+  mockMobileViewport()
+  mockDocumentRoutes()
+  server.use(http.get(API, () => HttpResponse.json({ session: null, spend_usd: 0 })))
+  const user = userEvent.setup()
+  renderApp(null, { route: ROUTE })
+
+  const disclosure = await screen.findByText('Fidelity Foundation documents', { selector: 'summary' })
+  expect(disclosure.closest('details')).not.toHaveAttribute('open')
+  await user.click(screen.getByRole('button', { name: 'Review documents' }))
+
+  expect(disclosure.closest('details')).not.toHaveAttribute('open')
+  const guidanceSheet = await screen.findByRole('dialog')
+  expect(within(guidanceSheet).getByRole('heading', { name: 'Document guidance' })).toBeVisible()
+  expect(within(guidanceSheet).getByRole('heading', { name: 'Included (1)' })).toBeVisible()
+  expect(within(guidanceSheet).getByRole('heading', { name: 'Not included (3)' })).toBeVisible()
+})
+
+it('opens guidance in the sheet and previews documents without hiding workspace', async () => {
+  mockDocumentRoutes()
+  server.use(http.get(API, () => HttpResponse.json({ session: null, spend_usd: 0 })))
+  const user = userEvent.setup()
+  renderApp(null, { route: ROUTE })
+
+  expect(await screen.findByRole('heading', { name: 'Fidelity Foundation' })).toBeVisible()
+  await screen.findByRole('button', { name: 'Preview .fidelity/goal/problem.md' })
+  const documentsPanel = screen.getByRole('region', { name: 'Fidelity Foundation documents' })
+  expect(await within(documentsPanel).findByRole('button', {
+    name: 'Preview .fidelity/goal/problem.md',
+  })).toBeVisible()
+  await user.click(screen.getByRole('button', { name: 'Review documents' }))
+
+  const guidanceSheet = await screen.findByRole('dialog')
+  expect(within(guidanceSheet).getByRole('heading', { name: 'Document guidance' })).toBeVisible()
+  expect(within(guidanceSheet).getByRole('heading', { name: 'Included (1)' })).toBeVisible()
+  expect(within(guidanceSheet).getByRole('heading', { name: 'Not included (3)' })).toBeVisible()
+  expect(documentsPanel).toBeInTheDocument()
+
+  await user.click(within(guidanceSheet).getByRole('button', {
+    name: 'Preview .fidelity/goal/problem.md',
+  }))
+  expect(await within(guidanceSheet).findByRole('heading', { name: 'Project problem' })).toBeVisible()
+  await user.click(within(guidanceSheet).getByRole('button', { name: 'Back to Guidance' }))
+  expect(within(guidanceSheet).getByRole('heading', { name: 'Included (1)' })).toBeVisible()
+  await user.click(within(guidanceSheet).getByRole('button', { name: 'Close' }))
+  expect(within(documentsPanel).getByRole('button', {
+    name: 'Preview .fidelity/goal/problem.md',
+  })).toBeVisible()
+  await user.click(screen.getByRole('button', { name: 'Review documents' }))
+  const reopenedGuidanceSheet = await screen.findByRole('dialog')
+  expect(within(reopenedGuidanceSheet).getByRole('heading', { name: 'Document guidance' })).toBeVisible()
+  await user.click(within(reopenedGuidanceSheet).getByRole('button', { name: 'Close' }))
+
+  await user.click(await screen.findByRole('combobox', { name: 'Document guidance' }))
+  await user.click(await screen.findByRole('option', { name: 'Custom' }))
+  const customSheet = screen.getByRole('dialog')
+  await user.click(within(customSheet).getByRole('checkbox', {
+    name: 'Include .fidelity/solution/solution.md',
+  }))
+  await user.click(within(customSheet).getByRole('button', { name: 'Apply selection' }))
+  expect(within(customSheet).getByRole('checkbox', {
+    name: 'Remove .fidelity/solution/solution.md',
+  })).toBeChecked()
+  await user.click(within(customSheet).getByRole('button', { name: 'Close' }))
+  expect(within(documentsPanel).getByRole('button', {
+    name: 'Preview .fidelity/goal/problem.md',
+  })).toBeVisible()
+})
+
+it('starts mandatory coverage and shows the saved mode as read-only', async () => {
+  mockMobileViewport()
+  mockDocumentRoutes()
+  let created: unknown
+  server.use(
+    http.get(API, () => HttpResponse.json({ session: null, spend_usd: 0 })),
+    http.post(`${API}/sessions`, async ({ request }) => {
+      created = await request.json()
+      return HttpResponse.json({
+        ...sessionView,
+        session: { ...sessionView.session, coverage_mode: 'mandatory' },
+      }, { status: 201 })
+    }),
+    http.post(`${API}/sessions/:id/messages`, () =>
+      HttpResponse.json({ id: 'turn_1' }, { status: 202 }),
+    ),
+  )
+
+  const user = userEvent.setup()
+  renderApp(null, { route: ROUTE })
+  await user.click(await screen.findByText(
+    /Document guidance · Shipped defaults · Optional/,
+    { selector: 'summary' },
+  ))
+  await user.click(await screen.findByRole('radio', { name: 'Mandatory' }))
+  await user.click(screen.getByRole('combobox', { name: 'Document guidance' }))
+  await user.click(await screen.findByRole('option', { name: 'Custom' }))
+  const guidanceSheet = screen.getByRole('dialog')
+  expect(within(guidanceSheet).getByRole('heading', { name: 'Document guidance' })).toBeVisible()
+  await user.click(within(guidanceSheet).getByRole('button', { name: 'Apply selection' }))
+  await user.click(within(guidanceSheet).getByRole('button', { name: 'Close' }))
+  expect(screen.getByRole('radio', { name: 'Mandatory' })).toHaveAttribute('aria-checked', 'true')
+  await user.type(screen.getByRole('textbox', { name: 'Project intention' }), 'Build an issue tracker')
+  await user.click(screen.getByRole('button', { name: 'Start Grill' }))
+
+  await waitFor(() =>
+    expect(created).toEqual({
+      intention: 'Build an issue tracker',
+      preset: 'shipped-defaults',
+      coverage_mode: 'mandatory',
+      custom_document_paths: ['goal/problem.md'],
+    }),
+  )
+  const mandatorySummary = screen.getByText(
+    /Document guidance · Custom · Mandatory/,
+    { selector: 'summary' },
+  )
+  const activeGuidance = mandatorySummary.closest('details')
+  if (activeGuidance && !activeGuidance.hasAttribute('open')) await user.click(mandatorySummary)
+  expect(await screen.findByText('Question coverage is Mandatory (fixed for this session).')).toBeVisible()
+  expect(screen.queryByRole('radio', { name: 'Mandatory' })).not.toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'New Grill session' }))
+  expect(screen.getByRole('radio', { name: 'Optional' })).toHaveAttribute('aria-checked', 'true')
+})
+
+it('stages custom document selection, previews paths, and sends it when starting a session', async () => {
+  mockMobileViewport()
+  mockDocumentRoutes()
+  server.use(
+    http.get(`${API}/documents/content`, ({ request }) => {
+      const path = new URL(request.url).searchParams.get('path')
+      return path === '.fidelity/goal/glossary.md'
+        ? HttpResponse.json({ detail: 'Preview unavailable' }, { status: 404 })
+        : HttpResponse.json({
+            path,
+            text: path === '.fidelity/solution/solution.md' ? '# Solution\n\nA simple solution.' : '# Document',
+            binary: false,
+            truncated: false,
+          })
+    }),
+  )
+  let created: unknown
+  server.use(
+    http.get(API, () => HttpResponse.json({ session: null, spend_usd: 0 })),
+    http.post(`${API}/sessions`, async ({ request }) => {
+      created = await request.json()
+      return HttpResponse.json({
+        ...sessionView,
+        session: {
+          ...sessionView.session,
+          custom_document_paths: ['solution/solution.md'],
+          document_paths: ['solution/solution.md'],
+        },
+      }, { status: 201 })
+    }),
+    http.post(`${API}/sessions/:id/messages`, () =>
+      HttpResponse.json({ id: 'turn_1' }, { status: 202 }),
+    ),
+  )
+
+  const user = userEvent.setup()
+  renderApp(null, { route: ROUTE })
+  expect(await screen.findByRole('heading', { name: 'Fidelity Foundation' })).toBeVisible()
+  await user.click(await screen.findByText('Fidelity Foundation documents', { selector: 'summary' }))
+  expect(await screen.findByRole('button', { name: 'Preview .fidelity/solution/solution.md' })).toBeVisible()
+  await user.click(screen.getByText(/Document guidance · Shipped defaults/, { selector: 'summary' }))
+  await user.click(screen.getByRole('combobox', { name: 'Document guidance' }))
+  await user.click(await screen.findByRole('option', { name: 'Custom' }))
+
+  const guidanceSheet = screen.getByRole('dialog')
+  expect(within(guidanceSheet).getByRole('heading', { name: 'Included (1)' })).toBeVisible()
+  expect(within(guidanceSheet).getByRole('heading', { name: 'Not included (3)' })).toBeVisible()
+  expect(within(guidanceSheet).getByRole('checkbox', { name: 'Remove .fidelity/goal/problem.md' })).toBeChecked()
+  await user.click(within(guidanceSheet).getByRole('button', { name: 'Preview .fidelity/goal/glossary.md' }))
+  expect(await within(guidanceSheet).findByRole('alert')).toHaveTextContent('Preview unavailable')
+  await user.click(within(guidanceSheet).getByRole('button', { name: 'Back to Guidance' }))
+
+  await user.click(within(guidanceSheet).getByRole('checkbox', { name: 'Remove .fidelity/goal/problem.md' }))
+  expect(within(guidanceSheet).getByText('No documents are included in this selection.')).toBeVisible()
+  await user.click(within(guidanceSheet).getByRole('checkbox', { name: 'Include .fidelity/solution/solution.md' }))
+  await user.click(within(guidanceSheet).getByRole('button', { name: 'Preview .fidelity/solution/solution.md' }))
+  expect(await within(guidanceSheet).findByRole('heading', { name: 'Solution' })).toBeVisible()
+  await user.click(within(guidanceSheet).getByRole('button', { name: 'Back to Guidance' }))
+  expect(within(guidanceSheet).getByRole('button', { name: 'Preview .fidelity/solution/solution.md' })).toBeVisible()
+  expect(within(guidanceSheet).getByRole('button', { name: 'Apply selection' })).toBeVisible()
+  await user.click(within(guidanceSheet).getByRole('button', { name: 'Apply selection' }))
+
+  expect(within(guidanceSheet).getByRole('checkbox', {
+    name: 'Remove .fidelity/solution/solution.md',
+  })).toBeChecked()
+  expect(within(guidanceSheet).getByRole('checkbox', {
+    name: 'Include .fidelity/goal/problem.md',
+  })).not.toBeChecked()
+
+  await user.click(within(guidanceSheet).getByRole('button', { name: 'Close' }))
+  const controls = screen.getByRole('group', { name: 'Document guidance controls' })
+  expect(within(controls).getByRole('button', { name: 'Review documents' })).toBeVisible()
+  await user.type(screen.getByRole('textbox', { name: 'Project intention' }), 'Build a billing engine')
+  await user.click(screen.getByRole('button', { name: 'Start Grill' }))
+  await waitFor(() =>
+    expect(created).toEqual({
+      intention: 'Build a billing engine',
+      preset: 'shipped-defaults',
+      coverage_mode: 'optional',
+      custom_document_paths: ['solution/solution.md'],
+    }),
+  )
+})
+
+it('persists custom paths for an active session and clears them when a named preset is selected', async () => {
+  mockMobileViewport()
+  mockDocumentRoutes()
+  const patches: Record<string, unknown>[] = []
+  let currentSession: typeof sessionView.session & {
+    custom_document_paths: string[] | null
+  } = { ...sessionView.session, custom_document_paths: null }
+  server.use(
+    http.get(API, () => HttpResponse.json({ ...sessionView, session: currentSession })),
+    http.patch(`${API}/sessions/:id`, async ({ request }) => {
+      const body = await request.json() as Record<string, unknown>
+      patches.push(body)
+      currentSession = {
+        ...currentSession,
+        preset: typeof body.preset === 'string' ? body.preset : currentSession.preset,
+        custom_document_paths: Array.isArray(body.custom_document_paths)
+          ? body.custom_document_paths as string[]
+          : null,
+      }
+      return HttpResponse.json({ ...sessionView, session: currentSession })
+    }),
+  )
+
+  const user = userEvent.setup()
+  renderApp(null, { route: ROUTE })
+  await user.click(await screen.findByText(/Document guidance · Lean/, { selector: 'summary' }))
+  await user.click(await screen.findByRole('combobox', { name: 'Document guidance' }))
+  await user.click(await screen.findByRole('option', { name: 'Custom' }))
+  const guidanceSheet = screen.getByRole('dialog')
+  await user.click(within(guidanceSheet).getByRole('checkbox', { name: 'Include .fidelity/solution/solution.md' }))
+  await user.click(within(guidanceSheet).getByRole('button', { name: 'Apply selection' }))
+  await waitFor(() =>
+    expect(patches[0]).toEqual({
+      preset: 'lean',
+      custom_document_paths: ['goal/problem.md', 'solution/solution.md'],
+    }),
+  )
+  expect(within(guidanceSheet).getByRole('heading', { name: 'Included (2)' })).toBeVisible()
+  expect(within(guidanceSheet).getByRole('heading', { name: 'Not included (2)' })).toBeVisible()
+  expect(within(guidanceSheet).getByRole('checkbox', {
+    name: 'Remove .fidelity/solution/solution.md',
+  })).toBeChecked()
+
+  await user.click(within(guidanceSheet).getByRole('button', { name: 'Close' }))
+  const controls = screen.getByRole('group', { name: 'Document guidance controls' })
+  expect(within(controls).getByRole('button', { name: 'Review documents' })).toBeVisible()
+  await user.click(screen.getByRole('combobox', { name: 'Document guidance' }))
+  await user.click(await screen.findByRole('option', { name: 'Minimum' }))
+  await waitFor(() => expect(patches[1]).toEqual({ preset: 'minimum' }))
+  expect(screen.getByRole('combobox', { name: 'Document guidance' })).toHaveTextContent('Minimum')
+})
+
+it('keeps custom guidance open and reports a failed active-session save', async () => {
+  mockDocumentRoutes()
+  server.use(
+    http.get(API, () => HttpResponse.json(sessionView)),
+    http.patch(`${API}/sessions/:id`, () =>
+      HttpResponse.json({ detail: 'Apply failed' }, { status: 500 }),
+    ),
+  )
+
+  const user = userEvent.setup()
+  renderApp(null, { route: ROUTE })
+  await user.click(await screen.findByText(/Document guidance · Lean/, { selector: 'summary' }))
+  await user.click(await screen.findByRole('combobox', { name: 'Document guidance' }))
+  await user.click(await screen.findByRole('option', { name: 'Custom' }))
+
+  const guidanceSheet = screen.getByRole('dialog')
+  const newPath = within(guidanceSheet).getByRole('checkbox', {
+    name: 'Include .fidelity/solution/solution.md',
+  })
+  await user.click(newPath)
+  await user.click(within(guidanceSheet).getByRole('button', { name: 'Apply selection' }))
+
+  expect(await within(guidanceSheet).findByRole('alert')).toHaveTextContent('Apply failed')
+  expect(within(guidanceSheet).getByRole('checkbox', {
+    name: 'Remove .fidelity/solution/solution.md',
+  })).toBeChecked()
+})
+
+it('groups tool activity by turn, expands current details, and collapses earlier turns', async () => {
+  mockDocumentRoutes()
+  server.use(
+    http.get(API, () => HttpResponse.json({
+      ...sessionView,
+      turns: [
+        {
+          id: 'turn_old',
+          seq: 1,
+          status: 'completed',
+          payload: { text: 'Earlier work' },
+          result: null,
+          created_at: '2026-12-08T09:00:00Z',
+          updated_at: '2026-12-08T09:00:20Z',
+        },
+        {
+          id: 'turn_current',
+          seq: 2,
+          status: 'running',
+          payload: { text: 'Current work' },
+          result: null,
+          created_at: '2026-12-08T10:00:00Z',
+          updated_at: '2026-12-08T10:00:00Z',
+        },
+      ],
+      events: [
+        {
+          id: 'event_user',
+          seq: 1,
+          kind: 'message',
+          at: '2026-12-08T10:00:00Z',
+          by: null,
+          payload: { role: 'user', text: 'Keep my messages on the right.' },
+        },
+        {
+          id: 'event_agent',
+          seq: 2,
+          kind: 'message',
+          at: '2026-12-08T10:00:01Z',
+          by: null,
+          payload: { role: 'assistant', text: 'I will ask about open decisions.' },
+        },
+        ...[
+          {
+            turn_id: 'turn_old',
+            label: 'Read file',
+            category: 'read',
+            count: 1,
+            state: 'running',
+            path: 'docs/old.md',
+          },
+          { turn_id: 'turn_old', state: 'done', activity_seq: 3, duration_ms: 500 },
+          {
+            turn_id: 'turn_current',
+            label: 'Search files',
+            category: 'search',
+            count: 2,
+            state: 'running',
+          },
+          { turn_id: 'turn_current', state: 'done', activity_seq: 5, duration_ms: 1200 },
+          {
+            turn_id: 'turn_current',
+            label: 'Run command',
+            category: 'command',
+            count: 1,
+            state: 'running',
+            command: 'cat .env',
+            output: 'sensitive output',
+            reasoning: 'private thought',
+          },
+          { turn_id: 'turn_current', state: 'failed', activity_seq: 7 },
+          {
+            turn_id: 'turn_current',
+            label: 'Read file',
+            category: 'read',
+            count: 1,
+            state: 'running',
+            path: 'docs/current.md',
+          },
+        ].map((payload, index) => ({
+          id: `event_activity_${index}`,
+          seq: index + 3,
+          kind: 'activity',
+          at: `2026-12-08T10:00:0${index + 2}Z`,
+          by: null,
+          payload,
+        })),
+      ],
+    })),
+  )
+
+  renderApp(null, { route: ROUTE })
+  const log = await screen.findByRole('log', { name: 'Grill conversation' })
+  expect(log).toHaveAttribute('tabindex', '0')
+  const userMessage = within(log).getByRole('article', { name: 'Your message' })
+  const agentMessage = within(log).getByRole('article', { name: 'Agent message' })
+
+  expect(userMessage.parentElement).toHaveClass('justify-end')
+  expect(agentMessage.parentElement).toHaveClass('justify-start')
+  expect(userMessage).toHaveClass('max-w-[80%]', 'min-w-0')
+  expect(agentMessage).toHaveClass('max-w-[80%]', 'min-w-0')
+  expect(userMessage).toHaveTextContent('Keep my messages on the right.')
+  expect(agentMessage).toHaveTextContent('I will ask about open decisions.')
+  const groups = Array.from(log.querySelectorAll('details'))
+  expect(groups).toHaveLength(2)
+  expect(groups[0]).not.toHaveAttribute('open')
+  expect(groups[1]).toHaveAttribute('open')
+  expect(groups[0]?.querySelector('summary')).toHaveTextContent('Read 1 file · 500ms')
+  expect(groups[1]?.querySelector('summary')).toHaveTextContent(
+    'Read 1 file · Searched for 2 phrases · Ran 1 command · 1 failed · 1.2s',
+  )
+  expect(within(log).getByText('Completed: Search files · 1.2s')).toBeVisible()
+  expect(within(log).getByText('Failed: Run command')).toBeVisible()
+  expect(within(log).getByText('Working: Read file · docs/current.md')).toBeVisible()
+  expect(groups[0]?.querySelector('p')).not.toBeVisible()
+  expect(log).not.toHaveTextContent(/call_|cat \.env|sensitive output|private thought/)
+})
+
+it('keeps legacy activity events visible when metadata is missing', async () => {
+  mockDocumentRoutes()
+  server.use(
+    http.get(API, () => HttpResponse.json({
+      ...sessionView,
+      turns: [{
+        id: 'turn_legacy',
+        seq: 1,
+        status: 'completed',
+        payload: { text: 'Older turn' },
+        result: null,
+        created_at: '2026-12-08T10:00:00Z',
+        updated_at: '2026-12-08T10:00:10Z',
+      }],
+      events: [
+        {
+          id: 'legacy_start',
+          seq: 1,
+          kind: 'activity',
+          at: '2026-12-08T10:00:01Z',
+          by: null,
+          payload: { turn_id: 'turn_legacy', label: 'view', state: 'running' },
+        },
+        {
+          id: 'legacy_done',
+          seq: 2,
+          kind: 'activity',
+          at: '2026-12-08T10:00:02Z',
+          by: null,
+          payload: {
+            turn_id: 'turn_legacy',
+            label: 'call_sensitive_id',
+            state: 'done',
+            activity_seq: 1,
+          },
+        },
+        {
+          id: 'legacy_glob',
+          seq: 3,
+          kind: 'activity',
+          at: '2026-12-08T10:00:03Z',
+          by: null,
+          payload: { turn_id: 'turn_legacy', label: 'glob', state: 'running' },
+        },
+        {
+          id: 'legacy_glob_done',
+          seq: 4,
+          kind: 'activity',
+          at: '2026-12-08T10:00:04Z',
+          by: null,
+          payload: {
+            turn_id: 'turn_legacy',
+            label: 'call_another_sensitive_id',
+            state: 'done',
+            activity_seq: 3,
+            duration_ms: 500,
+          },
+        },
+      ],
+    })),
+  )
+
+  renderApp(null, { route: ROUTE })
+  const log = await screen.findByRole('log', { name: 'Grill conversation' })
+  expect(log.querySelector('details')).toHaveAttribute('open')
+  expect(within(log).getByText('Read 1 file · 1 other step · 500ms')).toBeVisible()
+  expect(within(log).getByText('Completed: Read file')).toBeVisible()
+  expect(within(log).getByText('Completed: Find files · 500ms')).toBeVisible()
+  expect(log).not.toHaveTextContent('call_sensitive_id')
+  expect(log).not.toHaveTextContent('call_another_sensitive_id')
+})
+
+it('shows the latest completed activity expanded when no turn is active', async () => {
+  mockDocumentRoutes()
+  server.use(
+    http.get(API, () => HttpResponse.json({
+      ...sessionView,
+      turns: [
+        {
+          id: 'turn_old',
+          seq: 1,
+          status: 'completed',
+          payload: {},
+          result: null,
+          created_at: '2026-12-08T09:00:00Z',
+          updated_at: '2026-12-08T09:00:10Z',
+        },
+        {
+          id: 'turn_latest',
+          seq: 2,
+          status: 'completed',
+          payload: {},
+          result: null,
+          created_at: '2026-12-08T10:00:00Z',
+          updated_at: '2026-12-08T10:00:10Z',
+        },
+      ],
+      events: [
+        {
+          id: 'old_read',
+          seq: 1,
+          kind: 'activity',
+          at: '2026-12-08T09:00:01Z',
+          by: null,
+          payload: { turn_id: 'turn_old', label: 'Read file', category: 'read', count: 1, state: 'done' },
+        },
+        {
+          id: 'latest_search',
+          seq: 2,
+          kind: 'activity',
+          at: '2026-12-08T10:00:01Z',
+          by: null,
+          payload: { turn_id: 'turn_latest', label: 'Search files', category: 'search', count: 1, state: 'done' },
+        },
+      ],
+    })),
+  )
+
+  renderApp(null, { route: ROUTE })
+  const log = await screen.findByRole('log', { name: 'Grill conversation' })
+  const groups = Array.from(log.querySelectorAll('details'))
+  expect(groups).toHaveLength(2)
+  expect(groups[0]).not.toHaveAttribute('open')
+  expect(groups[1]).toHaveAttribute('open')
+})
+
+it('collapses the previous activity group when a new group arrives', async () => {
+  mockDocumentRoutes()
+  server.use(
+    http.get(API, () => HttpResponse.json({
+      ...sessionView,
+      turns: [{
+        id: 'turn_old',
+        seq: 1,
+        status: 'completed',
+        payload: {},
+        result: null,
+        created_at: '2026-12-08T09:00:00Z',
+        updated_at: '2026-12-08T09:00:10Z',
+      }],
+      events: [{
+        id: 'old_read',
+        seq: 1,
+        kind: 'activity',
+        at: '2026-12-08T09:00:01Z',
+        by: null,
+        payload: { turn_id: 'turn_old', label: 'Read file', category: 'read', count: 1, state: 'done' },
+      }],
+    })),
+    http.get(`${API}/sessions/:id/events`, () =>
+      new HttpResponse(
+        `event: grill_event\ndata: ${JSON.stringify({
+          id: 'new_search',
+          seq: 2,
+          kind: 'activity',
+          at: '2026-12-08T10:00:01Z',
+          by: null,
+          payload: { turn_id: 'turn_new', label: 'Search files', category: 'search', count: 1, state: 'running' },
+        })}\n\n`,
+        { headers: { 'Content-Type': 'text/event-stream' } },
+      ),
+    ),
+  )
+
+  renderApp(null, { route: ROUTE })
+  const log = await screen.findByRole('log', { name: 'Grill conversation' })
+  await waitFor(() => {
+    const groups = Array.from(log.querySelectorAll('details'))
+    expect(groups).toHaveLength(2)
+    expect(groups[0]).not.toHaveAttribute('open')
+    expect(groups[1]).toHaveAttribute('open')
+  })
+})
+
+it('collapses the open activity group when the agent replies', async () => {
+  mockDocumentRoutes()
+  server.use(
+    http.get(API, () => HttpResponse.json({
+      ...sessionView,
+      turns: [{
+        id: 'turn_current',
+        seq: 1,
+        status: 'running',
+        payload: {},
+        result: null,
+        created_at: '2026-12-08T10:00:00Z',
+        updated_at: '2026-12-08T10:00:00Z',
+      }],
+      events: [{
+        id: 'current_read',
+        seq: 1,
+        kind: 'activity',
+        at: '2026-12-08T10:00:01Z',
+        by: null,
+        payload: { turn_id: 'turn_current', label: 'Read file', category: 'read', count: 1, state: 'done' },
+      }],
+    })),
+    http.get(`${API}/sessions/:id/events`, () =>
+      new HttpResponse(
+        `event: grill_event\ndata: ${JSON.stringify({
+          id: 'agent_reply',
+          seq: 2,
+          kind: 'message',
+          at: '2026-12-08T10:00:02Z',
+          by: null,
+          payload: { turn_id: 'turn_current', role: 'assistant', text: 'The task is complete.' },
+        })}\n\n`,
+        { headers: { 'Content-Type': 'text/event-stream' } },
+      ),
+    ),
+  )
+
+  renderApp(null, { route: ROUTE })
+  const log = await screen.findByRole('log', { name: 'Grill conversation' })
+  await waitFor(() => {
+    expect(within(log).getByText('The task is complete.')).toBeVisible()
+    expect(log.querySelector('details')).not.toHaveAttribute('open')
+  })
+})
+
+it('coalesces_progress_and_tracks_reply_order', async () => {
+  mockDocumentRoutes()
+  let pushEvent: ((event: object) => void) | undefined
+  let resolveStreamReady!: () => void
+  const streamReady = new Promise<void>((resolve) => {
+    resolveStreamReady = resolve
+  })
+  server.use(
+    http.get(API, () => HttpResponse.json(sessionView)),
+    http.get(`${API}/sessions/:id/events`, () =>
+      new HttpResponse(new ReadableStream<Uint8Array>({
+        start(controller) {
+          pushEvent = (event) => {
+            controller.enqueue(new TextEncoder().encode(
+              `event: grill_event\ndata: ${JSON.stringify(event)}\n\n`,
+            ))
+          }
+          resolveStreamReady()
+        },
+      }), { headers: { 'Content-Type': 'text/event-stream' } }),
+    ),
+  )
+
+  renderApp(null, { route: ROUTE })
+  const log = await screen.findByRole('log', { name: 'Grill conversation' })
+  await streamReady
+
+  const send = (event: object) => {
+    if (!pushEvent) throw new Error('Grill event stream is not ready')
+    pushEvent(event)
+  }
+  const progress = (seq: number, stage: string, label?: string) => ({
+    id: `progress_${seq}`,
+    seq,
+    kind: 'progress',
+    at: `2026-12-08T10:00:${String(seq).padStart(2, '0')}Z`,
+    by: null,
+    payload: {
+      turn_id: 'turn_current',
+      stage,
+      ...(label === undefined ? {} : { label }),
+    },
+  })
+
+  send(progress(1, 'thinking', 'Private reasoning text'))
+  expect(await within(log).findByRole('status')).toHaveTextContent('Thinking')
+  expect(log).not.toHaveTextContent('Private reasoning text')
+  send(progress(2, 'intent', 'Investigating package docs'))
+  expect(await within(log).findByText('Investigating package docs')).toBeVisible()
+  expect(log).not.toHaveTextContent('Thinking')
+  expect(log.querySelector('details')).toHaveAttribute('open')
+
+  send({
+    id: 'assistant_reply',
+    seq: 3,
+    kind: 'message',
+    at: '2026-12-08T10:00:03Z',
+    by: null,
+    payload: { turn_id: 'turn_current', role: 'assistant', text: 'Here is the update.' },
+  })
+  expect(await within(log).findByText('Here is the update.')).toBeVisible()
+  await waitFor(() => expect(log.querySelector('details')).not.toHaveAttribute('open'))
+
+  send(progress(4, 'skill', 'Using skill'))
+  expect(await within(log).findByText('Using skill', { exact: true })).toBeVisible()
+  send(progress(5, 'skill', 'Using foundation-guide'))
+  expect(await within(log).findByText('Using skill: foundation-guide')).toBeVisible()
+  expect(within(log).queryByText('Using skill', { exact: true })).not.toBeInTheDocument()
+  expect(log.querySelector('details')).toHaveAttribute('open')
+  send(progress(6, 'unknown', 'Do not render this'))
+  expect(log).not.toHaveTextContent('Do not render this')
+  expect(within(log).getAllByRole('status')).toHaveLength(1)
+})
+
+it('shows generic elapsed working time without exposing reasoning', async () => {
+  mockDocumentRoutes()
+  server.use(
+    http.get(API, () => HttpResponse.json({
+      ...sessionView,
+      turns: [{
+        id: 'turn_running',
+        seq: 1,
+        status: 'running',
+        payload: { text: 'Start the work' },
+        result: null,
+        created_at: new Date(Date.now() - 70_000).toISOString(),
+        updated_at: new Date(Date.now() - 70_000).toISOString(),
+      }],
+    })),
+  )
+
+  renderApp(null, { route: ROUTE })
+  expect(await screen.findByRole('timer', { name: 'Agent working time' })).toHaveTextContent(
+    /^Working · 1m \d+s$/,
+  )
+})
+
+it('replaces Send with a stoppable progress control while the agent is working', async () => {
+  mockMobileViewport()
+  mockDocumentRoutes()
+  let turnActive = false
+  const turn = {
+    id: 'turn_2',
+    seq: 1,
+    status: 'running',
+    payload: { text: 'Continue the project' },
+    result: null,
+    created_at: '2026-12-08T10:00:00Z',
+    updated_at: '2026-12-08T10:00:00Z',
+  }
+  server.use(
+    http.get(API, () => HttpResponse.json({ ...sessionView, turns: turnActive ? [turn] : [] })),
+    http.post(`${API}/sessions/:id/messages`, () => {
+      turnActive = true
+      return HttpResponse.json({ id: 'turn_2', seq: 1, status: 'queued' }, { status: 202 })
+    }),
+    http.post(`${API}/sessions/:id/stop`, () => {
+      turnActive = false
+      return HttpResponse.json({ ...sessionView, turns: [{ ...turn, status: 'stopped' }] })
+    }),
+  )
+
+  const user = userEvent.setup()
+  renderApp(null, { route: ROUTE })
+  await user.type(await screen.findByRole('textbox', { name: 'Message the Grill' }), 'Continue the project')
+  const sendButton = screen.getByRole('button', { name: 'Send' })
+  await user.click(sendButton)
+
+  const stopButton = await screen.findByRole('button', { name: 'Stop agent response' })
+  expect(stopButton).toBe(sendButton)
+  expect(stopButton).toHaveTextContent('Stop')
+  expect(stopButton).toHaveAttribute('aria-busy', 'true')
+  expect(stopButton.querySelector('.animate-spin')).not.toBeNull()
+  expect(screen.queryByRole('button', { name: 'Send' })).not.toBeInTheDocument()
+
+  await user.click(stopButton)
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Stop agent response' })).not.toBeInTheDocument())
+  expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled()
+})
+
+it('keeps the message and attachment draft when an upload fails', async () => {
+  mockMobileViewport()
+  mockDocumentRoutes()
+  server.use(
+    http.get(API, () => HttpResponse.json({ session: null, spend_usd: 0 })),
+    http.post(`${API}/sessions`, () => HttpResponse.json(sessionView, { status: 201 })),
+    http.post(`${API}/sessions/:id/attachments`, () =>
+      HttpResponse.json({ detail: 'Upload unavailable' }, { status: 500 }),
+    ),
+  )
+  const user = userEvent.setup()
+  renderApp(null, { route: ROUTE })
+  const intention = await screen.findByRole('textbox', { name: 'Project intention' })
+  await user.type(intention, 'Review this project brief')
+  await user.upload(
+    screen.getByLabelText('Choose files'),
+    new File(['Context'], 'brief.md', { type: 'text/markdown' }),
+  )
+  await user.click(screen.getByRole('button', { name: 'Start Grill' }))
+
+  expect(await screen.findByRole('alert')).toHaveTextContent('Upload unavailable')
+  expect(screen.getByRole('textbox', { name: 'Message the Grill' })).toHaveValue('Review this project brief')
+  expect(screen.getByRole('list', { name: 'Attached files' })).toHaveTextContent('brief.md')
+})
+
+it('renders an agent confirmation as a card and sends its answer immediately', async () => {
+  mockDocumentRoutes()
+  let sent: unknown
+  const question = {
+    type: 'confirm',
+    question: 'Should blank entries be rejected?',
+  }
+  server.use(
+    http.get(API, () => HttpResponse.json({
+      ...sessionView,
+      events: [{
+        id: 'question-1',
+        seq: 1,
+        kind: 'message',
+        at: '2026-12-08T10:00:00Z',
+        by: null,
+        payload: {
+          role: 'assistant',
+          text: `\`\`\`grill-question\n${JSON.stringify(question)}\n\`\`\``,
+        },
+      }],
+    })),
+    http.post(`${API}/sessions/:id/messages`, async ({ request }) => {
+      sent = await request.json()
+      return HttpResponse.json({ id: 'turn_3' }, { status: 202 })
+    }),
+  )
+
+  const user = userEvent.setup()
+  renderApp(null, { route: ROUTE })
+
+  await user.click(await screen.findByRole('button', { name: 'Yes' }))
+
+  await waitFor(() =>
+    expect(sent).toMatchObject({
+      text: 'Question: Should blank entries be rejected?\nAnswer: Yes',
+      attachments: [],
+    }),
+  )
+  expect(screen.getByRole('group', { name: 'Agent question: Should blank entries be rejected?' })).toBeVisible()
+})
+
+it('requires an explicit send for multi-select cards and submits the selected values', async () => {
+  mockDocumentRoutes()
+  let sent: unknown
+  const question = {
+    type: 'multi_select',
+    question: 'Which environments must be supported?',
+    options: [{ label: 'Web' }, { label: 'Desktop' }, { label: 'Mobile web' }],
+  }
+  server.use(
+    http.get(API, () => HttpResponse.json({
+      ...sessionView,
+      events: [{
+        id: 'question-2',
+        seq: 1,
+        kind: 'message',
+        at: '2026-12-08T10:00:00Z',
+        by: null,
+        payload: {
+          role: 'assistant',
+          text: `\`\`\`grill-question\n${JSON.stringify(question)}\n\`\`\``,
+        },
+      }],
+    })),
+    http.post(`${API}/sessions/:id/messages`, async ({ request }) => {
+      sent = await request.json()
+      return HttpResponse.json({ id: 'turn_4' }, { status: 202 })
+    }),
+  )
+
+  const user = userEvent.setup()
+  renderApp(null, { route: ROUTE })
+
+  await user.click(await screen.findByRole('button', { name: 'Web' }))
+  await user.click(screen.getByRole('button', { name: 'Desktop' }))
+  expect(sent).toBeUndefined()
+  await user.click(screen.getByRole('button', { name: 'Send answer' }))
+
+  await waitFor(() =>
+    expect(sent).toMatchObject({
+      text: 'Question: Which environments must be supported?\nAnswer: Web, Desktop',
+      attachments: [],
+    }),
+  )
+})
+
+it('renders bounded values, dates, ratings, rankings, and open-text question cards', async () => {
+  mockDocumentRoutes()
+  const questions = [
+    { type: 'number', question: 'Maximum upload size?', minimum: 1, maximum: 100, unit: 'MiB' },
+    { type: 'date', question: 'When should the pilot start?' },
+    { type: 'rating', question: 'How important is reliability?', minimum: 1, maximum: 5 },
+    { type: 'rank', question: 'Rank these priorities.', options: [{ label: 'Reliability' }, { label: 'Speed' }] },
+    { type: 'text', question: 'What should happen if storage fails?', format: 'code' },
+  ]
+  server.use(
+    http.get(API, () => HttpResponse.json({
+      ...sessionView,
+      events: [{
+        id: 'question-3',
+        seq: 1,
+        kind: 'message',
+        at: '2026-12-08T10:00:00Z',
+        by: null,
+        payload: {
+          role: 'assistant',
+          text: questions.map((question) =>
+            `\`\`\`grill-question\n${JSON.stringify(question)}\n\`\`\``,
+          ).join('\n\n'),
+        },
+      }],
+    })),
+  )
+
+  renderApp(null, { route: ROUTE })
+
+  expect(await screen.findByRole('spinbutton', { name: 'Maximum upload size?' })).toHaveAttribute('max', '100')
+  expect(screen.getByLabelText('When should the pilot start?')).toHaveAttribute('type', 'date')
+  expect(screen.getByRole('button', { name: 'Rate 1' })).toBeVisible()
+  expect(screen.getByRole('button', { name: 'Move Speed up' })).toBeVisible()
+  expect(screen.getByText(/Share code or an example in Message the Grill below\./)).toBeVisible()
+})
+
+it('announces malformed question cards and preserves other agent text', async () => {
+  mockDocumentRoutes()
+  server.use(
+    http.get(API, () => HttpResponse.json({
+      ...sessionView,
+      events: [{
+        id: 'question-invalid',
+        seq: 1,
+        kind: 'message',
+        at: '2026-12-08T10:00:00Z',
+        by: null,
+        payload: {
+          role: 'assistant',
+          text: 'The answer is still open.\n\n```grill-question\n{"type":"single_select","question":"Which approach?","options":[{"label":"A","recommended":true},{"label":"B","recommended":true}]}\n```',
+        },
+      }],
+    })),
+  )
+
+  renderApp(null, { route: ROUTE })
+
+  const agentMessage = await screen.findByRole('article', { name: 'Agent message' })
+  expect(agentMessage).toHaveTextContent('The answer is still open.')
+  expect(agentMessage).toHaveTextContent('A question card could not be displayed')
+})
+
+it('turns plain-text alternatives into clickable choices and keeps open questions as text cards', async () => {
+  mockDocumentRoutes()
+  let sent: unknown
+  const context =
+    'I interpreted “edi” as edit and updated .fidelity/goal/problem.md and stakeholders.md. I added an open question about the editing interaction.'
+  const question =
+    'Should users edit tasks inline, or select an Edit action? How should they save or cancel a change?'
+  server.use(
+    http.get(API, () => HttpResponse.json({
+      ...sessionView,
+      events: [{
+        id: 'plain-question',
+        seq: 1,
+        kind: 'message',
+        at: '2026-12-08T10:00:00Z',
+        by: null,
+        payload: { role: 'assistant', text: `${context}\n\n${question}` },
+      }],
+    })),
+    http.post(`${API}/sessions/:id/messages`, async ({ request }) => {
+      sent = await request.json()
+      return HttpResponse.json({ id: 'turn_choice' }, { status: 202 })
+    }),
+  )
+
+  const user = userEvent.setup()
+  renderApp(null, { route: ROUTE })
+
+  const choiceCard = await screen.findByRole('group', {
+    name: 'Agent question: Should users edit tasks inline, or select an Edit action?',
+  })
+  expect(within(choiceCard).getByRole('button', { name: 'Edit tasks inline' })).toBeVisible()
+  expect(within(choiceCard).getByRole('button', { name: 'Select an Edit action' })).toBeVisible()
+  const openQuestion = screen.getByRole('group', {
+    name: 'Agent question: How should they save or cancel a change?',
+  })
+  expect(openQuestion).toHaveTextContent('Answer in Message the Grill below.')
+  expect(screen.getByRole('article', { name: 'Agent message' })).toHaveTextContent(context)
+
+  await user.click(within(choiceCard).getByRole('button', { name: 'Select an Edit action' }))
+  await waitFor(() =>
+    expect(sent).toMatchObject({
+      text: `Question: Should users edit tasks inline, or select an Edit action?\nAnswer: Select an Edit action`,
+      attachments: [],
+    }),
+  )
+})
+
+it('shows Waiting for user for the latest agent question even if activity follows', async () => {
+  mockDocumentRoutes()
+  server.use(
+    http.get(API, () => HttpResponse.json({
+      ...sessionView,
+      events: [
+        {
+          id: 'question-pending',
+          seq: 1,
+          kind: 'message',
+          at: '2026-12-08T10:00:00Z',
+          by: null,
+          payload: {
+            role: 'assistant',
+            text: '```grill-question\n{"type":"confirm","question":"Should blank entries be rejected?"}\n```',
+          },
+        },
+        {
+          id: 'activity-after-question',
+          seq: 2,
+          kind: 'activity',
+          at: '2026-12-08T10:00:01Z',
+          by: null,
+          payload: {
+            turn_id: 'turn_1',
+            action: 'read',
+            path: '.fidelity/goal/problem.md',
+            state: 'completed',
+          },
+        },
+      ],
+    })),
+  )
+
+  renderApp(null, { route: ROUTE })
+
+  expect(await screen.findByRole('status', { name: 'Waiting for user' })).toBeVisible()
+})
+
+it('shows Waiting for user for a trailing plain-text question', async () => {
+  mockDocumentRoutes()
+  server.use(
+    http.get(API, () => HttpResponse.json({
+      ...sessionView,
+      events: [{
+        id: 'plain-question-pending',
+        seq: 1,
+        kind: 'message',
+        at: '2026-12-08T10:00:00Z',
+        by: null,
+        payload: { role: 'assistant', text: 'Should blank entries be rejected?' },
+      }],
+    })),
+  )
+
+  renderApp(null, { route: ROUTE })
+
+  expect(await screen.findByRole('status', { name: 'Waiting for user' })).toBeVisible()
+})
+
+it('clears Waiting for user after a user replies to a plain-text question', async () => {
+  mockDocumentRoutes()
+  server.use(
+    http.get(API, () => HttpResponse.json({
+      ...sessionView,
+      events: [
+        {
+          id: 'plain-question-pending',
+          seq: 1,
+          kind: 'message',
+          at: '2026-12-08T10:00:00Z',
+          by: null,
+          payload: { role: 'assistant', text: 'Should blank entries be rejected?' },
+        },
+        {
+          id: 'question-answer',
+          seq: 2,
+          kind: 'message',
+          at: '2026-12-08T10:00:01Z',
+          by: null,
+          payload: { role: 'user', text: 'Yes, reject them.' },
+        },
+      ],
+    })),
+  )
+
+  renderApp(null, { route: ROUTE })
+
+  expect(await screen.findByRole('article', { name: 'Your message' })).toBeVisible()
+  expect(screen.queryByRole('status', { name: 'Waiting for user' })).not.toBeInTheDocument()
+})
+
+it('clears Waiting for user when the latest agent message has no question', async () => {
+  mockDocumentRoutes()
+  server.use(
+    http.get(API, () => HttpResponse.json({
+      ...sessionView,
+      events: [
+        {
+          id: 'question-before-statement',
+          seq: 1,
+          kind: 'message',
+          at: '2026-12-08T10:00:00Z',
+          by: null,
+          payload: { role: 'assistant', text: 'Should blank entries be rejected?' },
+        },
+        {
+          id: 'agent-statement',
+          seq: 2,
+          kind: 'message',
+          at: '2026-12-08T10:00:01Z',
+          by: null,
+          payload: { role: 'assistant', text: 'I have updated the project documents.' },
+        },
+      ],
+    })),
+  )
+
+  renderApp(null, { route: ROUTE })
+
+  expect(await screen.findByText('I have updated the project documents.')).toBeVisible()
+  expect(screen.queryByRole('status', { name: 'Waiting for user' })).not.toBeInTheDocument()
+})
+
+it('hides Waiting for user in an archived session', async () => {
+  mockDocumentRoutes()
+  server.use(
+    http.get(API, () => HttpResponse.json({
+      ...sessionView,
+      session: { ...sessionView.session, status: 'archived' },
+      events: [{
+        id: 'question-in-archived-session',
+        seq: 1,
+        kind: 'message',
+        at: '2026-12-08T10:00:00Z',
+        by: null,
+        payload: { role: 'assistant', text: 'Should blank entries be rejected?' },
+      }],
+    })),
+  )
+
+  renderApp(null, { route: ROUTE })
+
+  expect(await screen.findByRole('article', { name: 'Agent message' })).toBeVisible()
+  expect(screen.queryByRole('status', { name: 'Waiting for user' })).not.toBeInTheDocument()
+})
+
+it.each(['queued', 'running'] as const)(
+  'hides Waiting for user while the agent turn is %s',
+  async (status) => {
+    mockDocumentRoutes()
+    server.use(
+      http.get(API, () => HttpResponse.json({
+        ...sessionView,
+        turns: [{
+          id: 'turn_active',
+          seq: 1,
+          status,
+          payload: { text: 'Should blank entries be rejected?' },
+          result: null,
+          created_at: '2026-12-08T10:00:00Z',
+          updated_at: '2026-12-08T10:00:00Z',
+        }],
+        events: [{
+          id: 'question-during-active-turn',
+          seq: 1,
+          kind: 'message',
+          at: '2026-12-08T10:00:00Z',
+          by: null,
+          payload: { role: 'assistant', text: 'Should blank entries be rejected?' },
+        }],
+      })),
+    )
+
+    renderApp(null, { route: ROUTE })
+
+    expect(await screen.findByRole('article', { name: 'Agent message' })).toHaveTextContent(
+      'Should blank entries be rejected?',
+    )
+    expect(screen.queryByRole('status', { name: 'Waiting for user' })).not.toBeInTheDocument()
+  },
+)
+
+it('visibly marks a recommended choice and its rationale', async () => {
+  mockDocumentRoutes()
+  const question = {
+    type: 'single_select',
+    question: 'Choose an editing interaction',
+    options: [
+      { label: 'Edit inline' },
+      {
+        label: 'Use an **explicit** Edit action',
+        description: 'Keeps viewing separate from editing and gives a clear Save/Cancel flow.',
+        recommended: true,
+      },
+    ],
+  }
+  server.use(
+    http.get(API, () => HttpResponse.json({
+      ...sessionView,
+      events: [{
+        id: 'recommended-choice',
+        seq: 1,
+        kind: 'message',
+        at: '2026-12-08T10:00:00Z',
+        by: null,
+        payload: {
+          role: 'assistant',
+          text: `\`\`\`grill-question\n${JSON.stringify(question)}\n\`\`\``,
+        },
+      }],
+    })),
+  )
+
+  renderApp(null, { route: ROUTE })
+
+  const card = await screen.findByRole('group', { name: 'Agent question: Choose an editing interaction' })
+  const recommended = within(card).getByRole('button', {
+    name: /Use an explicit Edit action/,
+  })
+  expect(recommended).toBeVisible()
+  expect(within(card).getByText(
+    'Keeps viewing separate from editing and gives a clear Save/Cancel flow.',
+  )).toBeVisible()
+})
+
+it('renders Markdown in question-card prompts and option details', async () => {
+  mockDocumentRoutes()
+  const question = {
+    type: 'single_select',
+    question: 'Choose **one** editing interaction',
+    options: [
+      {
+        label: 'Use an **explicit** Edit action',
+        description: 'Keeps **viewing** separate from editing.',
+        recommended: true,
+      },
+      { label: 'Edit inline' },
+    ],
+  }
+  server.use(
+    http.get(API, () => HttpResponse.json({
+      ...sessionView,
+      events: [{
+        id: 'markdown-choice',
+        seq: 1,
+        kind: 'message',
+        at: '2026-12-08T10:00:00Z',
+        by: null,
+        payload: {
+          role: 'assistant',
+          text: `\`\`\`grill-question\n${JSON.stringify(question)}\n\`\`\``,
+        },
+      }],
+    })),
+  )
+
+  renderApp(null, { route: ROUTE })
+
+  const card = await screen.findByRole('group', {
+    name: 'Agent question: Choose one editing interaction',
+  })
+  expect(within(card).getByText('one', { selector: 'strong' })).toBeVisible()
+  expect(within(card).getByText('viewing', { selector: 'strong' })).toBeVisible()
+  expect(within(card).getByText('explicit', { selector: 'strong' })).toBeVisible()
+})
+
+it('submits single choice, number, date, rating, and ranking card answers', async () => {
+  mockDocumentRoutes()
+  const sent: { text: string }[] = []
+  const questions = [
+    { type: 'single_select', question: 'Which launch path?', options: [{ label: 'Pilot' }, { label: 'Full launch' }] },
+    { type: 'number', question: 'Maximum upload size?', minimum: 1, maximum: 100, unit: 'MiB' },
+    { type: 'date', question: 'When should the pilot start?' },
+    { type: 'rating', question: 'How important is reliability?', minimum: 1, maximum: 5 },
+    { type: 'rank', question: 'Rank these priorities.', options: [{ label: 'Reliability' }, { label: 'Speed' }] },
+  ]
+  server.use(
+    http.get(API, () => HttpResponse.json({
+      ...sessionView,
+      events: [{
+        id: 'question-answer-types',
+        seq: 1,
+        kind: 'message',
+        at: '2026-12-08T10:00:00Z',
+        by: null,
+        payload: {
+          role: 'assistant',
+          text: questions.map((question) =>
+            `\`\`\`grill-question\n${JSON.stringify(question)}\n\`\`\``,
+          ).join('\n\n'),
+        },
+      }],
+    })),
+    http.post(`${API}/sessions/:id/messages`, async ({ request }) => {
+      sent.push(await request.json() as { text: string })
+      return HttpResponse.json({ id: `turn_${sent.length}` }, { status: 202 })
+    }),
+  )
+
+  const user = userEvent.setup()
+  renderApp(null, { route: ROUTE })
+
+  await user.click(await screen.findByRole('button', { name: 'Pilot' }))
+  await waitFor(() => expect(sent).toHaveLength(1))
+  expect(sent[0].text).toBe('Question: Which launch path?\nAnswer: Pilot')
+
+  const numberCard = screen.getByRole('group', { name: 'Agent question: Maximum upload size?' })
+  await user.type(within(numberCard).getByRole('spinbutton'), '42')
+  await user.click(within(numberCard).getByRole('button', { name: 'Send answer' }))
+  await waitFor(() => expect(sent).toHaveLength(2))
+  expect(sent[1].text).toBe('Question: Maximum upload size?\nAnswer: 42 MiB')
+
+  const dateCard = screen.getByRole('group', { name: 'Agent question: When should the pilot start?' })
+  await user.type(within(dateCard).getByLabelText('When should the pilot start?'), '2027-01-15')
+  await user.click(within(dateCard).getByRole('button', { name: 'Send answer' }))
+  await waitFor(() => expect(sent).toHaveLength(3))
+  expect(sent[2].text).toBe('Question: When should the pilot start?\nAnswer: 2027-01-15')
+
+  await user.click(screen.getByRole('button', { name: 'Rate 4' }))
+  await waitFor(() => expect(sent).toHaveLength(4))
+  expect(sent[3].text).toBe('Question: How important is reliability?\nAnswer: 4')
+
+  const rankingCard = screen.getByRole('group', { name: 'Agent question: Rank these priorities.' })
+  await user.click(within(rankingCard).getByRole('button', { name: 'Move Speed up' }))
+  await user.click(within(rankingCard).getByRole('button', { name: 'Send ranking' }))
+  await waitFor(() => expect(sent).toHaveLength(5))
+  expect(sent[4].text).toBe('Question: Rank these priorities.\nAnswer: Speed > Reliability')
+})

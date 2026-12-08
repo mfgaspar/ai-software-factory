@@ -32,12 +32,6 @@ export interface Diff {
   removed: number
 }
 
-/** A pre-run check problem (409 body of runs/builds, consolidation `build.problems`). */
-export interface Problem {
-  message: string
-  fix: string
-}
-
 // ------------------------------------------------------------------ server, me, health
 
 export interface ServerInfo {
@@ -140,7 +134,7 @@ export interface User {
 // ------------------------------------------------------------------ work items
 
 export interface WaitingFor {
-  kind: 'gate' | 'question' | 'message' | string
+  kind: 'gate' | 'question' | string
   step_id: string | null
   role: Role | null
 }
@@ -277,6 +271,7 @@ export interface AbortBody {
 export interface GateBody {
   choice: string
   note?: string
+  selected_skills?: string[]
 }
 
 export interface ImportBody {
@@ -301,8 +296,7 @@ export interface Dashboard {
 
 export interface ProjectSpend {
   spend_usd: number
-  brainstorming_usd: number
-  consolidation_usd: number
+  fidelity_foundation_usd: number
   work_items_usd: number
   other_usd: number
 }
@@ -364,7 +358,7 @@ export interface StartedRun extends RunBrief {
   warnings: string[]
 }
 
-export interface ConsolidationQuestion {
+export interface WorkflowQuestion {
   id: string
   round?: number
   kind: 'setup' | 'gap' | 'conflict' | 'review' | 'approval' | string
@@ -382,19 +376,16 @@ export interface ConsolidationQuestion {
   obsolete?: boolean
 }
 
-/** Where a paused run waits: a gate (message/options), questions, or a brainstorming message. */
+/** Where a paused run waits: a gate or workflow questions. */
 export interface RunWaiting {
   run_id: string
   key: string
   step_id: string
   message?: string | null
   options?: string[] | null
+  skills?: { package: string; description: string }[]
   reason?: string | null
-  questions: ConsolidationQuestion[] | null
-  /** `message` for a brainstorming session waiting for the next message. */
-  kind?: 'message' | string
-  turn?: number
-  reply?: string
+  questions: WorkflowQuestion[] | null
 }
 
 export type StepType = 'command' | 'if' | 'gate' | 'shell' | 'do-while' | 'workflow' | string
@@ -445,47 +436,6 @@ export interface RunDetail extends RunBrief {
 export interface RunListItem extends RunBrief {
   cost_usd?: number
   [extra: string]: unknown
-}
-
-export interface FoundationDocument {
-  path: string
-  size: number
-}
-
-export interface FoundationDocumentContent extends FoundationDocument {
-  text: string
-}
-
-export interface FoundationTextDocument {
-  path: string
-  text: string
-}
-
-export interface FoundationDocumentIndex {
-  working: FoundationDocument[]
-  published: FoundationDocument[]
-  published_commit: string | null
-}
-
-export interface FoundationDocuments {
-  working: FoundationTextDocument[]
-  published: FoundationTextDocument[]
-  published_commit: string | null
-}
-
-export interface FoundationHistory {
-  runs: FoundationRunBrief[]
-  has_more: boolean
-}
-
-export interface FoundationRunBrief extends RunBrief {
-  verdict: 'PASS' | 'FAIL' | null
-  restored_from_run_id: string | null
-}
-
-export interface FoundationRun extends FoundationRunBrief {
-  messages: BrainstormingMessage[]
-  steps: RunStep[]
 }
 
 export interface ResumeBody {
@@ -575,10 +525,10 @@ export type RunEvent =
   | (EventBase & { type: 'feature_merged'; branch: string; [k: string]: unknown })
   | (EventBase & { type: 'feature_merge_pending'; branch: string; reason: string })
   | (EventBase & { type: 'run_finished'; status: RunStatus; outputs?: Record<string, unknown> })
-  | (EventBase & { type: 'person_message' | 'agent_reply' | 'fix_message'; turn: number; text: string; by?: string })
+  | (EventBase & { type: 'person_message'; turn: number; text: string; by?: string })
 
 /**
- * The server may log other event types too (approval_refused, queued_message_dropped…);
+ * The server may log other event types too;
  * they arrive as RunEvent-shaped objects whose `type` matches none of the above. Code
  * switching on `type` should keep a default branch.
  */
@@ -826,105 +776,6 @@ export interface AuditFilters {
   limit?: number
 }
 
-// ------------------------------------------------------------------ brainstorming, consolidation
-
-export interface DesignSummary {
-  exists: boolean
-  status: 'draft' | 'approved' | string | null
-  revision: number | null
-  approved_by: string | null
-  approved_at: IsoDate | null
-  recorded: boolean
-  revising: boolean
-  items: Record<string, number>
-}
-
-export interface BrainstormingStatus {
-  summary: DesignSummary
-  active_run: (RunBrief & Record<string, unknown>) | null
-  turn: number | null
-  accounted: boolean
-  /** Reset since the latest brainstorming and none started since: show an empty slate (older servers omit it). */
-  cleared?: boolean
-}
-
-export interface BrainstormingMessage {
-  turn: number
-  from: 'person' | 'agent' | 'compose'
-  by?: string | null
-  text: string
-  at: IsoDate
-}
-
-export interface StartBrainstormingBody {
-  sources?: string[]
-  message?: string
-  by?: string
-  /** Start Fidelity Consolidation on its own once the design summary is approved. */
-  then_consolidation?: boolean
-}
-
-export interface ResetBrainstormingBody {
-  then_consolidation: boolean
-}
-
-export interface SendBrainstormingBody {
-  message: string
-  by: string
-}
-
-export interface SentBrainstormingMessage {
-  run_id: string
-  turn: number
-}
-
-export interface ConsolidationVerdict {
-  result: 'PASS' | 'FAIL' | string
-  incomplete: number
-  fingerprint: string
-  run_id: string
-  at: IsoDate
-  current: boolean
-}
-
-export interface ConsolidationStatus {
-  repo: string
-  started: boolean
-  branch: string
-  worktree: string | null
-  /** document path → status (complete, draft…). */
-  documents: Record<string, string>
-  fingerprint: string | null
-  verdict: ConsolidationVerdict | null
-  questions: { pending: number; holding: number; ids: string[] }
-  constitution: { fingerprint: string | null; current: boolean }
-  coverage: Record<string, number> | null
-  active_run: (RunBrief & Record<string, unknown>) | null
-  brainstorming: BrainstormingStatus
-  build: { ok: boolean; problems: Problem[]; warnings: string[] }
-}
-
-export interface StartConsolidationBody {
-  sources?: string[]
-  mode?: 'mixed' | 'auto'
-}
-
-export interface ConsolidationAnswersBody {
-  answers: Record<string, string>
-  by: string
-  resume?: boolean
-}
-
-export interface ConsolidationAnswersResult {
-  recorded: string[]
-  resumed_run: string | null
-}
-
-export interface ConsolidationMergeResult {
-  merged: boolean
-  pending_reason?: string
-}
-
 export interface StartBuildBody {
   spec: string
   workflow?: string
@@ -983,194 +834,86 @@ export interface FileContent {
   text: string | null
 }
 
-export type DocumentGroup = 'project' | 'foundation' | 'attachment'
+// ------------------------------------------------------------------ Fidelity Foundation Grill
 
-export interface ProjectDocument {
-  path: string
-  group: DocumentGroup
-  size: number
-  modified: IsoDate | null
+export type GrillPreset = 'lean' | 'minimum' | 'shipped-defaults' | 'all'
+export type GrillCoverageMode = 'optional' | 'mandatory'
+export type GrillTurnStatus = 'queued' | 'running' | 'completed' | 'failed' | 'stopped' | 'needs_reconciliation'
+
+export interface GrillPresetOption {
+  id: GrillPreset
+  label: string
+  included_documents: string[]
+  omitted_documents: string[]
 }
 
-/** GET /repos/{repo}/documents. `version` changes whenever a document does. */
-export interface ProjectDocuments {
-  source: 'worktree' | 'default_branch'
-  version: string
-  documents: ProjectDocument[]
-}
-
-export interface UploadedDocuments {
-  documents: { path: string; size: number }[]
-}
-
-// ------------------------------------------------------------------ foundation session
-
-export type SessionPhase = 'brainstorming' | 'fidelity_consolidation'
-export type SessionHeaderStatus = 'idle' | 'working' | 'waiting_for_you' | 'done' | 'failed'
-export type SessionStatusValue = 'active' | 'archived'
-
-/** A document a Fidelity Consolidation chapter is tracking (`state`: updating, changed or added). */
-export interface SessionDocument {
-  path: string
-  state: string
-}
-
-export interface SessionItemBase {
+export interface GrillSessionInfo {
   id: string
-  /** Position in the session; items are ordered by it. */
-  seq: number
-  chapter: number
-  at: IsoDate
-  by: string | null
-  run_id: string | null
-}
-
-export type MessageDelivery = 'queued' | 'sent' | 'cancelled'
-
-export interface QuestionAnswerValue {
-  values: string[]
-  other: string | null
-  by: string
-  at: IsoDate
-}
-
-export interface HandoffDecision {
-  choice: 'start' | 'keep_talking'
-  by: string | null
-  actor_id?: string | null
-  at: IsoDate | null
-}
-
-export type SessionItem =
-  | (SessionItemBase & { kind: 'chapter_started'; payload: { phase: SessionPhase; documents?: SessionDocument[] } })
-  | (SessionItemBase & {
-      kind: 'message'
-      payload: {
-        text: string
-        attachments: string[]
-        delivery: MessageDelivery
-        turn_id?: string
-        /** Who sent it (the principal id): only they may cancel it while it is queued. */
-        actor_id?: string
-      }
-    })
-  | (SessionItemBase & {
-      kind: 'reply'
-      payload: { text: string; handoff_requested?: boolean; warnings?: string[] }
-    })
-  | (SessionItemBase & {
-      kind: 'activity'
-      payload: {
-        label: string
-        state: 'running' | 'done' | 'failed' | 'skipped'
-        detail: string | null
-        step_id: string | null
-      }
-    })
-  | (SessionItemBase & {
-      kind: 'question'
-      payload: {
-        question_id: string
-        source: 'brainstorming' | 'fidelity'
-        select: 'single' | 'multiple' | 'text'
-        prompt: string
-        details: string[]
-        options: string[]
-        recommended: string[]
-        allow_other: boolean
-        required: boolean
-        answer: QuestionAnswerValue | null
-        obsolete: boolean
-        /** Fidelity cards: `approval` cards keep their `approver` role check. */
-        kind?: string
-        approver?: string | null
-      }
-    })
-  | (SessionItemBase & {
-      kind: 'handoff'
-      payload: {
-        round: number | null
-        recap_markdown: string
-        summary_revision: number | string | null
-        fixes: string[]
-        decision: HandoffDecision | null
-      }
-    })
-  | (SessionItemBase & {
-      kind: 'run_status'
-      payload: {
-        state: 'paused' | 'failed' | 'aborted' | 'completed'
-        reason?: string | null
-        step_id?: string | null
-        error?: string | null
-        /** A failed run (or a Fidelity Consolidation that did not start): the card shows Retry. */
-        retry?: boolean
-        fidelity_start?: boolean
-      }
-    })
-  | (SessionItemBase & {
-      kind: 'closing'
-      payload: {
-        documents: { path: string; change: 'changed' | 'added' }[]
-        verdict: 'PASS' | 'FAIL' | null
-        next_step: 'merge' | 'fix' | null
-      }
-    })
-
-export type SessionItemKind = SessionItem['kind']
-
-export interface SessionInfo {
-  id: string
-  status: SessionStatusValue
+  status: 'active' | 'archived'
   version: number
-  created_at: IsoDate
-  created_by: string | null
-}
-
-/** The header's state (`compute_state`). */
-export interface HeaderState {
-  chapter: SessionPhase | null
-  state: SessionHeaderStatus
-  activity_label: string | null
-  queued: number
-  starting_point: 'new_project' | 'existing_project'
-  published_documents: number
-  documents: SessionDocument[]
-}
-
-/** GET /repos/{repo}/session (and a past session, new, restore): a page of items. */
-export interface SessionView {
-  session: SessionInfo
-  /** Oldest first. */
-  items: SessionItem[]
-  /** There are older items than the first one here. */
-  has_more: boolean
-  state: HeaderState
-}
-
-/** GET /repos/{repo}/sessions. */
-export interface SessionSummary {
-  id: string
-  status: SessionStatusValue
+  intention: string
+  preset: GrillPreset
+  preset_label: string
+  custom_document_paths: string[] | null
+  document_paths: string[]
+  coverage_mode: GrillCoverageMode
+  engine: string
+  model: string | null
+  branch: string
   created_at: IsoDate
   archived_at: IsoDate | null
-  items: number
-  first_message: string | null
 }
 
-export interface SendSessionMessageBody {
+export interface GrillTurn {
+  id: string
+  seq: number
+  status: GrillTurnStatus
+  payload: { text?: string; by?: string | null; attachments?: string[] }
+  result: { status?: string; error?: string | null; usage?: { cost_usd?: number } } | null
+  created_at: IsoDate
+  updated_at: IsoDate
+}
+
+export interface GrillEvent {
+  id: string
+  seq: number
+  kind: 'message' | 'activity' | 'progress' | 'status' | 'error' | 'usage'
+  at: IsoDate
+  by: string | null
+  payload: Record<string, unknown>
+}
+
+export interface GrillAttachment {
+  id: string
+  relative_path: string
+  size: number
+  content_type: string | null
+  created_at: IsoDate
+}
+
+export interface GrillSessionView {
+  session: GrillSessionInfo | null
+  turns?: GrillTurn[]
+  events?: GrillEvent[]
+  attachments?: GrillAttachment[]
+  spend_usd: number
+}
+
+export interface GrillDocuments {
+  source: 'worktree' | 'default_branch'
+  version: string
+  documents: { path: string; size: number; modified: number | null }[]
+}
+
+export interface GrillCreateBody {
+  intention: string
+  preset: GrillPreset
+  coverage_mode: GrillCoverageMode
+  custom_document_paths?: string[] | null
+}
+
+export interface GrillSendBody {
   text: string
-  attachments?: string[]
-}
-
-export interface AnswerCardBody {
-  values: string[]
-  other?: string | null
-}
-
-export type HandoffChoice = 'start' | 'keep_talking'
-
-/** A write that changed one item. */
-export interface SessionItemResult {
-  item: SessionItem
+  key: string
+  attachments: string[]
 }

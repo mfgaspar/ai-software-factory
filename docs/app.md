@@ -5,8 +5,7 @@ compose servers (`compose serve`, see [HTTP API](api.md)) and shows what needs a
 everything that was done: the work item queue, live runs, gates to approve, and the audit trail.
 
 One React codebase in `app/` builds as a **web app** (static files) and runs inside an
-**Electron desktop app**. The design is in the
-[desktop app design](superpowers/specs/2026-11-27-desktop-app-design.md).
+**Electron desktop app**.
 
 ## Screens
 
@@ -14,59 +13,90 @@ One React codebase in `app/` builds as a **web app** (static files) and runs ins
 |---|---|---|
 | Connect | `/connect` | the server list: add a server by URL, sign in, pick the active one |
 | Projects | `/` | the server's projects; a full-width overview above the project cards summarizes projects, action needed, running and completed work, and test failures for the selected date range, alongside a horizontal Features/Bugs activity heatmap with bucket counts (daily squares through 14 days, weekly totals through 84 days, then up to 7 longer-range periods; it does not show Git commits); each project card has its own **For you**, expanded by default to compact rows (the item, what to do, how long it has waited, Show me and the action), then how many are not started yet or waiting on others; spend remains on each project card; a **+** button opens that project's New work item screen |
-| New project | `/new-project`, then `/p/:repo/setup` | register a repo; Fidelity Consolidation (brainstorming chat, consolidation documents, questions, verdict, merge); then the backlog sync and repo configuration |
-| Dashboard | `/p/:repo` | Independent status toggles (All selects active statuses; Completed and Archived are off initially), the queue with per-status actions (Start, Pause, Review Plan, Answer, Retry, Resume, Relaunch, View), Archive/Unarchive for Pending or Stopped items, and per-row Guide me tours where available, an Action needed filter with a count, search, date range and project spend; the spend summary starts collapsed and expands to show Brainstorming, Fidelity consolidation, work items, and any other project activity; each row's Diff sums change activity across the item's runs and steps |
-| Brainstorming | `/p/:repo/foundation` | open from the project dashboard with **Brainstorming**: the project's foundation session (one shared conversation from Brainstorming to Fidelity Consolidation), the Fidelity Foundation documents, and run details |
+| New project | `/new-project`, then `/p/:repo/foundation` | register a repo and start Fidelity Foundation; continue to backlog sync and repo configuration when ready |
+| Dashboard | `/p/:repo` | Independent status toggles (All selects active statuses; Completed and Archived are off initially), the queue with per-status actions (Start, Pause, Review Plan, Answer, Retry, Resume, Relaunch, View), Archive/Unarchive for Pending or Stopped items, and per-row Guide me tours where available, an Action needed filter with a count, search, date range and project spend; the spend summary starts collapsed and expands to show Fidelity Foundation, work items, and other project activity; each row's Diff sums change activity across the item's runs and steps |
+| Fidelity Foundation | `/p/:repo/foundation` | start or continue a shared Claude or Copilot SDK Grill conversation; choose document guidance and Optional/Mandatory question coverage before starting, discuss the project, inspect Workspace documents in the side panel, and review guidance in the sliding sheet |
 | New work item | `/p/:repo/new` | create a feature or bug, or import from the backlog |
-| Work item | `/p/:repo/items/:key` | ordered run history for retries (latest selected by default; each run shows its verification result when available, otherwise execution status, and has its own workflow, pipeline, events, changes and traceability), stepper, streaming step log, gate review and actions for the latest run; Total diff matches the dashboard's cumulative run/step change activity, while the Changed files panel shows the current net branch diff or the selected step's files (click one to read its current content); current-branch Git assessment and unknown impact evidence, audit, and a sample test matrix on completed items when sample data is on |
+| Work item | `/p/:repo/items/:key` | ordered run history for retries (latest selected by default; each run shows its verification result when available, otherwise execution status, and has its own workflow, pipeline, events, changes and traceability), stepper, streaming step log, gate review and actions for the latest run; selecting the paused step waiting at a gate brings its review into view; Total diff matches the dashboard's cumulative run/step change activity, while the Changed files panel shows the current net branch diff or the selected step's files (click one to read its current content); current-branch Git assessment and unknown impact evidence, audit, and a sample test matrix on completed items when sample data is on |
 | Workflows | `/workflows` | the server's workflows, shared by every project (Config → Workflows): a read-only viewer, Visual, Split and YAML. A project picks which one its features and bugs run in its settings |
 | Audit | `/audit` | who did what: filters, paging, CSV export; every project is in the filter, and where you aren't Superuser it shows only your own entries |
 | Settings | `/settings`, `/p/:repo/settings` | server capacity; project members, roles and settings (test command, tools, engine, the feature and bug workflows) |
 | Documentation | `/documentation` | the in-app handbook: a first-work-item quickstart and detailed guides for connection, projects, Foundation, work items, runs, review, settings, and troubleshooting; topics use `?section=` links and a compact selector on mobile |
 
-The Brainstorming page is one continuous **foundation session** per project, the same thread for
-every member (see [The foundation session](consolidation.md#the-foundation-session)). The header
-shows the project, the chapter (Brainstorming or Fidelity Consolidation), and the state (Compose is
-working, Waiting for you, Done, Failed), with **Stop**, **New session** and **History**.
+The Fidelity Foundation screen is one shared, resumable SDK conversation per project, not a
+workflow run. In the **Document guidance** section, choose **Lean**, **Minimum**, **Shipped
+defaults**, or **All**, and choose **Optional** or **Mandatory** question coverage before
+starting. The section summary shows the selected coverage mode. Optional
+is the default and treats included documents as priorities; Mandatory requires the documents
+currently included by the preset or Custom selection, while not-included documents remain optional.
+The selection is session-scoped; Apply selection stages it before session creation or saves it for
+future turns in an active session. Selecting a named preset clears the custom override. The
+coverage choice is fixed for that session and displayed read-only afterward. The internal coverage
+map is not a user-visible checklist. See
+[Fidelity Foundation](fidelity.md) for the exact document paths in each preset and how the
+coverage choice works. Use **Review documents** to open Guidance in the right-side sliding sheet.
+The Workspace document list stays in the side panel. Guidance shows Included first and Not
+included below in one scroll area. Named presets are read-only; Custom exposes path checkboxes
+and a pinned Apply selection action. Selecting a path switches the same sheet to its document
+preview; **Back to Guidance** returns to the list.
 
-- **The message box is always open.** A message sent while Compose works is queued, labelled
-  with who sent it ("N queued"), and delivered together when it is free; the sender can cancel
-  it, or **Send now** after a Stop.
-- **Question cards** (single choice, multiple choice or text, the recommended option marked,
-  **Other...**) are answered in place by any member; answering is the reply.
-- **Activity** appears as folded steps in Brainstorming (what Compose read or looked up) and as a
-  live checklist while Fidelity Consolidation runs.
-- **The handoff card**, **Ready for Fidelity Consolidation?**, shows the reviewed summary with
-  **Keep talking** and **Start Fidelity Consolidation**. Any member may click; the click is the
-  approval.
-- **Fidelity Consolidation** documents are highlighted in the Documents rail while it runs
-  (**Updating...**, then **Changed** or **Added**); open one to see what changed against the
-  published version. A closing card lists what it produced and the next step (its document
-  links open the published version once merged), and a failed run offers **Retry**.
-- **New session** (confirmed) archives the thread and starts an empty one. A brainstorming session waiting
-  for you, stopped or failed ends there, with its unapproved design summary set aside, and
-  queued messages are cancelled; while Compose is working or Fidelity Consolidation is in progress it
-  is refused.
-- **History** lists archived sessions (including earlier brainstorming sessions, migrated); open one
-  to read it, or **Restore** it (confirmed, as for New session) as the active session. **Run
-  history** shows the individual runs' details, read-only.
-- If live updates stop (for example when the sign-in has expired), the page says so above the
-  thread.
+The agent updates relevant `.fidelity/` documents as the conversation progresses. The
+conversation and document list appear side by side on desktop and web; selecting a document
+opens its read-only content in a right-side slide-over. Markdown view hides template
+front matter, while Raw content shows the complete file. Conversation messages scroll
+independently of the composer. When the transcript is scrolled away from the latest content, a
+bottom-centered **Jump to latest** button returns it to the bottom. New agent messages received
+while scrolled away add a **New messages** badge to the button; it clears when the user returns to
+the latest content. The button uses the theme-aware primary colors. Agent questions can appear as typed
+cards for confirmation, single- or multi-select, numbers, dates, ratings, rankings, and open
+text/code; single- and
+multi-select options are clickable, and structured choices can visibly identify the agent's
+recommendation and rationale. Markdown in card questions and explanations is rendered, with
+inline formatting supported in choice labels. One-tap answers send immediately where appropriate, while
+composed values use an explicit Send action. For compatibility, a trailing plain-text question
+is surfaced as a card; a clear “A, or B?” choice becomes clickable, while genuinely open
+questions remain open-text. The plain-text fallback does not invent a recommendation. The
+Message the Grill composer remains available for every question. In an active session, when the
+latest agent message contains a question and no turn is active, the Conversation header shows an
+attention-style **Waiting for user** status. A later user message or a later agent message without
+a question clears it.
+Tool activity is grouped by
+turn: the newest activity group opens automatically and collapses the previously open group. When
+the agent replies, its activity group collapses; later activity opens the newest group again. Groups
+show safe operation counts, relative paths, statuses, and durations where available; earlier turns
+are collapsed to concise summaries. Running entries
+update in place and completed details remain available. A generic elapsed Working timer is shown
+during active turns, without exposing commands, tool output, search text, or internal reasoning.
+Native progress events add one current status per turn to that activity group; each newer progress
+event replaces the previous status, and progress after an assistant reply reopens the group. Claude
+can report a generic thinking status and skill-tool use, while Copilot can also report bounded intent
+and named skill events, so the detail varies by provider. Progress is plain status text limited to
+Thinking, a bounded intent label, or a validated skill name; reasoning text, skill content or paths,
+commands, tool output, and search text are not displayed.
+On mobile, the conversation is
+the primary scroll area, the composer stays reachable, and Foundation documents are behind a
+collapsed disclosure with a bounded scroll area when opened. Send or Stop sits on the same row
+as Add files and Add folder.
+A new session can be started when no turn is queued or running; it archives the previous idle
+session. Each session runs on an
+isolated `fidelity-foundation/grill-…` branch and does not merge or publish documents
+automatically. User messages appear on the right and agent replies on the left; either message
+can use up to 80% of the conversation area. Tool activity remains separate from message bubbles
+and is grouped by turn in a chronological timeline. The newest activity group opens automatically
+and collapses the previously open group. When the agent replies, its activity group collapses;
+later activity opens the newest group again. Running operations update in place and completed
+details remain available. Activity summaries show safe counts, relative paths, statuses, and
+durations where available, plus generic elapsed Working time only. Commands, tool output, search text, and
+internal reasoning are not shown. While a turn is queued or running, Send becomes a
+progress-indicating Stop action.
+Uploaded files are read-only context for the agent. A new session starts from the default branch
+and carries forward the latest prior Grill worktree's `.fidelity/` documents only; unrelated
+workspace changes remain in the previous session.
 
-### Foundation workspace navigation
-
-Open **Brainstorming** from a project's dashboard to reach its Foundation page. The
-**Fidelity Foundation** tab shows the session thread beside the Documents rail on
-wide desktop screens; choose **Run history** to inspect run details. Select a document to read it as Markdown or Raw Content.
-
-The Documents rail groups files under **Published** and **Working**. Published starts
-expanded, Working starts collapsed, and each group can be collapsed independently. On wide
-desktop screens, drag the vertical divider to resize the rail. You can also focus the divider
-and press Left or Right to resize by 16 px per key press. The rail starts at 260 px, is
-constrained to 220–420 px, and remembers its width separately for each project.
-
-At narrower widths, the conversation and Documents rail stack. In short windows, the page
-can scroll normally so the conversation and its controls remain reachable.
+The mobile companion can read Foundation documents and author Grill sessions: users can start a
+session with Optional or Mandatory coverage, customize document guidance, send messages, stop
+active turns, and add attachments. Only feature and bug work items start workflows; the Grill is
+a separate SDK session.
 
 On short desktop windows, long setup, Foundation, settings, and work-item edit screens
 scroll within the app so their lower controls remain reachable. On narrower windows,
@@ -77,6 +107,15 @@ The top bar on every screen has the server and project switchers, the date range
 Feature / Bug** and the person menu. **Advisory Tour** shows how many items need you (the For you list, not manual items still to start); clicking it starts a guided tour of the first one, which points at what to do and never clicks for you, with **Next item** at the end. **Show me** on a project card row and **Guide me** on an eligible dashboard table row start that row's tour. Neither row button is on mobile. Under 768 px (web only) the app is a mobile companion: a
 2 × 3 status grid, work item cards, a vertical timeline and a sticky Reject / Approve bar at a
 gate. Authoring (the project wizard, new work items, workflows) is left out on mobile.
+The desktop person menu and mobile menu both offer **Light** and **Dark** appearance choices.
+The app follows the operating-system preference until a choice is made, then saves that choice
+locally.
+
+At a skills gate, the work-item review shows each eligible proposed skill's package, purpose,
+and source. Nothing is selected initially. Check skills individually or use Select all/Clear all;
+**Approve install** is enabled only with at least one selection and installs only those skills.
+**Skip installation** continues without installing. The dashboard's action opens this full
+review instead of providing a quick install. Other gates keep their existing review controls.
 
 ## Run it
 
@@ -96,7 +135,7 @@ Connect and you add the server's URL there. The demo server allows the origins
 `http://localhost:5173`, `http://127.0.0.1:5173` and `http://localhost:4173`.
 
 To try the app with a real project and coding engine instead of seeded data, follow the
-[Todo Lite demo](../demo/README.md).
+[Todo Lite demo](../app/dev/README.md).
 
 | Command | What it does |
 |---|---|
@@ -189,9 +228,10 @@ role"). If the server still refuses (403), its reason shows in a toast.
   remain Unknown until a deployable map and linked production telemetry exist. Assessment
   failures are shown explicitly. With sample data enabled, completed items still show a
   separate made-up test matrix with a Placeholder badge, never a measured test result.
-- **Not built** (the server has no API for them yet): AI "Enhance" and the inline spec brainstorming
-  on the work item form; editing and publishing workflows (the builder is a viewer, Save &
-  Publish is disabled); previewing or editing consolidation documents (the app shows their status);
+- **Not built** (the server has no API for them yet): AI "Enhance" on the work item form;
+  editing and publishing workflows (the builder is a viewer, Save & Publish is disabled);
+  direct Foundation document editing or a merge/publish action (the Grill agent edits the
+  isolated session worktree);
   per-stage model bindings and Gemini / OpenCode in the agent picker (only `auto`, `claude`,
   `copilot`).
 - Project stack tags and description are kept in the browser / desktop app only.
