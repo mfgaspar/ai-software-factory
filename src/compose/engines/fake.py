@@ -14,6 +14,7 @@ from compose.engines.base import (
     EngineResult,
     EngineTask,
     MessageEvent,
+    ProgressEvent,
     ToolCallEvent,
     ToolResultEvent,
     Transcript,
@@ -33,6 +34,7 @@ class Act:
     tool_error: bool = False
     write: dict[str, str] = field(default_factory=dict)  # path -> content (relative to cwd)
     delete: list[str] = field(default_factory=list)
+    progress: ProgressEvent | None = None
     usage: Usage | None = None
     sleep: float = 0.0
 
@@ -97,6 +99,8 @@ class FakeRun:
                     }
                 )
                 yield MessageEvent(act.say)
+            if act.progress is not None:
+                yield act.progress
             if act.tool is not None:
                 call_id = f"call-{i}"
                 use = {"type": "tool_use", "id": call_id, "name": act.tool, "input": act.tool_input}

@@ -1,0 +1,677 @@
+from __future__ import annotations
+
+import asyncio
+from pathlib import Path
+
+import pytest
+
+from compose.core import store
+from compose.core.config import Config, DefaultsConfig
+from compose.core.db import Database, utcnow
+from compose.core.home import Home
+from compose.core.models import Repo
+from compose.engines.base import EngineOptions, EngineTask, ProgressEvent
+from compose.engines.fake import Act, FakeEngine, Script, Usage
+from compose.engines.registry import EngineRegistry
+from compose.grill import presets
+from compose.grill import store as grill_store
+from compose.grill.coordinator import GrillCoordinator
+from compose.grill.models import (
+    GrillEventKind,
+    GrillSession,
+    GrillSessionStatus,
+    GrillTurn,
+    GrillTurnStatus,
+)
+from compose.repos import git, registry
+
+
+def _session(
+    db: Database,
+    home: Home,
+    git_repo: Path,
+    *,
+    preset: str = "shipped-defaults",
+    coverage_mode: str = "optional",
+) -> tuple[Repo, GrillSession]:
+    repo = registry.add_repo(db, home, str(git_repo))
+    session = grill_store.create_session(
+        db,
+        repo,
+        by="Root",
+        intention="Build a project",
+        preset=preset,
+        coverage_mode=coverage_mode,
+        engine="copilot",
+        model="gpt-test",
+        branch="fidelity-foundation/grill-test",
+        worktree_path="/tmp/grill-test",
+    )
+    return repo, session
+
+
+def test_events_are_ordered_and_message_keys_are_idempotent(
+    db: Database, home: Home, git_repo: Path
+) -> None:
+    _, session = _session(db, home, git_repo)
+
+    turn = grill_store.enqueue_turn(
+        db, session, "message-1", {"text": "hello", "by": "Root"}
+    )
+    duplicate = grill_store.enqueue_turn(
+        db, session, "message-1", {"text": "different", "by": "Root"}
+    )
+
+    assert duplicate.id == turn.id
+    events = grill_store.events(db, session.id)
+    assert [event.seq for event in events] == [1, 2]
+    assert events[1].kind is GrillEventKind.MESSAGE
+    assert turn.status is GrillTurnStatus.QUEUED
+
+
+def test_create_session_archives_prior_session_and_keeps_history(
+    db: Database, home: Home, git_repo: Path
+) -> None:
+    repo, previous = _session(db, home, git_repo)
+
+    current = grill_store.create_session(
+        db,
+        repo,
+        by="Root",
+        intention="Continue with a new idea",
+        preset="lean",
+        engine="claude",
+        model="sonnet",
+        branch="fidelity-foundation/grill-next",
+        worktree_path="/tmp/grill-next",
+    )
+
+    archived = store.get(db, GrillSession, previous.id)
+    assert archived is not None
+    assert archived.status is GrillSessionStatus.ARCHIVED
+    assert current.status is GrillSessionStatus.ACTIVE
+    assert len(grill_store.sessions(db, repo.id)) == 2
+
+
+def test_mandatory_prompt_requires_only_the_selected_preset_documents(
+    db: Database, home: Home, git_repo: Path
+) -> None:
+    _, session = _session(
+        db, home, git_repo, preset="minimum", coverage_mode="mandatory"
+    )
+    turn = grill_store.enqueue_turn(
+        db, session, "mandatory-start", {"text": "Build an issue tracker"}
+    )
+    from compose.api.app import Server
+
+    server = Server(
+        home,
+        db,
+        EngineRegistry({"fake": FakeEngine()}),
+        Config(defaults=DefaultsConfig(engine="fake")),
+    )
+    prompt = GrillCoordinator(server)._prompt(session, turn)
+
+    assert "Document coverage mode: mandatory" in prompt
+    for path in presets.paths(presets.Preset.MINIMUM):
+        assert f"- {path}" in prompt
+    assert "Required documents from the Minimum:" in prompt
+    assert "Other catalog documents are optional" in prompt
+    assert "- goal/glossary.md" not in prompt
+    assert "provide clickable options in a `grill-question` JSON fence" in prompt
+    assert 'mark exactly one option with `"recommended": true`' in prompt
+    assert "still choose a tentative recommendation" in prompt
+
+
+@pytest.mark.parametrize(
+    ("custom_paths", "expected_required"),
+    [
+        (["solution/solution.md"], "- solution/solution.md"),
+        ([], "(none)"),
+    ],
+)
+def test_custom_mandatory_prompt_requires_only_custom_documents(
+    db: Database,
+    home: Home,
+    git_repo: Path,
+    custom_paths: list[str],
+    expected_required: str,
+) -> None:
+    _, session = _session(
+        db, home, git_repo, preset="minimum", coverage_mode="mandatory"
+    )
+    session.custom_document_paths = custom_paths
+    turn = grill_store.enqueue_turn(
+        db, session, "custom-mandatory-start", {"text": "Build an issue tracker"}
+    )
+    from compose.api.app import Server
+
+    server = Server(
+        home,
+        db,
+        EngineRegistry({"fake": FakeEngine()}),
+        Config(defaults=DefaultsConfig(engine="fake")),
+    )
+    prompt = GrillCoordinator(server)._prompt(session, turn)
+
+    assert "Required documents from the Custom selection:" in prompt
+    assert expected_required in prompt
+    if not custom_paths:
+        assert "- goal/problem.md" not in prompt
+
+
+def test_optional_custom_prompt_prioritizes_selected_documents_without_forbidding_others(
+    db: Database, home: Home, git_repo: Path
+) -> None:
+    _, session = _session(db, home, git_repo, preset="minimum")
+    session.custom_document_paths = ["solution/solution.md"]
+    turn = grill_store.enqueue_turn(
+        db, session, "optional-custom-start", {"text": "Build an issue tracker"}
+    )
+    from compose.api.app import Server
+
+    server = Server(
+        home,
+        db,
+        EngineRegistry({"fake": FakeEngine()}),
+        Config(defaults=DefaultsConfig(engine="fake")),
+    )
+    prompt = GrillCoordinator(server)._prompt(session, turn)
+
+    assert "Document selection reference: Custom selection" in prompt
+    assert "- solution/solution.md" in prompt
+    assert "Other catalog documents are also available" in prompt
+
+
+def test_coordinator_runs_serialized_sdk_turns_in_a_grill_worktree(
+    db: Database, home: Home, git_repo: Path
+) -> None:
+    repo = registry.add_repo(db, home, str(git_repo))
+    engine = FakeEngine(
+        default=Script(
+            actions=[
+                Act(
+                    tool="Read",
+                    tool_input={"file_path": "goal/problem.md"},
+                ),
+                Act(
+                    say="I have enough detail to draft requirements.",
+                    tool="Write",
+                    tool_input={"file_path": "goal/requirements.md"},
+                    write={"goal/requirements.md": "# Requirements\n"},
+                    usage=Usage(input_tokens=12, output_tokens=7, cost_usd=0.02, turns=1),
+                ),
+                Act(tool="Bash", tool_input={"command": "cat .env"}),
+                Act(tool="Grep", tool_input={"pattern": "private phrase"}),
+                Act(
+                    tool="Grep",
+                    tool_input={"patterns": ["phrase one", "phrase two"]},
+                ),
+                Act(
+                    tool="CustomSensitiveTool",
+                    tool_input={"path": "../outside.txt", "secret": "private"},
+                ),
+            ],
+            final_text="Drafted requirements.",
+        )
+    )
+    from compose.api.app import Server
+
+    server = Server(
+        home,
+        db,
+        EngineRegistry({"fake": engine}),
+        Config(defaults=DefaultsConfig(engine="fake")),
+    )
+    coordinator = GrillCoordinator(server)
+    session = coordinator.create_session(
+        repo, intention="Build an issue tracker", preset="minimum", by="Root"
+    )
+    turn = coordinator.enqueue(
+        session, "Start with the problem", key="message-1", by="Root"
+    )
+
+    asyncio.run(coordinator.run_next(repo, session))
+
+    completed = store.get(db, GrillTurn, turn.id)
+    assert completed is not None
+    assert completed.status is GrillTurnStatus.COMPLETED
+    assert completed.result is not None
+    assert completed.result["usage"]["cost_usd"] == 0.02
+    assert (Path(session.worktree_path) / "goal/requirements.md").read_text() == (
+        "# Requirements\n"
+    )
+    assert not (git_repo / "goal/requirements.md").exists()
+    assert engine.calls[0][0].kind == "skill"
+    assert engine.calls[0][0].text == "fidelity-foundation-grill"
+    assert "Build an issue tracker" in (engine.calls[0][0].args or "")
+    assert "Document coverage mode: optional" in (engine.calls[0][0].args or "")
+    assert "- goal/problem.md" in (engine.calls[0][0].args or "")
+    assert "goal/stakeholders.md" not in (engine.calls[0][0].args or "")
+    assert engine.calls[0][2].engine_options["transport"] == "sdk"
+    assert engine.calls[0][2].resume_session is None
+    assert any(
+        event.kind is GrillEventKind.MESSAGE
+        and event.payload.get("role") == "assistant"
+        for event in grill_store.events(db, session.id)
+    )
+    assert any(
+        event.kind is GrillEventKind.USAGE
+        for event in grill_store.events(db, session.id)
+    )
+    activities = [
+        event
+        for event in grill_store.events(db, session.id)
+        if event.kind is GrillEventKind.ACTIVITY
+    ]
+    starts = [event for event in activities if event.payload["state"] == "running"]
+    completions = [event for event in activities if event.payload["state"] != "running"]
+    assert [event.payload["category"] for event in starts] == [
+        "read",
+        "file_change",
+        "command",
+        "search",
+        "search",
+        "other",
+    ]
+    assert [event.payload["count"] for event in starts] == [1, 1, 1, 1, 2, 1]
+    assert starts[0].payload["path"] == "goal/problem.md"
+    assert starts[1].payload["path"] == "goal/requirements.md"
+    assert starts[-1].payload["label"] == "Agent action"
+    assert [event.payload["activity_seq"] for event in completions] == [
+        start.seq for start in starts
+    ]
+    assert [event.payload["duration_ms"] for event in completions] == [1] * len(starts)
+    assert all(
+        not any(key in event.payload for key in ("command", "pattern", "patterns", "secret"))
+        for event in activities
+    )
+    assert all(
+        not any(
+            secret in str(event.payload)
+            for secret in (
+                "cat .env",
+                "private phrase",
+                "phrase one",
+                "phrase two",
+                "../outside.txt",
+                "CustomSensitiveTool",
+            )
+        )
+        for event in activities
+    )
+    assert all("call-" not in str(event.payload) for event in activities)
+
+
+def test_coordinator_persists_only_safe_progress_event_payloads(
+    db: Database, home: Home, git_repo: Path
+) -> None:
+    repo = registry.add_repo(db, home, str(git_repo))
+    engine = FakeEngine(
+        default=Script(
+            actions=[
+                Act(
+                    progress=ProgressEvent(
+                        stage="thinking",
+                        label="raw private reasoning that must not be persisted",
+                    )
+                ),
+                Act(progress=ProgressEvent(stage="intent", label="Investigating docs")),
+                Act(
+                    progress=ProgressEvent(
+                        stage="intent",
+                        label=("\x00Review\t" + "x" * 140 + "\x7f"),
+                    )
+                ),
+                Act(progress=ProgressEvent(stage="intent", label="\x00\t")),
+                Act(
+                    progress=ProgressEvent(stage="skill", label="fidelity-foundation")
+                ),
+                Act(
+                    progress=ProgressEvent(
+                        stage="skill",
+                        label="private skill content at /private/skill.md",
+                    )
+                ),
+                Act(progress=ProgressEvent(stage="skill")),
+                Act(
+                    tool="Skill",
+                    tool_input={
+                        "command": "private tool command",
+                        "path": "/private/skill.md",
+                        "content": "private skill content",
+                        "search": "private search text",
+                    },
+                ),
+            ],
+            final_text="Finished",
+        )
+    )
+    from compose.api.app import Server
+
+    server = Server(
+        home,
+        db,
+        EngineRegistry({"fake": engine}),
+        Config(defaults=DefaultsConfig(engine="fake")),
+    )
+    coordinator = GrillCoordinator(server)
+    session = coordinator.create_session(
+        repo, intention="Build an issue tracker", preset="minimum", by="Root"
+    )
+    coordinator.enqueue(session, "Start", key="progress-test", by="Root")
+
+    asyncio.run(coordinator.run_next(repo, session))
+
+    events = grill_store.events(db, session.id)
+    progress = [event for event in events if event.kind is GrillEventKind.PROGRESS]
+    assert [event.payload["stage"] for event in progress] == [
+        "thinking",
+        "intent",
+        "intent",
+        "skill",
+        "skill",
+        "skill",
+    ]
+    assert [event.payload["label"] for event in progress] == [
+        "Thinking",
+        "Investigating docs",
+        "Review" + "x" * 114,
+        "Using fidelity-foundation",
+        "Using skill",
+        "Using skill",
+    ]
+    assert all(
+        {"turn_id", "stage", "label"} <= set(event.payload)
+        and set(event.payload) <= {"turn_id", "stage", "label"}
+        and isinstance(event.payload["turn_id"], str)
+        for event in progress
+    )
+    assert len(progress[2].payload["label"]) == 120
+    assert all(
+        not any(
+            private_value in str(event.payload)
+            for private_value in (
+                "raw private reasoning",
+                "private skill content",
+                "/private/skill.md",
+                "private tool command",
+                "private search text",
+                '"content"',
+            )
+        )
+        for event in progress
+    )
+
+    skill_starts = [
+        event
+        for event in events
+        if event.kind is GrillEventKind.ACTIVITY
+        and event.payload.get("label") == "Using skill"
+    ]
+    assert len(skill_starts) == 1
+    skill_completions = [
+        event
+        for event in events
+        if event.kind is GrillEventKind.ACTIVITY
+        and event.payload.get("activity_seq") == skill_starts[0].seq
+    ]
+    assert skill_starts[0].payload["state"] == "running"
+    assert [event.payload["state"] for event in skill_completions] == ["done"]
+    assert all(
+        not any(
+            private_value in str(event.payload)
+            for private_value in (
+                "private skill content",
+                "/private/skill.md",
+                "private tool command",
+                "private search text",
+            )
+        )
+        for event in [*skill_starts, *skill_completions]
+    )
+
+
+def test_new_grill_session_carries_only_fidelity_documents_from_latest_archived_session(
+    db: Database, home: Home, git_repo: Path
+) -> None:
+    repo = registry.add_repo(db, home, str(git_repo))
+    from compose.api.app import Server
+
+    server = Server(
+        home,
+        db,
+        EngineRegistry({"fake": FakeEngine()}),
+        Config(defaults=DefaultsConfig(engine="fake")),
+    )
+    coordinator = GrillCoordinator(server)
+    earlier = coordinator.create_session(
+        repo, intention="Start foundation", preset="minimum", by="Root"
+    )
+    earlier_doc = Path(earlier.worktree_path) / ".fidelity/goal/earlier.md"
+    earlier_doc.parent.mkdir(parents=True)
+    earlier_doc.write_text("# Earlier session\n")
+
+    latest = coordinator.create_session(
+        repo, intention="Continue foundation", preset="minimum", by="Root"
+    )
+    latest_worktree = Path(latest.worktree_path)
+    tracked_doc = latest_worktree / ".fidelity/goal/tracked.md"
+    tracked_doc.parent.mkdir(parents=True, exist_ok=True)
+    tracked_doc.write_text("# Tracked document\n")
+    git.git(latest_worktree, "add", ".fidelity/goal/tracked.md")
+    git.git(latest_worktree, "commit", "-m", "add tracked Fidelity document")
+    untracked_doc = latest_worktree / ".fidelity/product/untracked.md"
+    untracked_doc.parent.mkdir(parents=True)
+    untracked_doc.write_text("# Untracked document\n")
+    unrelated = latest_worktree / "project-notes.txt"
+    unrelated.write_text("Do not carry this file forward.\n")
+
+    latest.status = GrillSessionStatus.ARCHIVED
+    latest.archived_at = utcnow()
+    store.update(db, latest)
+    default_sha = git.rev_parse(git_repo, repo.default_branch or "main")
+
+    current = coordinator.create_session(
+        repo, intention="Refine foundation", preset="minimum", by="Root"
+    )
+    current_worktree = Path(current.worktree_path)
+
+    assert (current_worktree / ".fidelity/goal/tracked.md").read_text() == (
+        "# Tracked document\n"
+    )
+    assert (current_worktree / ".fidelity/product/untracked.md").read_text() == (
+        "# Untracked document\n"
+    )
+    assert (current_worktree / ".fidelity/goal/earlier.md").read_text() == (
+        "# Earlier session\n"
+    )
+    assert not (current_worktree / "project-notes.txt").exists()
+    assert tracked_doc.read_text() == "# Tracked document\n"
+    assert untracked_doc.read_text() == "# Untracked document\n"
+    assert git.rev_parse(git_repo, current.branch) == default_sha
+
+
+def test_new_grill_session_without_previous_session_uses_default_branch(
+    db: Database, home: Home, git_repo: Path
+) -> None:
+    repo = registry.add_repo(db, home, str(git_repo))
+    from compose.api.app import Server
+
+    server = Server(
+        home,
+        db,
+        EngineRegistry({"fake": FakeEngine()}),
+        Config(defaults=DefaultsConfig(engine="fake")),
+    )
+
+    session = GrillCoordinator(server).create_session(
+        repo, intention="Start foundation", preset="minimum", by="Root"
+    )
+
+    assert git.rev_parse(git_repo, session.branch) == git.rev_parse(
+        git_repo, repo.default_branch or "main"
+    )
+    assert not (Path(session.worktree_path) / ".fidelity").exists()
+
+
+def test_new_grill_session_fails_cleanly_when_latest_worktree_is_missing(
+    db: Database, home: Home, git_repo: Path
+) -> None:
+    repo = registry.add_repo(db, home, str(git_repo))
+    from compose.api.app import Server
+
+    server = Server(
+        home,
+        db,
+        EngineRegistry({"fake": FakeEngine()}),
+        Config(defaults=DefaultsConfig(engine="fake")),
+    )
+    coordinator = GrillCoordinator(server)
+    previous = coordinator.create_session(
+        repo, intention="Start foundation", preset="minimum", by="Root"
+    )
+    previous.worktree_path = str(home.worktrees / repo.name / "grill" / "missing")
+    store.update(db, previous)
+    branches_before = set(git.local_branches(git_repo))
+    worktrees_before = {item.path for item in git.worktree_list(git_repo)}
+
+    with pytest.raises(ValueError, match="previous Grill worktree"):
+        coordinator.create_session(
+            repo, intention="Continue foundation", preset="minimum", by="Root"
+        )
+
+    assert set(git.local_branches(git_repo)) == branches_before
+    assert {item.path for item in git.worktree_list(git_repo)} == worktrees_before
+
+
+def test_stopped_turn_resumes_the_same_sdk_session(
+    db: Database, home: Home, git_repo: Path
+) -> None:
+    repo = registry.add_repo(db, home, str(git_repo))
+    engine = FakeEngine(default=Script(actions=[Act(sleep=30)]))
+    from compose.api.app import Server
+
+    server = Server(
+        home,
+        db,
+        EngineRegistry({"fake": engine}),
+        Config(defaults=DefaultsConfig(engine="fake")),
+    )
+    coordinator = GrillCoordinator(server)
+    session = coordinator.create_session(
+        repo, intention="Build an issue tracker", preset="minimum", by="Root"
+    )
+    first = coordinator.enqueue(session, "Start", key="one", by="Root")
+
+    async def stop_then_continue() -> None:
+        task = asyncio.create_task(coordinator.run_next(repo, session))
+        while session.id not in coordinator.running:
+            await asyncio.sleep(0.01)
+        await coordinator.stop(session.id)
+        assert await task is None
+
+    asyncio.run(stop_then_continue())
+
+    stopped = store.get(db, GrillTurn, first.id)
+    assert stopped is not None
+    assert stopped.status is GrillTurnStatus.STOPPED
+    engine.default = Script(final_text="Continued")
+    second = coordinator.enqueue(session, "Continue", key="two", by="Root")
+    assert asyncio.run(coordinator.run_next(repo, session)) is True
+    completed = store.get(db, GrillTurn, second.id)
+    assert completed is not None
+    assert completed.status is GrillTurnStatus.COMPLETED
+    assert engine.calls[1][2].resume_session == "fake-session"
+
+
+def test_changed_configuration_fails_instead_of_switching_engines(
+    db: Database, home: Home, git_repo: Path
+) -> None:
+    repo = registry.add_repo(db, home, str(git_repo))
+    engine = FakeEngine()
+    from compose.api.app import Server
+
+    server = Server(
+        home,
+        db,
+        EngineRegistry({"fake": engine}),
+        Config(defaults=DefaultsConfig(engine="fake")),
+    )
+    coordinator = GrillCoordinator(server)
+    session = coordinator.create_session(
+        repo, intention="Build an issue tracker", preset="minimum", by="Root"
+    )
+    turn = coordinator.enqueue(session, "Start", key="one", by="Root")
+    server.config.defaults.model = "different-model"
+
+    assert asyncio.run(coordinator.run_next(repo, session)) is True
+
+    failed = store.get(db, GrillTurn, turn.id)
+    assert failed is not None
+    assert failed.status is GrillTurnStatus.FAILED
+    assert "configured engine or model changed" in (failed.result or {}).get("error", "")
+    assert engine.calls == []
+
+
+def test_copilot_session_usage_is_counted_as_turn_deltas(
+    db: Database, home: Home, git_repo: Path
+) -> None:
+    repo = registry.add_repo(db, home, str(git_repo))
+
+    def scripts(_task: EngineTask, _cwd: Path, options: EngineOptions) -> Script:
+        resumed = options.resume_session is not None
+        usage = Usage(
+            input_tokens=150 if resumed else 100,
+            output_tokens=30 if resumed else 20,
+            cost_usd=0.15 if resumed else 0.1,
+            turns=2 if resumed else 1,
+        )
+        return Script(
+            actions=[Act(usage=usage)],
+            session_id="copilot-grill-session",
+        )
+
+    engine = FakeEngine(scripts, name="copilot")
+    from compose.api.app import Server
+
+    server = Server(
+        home,
+        db,
+        EngineRegistry({"copilot": engine}),
+        Config(defaults=DefaultsConfig(engine="copilot")),
+    )
+    coordinator = GrillCoordinator(server)
+    session = coordinator.create_session(
+        repo, intention="Build an issue tracker", preset="minimum", by="Root"
+    )
+    first = coordinator.enqueue(session, "Start", key="one", by="Root")
+    assert asyncio.run(coordinator.run_next(repo, session)) is True
+    second = coordinator.enqueue(session, "Continue", key="two", by="Root")
+    assert asyncio.run(coordinator.run_next(repo, session)) is True
+
+    first_result = store.get(db, GrillTurn, first.id)
+    second_result = store.get(db, GrillTurn, second.id)
+    assert first_result is not None and second_result is not None
+    assert first_result.result["usage"]["cost_usd"] == 0.1
+    assert second_result.result["usage"]["cost_usd"] == pytest.approx(0.05)
+
+
+def test_non_resumable_engine_cannot_start_a_grill_session(
+    db: Database, home: Home, git_repo: Path
+) -> None:
+    repo = registry.add_repo(db, home, str(git_repo))
+    engine = FakeEngine(resumes_sessions=False)
+    from compose.api.app import Server
+
+    server = Server(
+        home,
+        db,
+        EngineRegistry({"fake": engine}),
+        Config(defaults=DefaultsConfig(engine="fake")),
+    )
+
+    with pytest.raises(ValueError, match="does not support resumable"):
+        GrillCoordinator(server).create_session(
+            repo, intention="Build an issue tracker", preset="minimum", by="Root"
+        )
