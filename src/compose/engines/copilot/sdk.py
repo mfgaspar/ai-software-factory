@@ -11,6 +11,7 @@ from typing import Any
 from copilot import CopilotClient, RuntimeConnection
 from copilot.session import CopilotSession, PermissionHandler
 from copilot.session_events import (
+    AssistantIntentData,
     AssistantMessageData,
     AssistantReasoningData,
     AssistantTurnEndData,
@@ -20,6 +21,7 @@ from copilot.session_events import (
     SessionIdleData,
     SessionMode,
     SessionUsageCheckpointData,
+    SkillInvokedData,
     ToolExecutionCompleteData,
     ToolExecutionStartData,
 )
@@ -134,7 +136,11 @@ class CopilotSdkRun:
 
     def _map(self, data: object) -> list[EngineEvent]:
         line: dict[str, Any]
-        if isinstance(data, AssistantMessageData):
+        if isinstance(data, AssistantIntentData):
+            line = {"type": "assistant.intent", "data": {"intent": data.intent}}
+        elif isinstance(data, SkillInvokedData):
+            line = {"type": "skill.invoked", "data": {"name": data.name}}
+        elif isinstance(data, AssistantMessageData):
             line = {
                 "type": "assistant.message",
                 "data": {

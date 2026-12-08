@@ -92,11 +92,10 @@ class MessageEvent:
 
 
 @dataclass(frozen=True)
-class ThinkingEvent:
-    """The model's reasoning, when the engine passes it on readable."""
-
-    text: str
-    kind: Literal["thinking"] = "thinking"
+class ProgressEvent:
+    stage: Literal["thinking", "intent", "skill"]
+    label: str | None = None
+    kind: Literal["progress"] = "progress"
 
 
 @dataclass(frozen=True)
@@ -122,7 +121,7 @@ class UsageEvent:
     kind: Literal["usage_update"] = "usage_update"
 
 
-EngineEvent = MessageEvent | ThinkingEvent | ToolCallEvent | ToolResultEvent | UsageEvent
+EngineEvent = MessageEvent | ProgressEvent | ToolCallEvent | ToolResultEvent | UsageEvent
 
 
 @dataclass(frozen=True)

@@ -13,6 +13,7 @@ from claude_agent_sdk import (
     ResultMessage,
     SystemMessage,
     TextBlock,
+    ThinkingBlock,
     ToolResultBlock,
     ToolUseBlock,
     UserMessage,
@@ -22,6 +23,7 @@ from compose.engines.base import (
     EngineOptions,
     EngineTask,
     MessageEvent,
+    ProgressEvent,
     ToolCallEvent,
     ToolResultEvent,
     Usage,
@@ -117,6 +119,22 @@ def test_mapping_a_conversation() -> None:
     assert (final.session_id, final.final_text, final.duration_ms) == ("sess-1", "All done.", 1200)
     assert final.model == "claude-haiku-5-5"
     assert final.usage.cost_usd == 0.0123 and final.usage.turns == 2
+
+
+def test_maps_thinking_blocks_without_thinking_text() -> None:
+    mapper = EventMapper()
+    message = AssistantMessage(
+        content=[ThinkingBlock("private reasoning text", "signature")],
+        model="claude-haiku-5-5",
+        usage=None,
+        message_id="m-thinking",
+        session_id="sess-1",
+    )
+
+    events = mapper.map(message)
+
+    assert events == [ProgressEvent(stage="thinking")]
+    assert "private reasoning text" not in repr(events)
 
 
 def test_mapping_errors_and_odd_content() -> None:

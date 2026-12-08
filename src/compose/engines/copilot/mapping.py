@@ -23,7 +23,7 @@ from compose.engines.base import (
     EngineEvent,
     EngineResult,
     MessageEvent,
-    ThinkingEvent,
+    ProgressEvent,
     ToolCallEvent,
     ToolResultEvent,
     Usage,
@@ -112,18 +112,26 @@ class CopilotMapper:
         elif kind == "assistant.message":
             self.model = data.get("model") or self.model
             events: list[EngineEvent] = []
-            thought = str(data.get("reasoningText") or "")
-            if thought.strip():
-                events.append(ThinkingEvent(thought))
+            thought = data.get("reasoningText")
+            if isinstance(thought, str) and thought.strip():
+                events.append(ProgressEvent(stage="thinking"))
             text = str(data.get("content") or "")
             if text.strip():
                 self.last_text = text
                 events.append(MessageEvent(text))
             return events
         elif kind == "assistant.reasoning":
-            thought = str(data.get("content") or "")
-            if thought.strip():
-                return [ThinkingEvent(thought)]
+            thought = data.get("content")
+            if isinstance(thought, str) and thought.strip():
+                return [ProgressEvent(stage="thinking")]
+        elif kind == "assistant.intent":
+            intent = data.get("intent")
+            if isinstance(intent, str) and intent.strip():
+                return [ProgressEvent(stage="intent", label=intent)]
+        elif kind == "skill.invoked":
+            name = data.get("name")
+            if isinstance(name, str) and name.strip():
+                return [ProgressEvent(stage="skill", label=name)]
         elif kind == "tool.execution_start":
             call_id = str(data.get("toolCallId", ""))
             self._started[call_id] = self.clock()

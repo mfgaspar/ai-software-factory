@@ -12,18 +12,20 @@ from typing import Any
 
 import pytest
 from copilot.session_events import (
+    AssistantIntentData,
     AssistantMessageData,
     AssistantTurnEndData,
     SessionErrorData,
     SessionIdleData,
     SessionMode,
+    SkillInvokedData,
 )
 
 from compose.engines.base import (
     EngineOptions,
     EngineTask,
     MessageEvent,
-    ThinkingEvent,
+    ProgressEvent,
     ToolCallEvent,
     ToolResultEvent,
     UsageEvent,
@@ -111,7 +113,7 @@ def test_maps_messages_tools_and_usage() -> None:
     mapper = CopilotMapper()
     events = [event for line in STREAM for event in mapper.map_json(line)]
     assert [type(e) for e in events] == [
-        ThinkingEvent,
+        ProgressEvent,
         MessageEvent,
         ToolCallEvent,
         ToolCallEvent,
@@ -464,7 +466,7 @@ async def test_stop_kills_the_process(fake_cli: dict[str, Any]) -> None:
     run = _start(fake_cli, "hang")
     events = run.events()
     first = await events.__anext__()
-    assert first.kind == "thinking"  # the reasoning comes before the message
+    assert isinstance(first, ProgressEvent) and first.stage == "thinking"
     started = time.monotonic()
     await run.stop()
     assert time.monotonic() - started < 5
@@ -531,17 +533,60 @@ def test_apply_patch_is_reported_as_one_write_per_file() -> None:
     ]
 
 
-def test_reasoning_is_passed_on_when_readable() -> None:
+def test_reasoning_maps_to_content_free_progress() -> None:
     mapper = CopilotMapper()
     events = mapper.map_json(
         {"type": "assistant.reasoning", "data": {"reasoningId": "r", "content": "Check the brief."}}
     )
-    assert [e.kind for e in events] == ["thinking"]
+    assert events == [ProgressEvent(stage="thinking")]
     assert mapper.map_json({"type": "assistant.reasoning", "data": {"content": ""}}) == []
     both = mapper.map_json(
         {"type": "assistant.message", "data": {"content": "Hi", "reasoningText": "Plan."}}
     )
-    assert [e.kind for e in both] == ["thinking", "message"]
+    assert both == [ProgressEvent(stage="thinking"), MessageEvent("Hi")]
+
+
+def test_maps_copilot_intent_and_skill_events_without_sensitive_payloads(
+    tmp_path: Path,
+) -> None:
+    run = CopilotEngine().start(
+        EngineTask.prompt("hello"),
+        tmp_path,
+        EngineOptions(engine_options={"transport": "sdk"}),
+    )
+    intent = run._map(AssistantIntentData(intent="Reviewing the requirements"))
+    skill = run._map(
+        SkillInvokedData(
+            content="private skill instructions",
+            name="requirements-review",
+            path="/private/skills/requirements-review",
+        )
+    )
+
+    assert intent == [ProgressEvent(stage="intent", label="Reviewing the requirements")]
+    assert skill == [ProgressEvent(stage="skill", label="requirements-review")]
+    assert "private skill instructions" not in repr(skill)
+    assert "/private/skills/requirements-review" not in repr(skill)
+
+    json_mapper = CopilotMapper()
+    json_events = [
+        event
+        for line in (
+            {"type": "assistant.intent", "data": {"intent": "Reviewing the requirements"}},
+            {
+                "type": "skill.invoked",
+                "data": {
+                    "name": "requirements-review",
+                    "path": "/private/skills/requirements-review",
+                    "content": "private skill instructions",
+                },
+            },
+        )
+        for event in json_mapper.map_json(line)
+    ]
+    assert json_events == intent + skill
+    assert "private skill instructions" not in repr(json_events)
+    assert "/private/skills/requirements-review" not in repr(json_events)
 
 
 def test_copilot_installs_skills_in_github_skills(tmp_path: Path) -> None:

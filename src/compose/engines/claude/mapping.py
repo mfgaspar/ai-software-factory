@@ -27,6 +27,7 @@ from compose.engines.base import (
     EngineEvent,
     EngineResult,
     MessageEvent,
+    ProgressEvent,
     ToolCallEvent,
     ToolResultEvent,
     Usage,
@@ -150,6 +151,8 @@ class EventMapper:
             for block in message.content:
                 if isinstance(block, TextBlock):
                     blocks.append({"type": "text", "text": block.text})
+                elif isinstance(block, ThinkingBlock):
+                    blocks.append({"type": "thinking"})
                 elif isinstance(block, ToolUseBlock):
                     blocks.append(
                         {
@@ -232,6 +235,8 @@ class EventMapper:
                 if text.strip():
                     self.last_text = text
                     events.append(MessageEvent(text))
+            elif block.get("type") == "thinking":
+                events.append(ProgressEvent(stage="thinking"))
             elif block.get("type") == "tool_use":
                 call_id = str(block.get("id", ""))
                 tool_input = block.get("input")
