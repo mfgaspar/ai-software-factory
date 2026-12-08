@@ -75,6 +75,7 @@ export default function GrillScreen() {
 
   const view = createdView ?? (newSession ? null : activeView)
   const session = view?.session ?? null
+  const activeMessageScope = JSON.stringify([repo, session?.id ?? null])
   const selectedCoverageMode = session?.coverage_mode ?? coverageMode
   const selectedCoverageLabel = selectedCoverageMode === 'mandatory' ? 'Mandatory' : 'Optional'
   const eventStream = useGrillEvents(repo, session?.id ?? null)
@@ -157,8 +158,12 @@ export default function GrillScreen() {
             ? 'done'
             : null
   const conversationEntries = useMemo(
-    () => insertOptimisticMessages(groupActivityEvents(displayEvents), optimisticMessages),
-    [displayEvents, optimisticMessages],
+    () =>
+      insertOptimisticMessages(
+        groupActivityEvents(displayEvents),
+        optimisticMessages.filter((message) => message.scope === activeMessageScope),
+      ),
+    [activeMessageScope, displayEvents, optimisticMessages],
   )
   const latestActivityGroup = conversationEntries.reduce<ConversationEntry | null>(
     (latest, entry) =>
@@ -224,6 +229,12 @@ export default function GrillScreen() {
 
   useEffect(() => {
     setOptimisticMessages((current) =>
+      current.filter((message) => message.scope === activeMessageScope),
+    )
+  }, [activeMessageScope])
+
+  useEffect(() => {
+    setOptimisticMessages((current) =>
       current.filter((message) =>
         !events.some((event) => matchesOptimisticMessage(message, event)),
       ),
@@ -243,7 +254,13 @@ export default function GrillScreen() {
       const afterSeq = events.reduce((latest, event) => Math.max(latest, event.seq), 0)
       setOptimisticMessages((current) => [
         ...current,
-        { id: payload.key, payload, afterSeq, status: 'sending' },
+        {
+          id: payload.key,
+          payload,
+          afterSeq,
+          scope: JSON.stringify([repo, payload.sessionId]),
+          status: 'sending',
+        },
       ])
     }
 
@@ -647,6 +664,7 @@ interface OptimisticMessage {
   id: string
   payload: { sessionId: string } & GrillSendBody
   afterSeq: number
+  scope: string
   turnId?: string
   status: 'sending' | 'failed'
   error?: string

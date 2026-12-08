@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -1351,6 +1351,60 @@ it('retains_failed_message_and_retries_with_same_key', async () => {
   })
   await waitFor(() => expect(within(log).getAllByRole('article', { name: 'Your message' })).toHaveLength(1))
   expect(within(log).queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument()
+})
+
+it('does not carry a failed optimistic message across a session change', async () => {
+  mockDocumentRoutes()
+  const otherSessionView = {
+    ...sessionView,
+    session: { ...sessionView.session, id: 'grill_other', intention: 'Build a billing dashboard' },
+    events: [{
+      id: 'other-session-message',
+      seq: 1,
+      kind: 'message',
+      at: '2026-12-08T10:00:00Z',
+      by: null,
+      payload: { role: 'assistant', text: 'Conversation for the new session' },
+    }],
+  }
+  let activeView: typeof sessionView | typeof otherSessionView = sessionView
+  server.use(
+    http.get(API, () => HttpResponse.json(activeView)),
+    http.post(`${API}/sessions/:id/messages`, ({ params }) =>
+      params.id === 'grill_1'
+        ? HttpResponse.json({ detail: 'The service is temporarily unavailable.' }, { status: 503 })
+        : HttpResponse.json({ id: 'new_session_turn' }, { status: 202 }),
+    ),
+  )
+
+  const user = userEvent.setup()
+  const { queryClient } = renderApp(null, { route: ROUTE })
+  const log = await screen.findByRole('log', { name: 'Grill conversation' })
+  const draft = await screen.findByRole('textbox', { name: 'Message the Grill' })
+  await user.type(draft, 'A failed message from the old project')
+  await user.click(screen.getByRole('button', { name: 'Send' }))
+
+  expect(await screen.findByRole('alert', { name: 'Message failed to send' })).toBeVisible()
+  expect(within(log).getByRole('button', { name: 'Retry' })).toBeVisible()
+
+  activeView = otherSessionView
+  await act(async () => {
+    await queryClient.invalidateQueries({
+      queryKey: ['srv', 'srv_demo', 'repo', REPO, 'grill', 'active'],
+    })
+  })
+  expect(await screen.findByText('Conversation for the new session')).toBeVisible()
+  const newLog = screen.getByRole('log', { name: 'Grill conversation' })
+  expect(newLog).toBe(log)
+  expect(within(newLog).queryByText('A failed message from the old project')).not.toBeInTheDocument()
+  expect(within(newLog).queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument()
+
+  const newDraft = await screen.findByRole('textbox', { name: 'Message the Grill' })
+  await user.type(newDraft, 'A message for the new session')
+  await user.click(screen.getByRole('button', { name: 'Send' }))
+  const userMessages = await within(newLog).findAllByRole('article', { name: 'Your message' })
+  expect(userMessages).toHaveLength(1)
+  expect(userMessages[0]).toHaveTextContent('A message for the new session')
 })
 
 it('renders an agent confirmation as a card and sends its answer immediately', async () => {
