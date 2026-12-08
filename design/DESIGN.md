@@ -118,7 +118,13 @@ using a new recurring visual value; do not silently substitute raw values.
   documents in the guidance Sheet and edit a session-scoped Custom selection. In Optional coverage,
   Included paths are priorities and do not forbid other relevant documents; in Mandatory coverage,
   Included paths are required while Not included paths remain optional. The agent updates
-  documents incrementally.
+  documents incrementally. Reflect submitted card answers and composer messages immediately as
+  right-aligned local messages with an accessible sending or failed status. Replace a local echo
+  when a newer server event matches its turn ID, or matches its text and attachments if the event
+  arrives before the send response; do not confuse it with an older identical message. Keep failed
+  sends visible with a shared Retry button that reuses the original key and payload. Do not show a
+  message until its attachment uploads succeed, preserve the draft on upload failure, and do not
+  persist pending local messages across navigation or reload.
 
 ## Platform adaptation rules
 

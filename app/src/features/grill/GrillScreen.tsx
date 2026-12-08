@@ -8,7 +8,13 @@ import {
   GrillDocuments,
   type GrillGuidance,
 } from './GrillDocuments'
-import type { GrillCoverageMode, GrillEvent, GrillPreset, GrillSessionView } from '@/api/types'
+import type {
+  GrillCoverageMode,
+  GrillEvent,
+  GrillPreset,
+  GrillSendBody,
+  GrillSessionView,
+} from '@/api/types'
 import { errorMessage } from '@/api/client'
 import { Breadcrumb } from '@/shell/Breadcrumb'
 import { Page } from '@/shell/Page'
@@ -39,7 +45,7 @@ export default function GrillScreen() {
   const active = useActiveGrill(repo)
   const presets = useGrillPresets(repo)
   const changePreset = useChangeGrillPreset(repo)
-  const sendQuickAnswer = useSendGrillMessage(repo)
+  const sendMessageMutation = useSendGrillMessage(repo)
   const [createdView, setCreatedView] = useState<GrillSessionView | null>(null)
   const [newSession, setNewSession] = useState(false)
   const [preset, setPreset] = useState<GrillPreset>('shipped-defaults')
@@ -52,7 +58,7 @@ export default function GrillScreen() {
   const [startPending, setStartPending] = useState(false)
   const [presetError, setPresetError] = useState<string | null>(null)
   const [guidanceError, setGuidanceError] = useState<string | null>(null)
-  const [questionAnswerError, setQuestionAnswerError] = useState<string | null>(null)
+  const [optimisticMessages, setOptimisticMessages] = useState<OptimisticMessage[]>([])
   const [conversationAtLatest, setConversationAtLatest] = useState(true)
   const [unreadAgentMessages, setUnreadAgentMessages] = useState(false)
   const conversationLog = useRef<HTMLDivElement>(null)
@@ -131,15 +137,28 @@ export default function GrillScreen() {
   )
   const latestConversationMessage = [...events].reverse().find((event) => event.kind === 'message')
   const latestMessageText = latestConversationMessage?.payload.text
-  const waitingForUser =
-    session?.status === 'active' &&
-    !activeTurn &&
+  const latestAgentHasQuestion =
     latestConversationMessage?.payload.role === 'assistant' &&
     typeof latestMessageText === 'string' &&
     parseGrillMessage(latestMessageText).parts.some((part) => part.kind === 'question')
+  const latestTurnSuppressesStatus =
+    latestTurn?.status === 'failed' ||
+    latestTurn?.status === 'stopped' ||
+    latestTurn?.status === 'needs_reconciliation'
+  const conversationStatus =
+    session?.status !== 'active' || latestTurnSuppressesStatus
+      ? null
+      : activeTurn
+        ? 'working'
+        : latestAgentHasQuestion
+          ? 'waiting'
+          : latestTurn?.status === 'completed' &&
+              latestConversationMessage?.payload.role === 'assistant'
+            ? 'done'
+            : null
   const conversationEntries = useMemo(
-    () => groupActivityEvents(displayEvents),
-    [displayEvents],
+    () => insertOptimisticMessages(groupActivityEvents(displayEvents), optimisticMessages),
+    [displayEvents, optimisticMessages],
   )
   const latestActivityGroup = conversationEntries.reduce<ConversationEntry | null>(
     (latest, entry) =>
@@ -201,21 +220,68 @@ export default function GrillScreen() {
     !session ||
     session.status !== 'active' ||
     !!activeTurn ||
-    sendQuickAnswer.isPending
+    sendMessageMutation.isPending
+
+  useEffect(() => {
+    setOptimisticMessages((current) =>
+      current.filter((message) =>
+        !events.some((event) => matchesOptimisticMessage(message, event)),
+      ),
+    )
+  }, [events])
+
+  const sendMessage = (payload: OptimisticMessage['payload'], retryId?: string) => {
+    if (retryId) {
+      setOptimisticMessages((current) =>
+        current.map((message) =>
+          message.id === retryId
+            ? { ...message, status: 'sending', error: undefined }
+            : message,
+        ),
+      )
+    } else {
+      const afterSeq = events.reduce((latest, event) => Math.max(latest, event.seq), 0)
+      setOptimisticMessages((current) => [
+        ...current,
+        { id: payload.key, payload, afterSeq, status: 'sending' },
+      ])
+    }
+
+    void sendMessageMutation.mutateAsync(payload).then(
+      (response) => {
+        const turnId =
+          response && typeof response === 'object' && 'id' in response &&
+          typeof response.id === 'string'
+            ? response.id
+            : undefined
+        if (turnId) {
+          setOptimisticMessages((current) =>
+            current.map((message) =>
+              message.id === (retryId ?? payload.key) ? { ...message, turnId } : message,
+            ),
+          )
+        }
+      },
+      (reason: unknown) => {
+        setOptimisticMessages((current) =>
+          current.map((message) =>
+            message.id === (retryId ?? payload.key)
+              ? { ...message, status: 'failed', error: errorMessage(reason) }
+              : message,
+          ),
+        )
+      },
+    )
+  }
 
   const onQuestionAnswer = async (question: string, answer: string) => {
     if (questionAnswerDisabled || !session) return
-    setQuestionAnswerError(null)
-    try {
-      await sendQuickAnswer.mutateAsync({
-        sessionId: session.id,
-        key: crypto.randomUUID(),
-        text: `Question: ${question}\nAnswer: ${answer}`,
-        attachments: [],
-      })
-    } catch (reason) {
-      setQuestionAnswerError(errorMessage(reason))
-    }
+    sendMessage({
+      sessionId: session.id,
+      key: crypto.randomUUID(),
+      text: `Question: ${question}\nAnswer: ${answer}`,
+      attachments: [],
+    })
   }
 
   const openGuidance = () => {
@@ -384,35 +450,65 @@ export default function GrillScreen() {
           onMobileDocumentsOpenChange={setMobileDocumentsOpen}
           conversation={
             <Panel
-              title="Conversation"
-              aria-label="Fidelity Foundation conversation"
-              actions={session && (
-                <>
-                  {waitingForUser && (
-                    <Badge variant="attention" role="status" aria-label="Waiting for user">
-                      Waiting for user
+              title={
+                <span className="flex items-center gap-2">
+                  <span>Conversation</span>
+                  {conversationStatus && (
+                    <Badge
+                      variant={
+                        conversationStatus === 'working'
+                          ? 'info'
+                          : conversationStatus === 'waiting'
+                            ? 'attention'
+                            : 'positive'
+                      }
+                      className="normal-case"
+                      role="status"
+                      aria-label={
+                        conversationStatus === 'working'
+                          ? 'Working'
+                          : conversationStatus === 'waiting'
+                            ? 'Waiting for user'
+                            : 'Done'
+                      }
+                    >
+                      {conversationStatus === 'working' && (
+                        <span
+                          aria-hidden="true"
+                          className="h-2 w-2 rounded-full bg-current motion-safe:animate-pulse motion-reduce:animate-none"
+                        />
+                      )}
+                      {conversationStatus === 'working'
+                        ? 'Working'
+                        : conversationStatus === 'waiting'
+                          ? 'Waiting for user'
+                          : 'Done'}
                     </Badge>
                   )}
-                  <Button
-                    size="sm"
-                    variant="tertiary"
-                    disabled={!!activeTurn}
-                    onClick={() => {
-                      setPreset(session.preset)
-                      setCustomSelection(false)
-                      setCustomPaths(null)
-                      setGuidanceDraft(null)
-                      setCoverageMode('optional')
-                      setStartPending(false)
-                      setCreatedView(null)
-                      setGuidanceOpen(false)
-                      setMobileDocumentsOpen(false)
-                      setNewSession(true)
-                    }}
-                  >
-                    New Grill session
-                  </Button>
-                </>
+                </span>
+              }
+              aria-label="Fidelity Foundation conversation"
+              actions={session && (
+                <Button
+                  size="sm"
+                  variant="tertiary"
+                  disabled={!!activeTurn}
+                  onClick={() => {
+                    setPreset(session.preset)
+                    setCustomSelection(false)
+                    setCustomPaths(null)
+                    setGuidanceDraft(null)
+                    setCoverageMode('optional')
+                    setStartPending(false)
+                    setCreatedView(null)
+                    setGuidanceOpen(false)
+                    setMobileDocumentsOpen(false)
+                    setOptimisticMessages([])
+                    setNewSession(true)
+                  }}
+                >
+                  New Grill session
+                </Button>
               )}
               className={`flex min-w-0 flex-col ${mobile ? 'min-h-0 flex-1' : 'min-h-[420px]'} desk:min-h-0 desk:flex-1`}
               bodyClassName="flex min-h-0 flex-1 flex-col"
@@ -443,7 +539,16 @@ export default function GrillScreen() {
                       </p>
                     )}
                     {conversationEntries.map((entry) =>
-                      entry.kind === 'activity-group'
+                      entry.kind === 'optimistic-message'
+                        ? (
+                          <OptimisticMessageItem
+                            key={`optimistic-${entry.message.id}`}
+                            message={entry.message}
+                            onRetry={sendMessage}
+                            sendPending={sendMessageMutation.isPending}
+                          />
+                        )
+                        : entry.kind === 'activity-group'
                         ? (
                           <ActivityGroup
                             key={`activity-${entry.group.turnId}`}
@@ -499,11 +604,6 @@ export default function GrillScreen() {
                     <Button size="sm" variant="tertiary" onClick={eventStream.reconnect}>Reconnect</Button>
                   </div>
                 )}
-                {questionAnswerError && (
-                  <p role="alert" className="border-t border-line px-4 py-2 text-xs text-critical-ink">
-                    Couldn&apos;t send the selected answer: {questionAnswerError}
-                  </p>
-                )}
                 <GrillComposer
                   repo={repo}
                   session={session}
@@ -512,6 +612,8 @@ export default function GrillScreen() {
                   coverageMode={coverageMode}
                   onStartPendingChange={setStartPending}
                   turnActive={!!activeTurn}
+                  sendPending={sendMessageMutation.isPending}
+                  onSendMessage={(input) => sendMessage(input)}
                   guidancePending={!session && customActive && appliedCustomPaths === null}
                   onSessionCreated={(created) => {
                     setNewSession(false)
@@ -539,6 +641,55 @@ export default function GrillScreen() {
       )}
     </Page>
   )
+}
+
+interface OptimisticMessage {
+  id: string
+  payload: { sessionId: string } & GrillSendBody
+  afterSeq: number
+  turnId?: string
+  status: 'sending' | 'failed'
+  error?: string
+}
+
+type ConversationItem =
+  | ConversationEntry
+  | { kind: 'optimistic-message'; message: OptimisticMessage }
+
+function insertOptimisticMessages(
+  entries: ConversationEntry[],
+  messages: OptimisticMessage[],
+): ConversationItem[] {
+  const result: ConversationItem[] = [...entries]
+  for (const message of messages) {
+    const index = result.findIndex((entry) => {
+      const firstSeq =
+        entry.kind === 'activity-group'
+          ? entry.group.firstSeq
+          : entry.kind === 'event'
+            ? entry.event.seq
+            : Number.POSITIVE_INFINITY
+      return firstSeq > message.afterSeq
+    })
+    result.splice(
+      index < 0 ? result.length : index,
+      0,
+      { kind: 'optimistic-message', message },
+    )
+  }
+  return result
+}
+
+function matchesOptimisticMessage(message: OptimisticMessage, event: GrillEvent): boolean {
+  if (event.kind !== 'message' || event.payload.role !== 'user' || event.seq <= message.afterSeq) {
+    return false
+  }
+  if (message.turnId) return event.payload.turn_id === message.turnId
+  if (event.payload.text !== message.payload.text) return false
+  const eventAttachments = event.payload.attachments ?? []
+  return Array.isArray(eventAttachments) &&
+    eventAttachments.length === message.payload.attachments.length &&
+    eventAttachments.every((attachment, index) => attachment === message.payload.attachments[index])
 }
 
 function EventItem({
@@ -605,6 +756,49 @@ function EventItem({
     return <p role="alert" className="text-sm text-critical-ink">The coding agent turn failed. Review the error above before continuing.</p>
   }
   return null
+}
+
+function OptimisticMessageItem({
+  message,
+  onRetry,
+  sendPending,
+}: {
+  message: OptimisticMessage
+  onRetry: (payload: OptimisticMessage['payload'], retryId?: string) => void
+  sendPending: boolean
+}) {
+  return (
+    <div className="flex w-full justify-end">
+      <article
+        aria-label="Your message"
+        className="w-fit min-w-0 max-w-[80%] rounded-sm border border-line bg-paper-2 p-3"
+      >
+        <h2 className="mb-2 font-mono text-caption font-semibold tracking-wider text-muted uppercase">
+          You
+        </h2>
+        <MarkdownContent text={message.payload.text} />
+        {message.status === 'sending' ? (
+          <p role="status" aria-label="Sending message" className="mt-2 text-xs text-muted">
+            Sending…
+          </p>
+        ) : (
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <p role="alert" aria-label="Message failed to send" className="text-xs text-critical-ink">
+              {message.error ? `Message failed to send: ${message.error}` : 'Message failed to send.'}
+            </p>
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={sendPending}
+              onClick={() => onRetry(message.payload, message.id)}
+            >
+              Retry
+            </Button>
+          </div>
+        )}
+      </article>
+    </div>
+  )
 }
 
 type ActivityCategory = 'read' | 'search' | 'command' | 'file_change' | 'other'

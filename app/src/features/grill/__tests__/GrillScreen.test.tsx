@@ -157,6 +157,9 @@ it('lists Foundation documents and opens their live content in a sheet', async (
     name: 'Preview .fidelity/goal/problem.md',
   })
   expect(problemDocument).toBeVisible()
+  expect(within(guidanceSheet).getByText(
+    'Defines the problem, why it matters, scope, and success criteria.',
+  )).toBeVisible()
   expect(problemDocument.closest('li')?.textContent).toContain('Covered')
   const existingSolution = within(guidanceSheet).getByRole('button', {
     name: 'Preview .fidelity/solution/solution.md',
@@ -166,6 +169,7 @@ it('lists Foundation documents and opens their live content in a sheet', async (
     name: 'Preview .fidelity/goal/glossary.md',
   })
   expect(missingGlossary).toBeVisible()
+  expect(within(guidanceSheet).getByText('Defines shared project terminology.')).toBeVisible()
   expect(missingGlossary.closest('li')?.textContent).not.toContain('Covered')
   expect(within(guidanceSheet).queryByRole('checkbox')).not.toBeInTheDocument()
   await user.click(within(guidanceSheet).getByRole('button', { name: 'Close' }))
@@ -180,6 +184,13 @@ it('lists Foundation documents and opens their live content in a sheet', async (
   expect(within(allGuidanceSheet).getByRole('heading', { name: 'Included (4)' })).toBeVisible()
   expect(within(allGuidanceSheet).getByRole('heading', { name: 'Not included (0)' })).toBeVisible()
   expect(within(allGuidanceSheet).getByText('All catalog documents are included.')).toBeVisible()
+  const unknownDocument = within(allGuidanceSheet).getByRole('button', {
+    name: 'Preview .fidelity/architecture/decisions/long-running-project-context.md',
+  })
+  expect(unknownDocument).toBeVisible()
+  await user.click(unknownDocument)
+  expect(await within(allGuidanceSheet).findByRole('button', { name: 'Back to Guidance' })).toBeVisible()
+  await user.click(within(allGuidanceSheet).getByRole('button', { name: 'Back to Guidance' }))
   await user.click(within(allGuidanceSheet).getByRole('button', { name: 'Close' }))
   await user.click(screen.getByRole('combobox', { name: 'Document guidance' }))
   await user.click(await screen.findByRole('option', { name: 'Lean' }))
@@ -1186,6 +1197,162 @@ it('keeps the message and attachment draft when an upload fails', async () => {
   expect(screen.getByRole('list', { name: 'Attached files' })).toHaveTextContent('brief.md')
 })
 
+it('reconciles_optimistic_message_when_event_precedes_response', async () => {
+  mockDocumentRoutes()
+  let pushEvent: ((event: object) => void) | undefined
+  let resolveStreamReady!: () => void
+  let resolveResponse!: (response: Response) => void
+  const streamReady = new Promise<void>((resolve) => {
+    resolveStreamReady = resolve
+  })
+  const response = new Promise<Response>((resolve) => {
+    resolveResponse = resolve
+  })
+  const question = {
+    type: 'confirm',
+    question: 'Should blank entries be rejected?',
+  }
+  server.use(
+    http.get(API, () => HttpResponse.json({
+      ...sessionView,
+      events: [
+        {
+          id: 'old-answer',
+          seq: 1,
+          kind: 'message',
+          at: '2026-12-08T10:00:00Z',
+          by: null,
+          payload: {
+            role: 'user',
+            text: 'Question: Should blank entries be rejected?\nAnswer: Yes',
+            attachments: [],
+          },
+        },
+        {
+          id: 'question-to-answer',
+          seq: 2,
+          kind: 'message',
+          at: '2026-12-08T10:00:01Z',
+          by: null,
+          payload: {
+            role: 'assistant',
+            text: `\`\`\`grill-question\n${JSON.stringify(question)}\n\`\`\``,
+          },
+        },
+      ],
+    })),
+    http.get(`${API}/sessions/:id/events`, () =>
+      new HttpResponse(new ReadableStream<Uint8Array>({
+        start(controller) {
+          pushEvent = (event) => {
+            controller.enqueue(new TextEncoder().encode(
+              `event: grill_event\ndata: ${JSON.stringify(event)}\n\n`,
+            ))
+          }
+          resolveStreamReady()
+        },
+      }), { headers: { 'Content-Type': 'text/event-stream' } }),
+    ),
+    http.post(`${API}/sessions/:id/messages`, () => response),
+  )
+
+  const user = userEvent.setup()
+  renderApp(null, { route: ROUTE })
+  const log = await screen.findByRole('log', { name: 'Grill conversation' })
+  await streamReady
+
+  await user.click(await screen.findByRole('button', { name: 'Yes' }))
+
+  await waitFor(() => expect(within(log).getAllByRole('article', { name: 'Your message' })).toHaveLength(2))
+  expect(within(log).getAllByRole('article', { name: 'Your message' })).toHaveLength(2)
+
+  if (!pushEvent) throw new Error('Grill event stream is not ready')
+  pushEvent({
+    id: 'new-answer',
+    seq: 3,
+    kind: 'message',
+    at: '2026-12-08T10:00:02Z',
+    by: null,
+    payload: {
+      role: 'user',
+      text: 'Question: Should blank entries be rejected?\nAnswer: Yes',
+      attachments: [],
+    },
+  })
+
+  await waitFor(() => expect(within(log).getAllByRole('article', { name: 'Your message' })).toHaveLength(2))
+
+  resolveResponse(HttpResponse.json({ id: 'turn_answer' }, { status: 202 }))
+  await waitFor(() => expect(within(log).getAllByRole('article', { name: 'Your message' })).toHaveLength(2))
+})
+
+it('retains_failed_message_and_retries_with_same_key', async () => {
+  mockDocumentRoutes()
+  let pushEvent: ((event: object) => void) | undefined
+  let resolveStreamReady!: () => void
+  const streamReady = new Promise<void>((resolve) => {
+    resolveStreamReady = resolve
+  })
+  const requests: unknown[] = []
+  server.use(
+    http.get(API, () => HttpResponse.json(sessionView)),
+    http.get(`${API}/sessions/:id/events`, () =>
+      new HttpResponse(new ReadableStream<Uint8Array>({
+        start(controller) {
+          pushEvent = (event) => {
+            controller.enqueue(new TextEncoder().encode(
+              `event: grill_event\ndata: ${JSON.stringify(event)}\n\n`,
+            ))
+          }
+          resolveStreamReady()
+        },
+      }), { headers: { 'Content-Type': 'text/event-stream' } }),
+    ),
+    http.post(`${API}/sessions/:id/messages`, async ({ request }) => {
+      requests.push(await request.json())
+      if (requests.length === 1) {
+        return HttpResponse.json({ detail: 'The service is temporarily unavailable.' }, { status: 503 })
+      }
+      return HttpResponse.json({ id: 'turn_retry' }, { status: 202 })
+    }),
+  )
+
+  const user = userEvent.setup()
+  renderApp(null, { route: ROUTE })
+  await streamReady
+  const log = await screen.findByRole('log', { name: 'Grill conversation' })
+  const draft = await screen.findByRole('textbox', { name: 'Message the Grill' })
+  await user.type(draft, 'Continue with the recommended approach')
+  await user.click(screen.getByRole('button', { name: 'Send' }))
+
+  expect(await screen.findByRole('alert', { name: 'Message failed to send' })).toHaveTextContent(
+    'The service is temporarily unavailable.',
+  )
+  expect(within(log).getAllByRole('article', { name: 'Your message' })).toHaveLength(1)
+  expect(within(log).getByRole('button', { name: 'Retry' })).toBeVisible()
+
+  await user.click(within(log).getByRole('button', { name: 'Retry' }))
+  await waitFor(() => expect(requests).toHaveLength(2))
+  expect(requests[1]).toEqual(requests[0])
+
+  if (!pushEvent) throw new Error('Grill event stream is not ready')
+  pushEvent({
+    id: 'retry-event',
+    seq: 1,
+    kind: 'message',
+    at: '2026-12-08T10:00:02Z',
+    by: null,
+    payload: {
+      role: 'user',
+      text: 'Continue with the recommended approach',
+      attachments: [],
+      turn_id: 'turn_retry',
+    },
+  })
+  await waitFor(() => expect(within(log).getAllByRole('article', { name: 'Your message' })).toHaveLength(1))
+  expect(within(log).queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument()
+})
+
 it('renders an agent confirmation as a card and sends its answer immediately', async () => {
   mockDocumentRoutes()
   let sent: unknown
@@ -1420,7 +1587,9 @@ it('shows Waiting for user for the latest agent question even if activity follow
 
   renderApp(null, { route: ROUTE })
 
-  expect(await screen.findByRole('status', { name: 'Waiting for user' })).toBeVisible()
+  const status = await screen.findByRole('status', { name: 'Waiting for user' })
+  expect(status).toBeVisible()
+  expect(screen.getByRole('heading', { name: /Conversation/ })).toContainElement(status)
 })
 
 it('shows Waiting for user for a trailing plain-text question', async () => {
@@ -1563,7 +1732,157 @@ it.each(['queued', 'running'] as const)(
     expect(await screen.findByRole('article', { name: 'Agent message' })).toHaveTextContent(
       'Should blank entries be rejected?',
     )
+    const working = await screen.findByRole('status', { name: 'Working' })
+    expect(working).toBeVisible()
+    expect(working).toHaveClass('normal-case')
+    expect(screen.getByRole('heading', { name: /Conversation/ })).toContainElement(working)
+    expect(working.querySelector('[aria-hidden="true"]')).toHaveClass(
+      'motion-safe:animate-pulse',
+      'motion-reduce:animate-none',
+    )
     expect(screen.queryByRole('status', { name: 'Waiting for user' })).not.toBeInTheDocument()
+  },
+)
+
+it('shows Done after the latest completed turn ends with an agent statement', async () => {
+  mockDocumentRoutes()
+  server.use(
+    http.get(API, () => HttpResponse.json({
+      ...sessionView,
+      turns: [{
+        id: 'turn_done',
+        seq: 1,
+        status: 'completed',
+        payload: {},
+        result: null,
+        created_at: '2026-12-08T10:00:00Z',
+        updated_at: '2026-12-08T10:00:10Z',
+      }],
+      events: [{
+        id: 'agent-done',
+        seq: 1,
+        kind: 'message',
+        at: '2026-12-08T10:00:10Z',
+        by: null,
+        payload: { role: 'assistant', text: 'I completed the document updates.' },
+      }],
+    })),
+  )
+
+  renderApp(null, { route: ROUTE })
+
+  const done = await screen.findByRole('status', { name: 'Done' })
+  expect(done).toBeVisible()
+  expect(screen.getByRole('heading', { name: /Conversation/ })).toContainElement(done)
+})
+
+it('does not show Done when a user message is newer than the completed agent reply', async () => {
+  mockDocumentRoutes()
+  server.use(
+    http.get(API, () => HttpResponse.json({
+      ...sessionView,
+      turns: [{
+        id: 'turn_done',
+        seq: 1,
+        status: 'completed',
+        payload: {},
+        result: null,
+        created_at: '2026-12-08T10:00:00Z',
+        updated_at: '2026-12-08T10:00:10Z',
+      }],
+      events: [
+        {
+          id: 'agent-done-before-reply',
+          seq: 1,
+          kind: 'message',
+          at: '2026-12-08T10:00:10Z',
+          by: null,
+          payload: { role: 'assistant', text: 'I completed the document updates.' },
+        },
+        {
+          id: 'user-latest',
+          seq: 2,
+          kind: 'message',
+          at: '2026-12-08T10:00:11Z',
+          by: null,
+          payload: { role: 'user', text: 'Please continue with the next section.' },
+        },
+      ],
+    })),
+  )
+
+  renderApp(null, { route: ROUTE })
+
+  expect(await screen.findByRole('article', { name: 'Your message' })).toBeVisible()
+  expect(screen.queryByRole('status', { name: 'Done' })).not.toBeInTheDocument()
+})
+
+it('shows Waiting for user instead of Done when the completed agent reply asks a question', async () => {
+  mockDocumentRoutes()
+  server.use(
+    http.get(API, () => HttpResponse.json({
+      ...sessionView,
+      turns: [{
+        id: 'turn_question',
+        seq: 1,
+        status: 'completed',
+        payload: {},
+        result: null,
+        created_at: '2026-12-08T10:00:00Z',
+        updated_at: '2026-12-08T10:00:10Z',
+      }],
+      events: [{
+        id: 'agent-question',
+        seq: 1,
+        kind: 'message',
+        at: '2026-12-08T10:00:10Z',
+        by: null,
+        payload: { role: 'assistant', text: 'Should blank entries be rejected?' },
+      }],
+    })),
+  )
+
+  renderApp(null, { route: ROUTE })
+
+  expect(await screen.findByRole('status', { name: 'Waiting for user' })).toBeVisible()
+  expect(screen.queryByRole('status', { name: 'Done' })).not.toBeInTheDocument()
+})
+
+it.each(['failed', 'stopped', 'needs_reconciliation'] as const)(
+  'hides the Conversation status for a %s latest turn',
+  async (status) => {
+    mockDocumentRoutes()
+    server.use(
+      http.get(API, () => HttpResponse.json({
+        ...sessionView,
+        turns: [{
+          id: 'turn_not_done',
+          seq: 1,
+          status,
+          payload: {},
+          result: null,
+          created_at: '2026-12-08T10:00:00Z',
+          updated_at: '2026-12-08T10:00:10Z',
+        }],
+        events: [{
+          id: 'agent-after-turn',
+          seq: 1,
+          kind: 'message',
+          at: '2026-12-08T10:00:10Z',
+          by: null,
+          payload: { role: 'assistant', text: 'The current attempt did not complete.' },
+        }],
+      })),
+    )
+
+    renderApp(null, { route: ROUTE })
+
+    expect(await screen.findByRole('article', { name: 'Agent message' })).toHaveTextContent(
+      'The current attempt did not complete.',
+    )
+    expect(screen.queryByRole('status', { name: 'Working' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('status', { name: 'Waiting for user' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('status', { name: 'Done' })).not.toBeInTheDocument()
   },
 )
 

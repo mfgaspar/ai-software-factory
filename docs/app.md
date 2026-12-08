@@ -37,8 +37,8 @@ map is not a user-visible checklist. See
 coverage choice works. Use **Review documents** to open Guidance in the right-side sliding sheet.
 The Workspace document list stays in the side panel. Guidance shows Included first and Not
 included below in one scroll area. Named presets are read-only; Custom exposes path checkboxes
-and a pinned Apply selection action. Selecting a path switches the same sheet to its document
-preview; **Back to Guidance** returns to the list.
+and a pinned Apply selection action. Each catalog path has a short purpose description. Selecting
+a path switches the same sheet to its document preview; **Back to Guidance** returns to the list.
 
 The agent updates relevant `.fidelity/` documents as the conversation progresses. The
 conversation and document list appear side by side on desktop and web; selecting a document
@@ -56,10 +56,19 @@ inline formatting supported in choice labels. One-tap answers send immediately w
 composed values use an explicit Send action. For compatibility, a trailing plain-text question
 is surfaced as a card; a clear “A, or B?” choice becomes clickable, while genuinely open
 questions remain open-text. The plain-text fallback does not invent a recommendation. The
-Message the Grill composer remains available for every question. In an active session, when the
-latest agent message contains a question and no turn is active, the Conversation header shows an
-attention-style **Waiting for user** status. A later user message or a later agent message without
-a question clears it.
+Message the Grill composer remains available for every question. The Conversation heading shows a
+status tag in an active session: **Working** while a turn is queued or running, **Waiting for user**
+when the latest agent reply contains a question, and **Done** after the latest turn completes with
+an agent reply that has no pending question. Working uses a pulsing dot that is disabled for
+reduced-motion preferences. The tag is hidden before a turn completes and for failed, stopped, or
+reconciliation states.
+Composer messages and card answers appear in the conversation immediately while their send
+request is pending. The server event replaces the local echo by turn ID, or by matching newer
+message text and attachments if that event arrives before the POST response; older identical
+messages remain untouched. A failed send stays visible with a Retry action that reuses the same
+request key and payload. Uploads must succeed before a message appears, and an upload failure
+keeps the composer draft. These pending local messages are temporary UI state and do not survive
+navigation or reload.
 Tool activity is grouped by
 turn: the newest activity group opens automatically and collapses the previously open group. When
 the agent replies, its activity group collapses; later activity opens the newest group again. Groups
