@@ -686,7 +686,7 @@ function insertOptimisticMessages(
           ? entry.group.firstSeq
           : entry.kind === 'event'
             ? entry.event.seq
-            : Number.POSITIVE_INFINITY
+            : entry.message.afterSeq
       return firstSeq > message.afterSeq
     })
     result.splice(

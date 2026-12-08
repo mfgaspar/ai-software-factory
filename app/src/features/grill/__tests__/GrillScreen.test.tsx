@@ -1286,6 +1286,52 @@ it('reconciles_optimistic_message_when_event_precedes_response', async () => {
   await waitFor(() => expect(within(log).getAllByRole('article', { name: 'Your message' })).toHaveLength(2))
 })
 
+it('keeps rapid optimistic answers in submission order', async () => {
+  mockDocumentRoutes()
+  const questions = ['Is the first choice correct?', 'Is the second choice correct?']
+  let requests = 0
+  server.use(
+    http.get(API, () => HttpResponse.json({
+      ...sessionView,
+      events: questions.map((question, index) => ({
+        id: `question-${index + 1}`,
+        seq: index + 1,
+        kind: 'message',
+        at: `2026-12-08T10:00:0${index}Z`,
+        by: null,
+        payload: {
+          role: 'assistant',
+          text: `\`\`\`grill-question\n${JSON.stringify({ type: 'confirm', question })}\n\`\`\``,
+        },
+      })),
+    })),
+    http.post(`${API}/sessions/:id/messages`, () => {
+      requests += 1
+      return HttpResponse.json({ id: `turn-${requests}` }, { status: 202 })
+    }),
+  )
+
+  const user = userEvent.setup()
+  renderApp(null, { route: ROUTE })
+  const log = await screen.findByRole('log', { name: 'Grill conversation' })
+  const firstQuestion = await screen.findByRole('group', {
+    name: 'Agent question: Is the first choice correct?',
+  })
+  const secondQuestion = screen.getByRole('group', {
+    name: 'Agent question: Is the second choice correct?',
+  })
+
+  await user.click(within(firstQuestion).getByRole('button', { name: 'Yes' }))
+  await waitFor(() => expect(requests).toBe(1))
+  await user.click(within(secondQuestion).getByRole('button', { name: 'Yes' }))
+
+  await waitFor(() => expect(requests).toBe(2))
+  const submittedMessages = within(log).getAllByRole('article', { name: 'Your message' })
+  expect(submittedMessages).toHaveLength(2)
+  expect(submittedMessages[0]).toHaveTextContent('Question: Is the first choice correct?')
+  expect(submittedMessages[1]).toHaveTextContent('Question: Is the second choice correct?')
+})
+
 it('retains_failed_message_and_retries_with_same_key', async () => {
   mockDocumentRoutes()
   let pushEvent: ((event: object) => void) | undefined
