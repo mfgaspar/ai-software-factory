@@ -1209,10 +1209,10 @@ it('coalesces_progress_and_tracks_reply_order', async () => {
   expect(status).toBeVisible()
   expect(reply.compareDocumentPosition(status) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   expect(within(log).queryByText('Using skill', { exact: true })).not.toBeInTheDocument()
-  // Activity after the reply starts a new group below it; the earlier one stays collapsed.
+  // Activity after the reply starts a new group below it; the earlier, now empty one is gone.
   const groups = log.querySelectorAll('details')
-  expect(groups[0]).not.toHaveAttribute('open')
-  expect(groups[groups.length - 1]).toHaveAttribute('open')
+  expect(groups).toHaveLength(1)
+  expect(groups[0]).toHaveAttribute('open')
   send(progress(6, 'unknown', 'Do not render this'))
   expect(log).not.toHaveTextContent('Do not render this')
   expect(within(log).getAllByRole('status')).toHaveLength(1)
