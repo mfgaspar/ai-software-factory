@@ -121,6 +121,8 @@ def build_options(cwd: Path, options: EngineOptions) -> ClaudeAgentOptions:
         add_dirs=list(_list(extra.get("add_dirs", []), "add_dirs")),
         cli_path=extra.get("cli_path"),
         effort=cast(EffortLevel | None, effort),
+        # Opus 4.7+ omits reasoning text by default; ask for summaries so chat can show them
+        thinking={"type": "adaptive", "display": "summarized"},
         env=dict(options.env),
         resume=options.resume_session,
     )

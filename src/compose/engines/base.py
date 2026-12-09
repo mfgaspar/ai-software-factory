@@ -95,7 +95,23 @@ class MessageEvent:
 class ProgressEvent:
     stage: Literal["thinking", "intent", "skill"]
     label: str | None = None
+    # the agent's own words for this stage (a reasoning summary); display-only, may be absent
+    detail: str | None = None
     kind: Literal["progress"] = "progress"
+
+
+@dataclass(frozen=True)
+class PlanItem:
+    text: str
+    status: Literal["pending", "in_progress", "completed"] = "pending"
+
+
+@dataclass(frozen=True)
+class PlanEvent:
+    """The agent's current plan (its to-do list); each event replaces the previous plan."""
+
+    items: tuple[PlanItem, ...]
+    kind: Literal["plan"] = "plan"
 
 
 @dataclass(frozen=True)
@@ -103,6 +119,8 @@ class ToolCallEvent:
     call_id: str
     name: str
     input: dict[str, Any]
+    # the tool call of the subagent that made this call, when it is not the main agent
+    parent_call_id: str | None = None
     kind: Literal["tool_call"] = "tool_call"
 
 
@@ -116,12 +134,46 @@ class ToolResultEvent:
 
 
 @dataclass(frozen=True)
+class NoticeEvent:
+    """Something about the run the person should know: the model answering, MCP servers, a
+    permission denial, a limit reached, a warning. Display-only."""
+
+    category: Literal["model", "mcp", "denied", "limit", "warning"]
+    label: str
+    detail: str | None = None
+    severity: Literal["info", "warning", "error"] = "info"
+    kind: Literal["notice"] = "notice"
+
+
+@dataclass(frozen=True)
+class TaskEvent:
+    """A background task or subagent: it starts, then ends completed, failed or stopped."""
+
+    task_id: str
+    description: str
+    state: Literal["running", "completed", "failed", "stopped"]
+    summary: str | None = None
+    tool_uses: int | None = None
+    duration_ms: int | None = None
+    kind: Literal["task"] = "task"
+
+
+@dataclass(frozen=True)
 class UsageEvent:
     usage: Usage
     kind: Literal["usage_update"] = "usage_update"
 
 
-EngineEvent = MessageEvent | ProgressEvent | ToolCallEvent | ToolResultEvent | UsageEvent
+EngineEvent = (
+    MessageEvent
+    | ProgressEvent
+    | PlanEvent
+    | ToolCallEvent
+    | ToolResultEvent
+    | NoticeEvent
+    | TaskEvent
+    | UsageEvent
+)
 
 
 @dataclass(frozen=True)

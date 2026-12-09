@@ -10,8 +10,9 @@ import { Button, Skeleton, STATUS_META, StatusBadge, Table, TBody, Td, Th, THead
 import { PrimaryActionButton, RowMenu } from './ItemActions'
 import { CostText, DiffText, LabelChip, PriorityBadge, ReasonLine, StageCell, typeLabel } from './ItemBits'
 
-type SortKey = 'title' | 'type' | 'status' | 'stage' | 'cost' | 'diff'
+type SortKey = 'title' | 'priority' | 'type' | 'status' | 'stage' | 'cost' | 'diff'
 type SortState = { key: SortKey; direction: 'asc' | 'desc' }
+const PRIORITY_ORDER: WorkItem['priority'][] = ['P0', 'P1', 'P2']
 
 const stageLabel = (item: WorkItem) =>
   item.current_step ?? (item.status === 'completed' ? 'done' : item.status === 'queued' ? 'queued' : '—')
@@ -20,6 +21,8 @@ function compareItems(a: WorkItem, b: WorkItem, key: SortKey) {
   switch (key) {
     case 'title':
       return a.title.localeCompare(b.title)
+    case 'priority':
+      return PRIORITY_ORDER.indexOf(a.priority) - PRIORITY_ORDER.indexOf(b.priority)
     case 'type':
       return typeLabel(a.type).localeCompare(typeLabel(b.type))
     case 'status':
@@ -96,6 +99,7 @@ export function QueueTable({
       <THead className="sticky top-0 z-10 bg-card">
         <tr>
           {sortableHeader('title', 'Work Item', 'w-[38%] min-w-64')}
+          {sortableHeader('priority', 'Priority')}
           {sortableHeader('type', 'Type', 'hidden 2xl:table-cell')}
           {sortableHeader('status', 'Status')}
           {sortableHeader('stage', 'Workflow Stage', 'w-44')}
@@ -108,8 +112,8 @@ export function QueueTable({
         {!items &&
           Array.from({ length: 5 }, (_, i) => (
             <Tr key={`s${i}`}>
-              {Array.from({ length: 7 }, (_, j) => (
-                <Td key={j} className={j === 1 || j === 5 ? 'hidden 2xl:table-cell' : undefined}>
+              {Array.from({ length: 8 }, (_, j) => (
+                <Td key={j} className={j === 2 || j === 6 ? 'hidden 2xl:table-cell' : undefined}>
                   <Skeleton className={j === 0 ? 'h-4 w-56' : 'h-4 w-16'} />
                 </Td>
               ))}
@@ -143,6 +147,9 @@ export function QueueTable({
                       {item.title}
                     </Link>
                   </div>
+                </Td>
+                <Td>
+                  <PriorityBadge priority={item.priority} />
                 </Td>
                 <Td className="hidden font-mono text-xs 2xl:table-cell">{typeLabel(item.type)}</Td>
                 <Td>

@@ -15,13 +15,22 @@ from copilot.session_events import (
     AssistantMessageData,
     AssistantReasoningData,
     AssistantTurnEndData,
+    PermissionCompletedData,
     SessionAutopilotStoppedData,
     SessionErrorData,
     SessionEvent,
     SessionIdleData,
+    SessionMcpServersLoadedData,
+    SessionMcpServerStatusChangedData,
     SessionMode,
+    SessionModelChangeData,
+    SessionSkillsLoadedData,
     SessionUsageCheckpointData,
+    SessionWarningData,
     SkillInvokedData,
+    SubagentCompletedData,
+    SubagentFailedData,
+    SubagentStartedData,
     ToolExecutionCompleteData,
     ToolExecutionStartData,
 )
@@ -168,6 +177,61 @@ class CopilotSdkRun:
                     "success": data.success,
                     "result": {"content": data.result.content} if data.result else None,
                     "error": {"message": data.error.message} if data.error else None,
+                },
+            }
+        elif isinstance(data, SessionModelChangeData):
+            line = {
+                "type": "session.model_change",
+                "data": {"newModel": data.new_model, "cause": data.cause},
+            }
+        elif isinstance(data, SessionWarningData):
+            line = {"type": "session.warning", "data": {"message": data.message}}
+        elif isinstance(data, SessionMcpServersLoadedData):
+            line = {
+                "type": "session.mcp_servers_loaded",
+                "data": {"servers": [{"name": s.name, "status": s.status} for s in data.servers]},
+            }
+        elif isinstance(data, SessionMcpServerStatusChangedData):
+            line = {
+                "type": "session.mcp_server_status_changed",
+                "data": {
+                    "serverName": data.server_name,
+                    "status": data.status,
+                    "error": data.error,
+                },
+            }
+        elif isinstance(data, SessionSkillsLoadedData):
+            line = {
+                "type": "session.skills_loaded",
+                "data": {"errors": data.errors or [], "warnings": data.warnings or []},
+            }
+        elif isinstance(data, PermissionCompletedData):
+            line = {
+                "type": "permission.completed",
+                "data": {"result": getattr(data.result, "kind", None)},
+            }
+        elif isinstance(data, SubagentStartedData):
+            line = {
+                "type": "subagent.started",
+                "data": {
+                    "toolCallId": data.tool_call_id,
+                    "agentName": data.agent_name,
+                    "agentDisplayName": data.agent_display_name,
+                    "agentDescription": data.agent_description,
+                },
+            }
+        elif isinstance(data, SubagentCompletedData | SubagentFailedData):
+            failed = isinstance(data, SubagentFailedData)
+            line = {
+                "type": "subagent.failed" if failed else "subagent.completed",
+                "data": {
+                    "toolCallId": data.tool_call_id,
+                    "agentName": data.agent_name,
+                    "agentDisplayName": data.agent_display_name,
+                    "error": data.error if isinstance(data, SubagentFailedData) else None,
+                    "cancelled": getattr(data, "cancelled", None),
+                    "totalToolCalls": data.total_tool_calls,
+                    "durationMs": data.duration.total_seconds() * 1000 if data.duration else None,
                 },
             }
         elif isinstance(data, AssistantTurnEndData):

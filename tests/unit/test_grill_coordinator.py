@@ -10,7 +10,15 @@ from compose.core.config import Config, DefaultsConfig
 from compose.core.db import Database, utcnow
 from compose.core.home import Home
 from compose.core.models import Repo
-from compose.engines.base import EngineOptions, EngineTask, ProgressEvent
+from compose.engines.base import (
+    EngineOptions,
+    EngineTask,
+    NoticeEvent,
+    PlanEvent,
+    PlanItem,
+    ProgressEvent,
+    TaskEvent,
+)
 from compose.engines.fake import Act, FakeEngine, Script, Usage
 from compose.engines.registry import EngineRegistry
 from compose.grill import presets
@@ -55,9 +63,7 @@ def test_events_are_ordered_and_message_keys_are_idempotent(
 ) -> None:
     _, session = _session(db, home, git_repo)
 
-    turn = grill_store.enqueue_turn(
-        db, session, "message-1", {"text": "hello", "by": "Root"}
-    )
+    turn = grill_store.enqueue_turn(db, session, "message-1", {"text": "hello", "by": "Root"})
     duplicate = grill_store.enqueue_turn(
         db, session, "message-1", {"text": "different", "by": "Root"}
     )
@@ -96,9 +102,7 @@ def test_create_session_archives_prior_session_and_keeps_history(
 def test_mandatory_prompt_requires_only_the_selected_preset_documents(
     db: Database, home: Home, git_repo: Path
 ) -> None:
-    _, session = _session(
-        db, home, git_repo, preset="minimum", coverage_mode="mandatory"
-    )
+    _, session = _session(db, home, git_repo, preset="minimum", coverage_mode="mandatory")
     turn = grill_store.enqueue_turn(
         db, session, "mandatory-start", {"text": "Build an issue tracker"}
     )
@@ -137,9 +141,7 @@ def test_custom_mandatory_prompt_requires_only_custom_documents(
     custom_paths: list[str],
     expected_required: str,
 ) -> None:
-    _, session = _session(
-        db, home, git_repo, preset="minimum", coverage_mode="mandatory"
-    )
+    _, session = _session(db, home, git_repo, preset="minimum", coverage_mode="mandatory")
     session.custom_document_paths = custom_paths
     turn = grill_store.enqueue_turn(
         db, session, "custom-mandatory-start", {"text": "Build an issue tracker"}
@@ -227,9 +229,7 @@ def test_coordinator_runs_serialized_sdk_turns_in_a_grill_worktree(
     session = coordinator.create_session(
         repo, intention="Build an issue tracker", preset="minimum", by="Root"
     )
-    turn = coordinator.enqueue(
-        session, "Start with the problem", key="message-1", by="Root"
-    )
+    turn = coordinator.enqueue(session, "Start with the problem", key="message-1", by="Root")
 
     asyncio.run(coordinator.run_next(repo, session))
 
@@ -251,14 +251,10 @@ def test_coordinator_runs_serialized_sdk_turns_in_a_grill_worktree(
     assert engine.calls[0][2].engine_options["transport"] == "sdk"
     assert engine.calls[0][2].resume_session is None
     assert any(
-        event.kind is GrillEventKind.MESSAGE
-        and event.payload.get("role") == "assistant"
+        event.kind is GrillEventKind.MESSAGE and event.payload.get("role") == "assistant"
         for event in grill_store.events(db, session.id)
     )
-    assert any(
-        event.kind is GrillEventKind.USAGE
-        for event in grill_store.events(db, session.id)
-    )
+    assert any(event.kind is GrillEventKind.USAGE for event in grill_store.events(db, session.id))
     activities = [
         event
         for event in grill_store.events(db, session.id)
@@ -291,9 +287,7 @@ def test_coordinator_runs_serialized_sdk_turns_in_a_grill_worktree(
             secret in str(event.payload)
             for secret in (
                 "cat .env",
-                "private phrase",
-                "phrase one",
-                "phrase two",
+                "phrase two",  # only a search's first phrase is shown, as its query
                 "../outside.txt",
                 "CustomSensitiveTool",
             )
@@ -301,6 +295,152 @@ def test_coordinator_runs_serialized_sdk_turns_in_a_grill_worktree(
         for event in activities
     )
     assert all("call-" not in str(event.payload) for event in activities)
+
+
+def test_coordinator_persists_reasoning_plan_and_subagent_activity(
+    db: Database, home: Home, git_repo: Path
+) -> None:
+    repo = registry.add_repo(db, home, str(git_repo))
+    engine = FakeEngine(
+        default=Script(
+            actions=[
+                Act(
+                    progress=ProgressEvent(
+                        stage="thinking",
+                        detail="\x00Checking\n  the brief " + "y" * 700,
+                    )
+                ),
+                Act(
+                    plan=PlanEvent(
+                        (
+                            PlanItem("Read docs", "completed"),
+                            PlanItem("\x00", "pending"),
+                            PlanItem("Draft", "in_progress"),
+                        )
+                    )
+                ),
+                Act(
+                    tool="Bash",
+                    tool_input={"command": "secret --token abc", "description": "List files"},
+                ),
+                Act(tool="Task", tool_input={"description": "Survey docs"}),
+                Act(tool="Read", tool_input={}, parent_call_id="task-1"),
+            ],
+            final_text="Finished",
+        )
+    )
+    from compose.api.app import Server
+
+    server = Server(
+        home,
+        db,
+        EngineRegistry({"fake": engine}),
+        Config(defaults=DefaultsConfig(engine="fake")),
+    )
+    coordinator = GrillCoordinator(server)
+    session = coordinator.create_session(
+        repo, intention="Build an issue tracker", preset="minimum", by="Root"
+    )
+    coordinator.enqueue(session, "Start", key="rich-test", by="Root")
+
+    asyncio.run(coordinator.run_next(repo, session))
+
+    events = grill_store.events(db, session.id)
+    progress = [e.payload for e in events if e.kind is GrillEventKind.PROGRESS]
+    thinking, plan = progress
+    assert thinking["stage"] == "thinking" and thinking["detail"].startswith("Checking the brief y")
+    assert len(thinking["detail"]) == 600 and "\x00" not in thinking["detail"]
+    assert plan["stage"] == "plan"
+    assert plan["items"] == [
+        {"text": "Read docs", "status": "completed"},
+        {"text": "Draft", "status": "in_progress"},
+    ]
+    running = [
+        e.payload
+        for e in events
+        if e.kind is GrillEventKind.ACTIVITY and e.payload.get("state") == "running"
+    ]
+    assert running[0]["category"] == "command" and running[0]["description"] == "List files"
+    assert running[1]["category"] == "subagent" and running[1]["description"] == "Survey docs"
+    assert running[2].get("subagent") is True and "subagent" not in running[0]
+    assert "secret" not in str([e.payload for e in events])
+
+
+def test_coordinator_persists_results_files_notices_and_tasks(
+    db: Database, home: Home, git_repo: Path
+) -> None:
+    repo = registry.add_repo(db, home, str(git_repo))
+    engine = FakeEngine(
+        default=Script(
+            actions=[
+                Act(event=NoticeEvent("model", "Model: claude-x")),
+                Act(event=TaskEvent("t1", "Survey docs", "running")),
+                Act(event=TaskEvent("t1", "Survey docs", "running", tool_uses=3)),
+                Act(
+                    tool="Bash",
+                    tool_input={"command": "ls"},
+                    tool_output="a\nb\nc\nd\ne\nf\ng\nh",
+                ),
+                Act(tool="Grep", tool_input={"pattern": "TODO"}, tool_output="x.md\ny.md"),
+                Act(
+                    tool="Write",
+                    tool_input={"file_path": "docs/new.md", "content": "one\ntwo"},
+                    write={"docs/new.md": "one\ntwo"},
+                ),
+                Act(
+                    tool="Edit",
+                    tool_input={"file_path": "README.md", "old_string": "a", "new_string": "b\nc"},
+                ),
+                Act(
+                    tool="Bash",
+                    tool_input={"command": "false"},
+                    tool_output="Exit code 2\nboom",
+                    tool_error=True,
+                ),
+                Act(event=NoticeEvent("denied", "Permission denied: Bash", "rm -rf x", "warning")),
+                Act(event=TaskEvent("t1", "Survey docs", "completed", "Found 3 gaps")),
+            ],
+            final_text="Finished",
+        )
+    )
+    from compose.api.app import Server
+
+    server = Server(
+        home, db, EngineRegistry({"fake": engine}), Config(defaults=DefaultsConfig(engine="fake"))
+    )
+    coordinator = GrillCoordinator(server)
+    session = coordinator.create_session(repo, intention="Build it", preset="minimum", by="Root")
+    (Path(session.worktree_path) / "README.md").write_text("a")
+    coordinator.enqueue(session, "Start", key="detail-test", by="Root")
+
+    asyncio.run(coordinator.run_next(repo, session))
+
+    events = grill_store.events(db, session.id)
+    progress = [e.payload for e in events if e.kind is GrillEventKind.PROGRESS]
+    stages = [p["stage"] for p in progress]
+    assert stages == ["notice", "task", "notice", "task", "files"]
+    assert progress[0]["label"] == "Model: claude-x"
+    assert progress[1]["state"] == "running" and progress[3]["detail"] == "Found 3 gaps"
+    assert progress[2]["category"] == "denied" and progress[2]["severity"] == "warning"
+    assert progress[4]["items"] == [
+        {"path": "docs/new.md", "action": "created"},
+        {"path": "README.md", "action": "edited"},
+    ]
+    done = [
+        e.payload for e in events if e.kind is GrillEventKind.ACTIVITY and "result" in e.payload
+    ]
+    assert done[0]["result"] == {"exit_code": 0, "output": "c\nd\ne\nf\ng\nh"}
+    assert done[1]["result"] == {"hits": 2}
+    assert done[-1]["state"] == "failed"
+    assert done[-1]["result"]["exit_code"] == 2 and "boom" in done[-1]["result"]["error"]
+    running = [
+        e.payload
+        for e in events
+        if e.kind is GrillEventKind.ACTIVITY and e.payload.get("state") == "running"
+    ]
+    assert running[1]["query"] == "TODO"
+    assert running[2]["change"] == {"added": 2, "removed": 0, "preview": ["+ one", "+ two"]}
+    assert running[3]["change"]["removed"] == 1 and running[3]["change"]["added"] == 2
 
 
 def test_coordinator_persists_only_safe_progress_event_payloads(
@@ -324,9 +464,7 @@ def test_coordinator_persists_only_safe_progress_event_payloads(
                     )
                 ),
                 Act(progress=ProgressEvent(stage="intent", label="\x00\t")),
-                Act(
-                    progress=ProgressEvent(stage="skill", label="fidelity-foundation")
-                ),
+                Act(progress=ProgressEvent(stage="skill", label="fidelity-foundation")),
                 Act(
                     progress=ProgressEvent(
                         stage="skill",
@@ -407,8 +545,7 @@ def test_coordinator_persists_only_safe_progress_event_payloads(
     skill_starts = [
         event
         for event in events
-        if event.kind is GrillEventKind.ACTIVITY
-        and event.payload.get("label") == "Using skill"
+        if event.kind is GrillEventKind.ACTIVITY and event.payload.get("label") == "Using skill"
     ]
     assert len(skill_starts) == 1
     assert "path" not in skill_starts[0].payload
@@ -479,15 +616,11 @@ def test_new_grill_session_carries_only_fidelity_documents_from_latest_archived_
     )
     current_worktree = Path(current.worktree_path)
 
-    assert (current_worktree / ".fidelity/goal/tracked.md").read_text() == (
-        "# Tracked document\n"
-    )
+    assert (current_worktree / ".fidelity/goal/tracked.md").read_text() == ("# Tracked document\n")
     assert (current_worktree / ".fidelity/product/untracked.md").read_text() == (
         "# Untracked document\n"
     )
-    assert (current_worktree / ".fidelity/goal/earlier.md").read_text() == (
-        "# Earlier session\n"
-    )
+    assert (current_worktree / ".fidelity/goal/earlier.md").read_text() == ("# Earlier session\n")
     assert not (current_worktree / "project-notes.txt").exists()
     assert tracked_doc.read_text() == "# Tracked document\n"
     assert untracked_doc.read_text() == "# Untracked document\n"

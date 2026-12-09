@@ -23,7 +23,9 @@ from compose.engines.base import (
     EngineEvent,
     EngineResult,
     MessageEvent,
+    NoticeEvent,
     ProgressEvent,
+    TaskEvent,
     ToolCallEvent,
     ToolResultEvent,
     Usage,
@@ -72,6 +74,15 @@ def tool_output(data: dict[str, Any]) -> str:
     return content if isinstance(content, str) else json.dumps(content, default=str)
 
 
+def _text(value: object, limit: int = 160) -> str:
+    return " ".join(value.split())[:limit] if isinstance(value, str) else ""
+
+
+def _name(value: object) -> str:
+    """An enum's value or a plain string."""
+    return str(getattr(value, "value", value) or "")
+
+
 @dataclass
 class CopilotMapper:
     """Stateful: keeps running usage and tool timings across one Copilot run."""
@@ -106,7 +117,83 @@ class CopilotMapper:
         if kind == "session.start":
             self.session_id = data.get("sessionId") or self.session_id
         elif kind == "session.model_change":
-            self.model = data.get("newModel") or self.model
+            previous, new = self.model, data.get("newModel")
+            self.model = new or self.model
+            if isinstance(new, str) and new and new != previous:
+                detail = _text(data.get("cause"), 80) or None
+                if previous:
+                    detail = f"was {previous}" + (f" ({detail})" if detail else "")
+                return [NoticeEvent("model", f"Model: {new}", detail)]
+        elif kind == "session.warning":
+            message = _text(data.get("message"), 240)
+            if message:
+                return [NoticeEvent("warning", message, None, "warning")]
+        elif kind == "session.mcp_servers_loaded":
+            servers = [s for s in data.get("servers") or [] if isinstance(s, dict)]
+            if servers:
+                parts = [f"{_text(s.get('name'), 60)} {_name(s.get('status'))}" for s in servers]
+                healthy = all(_name(s.get("status")) not in ("failed", "stopped") for s in servers)
+                return [
+                    NoticeEvent(
+                        "mcp",
+                        "MCP servers: " + ", ".join(p.strip() for p in parts[:8]),
+                        None,
+                        "info" if healthy else "warning",
+                    )
+                ]
+        elif kind == "session.mcp_server_status_changed":
+            status = _name(data.get("status"))
+            server = _text(data.get("serverName"), 60)
+            if server and status in ("failed", "needs-auth"):  # the loaded summary covers the rest
+                bad = True
+                return [
+                    NoticeEvent(
+                        "mcp",
+                        f"MCP server {server}: {status}",
+                        _text(data.get("error")) or None,
+                        "error" if status == "failed" else "warning" if bad else "info",
+                    )
+                ]
+        elif kind == "session.skills_loaded":
+            problems = [
+                _text(e, 200) for e in [*(data.get("errors") or []), *(data.get("warnings") or [])]
+            ]
+            if problems:
+                return [
+                    NoticeEvent("warning", "Skills: " + "; ".join(problems[:3]), None, "warning")
+                ]
+        elif kind == "permission.completed":
+            outcome = _name(data.get("result"))
+            if outcome.startswith("denied") or outcome == "cancelled":
+                return [
+                    NoticeEvent("denied", "Permission denied", outcome.replace("-", " "), "warning")
+                ]
+        elif kind in ("subagent.started", "subagent.completed", "subagent.failed"):
+            task_id = str(data.get("toolCallId") or "")
+            name = _text(data.get("agentDisplayName") or data.get("agentName"), 80) or "Subagent"
+            if task_id:
+                if kind == "subagent.started":
+                    return [
+                        TaskEvent(
+                            task_id,
+                            name,
+                            "running",
+                            _text(data.get("agentDescription"), 200) or None,
+                        )
+                    ]
+                failed = kind == "subagent.failed"
+                tools = data.get("totalToolCalls")
+                duration = data.get("durationMs")
+                return [
+                    TaskEvent(
+                        task_id,
+                        name,
+                        "failed" if failed else "stopped" if data.get("cancelled") else "completed",
+                        _text(data.get("error"), 300) or None,
+                        tools if isinstance(tools, int) else None,
+                        int(duration) if isinstance(duration, int | float) else None,
+                    )
+                ]
         elif kind == "session.error":
             self.errors.append(str(data.get("message") or data.get("errorType") or "error"))
         elif kind == "assistant.message":
@@ -114,7 +201,7 @@ class CopilotMapper:
             events: list[EngineEvent] = []
             thought = data.get("reasoningText")
             if isinstance(thought, str) and thought.strip():
-                events.append(ProgressEvent(stage="thinking"))
+                events.append(ProgressEvent(stage="thinking", detail=thought))
             text = str(data.get("content") or "")
             if text.strip():
                 self.last_text = text
@@ -123,7 +210,7 @@ class CopilotMapper:
         elif kind == "assistant.reasoning":
             thought = data.get("content")
             if isinstance(thought, str) and thought.strip():
-                return [ProgressEvent(stage="thinking")]
+                return [ProgressEvent(stage="thinking", detail=thought)]
         elif kind == "assistant.intent":
             intent = data.get("intent")
             if isinstance(intent, str) and intent.strip():

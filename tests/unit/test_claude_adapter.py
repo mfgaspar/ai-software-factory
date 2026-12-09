@@ -23,6 +23,8 @@ from compose.engines.base import (
     EngineOptions,
     EngineTask,
     MessageEvent,
+    PlanEvent,
+    PlanItem,
     ProgressEvent,
     ToolCallEvent,
     ToolResultEvent,
@@ -121,10 +123,10 @@ def test_mapping_a_conversation() -> None:
     assert final.usage.cost_usd == 0.0123 and final.usage.turns == 2
 
 
-def test_maps_thinking_blocks_without_thinking_text() -> None:
+def test_maps_thinking_blocks_with_their_summary_text() -> None:
     mapper = EventMapper()
     message = AssistantMessage(
-        content=[ThinkingBlock("private reasoning text", "signature")],
+        content=[ThinkingBlock("Checking the brief first.", "signature")],
         model="claude-haiku-5-5",
         usage=None,
         message_id="m-thinking",
@@ -133,8 +135,38 @@ def test_maps_thinking_blocks_without_thinking_text() -> None:
 
     events = mapper.map(message)
 
-    assert events == [ProgressEvent(stage="thinking")]
-    assert "private reasoning text" not in repr(events)
+    assert events == [ProgressEvent(stage="thinking", detail="Checking the brief first.")]
+    assert "signature" not in repr(events)
+
+
+def test_todo_write_becomes_a_plan_and_subagent_calls_carry_their_parent() -> None:
+    mapper = EventMapper()
+    todos = [
+        {"content": "Read docs", "status": "completed", "activeForm": "Reading docs"},
+        {"content": "Draft brief", "status": "in_progress", "activeForm": "Drafting"},
+        {"content": "", "status": "pending"},
+        {"content": "Review", "status": "weird"},
+    ]
+    events = mapper.map(
+        AssistantMessage(
+            content=[ToolUseBlock("t1", "TodoWrite", {"todos": todos})],
+            model="m",
+            parent_tool_use_id="task-1",
+        )
+    )
+
+    call, plan = events
+    assert isinstance(call, ToolCallEvent) and call.parent_call_id == "task-1"
+    assert plan == PlanEvent(
+        (
+            PlanItem("Read docs", "completed"),
+            PlanItem("Draft brief", "in_progress"),
+            PlanItem("Review", "pending"),
+        )
+    )
+    assert mapper.map(
+        AssistantMessage(content=[ToolUseBlock("t2", "TodoWrite", {"todos": "bad"})], model="m")
+    ) == [ToolCallEvent("t2", "TodoWrite", {"todos": "bad"})]
 
 
 def test_mapping_errors_and_odd_content() -> None:

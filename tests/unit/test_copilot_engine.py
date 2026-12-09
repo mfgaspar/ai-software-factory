@@ -25,7 +25,9 @@ from compose.engines.base import (
     EngineOptions,
     EngineTask,
     MessageEvent,
+    NoticeEvent,
     ProgressEvent,
+    TaskEvent,
     ToolCallEvent,
     ToolResultEvent,
     UsageEvent,
@@ -113,6 +115,7 @@ def test_maps_messages_tools_and_usage() -> None:
     mapper = CopilotMapper()
     events = [event for line in STREAM for event in mapper.map_json(line)]
     assert [type(e) for e in events] == [
+        NoticeEvent,
         ProgressEvent,
         MessageEvent,
         ToolCallEvent,
@@ -125,8 +128,9 @@ def test_maps_messages_tools_and_usage() -> None:
         UsageEvent,
         UsageEvent,
     ]
-    assert events[2] == ToolCallEvent("t1", "create", {"path": "a.txt"})
-    created, refused = events[4], events[5]
+    assert events[0] == NoticeEvent("model", "Model: claude-sonnet-5.5")
+    assert events[3] == ToolCallEvent("t1", "create", {"path": "a.txt"})
+    created, refused = events[5], events[6]
     assert isinstance(created, ToolResultEvent) and isinstance(refused, ToolResultEvent)
     assert created.output == "Created a.txt" and not created.is_error
     assert refused.output == DENIED and refused.is_error
@@ -466,6 +470,8 @@ async def test_stop_kills_the_process(fake_cli: dict[str, Any]) -> None:
     run = _start(fake_cli, "hang")
     events = run.events()
     first = await events.__anext__()
+    if isinstance(first, NoticeEvent):
+        first = await events.__anext__()
     assert isinstance(first, ProgressEvent) and first.stage == "thinking"
     started = time.monotonic()
     await run.stop()
@@ -533,17 +539,17 @@ def test_apply_patch_is_reported_as_one_write_per_file() -> None:
     ]
 
 
-def test_reasoning_maps_to_content_free_progress() -> None:
+def test_reasoning_maps_to_progress_with_its_text() -> None:
     mapper = CopilotMapper()
     events = mapper.map_json(
         {"type": "assistant.reasoning", "data": {"reasoningId": "r", "content": "Check the brief."}}
     )
-    assert events == [ProgressEvent(stage="thinking")]
+    assert events == [ProgressEvent(stage="thinking", detail="Check the brief.")]
     assert mapper.map_json({"type": "assistant.reasoning", "data": {"content": ""}}) == []
     both = mapper.map_json(
         {"type": "assistant.message", "data": {"content": "Hi", "reasoningText": "Plan."}}
     )
-    assert both == [ProgressEvent(stage="thinking"), MessageEvent("Hi")]
+    assert both == [ProgressEvent(stage="thinking", detail="Plan."), MessageEvent("Hi")]
 
 
 def test_maps_copilot_intent_and_skill_events_without_sensitive_payloads(
@@ -607,3 +613,24 @@ def test_copilot_passes_resume(tmp_path: Path) -> None:
     assert "--trust-folder" in fresh and not any(a.startswith("--resume") for a in fresh)
     assert CopilotEngine.resumes_sessions is True
     assert build_options(tmp_path, EngineOptions(resume_session="s-9")).resume_session == "s-9"
+
+
+def test_maps_subagents_mcp_and_warnings() -> None:
+    mapper = CopilotMapper()
+    start = {"toolCallId": "c1", "agentDisplayName": "Explorer", "agentDescription": "look"}
+    assert mapper.map_json({"type": "subagent.started", "data": start}) == [
+        TaskEvent("c1", "Explorer", "running", "look")
+    ]
+    failed = mapper.map_json(
+        {"type": "subagent.failed", "data": {**start, "error": "boom", "totalToolCalls": 2}}
+    )
+    assert failed == [TaskEvent("c1", "Explorer", "failed", "boom", 2, None)]
+    [mcp] = mapper.map_json(
+        {
+            "type": "session.mcp_server_status_changed",
+            "data": {"serverName": "git", "status": "failed", "error": "nope"},
+        }
+    )
+    assert mcp == NoticeEvent("mcp", "MCP server git: failed", "nope", "error")
+    [warning] = mapper.map_json({"type": "session.warning", "data": {"message": "slow  down"}})
+    assert warning == NoticeEvent("warning", "slow down", None, "warning")

@@ -14,7 +14,7 @@ One React codebase in `app/` builds as a **web app** (static files) and runs ins
 | Connect | `/connect` | the server list: add a server by URL, sign in, pick the active one |
 | Projects | `/` | the server's projects; a full-width overview above the project cards summarizes projects, action needed, running and completed work, and test failures for the selected date range, alongside a horizontal Features/Bugs activity heatmap with bucket counts (daily squares through 14 days, weekly totals through 84 days, then up to 7 longer-range periods; it does not show Git commits); each project card has its own **For you**, expanded by default to compact rows (the item, what to do, how long it has waited, Show me and the action), then how many are not started yet or waiting on others; spend remains on each project card; a **+** button opens that project's New work item screen |
 | New project | `/new-project`, then `/p/:repo/foundation` | register a repo and start Fidelity Foundation; continue to backlog sync and repo configuration when ready |
-| Dashboard | `/p/:repo` | Independent status toggles (All selects active statuses; Completed and Archived are off initially), the queue with per-status actions (Start, Pause, Review Plan, Answer, Retry, Resume, Relaunch, View), **Mark Completed** in More actions for blocked items (requires a reason and preserves verification evidence), Archive/Unarchive for Pending or Stopped items, and per-row Guide me tours where available, an Action needed filter with a count, search, date range and project spend; the spend summary starts collapsed and expands to show Fidelity Foundation, work items, and other project activity; each row's Diff sums change activity across the item's runs and steps |
+| Dashboard | `/p/:repo` | Independent status toggles (All selects active statuses; Completed and Archived are off initially), the queue with a sortable Priority column and per-status actions (Start, Pause, Review Plan, Answer, Retry, Resume, Relaunch, View), **Mark Completed** in More actions for blocked items (requires a reason and preserves verification evidence), Archive/Unarchive for Pending or Stopped items, and per-row Guide me tours where available, an Action needed filter with a count, search, date range and project spend; the spend summary starts collapsed and expands to show Fidelity Foundation, work items, and other project activity; each row's Diff sums change activity across the item's runs and steps |
 | Fidelity Foundation | `/p/:repo/foundation` | start or continue a shared Claude or Copilot SDK Grill conversation; choose document guidance and Optional/Mandatory question coverage before starting, discuss the project, inspect Workspace documents in the side panel, and review guidance in the sliding sheet |
 | New work item | `/p/:repo/new` | create a feature or bug, or import from the backlog |
 | Work item | `/p/:repo/items/:key` | ordered run history for retries (latest selected by default; each run shows its verification result when available, otherwise execution status, and has its own workflow, pipeline, events, changes and traceability), stepper, streaming step log, gate review and actions for the latest run; selecting the paused step waiting at a gate brings its review into view; Total diff matches the dashboard's cumulative run/step change activity, while the Changed files panel shows the current net branch diff or the selected step's files (click one to read its current content); current-branch Git assessment and unknown impact evidence, audit, and a sample test matrix on completed items when sample data is on |
@@ -76,13 +76,23 @@ the agent replies, its activity group collapses; later activity opens the newest
 show safe operation counts, relative paths, statuses, and durations where available; earlier turns
 are collapsed to concise summaries. Running entries
 update in place and completed details remain available. A generic elapsed Working timer is shown
-during active turns, without exposing commands, tool output, search text, or internal reasoning.
+during active turns. Finished steps show what they returned: a command's exit code and last lines
+of output (up to 6 lines, 500 characters), a search's first phrase and hit count, a fetched URL, a
+file edit's added and removed line counts with a short preview, and the error text of a failed
+step. Command text itself is never shown.
 Native progress events add one current status per turn to that activity group; each newer progress
 event replaces the previous status, and progress after an assistant reply reopens the group. Claude
-can report a generic thinking status and skill-tool use, while Copilot can also report bounded intent
-and named skill events, so the detail varies by provider. Progress is plain status text limited to
-Thinking, a bounded intent label, or a validated skill name; reasoning text, skill content or paths,
-commands, tool output, and search text are not displayed.
+and Copilot report a thinking status with the provider's reasoning summary (plain text, capped at 600
+characters, shown in a disclosure under the status); Copilot also reports bounded intent and named
+skill events, so the detail varies by provider. The agent's plan (Claude's to-do list) is shown as a
+checklist at the top of the group, updated in place. Delegated subagent work is counted as
+"Delegated N tasks", with its own tool calls indented beneath. Background tasks and subagents
+also appear as a task list (running, done, failed, stopped). Bash and subagent steps show the
+agent's short human description (up to 120 characters). Notices report the model answering and MCP
+server status (once per change); permission denials, turn or cost limits, API errors and warnings
+stay visible even when the activity group is collapsed. At the end of a turn that wrote documents, a
+"Files changed" list names each created or edited file; selecting one opens it in the document
+panel. Skill content and command text are not displayed.
 On mobile, the conversation is
 the primary scroll area, the composer stays reachable, and Foundation documents are behind a
 collapsed disclosure with a bounded scroll area when opened. Send or Stop sits on the same row

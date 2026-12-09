@@ -335,7 +335,7 @@ it('uses the existing primary color for Foundation actions and selected coverage
   expect(applySelection).toHaveClass('bg-paper')
 })
 
-it('shows jump-to-latest when an existing conversation initially overflows', async () => {
+it('scrolls to the latest message when an existing conversation initially overflows', async () => {
   vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(function (this: HTMLElement) {
     return this.getAttribute('aria-label') === 'Grill conversation' ? 1000 : 0
   })
@@ -356,7 +356,9 @@ it('shows jump-to-latest when an existing conversation initially overflows', asy
   })))
   renderApp(null, { route: ROUTE })
 
-  expect(await screen.findByRole('button', { name: 'Jump to latest' })).toBeVisible()
+  const log = await screen.findByRole('log', { name: 'Grill conversation' })
+  await waitFor(() => expect(log.scrollTop).toBe(log.scrollHeight))
+  expect(screen.queryByRole('button', { name: 'Jump to latest' })).not.toBeInTheDocument()
 })
 
 it('warns about new agent messages received while scrolled up', async () => {
@@ -396,33 +398,52 @@ it('warns about new agent messages received while scrolled up', async () => {
 
   const log = await screen.findByRole('log', { name: 'Grill conversation' })
   await streamReady
+  let scrollHeight = 1000
   Object.defineProperties(log, {
-    scrollHeight: { configurable: true, value: 1000 },
+    scrollHeight: { configurable: true, get: () => scrollHeight },
     clientHeight: { configurable: true, value: 400 },
   })
-  log.scrollTop = 500
-  fireEvent.scroll(log)
-  expect(screen.getByRole('button', { name: /Jump to latest/ })).toBeVisible()
-  expect(screen.queryByText('New messages')).not.toBeInTheDocument()
 
+  log.scrollTop = 600
+  fireEvent.scroll(log)
+  scrollHeight = 1100
   const send = (event: object) => {
     if (!pushEvent) throw new Error('Grill event stream is not ready')
     pushEvent(event)
   }
   send({
-    id: 'event_user_new',
+    id: 'event_user_at_latest',
     seq: 2,
+    kind: 'message',
+    at: '2026-12-08T10:00:02Z',
+    by: null,
+    payload: { role: 'user', text: 'A new message at the latest position.' },
+  })
+  expect(await within(log).findByText('A new message at the latest position.')).toBeVisible()
+  await waitFor(() => expect(log.scrollTop).toBe(1100))
+
+  log.scrollTop = 500
+  fireEvent.scroll(log)
+  expect(screen.getByRole('button', { name: /Jump to latest/ })).toBeVisible()
+  expect(screen.queryByText('New messages')).not.toBeInTheDocument()
+
+  scrollHeight = 1200
+  send({
+    id: 'event_user_new',
+    seq: 3,
     kind: 'message',
     at: '2026-12-08T10:00:02Z',
     by: null,
     payload: { role: 'user', text: 'A new user message.' },
   })
   expect(await within(log).findByText('A new user message.')).toBeVisible()
+  expect(log.scrollTop).toBe(500)
   expect(screen.queryByText('New messages')).not.toBeInTheDocument()
 
+  scrollHeight = 1300
   send({
     id: 'event_activity_new',
-    seq: 3,
+    seq: 4,
     kind: 'activity',
     at: '2026-12-08T10:00:03Z',
     by: null,
@@ -433,7 +454,7 @@ it('warns about new agent messages received while scrolled up', async () => {
 
   const newAgentMessage = {
     id: 'event_agent_new',
-    seq: 4,
+    seq: 5,
     kind: 'message',
     at: '2026-12-08T10:00:04Z',
     by: null,
@@ -448,36 +469,41 @@ it('warns about new agent messages received while scrolled up', async () => {
 
   await user.click(screen.getByRole('button', { name: /^Jump to latest$/ }))
   expect(screen.queryByText('New messages')).not.toBeInTheDocument()
+  expect(log.scrollTop).toBe(1300)
 
+  scrollHeight = 1400
   send({
     ...newAgentMessage,
     id: 'event_agent_at_latest',
-    seq: 5,
+    seq: 6,
     payload: { role: 'assistant', text: 'A reply at the latest position.' },
   })
   expect(await within(log).findByText('A reply at the latest position.')).toBeVisible()
+  await waitFor(() => expect(log.scrollTop).toBe(1400))
   expect(screen.queryByText('New messages')).not.toBeInTheDocument()
 
   log.scrollTop = 500
   fireEvent.scroll(log)
+  scrollHeight = 1500
   send({
     ...newAgentMessage,
     id: 'event_agent_while_away',
-    seq: 6,
+    seq: 7,
     payload: { role: 'assistant', text: 'A reply while reading older messages.' },
   })
   expect(await screen.findByText('New messages')).toBeVisible()
 
-  log.scrollTop = 600
+  log.scrollTop = 1100
   fireEvent.scroll(log)
   expect(screen.queryByText('New messages')).not.toBeInTheDocument()
 
   log.scrollTop = 500
   fireEvent.scroll(log)
+  scrollHeight = 1600
   send({
     ...newAgentMessage,
     id: 'event_agent_before_new_session',
-    seq: 7,
+    seq: 8,
     payload: { role: 'assistant', text: 'A final reply before a new session.' },
   })
   expect(await screen.findByText('New messages')).toBeVisible()
@@ -1183,10 +1209,189 @@ it('coalesces_progress_and_tracks_reply_order', async () => {
   expect(status).toBeVisible()
   expect(reply.compareDocumentPosition(status) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   expect(within(log).queryByText('Using skill', { exact: true })).not.toBeInTheDocument()
-  expect(log.querySelector('details')).toHaveAttribute('open')
+  // Activity after the reply starts a new group below it; the earlier one stays collapsed.
+  const groups = log.querySelectorAll('details')
+  expect(groups[0]).not.toHaveAttribute('open')
+  expect(groups[groups.length - 1]).toHaveAttribute('open')
   send(progress(6, 'unknown', 'Do not render this'))
   expect(log).not.toHaveTextContent('Do not render this')
   expect(within(log).getAllByRole('status')).toHaveLength(1)
+})
+
+it('shows the agent plan, reasoning summary and subagent activity in the activity group', async () => {
+  mockDocumentRoutes()
+  server.use(
+    http.get(API, () => HttpResponse.json({
+      ...sessionView,
+      turns: [{
+        id: 'turn_rich',
+        seq: 1,
+        status: 'running',
+        payload: { text: 'Work' },
+        result: null,
+        created_at: '2026-12-08T10:00:00Z',
+        updated_at: '2026-12-08T10:00:00Z',
+      }],
+      events: [
+        {
+          id: 'event_plan',
+          seq: 1,
+          kind: 'progress',
+          at: '2026-12-08T10:00:01Z',
+          by: null,
+          payload: {
+            turn_id: 'turn_rich',
+            stage: 'plan',
+            label: 'Plan',
+            items: [
+              { text: 'Read the docs', status: 'completed' },
+              { text: 'Draft the brief', status: 'in_progress' },
+            ],
+          },
+        },
+        {
+          id: 'event_thinking',
+          seq: 2,
+          kind: 'progress',
+          at: '2026-12-08T10:00:02Z',
+          by: null,
+          payload: {
+            turn_id: 'turn_rich',
+            stage: 'thinking',
+            label: 'Thinking',
+            detail: 'Comparing the two presets.',
+          },
+        },
+        {
+          id: 'event_subagent',
+          seq: 3,
+          kind: 'activity',
+          at: '2026-12-08T10:00:03Z',
+          by: null,
+          payload: {
+            turn_id: 'turn_rich',
+            label: 'Delegate to subagent',
+            category: 'subagent',
+            count: 1,
+            state: 'running',
+            description: 'Survey docs',
+          },
+        },
+        {
+          id: 'event_nested',
+          seq: 4,
+          kind: 'activity',
+          at: '2026-12-08T10:00:04Z',
+          by: null,
+          payload: {
+            turn_id: 'turn_rich',
+            label: 'Read file',
+            category: 'read',
+            count: 1,
+            state: 'running',
+            subagent: true,
+          },
+        },
+      ],
+    })),
+  )
+
+  renderApp(null, { route: ROUTE })
+  const log = await screen.findByRole('log', { name: 'Grill conversation' })
+  expect(within(log).getByText('Plan · 1/2 done')).toBeVisible()
+  expect(within(log).getByText('Draft the brief')).toBeVisible()
+  expect(within(log).getByText('Thinking')).toBeVisible()
+  expect(within(log).getByText('Comparing the two presets.')).toBeInTheDocument()
+  expect(within(log).getByText('Working: Delegate to subagent · Survey docs')).toBeVisible()
+  expect(within(log).getByText('Working: Read file').parentElement).toHaveClass('ml-4')
+  expect(log.querySelector('summary')).toHaveTextContent('Read 1 file · Delegated 1 task')
+})
+
+it('shows tool results, notices, background tasks and changed files in order', async () => {
+  mockDocumentRoutes()
+  const at = (n: number) => `2026-12-08T10:00:${String(n).padStart(2, '0')}Z`
+  const progress = (seq: number, payload: Record<string, unknown>) => ({
+    id: `event_${seq}`,
+    seq,
+    kind: 'progress',
+    at: at(seq),
+    by: null,
+    payload: { turn_id: 'turn_detail', ...payload },
+  })
+  server.use(
+    http.get(API, () => HttpResponse.json({
+      ...sessionView,
+      turns: [{
+        id: 'turn_detail',
+        seq: 1,
+        status: 'completed',
+        payload: { text: 'Work' },
+        result: null,
+        created_at: at(0),
+        updated_at: at(9),
+      }],
+      events: [
+        progress(1, { stage: 'notice', category: 'model', severity: 'info', label: 'Model: claude-x' }),
+        progress(2, { stage: 'task', task_id: 't1', label: 'Survey docs', state: 'completed', detail: 'Found 3 gaps', tool_uses: 4 }),
+        {
+          id: 'event_3',
+          seq: 3,
+          kind: 'activity',
+          at: at(3),
+          by: null,
+          payload: {
+            turn_id: 'turn_detail',
+            label: 'Search files',
+            category: 'search',
+            count: 1,
+            state: 'done',
+            query: 'TODO',
+            result: { hits: 2 },
+          },
+        },
+        {
+          id: 'event_4',
+          seq: 4,
+          kind: 'activity',
+          at: at(4),
+          by: null,
+          payload: {
+            turn_id: 'turn_detail',
+            label: 'Run command',
+            category: 'command',
+            count: 1,
+            state: 'failed',
+            result: { exit_code: 2, output: 'boom', error: 'Exit code 2 boom' },
+          },
+        },
+        progress(5, { stage: 'notice', category: 'denied', severity: 'warning', label: 'Permission denied: Bash', detail: 'rm x' }),
+        {
+          id: 'event_6',
+          seq: 6,
+          kind: 'message',
+          at: at(6),
+          by: null,
+          payload: { turn_id: 'turn_detail', role: 'assistant', text: 'All done.' },
+        },
+        progress(7, { stage: 'files', label: 'Files changed', items: [{ path: '.fidelity/goal/problem.md', action: 'created' }] }),
+      ],
+    })),
+  )
+
+  renderApp(null, { route: ROUTE })
+  const log = await screen.findByRole('log', { name: 'Grill conversation' })
+  expect(within(log).getByText('Model: claude-x')).toBeInTheDocument()
+  expect(within(log).getByText(/Survey docs/)).toBeInTheDocument()
+  expect(within(log).getByText(/Found 3 gaps/)).toBeInTheDocument()
+  expect(within(log).getByText(/Search files · “TODO” · 2 hits/)).toBeInTheDocument()
+  expect(within(log).getByText(/Failed: Run command · exit 2/)).toBeInTheDocument()
+  expect(within(log).getByText('Exit code 2 boom')).toBeInTheDocument()
+  expect(within(log).getByText('boom')).toBeInTheDocument()
+  const denied = within(log).getByText(/Permission denied: Bash/)
+  const reply = within(log).getByText('All done.')
+  const files = within(log).getByRole('button', { name: 'Open .fidelity/goal/problem.md' })
+  expect(denied.compareDocumentPosition(reply) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(reply.compareDocumentPosition(files) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 })
 
 it('shows generic elapsed working time without exposing reasoning', async () => {

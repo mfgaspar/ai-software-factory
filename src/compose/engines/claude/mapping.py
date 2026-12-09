@@ -27,7 +27,11 @@ from compose.engines.base import (
     EngineEvent,
     EngineResult,
     MessageEvent,
+    NoticeEvent,
+    PlanEvent,
+    PlanItem,
     ProgressEvent,
+    TaskEvent,
     ToolCallEvent,
     ToolResultEvent,
     Usage,
@@ -100,6 +104,76 @@ def as_stream_json(message: object) -> dict[str, Any]:
     return {"type": type(message).__name__, "repr": repr(message)}
 
 
+_TERMINAL_REASONS = {
+    "max_turns": "Turn limit reached",
+    "max_budget_usd": "Cost budget reached",
+    "max_budget": "Cost budget reached",
+    "prompt_too_long": "The conversation grew too long for the model",
+    "model_error": "The model reported an error",
+    "blocking_limit": "A usage limit was reached",
+}
+
+
+def _short(value: object, limit: int = 160) -> str:
+    return " ".join(str(value).split())[:limit] if isinstance(value, str | int | float) else ""
+
+
+def _denial_notice(denial: object) -> NoticeEvent | None:
+    if not isinstance(denial, dict):
+        return None
+    tool = _short(denial.get("tool_name")) or "a tool"
+    tool_input = denial.get("tool_input")
+    target = ""
+    if isinstance(tool_input, dict):
+        for key in ("command", "file_path", "path", "url", "pattern"):
+            target = _short(tool_input.get(key))
+            if target:
+                break
+    return NoticeEvent("denied", f"Permission denied: {tool}", target or None, "warning")
+
+
+def _stop_notices(data: dict[str, Any]) -> list[EngineEvent]:
+    """Why a run ended early: permission denials, a limit, an API error."""
+    notices: list[EngineEvent] = []
+    for denial in (data.get("permission_denials") or [])[:10]:
+        notice = _denial_notice(denial)
+        if notice is not None:
+            notices.append(notice)
+    reason = data.get("terminal_reason")
+    if (
+        isinstance(reason, str)
+        and reason not in ("completed", "")
+        and not reason.startswith("abort")
+    ):
+        label = _TERMINAL_REASONS.get(reason, f"Ended early: {reason.replace('_', ' ')}")
+        notices.append(NoticeEvent("limit", label, None, "error"))
+    status = data.get("api_error_status")
+    if isinstance(status, int):
+        notices.append(NoticeEvent("limit", f"API error {status}", None, "error"))
+    return notices
+
+
+def plan_from_todos(todos: object) -> PlanEvent | None:
+    """A PlanEvent from TodoWrite's ``todos`` list (None when it holds no usable items)."""
+    if not isinstance(todos, list):
+        return None
+    items: list[PlanItem] = []
+    for todo in todos:
+        if not isinstance(todo, dict):
+            continue
+        text = todo.get("content") or todo.get("activeForm")
+        if not isinstance(text, str) or not text.strip():
+            continue
+        status = todo.get("status")
+        items.append(
+            PlanItem(
+                text.strip(),
+                status if status in ("pending", "in_progress", "completed") else "pending",
+            )
+        )
+    return PlanEvent(tuple(items)) if items else None
+
+
 @dataclass
 class _MessageUsage:
     input_tokens: int = 0
@@ -152,7 +226,7 @@ class EventMapper:
                 if isinstance(block, TextBlock):
                     blocks.append({"type": "text", "text": block.text})
                 elif isinstance(block, ThinkingBlock):
-                    blocks.append({"type": "thinking"})
+                    blocks.append({"type": "thinking", "thinking": block.thinking})
                 elif isinstance(block, ToolUseBlock):
                     blocks.append(
                         {
@@ -163,7 +237,12 @@ class EventMapper:
                         }
                     )
             return self._assistant(
-                blocks, message.usage, message.message_id, message.model, message.session_id
+                blocks,
+                message.usage,
+                message.message_id,
+                message.model,
+                message.session_id,
+                message.parent_tool_use_id,
             )
         if isinstance(message, UserMessage):
             if isinstance(message.content, str):
@@ -188,17 +267,20 @@ class EventMapper:
                     "result": message.result,
                     "modelUsage": message.model_usage,
                     "errors": message.errors,
+                    "permission_denials": message.permission_denials,
+                    "terminal_reason": message.terminal_reason,
+                    "api_error_status": message.api_error_status,
                 }
             )
-        return []  # system and stream messages carry nothing compose records
+        if isinstance(message, SystemMessage):
+            return self._system({**message.data, "subtype": message.subtype})
+        return []  # stream messages carry nothing compose records
 
     def map_json(self, line: dict[str, Any]) -> list[EngineEvent]:
         """Map one line of ``claude -p --output-format stream-json --verbose``."""
         kind = line.get("type")
-        if kind == "system" and line.get("subtype") == "init":
-            self.model = line.get("model") or self.model
-            self.session_id = line.get("session_id") or self.session_id
-            return []
+        if kind == "system":
+            return self._system(line)
         message = line.get("message")
         if not isinstance(message, dict):
             return self._result(line) if kind == "result" else []
@@ -210,11 +292,81 @@ class EventMapper:
                 message.get("id"),
                 message.get("model"),
                 line.get("session_id"),
+                line.get("parent_tool_use_id"),
             )
         if kind == "user" and isinstance(content, list):
             return self._tool_results(
                 [b for b in content if isinstance(b, dict) and b.get("type") == "tool_result"]
             )
+        return []
+
+    def _system(self, data: dict[str, Any]) -> list[EngineEvent]:
+        """Session metadata (model, MCP servers) and background-task messages."""
+        subtype = data.get("subtype")
+        if subtype == "init":
+            self.model = data.get("model") or self.model
+            self.session_id = data.get("session_id") or self.session_id
+            events: list[EngineEvent] = []
+            if isinstance(self.model, str) and self.model:
+                events.append(NoticeEvent("model", f"Model: {self.model}"))
+            servers = [s for s in data.get("mcp_servers") or [] if isinstance(s, dict)]
+            if servers:
+                parts = [
+                    f"{_short(s.get('name'), 60)} {_short(s.get('status'), 30)}" for s in servers
+                ]
+                healthy = all(
+                    s.get("status") in ("connected", "needs-auth", "disabled") for s in servers
+                )
+                events.append(
+                    NoticeEvent(
+                        "mcp",
+                        "MCP servers: " + ", ".join(p.strip() for p in parts[:8]),
+                        None,
+                        "info" if healthy else "warning",
+                    )
+                )
+            return events
+        task_id = str(data.get("task_id") or "")
+        if not task_id:
+            return []
+        description = _short(data.get("description") or data.get("summary"), 200)
+        usage = data.get("usage") if isinstance(data.get("usage"), dict) else {}
+        tool_uses = usage.get("tool_uses") if isinstance(usage.get("tool_uses"), int) else None
+        duration = usage.get("duration_ms") if isinstance(usage.get("duration_ms"), int) else None
+        if subtype == "task_started":
+            return [TaskEvent(task_id, description or "Background task", "running")]
+        if subtype == "task_progress":
+            return [
+                TaskEvent(
+                    task_id,
+                    description or "Background task",
+                    "running",
+                    summary=_short(data.get("last_tool_name"), 60) or None,
+                    tool_uses=tool_uses,
+                    duration_ms=duration,
+                )
+            ]
+        if subtype == "task_updated":
+            patch = data.get("patch") if isinstance(data.get("patch"), dict) else {}
+            final = {"completed": "completed", "failed": "failed", "killed": "stopped"}.get(
+                str(patch.get("status") or "")
+            )
+            if final is None:
+                return []
+            return [TaskEvent(task_id, description or "Background task", final)]  # type: ignore[arg-type]
+        if subtype == "task_notification":
+            status = data.get("status")
+            state = status if status in ("completed", "failed", "stopped") else "completed"
+            return [
+                TaskEvent(
+                    task_id,
+                    description or "Background task",
+                    state,
+                    summary=_short(data.get("summary"), 300) or None,
+                    tool_uses=tool_uses,
+                    duration_ms=duration,
+                )
+            ]
         return []
 
     def _assistant(
@@ -224,6 +376,7 @@ class EventMapper:
         message_id: str | None,
         model: str | None,
         session_id: str | None,
+        parent_call_id: str | None = None,
     ) -> list[EngineEvent]:
         events: list[EngineEvent] = []
         self.model = model or self.model
@@ -236,19 +389,31 @@ class EventMapper:
                     self.last_text = text
                     events.append(MessageEvent(text))
             elif block.get("type") == "thinking":
-                events.append(ProgressEvent(stage="thinking"))
+                thought = block.get("thinking")
+                events.append(
+                    ProgressEvent(
+                        stage="thinking",
+                        detail=thought if isinstance(thought, str) and thought.strip() else None,
+                    )
+                )
             elif block.get("type") == "tool_use":
                 call_id = str(block.get("id", ""))
                 tool_input = block.get("input")
                 self._written += len(json.dumps(tool_input, default=str))
                 self._started[call_id] = self.clock()
+                name = str(block.get("name", ""))
                 events.append(
                     ToolCallEvent(
                         call_id,
-                        str(block.get("name", "")),
+                        name,
                         dict(tool_input) if isinstance(tool_input, dict) else {},
+                        parent_call_id=parent_call_id,
                     )
                 )
+                if name == "TodoWrite" and isinstance(tool_input, dict):
+                    plan = plan_from_todos(tool_input.get("todos"))
+                    if plan is not None:
+                        events.append(plan)
         if usage is not None:
             key = message_id or f"anon-{len(self._usage)}"
             self._usage[key] = _MessageUsage(
@@ -316,7 +481,7 @@ class EventMapper:
             error=error,
             model=model or self.model,
         )
-        return [UsageEvent(usage)]
+        return [*_stop_notices(data), UsageEvent(usage)]
 
     def unfinished(self, status: str, error: str | None) -> EngineResult:
         """The result when the engine stopped or broke before reporting one."""

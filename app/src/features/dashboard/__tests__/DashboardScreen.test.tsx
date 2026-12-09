@@ -441,6 +441,37 @@ describe('DashboardScreen (desktop)', () => {
     expect(column('Work Item')).toHaveAttribute('aria-sort', 'descending')
   })
 
+  it('sorts priority by rank while keeping equal-priority items stable', async () => {
+    const priorities = ['P2', 'P0', 'P1', 'P1'] as const
+    const sortingItems = fixtures.workItems.slice(0, priorities.length).map((item, index) => ({
+      ...item,
+      priority: priorities[index] ?? 'P2',
+      status: 'pending',
+    }))
+    server.use(
+      http.get(`${DEMO_URL}/repos/:repo/work-items`, () => HttpResponse.json(sortingItems)),
+    )
+    const user = userEvent.setup()
+    render()
+    const t = await table()
+    await within(t).findByText(sortingItems[0].title)
+
+    const column = within(t).getByRole('columnheader', { name: 'Priority', hidden: true })
+    const sortButton = within(column).getByRole('button', { name: 'Priority', hidden: true })
+    const rowKeys = () => within(t).getAllByRole('row').slice(1).map((row) => row.getAttribute('data-key'))
+    const [p2, p0, p1a, p1b] = sortingItems
+
+    await user.click(sortButton)
+    expect(column).toHaveAttribute('aria-sort', 'ascending')
+    expect(rowKeys()).toEqual([p0.key, p1a.key, p1b.key, p2.key])
+    const p0Row = within(t).getAllByRole('row').find((row) => row.getAttribute('data-key') === p0.key)!
+    expect(within(p0Row).getAllByText('P0')).toHaveLength(2)
+
+    await user.click(sortButton)
+    expect(column).toHaveAttribute('aria-sort', 'descending')
+    expect(rowKeys()).toEqual([p2.key, p1a.key, p1b.key, p0.key])
+  })
+
   it('searches by key or title on the server', async () => {
     const user = userEvent.setup()
     render()

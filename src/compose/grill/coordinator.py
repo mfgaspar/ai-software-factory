@@ -20,13 +20,26 @@ from compose.engines.base import (
     EngineOptions,
     EngineTask,
     MessageEvent,
+    NoticeEvent,
+    PlanEvent,
     ProgressEvent,
+    TaskEvent,
     ToolCallEvent,
     ToolResultEvent,
     UsageEvent,
 )
 from compose.grill import presets, store
 from compose.grill.attachments import list_attachments
+from compose.grill.details import (
+    call_details,
+    file_action,
+    notice_payload,
+    result_details,
+    task_payload,
+)
+from compose.grill.details import (
+    clean_text as _clean_text,
+)
 from compose.grill.models import (
     GrillCoverageMode,
     GrillEventKind,
@@ -54,6 +67,10 @@ _ACTIVITY_LABELS = {
     "read": "Read file",
     "read_file": "Read file",
     "skill": "Using skill",
+    "task": "Delegate to subagent",
+    "agent": "Delegate to subagent",
+    "webfetch": "Fetch web page",
+    "websearch": "Search the web",
     "view": "Read file",
     "write": "Write file",
     "write_file": "Write file",
@@ -64,25 +81,41 @@ _ACTIVITY_CATEGORIES = {
     "create": "file_change",
     "edit": "file_change",
     "grep": "search",
+    "agent": "subagent",
     "read": "read",
+    "task": "subagent",
+    "webfetch": "web",
+    "websearch": "web",
     "read_file": "read",
     "view": "read",
     "write": "file_change",
     "write_file": "file_change",
 }
 _ACTIVITY_PATH_KEYS = ("file_path", "notebook_path", "path")
+_DETAIL_LIMIT = 600
 _SKILL_NAME = re.compile(r"[A-Za-z0-9._-]{1,64}\Z")
+
+
+def _plan_payload(event: PlanEvent) -> dict[str, object] | None:
+    items = [
+        {"text": _clean_text(item.text, 200), "status": item.status}
+        for item in event.items[:30]
+        if _clean_text(item.text, 200)
+    ]
+    return {"stage": "plan", "label": "Plan", "items": items} if items else None
 
 
 def _progress_payload(event: ProgressEvent) -> dict[str, str] | None:
     if event.stage == "thinking":
-        return {"stage": "thinking", "label": "Thinking"}
+        payload = {"stage": "thinking", "label": "Thinking"}
+        detail = _clean_text(event.detail, _DETAIL_LIMIT)
+        if detail:
+            payload["detail"] = detail
+        return payload
     if event.stage == "intent":
         if not isinstance(event.label, str):
             return None
-        label = "".join(
-            char for char in event.label if unicode_category(char) != "Cc"
-        ).strip()
+        label = "".join(char for char in event.label if unicode_category(char) != "Cc").strip()
         if not label:
             return None
         return {"stage": "intent", "label": label[:120]}
@@ -98,7 +131,7 @@ def _progress_payload(event: ProgressEvent) -> dict[str, str] | None:
 
 def _activity_summary(
     name: str, inputs: dict[str, object], cwd: Path
-) -> dict[str, str | int]:
+) -> dict[str, str | int | bool]:
     tool = name.lower().rsplit("__", 1)[-1]
     category = _ACTIVITY_CATEGORIES.get(tool, "other")
     count = 1
@@ -110,13 +143,16 @@ def _activity_summary(
             else 1
         )
         count = max(1, count)
-    summary: dict[str, str | int] = {
+    summary: dict[str, str | int | bool] = {
         "label": _ACTIVITY_LABELS.get(tool, "Agent action"),
         "category": category,
         "count": count,
     }
     if tool == "skill":
         return summary
+    description = _clean_text(inputs.get("description"), 120)
+    if description and category in {"command", "subagent"}:
+        summary["description"] = description
     for key in _ACTIVITY_PATH_KEYS:
         value = inputs.get(key)
         if not isinstance(value, str):
@@ -151,6 +187,7 @@ class GrillCoordinator:
         self.server = server
         self.tasks: dict[str, asyncio.Task[None]] = {}
         self.running: dict[str, EngineRun] = {}
+        self._last_notice: dict[tuple[str, str], tuple[str, str, str]] = {}
 
     def create_session(
         self,
@@ -383,9 +420,7 @@ class GrillCoordinator:
         """Mark in-flight turns ambiguous rather than replaying a possibly applied prompt."""
         return store.mark_interrupted(self.server.db)
 
-    async def _execute(
-        self, repo: Repo, session: GrillSession, turn: GrillTurn
-    ) -> GrillTurnStatus:
+    async def _execute(self, repo: Repo, session: GrillSession, turn: GrillTurn) -> GrillTurnStatus:
         db = self.server.db
         if (
             self.server.config.defaults.engine != session.engine
@@ -418,6 +453,9 @@ class GrillCoordinator:
         self.running[session.id] = run
         message_events = 0
         activity_ids: dict[str, list[int]] = {}
+        calls: dict[str, dict[str, object]] = {}
+        changed_files: dict[str, str] = {}
+        task_states: dict[str, str] = {}
         try:
             async for event in run.events():
                 if isinstance(event, MessageEvent):
@@ -437,33 +475,77 @@ class GrillCoordinator:
                             GrillEventKind.PROGRESS,
                             {"turn_id": turn.id, **payload},
                         )
+                elif isinstance(event, PlanEvent):
+                    plan = _plan_payload(event)
+                    if plan is not None:
+                        store.append_event(
+                            db,
+                            session,
+                            GrillEventKind.PROGRESS,
+                            {"turn_id": turn.id, **plan},
+                        )
                 elif isinstance(event, ToolCallEvent):
+                    summary = _activity_summary(event.name, event.input, cwd)
+                    category = str(summary["category"])
                     activity = store.append_event(
                         db,
                         session,
                         GrillEventKind.ACTIVITY,
                         {
                             "turn_id": turn.id,
-                            **_activity_summary(event.name, event.input, cwd),
+                            **summary,
+                            **call_details(category, event.input),
+                            **({"subagent": True} if event.parent_call_id else {}),
                             "state": "running",
                         },
                     )
                     call_id = _normalize_call_id(event.call_id)
                     activity_ids.setdefault(call_id, []).append(activity.seq)
+                    path = summary.get("path")
+                    calls.setdefault(call_id, {"category": category})
+                    if category == "file_change" and isinstance(path, str):
+                        calls[call_id]["file"] = (path, file_action(cwd, path))
                 elif isinstance(event, ToolResultEvent):
                     call_id = _normalize_call_id(event.call_id)
                     activity_seqs = activity_ids.pop(call_id, []) or [None]
+                    call = calls.pop(call_id, {})
+                    result_info = result_details(
+                        str(call.get("category", "other")), event.output, event.is_error
+                    )
+                    changed = call.get("file")
+                    if changed and not event.is_error:
+                        path, action = changed  # type: ignore[misc]
+                        changed_files[path] = changed_files.get(path) or action
                     for activity_seq in activity_seqs:
                         completion: dict[str, object] = {
                             "turn_id": turn.id,
                             "state": "failed" if event.is_error else "done",
+                            **({"result": result_info} if result_info else {}),
                         }
                         if activity_seq is not None:
                             completion["activity_seq"] = activity_seq
                         if event.duration_ms is not None:
                             completion["duration_ms"] = max(0, event.duration_ms)
+                        store.append_event(db, session, GrillEventKind.ACTIVITY, completion)
+                elif isinstance(event, NoticeEvent):
+                    notice = notice_payload(event)
+                    signature = (event.category, event.label, event.severity)
+                    if notice is not None and (
+                        event.category not in ("model", "mcp")
+                        or self._last_notice.get((session.id, event.category)) != signature
+                    ):
+                        self._last_notice[(session.id, event.category)] = signature
                         store.append_event(
-                            db, session, GrillEventKind.ACTIVITY, completion
+                            db, session, GrillEventKind.PROGRESS, {"turn_id": turn.id, **notice}
+                        )
+                elif isinstance(event, TaskEvent):
+                    task = task_payload(event)
+                    if task is not None and (
+                        event.state != "running" or task["task_id"] not in task_states
+                    ):
+                        task_states[str(task["task_id"])] = event.state
+                        store.append_event(
+                            db, session, GrillEventKind.PROGRESS, {"turn_id": turn.id, **task}
                         )
                 elif isinstance(event, UsageEvent):
                     store.append_event(
@@ -487,6 +569,21 @@ class GrillCoordinator:
                     "turn_id": turn.id,
                     "role": "assistant",
                     "text": result.final_text,
+                },
+            )
+        if changed_files:
+            store.append_event(
+                db,
+                session,
+                GrillEventKind.PROGRESS,
+                {
+                    "turn_id": turn.id,
+                    "stage": "files",
+                    "label": "Files changed",
+                    "items": [
+                        {"path": path, "action": action}
+                        for path, action in list(changed_files.items())[:50]
+                    ],
                 },
             )
         usage = asdict(result.usage)
@@ -558,9 +655,7 @@ class GrillCoordinator:
             else presets.LABELS[presets.parse_preset(session.preset)]
         )
         if session.coverage_mode is GrillCoverageMode.MANDATORY:
-            document_paths = "\n".join(
-                f"- {path}" for path in selected
-            )
+            document_paths = "\n".join(f"- {path}" for path in selected)
             document_guidance = (
                 f"Document coverage mode: {session.coverage_mode.value}\n"
                 f"Required documents from the {label}:\n"
@@ -590,7 +685,7 @@ class GrillCoordinator:
             "For decisions with multiple alternatives, provide clickable options in a "
             "`grill-question` JSON fence, not only in prose. For `single_select` and "
             "`multi_select`, always try to recommend the best fit: mark exactly one option with "
-            "`\"recommended\": true` and explain why in its `description`. If trade-offs are "
+            '`"recommended": true` and explain why in its `description`. If trade-offs are '
             "close, still choose a tentative recommendation and explain the uncertainty. Use "
             "one card per distinct decision; reserve text cards for genuinely open-ended "
             "questions, and do not repeat a card question in prose.\n\n"
@@ -598,17 +693,24 @@ class GrillCoordinator:
         )
 
     def _has_unfinished_turn(self, session_id: str) -> bool:
-        return self._has_stalled_turn(session_id) or self.server.db.execute(
-            "SELECT 1 FROM grill_turns WHERE session_id = ? AND status = 'queued' LIMIT 1",
-            (session_id,),
-        ).fetchone() is not None
+        return (
+            self._has_stalled_turn(session_id)
+            or self.server.db.execute(
+                "SELECT 1 FROM grill_turns WHERE session_id = ? AND status = 'queued' LIMIT 1",
+                (session_id,),
+            ).fetchone()
+            is not None
+        )
 
     def _has_stalled_turn(self, session_id: str) -> bool:
-        return self.server.db.execute(
-            "SELECT 1 FROM grill_turns WHERE session_id = ?"
-            " AND status IN ('running', 'needs_reconciliation') LIMIT 1",
-            (session_id,),
-        ).fetchone() is not None
+        return (
+            self.server.db.execute(
+                "SELECT 1 FROM grill_turns WHERE session_id = ?"
+                " AND status IN ('running', 'needs_reconciliation') LIMIT 1",
+                (session_id,),
+            ).fetchone()
+            is not None
+        )
 
     @staticmethod
     def _remove_new_worktree(repo_root: Path, worktree: Path, branch: str) -> None:

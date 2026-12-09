@@ -61,6 +61,7 @@ export default function GrillScreen() {
   const [guidanceError, setGuidanceError] = useState<string | null>(null)
   const [optimisticMessages, setOptimisticMessages] = useState<OptimisticMessage[]>([])
   const [conversationAtLatest, setConversationAtLatest] = useState(true)
+  const followingLatest = useRef(true)
   const [unreadAgentMessages, setUnreadAgentMessages] = useState(false)
   const conversationLog = useRef<HTMLDivElement>(null)
   const seenAgentMessages = useRef<{
@@ -137,6 +138,11 @@ export default function GrillScreen() {
       session?.status,
     ],
   )
+  const [requestedDocument, setRequestedDocument] = useState<string | null>(null)
+  const openDocument = (path: string) => {
+    setRequestedDocument(path)
+    setGuidanceOpen(false)
+  }
   const activeTurn = turns.find((turn) => turn.status === 'running' || turn.status === 'queued')
   const latestTurn = turns.reduce(
     (latest, turn) => !latest || turn.seq > latest.seq ? turn : latest,
@@ -200,7 +206,9 @@ export default function GrillScreen() {
   useLayoutEffect(() => {
     const log = conversationLog.current
     if (log) {
-      setConversationAtLatest(log.scrollHeight - log.scrollTop - log.clientHeight <= 24)
+      if (followingLatest.current) log.scrollTop = log.scrollHeight
+      const atLatest = log.scrollHeight - log.scrollTop - log.clientHeight <= 24
+      setConversationAtLatest(atLatest)
     }
   }, [activeTurn?.status, conversationEntries, expandedActivityTurnId])
   useEffect(() => {
@@ -535,6 +543,9 @@ export default function GrillScreen() {
                     setGuidanceOpen(false)
                     setMobileDocumentsOpen(false)
                     setOptimisticMessages([])
+                    followingLatest.current = true
+                    setConversationAtLatest(true)
+                    setUnreadAgentMessages(false)
                     setNewSession(true)
                   }}
                 >
@@ -558,6 +569,7 @@ export default function GrillScreen() {
                       if (log) {
                         const atLatest =
                           log.scrollHeight - log.scrollTop - log.clientHeight <= 24
+                        followingLatest.current = atLatest
                         setConversationAtLatest(atLatest)
                         if (atLatest) setUnreadAgentMessages(false)
                       }
@@ -582,9 +594,22 @@ export default function GrillScreen() {
                         : entry.kind === 'activity-group'
                         ? (
                           <ActivityGroup
-                            key={`activity-${entry.group.turnId}`}
+                            key={`activity-${entry.group.key}`}
                             group={entry.group}
-                            expanded={entry.group.turnId === expandedActivityTurnId}
+                            expanded={
+                              entry.group.turnId === expandedActivityTurnId &&
+                              entry.group.latestSeq === latestActivitySeq
+                            }
+                          />
+                        )
+                        : entry.kind === 'notice'
+                        ? <NoticeItem key={entry.event.id} event={entry.event} />
+                        : entry.kind === 'files'
+                        ? (
+                          <FilesChanged
+                            key={entry.event.id}
+                            event={entry.event}
+                            onOpen={openDocument}
                           />
                         )
                         : (
@@ -624,6 +649,7 @@ export default function GrillScreen() {
                           const log = conversationLog.current
                           if (!log) return
                           log.scrollTop = log.scrollHeight
+                          followingLatest.current = true
                           setConversationAtLatest(true)
                           setUnreadAgentMessages(false)
                         }}
@@ -673,6 +699,8 @@ export default function GrillScreen() {
               onApplyGuidance={applyGuidance}
               applyingGuidance={changePreset.isPending}
               guidanceError={guidanceError}
+              requestedPath={requestedDocument}
+              onRequestHandled={() => setRequestedDocument(null)}
             />
           }
         />
@@ -704,10 +732,10 @@ function insertOptimisticMessages(
     const index = result.findIndex((entry) => {
       const latestSeq =
         entry.kind === 'activity-group'
-          ? entry.group.latestSeq
-          : entry.kind === 'event'
-            ? entry.event.seq
-            : entry.message.afterSeq
+          ? entry.group.firstSeq
+          : entry.kind === 'optimistic-message'
+            ? entry.message.afterSeq
+            : entry.event.seq
       return latestSeq > message.afterSeq
     })
     result.splice(
@@ -874,47 +902,101 @@ function OptimisticMessageItem({
   )
 }
 
-type ActivityCategory = 'read' | 'search' | 'command' | 'file_change' | 'other'
+type ActivityCategory =
+  | 'read'
+  | 'search'
+  | 'command'
+  | 'file_change'
+  | 'subagent'
+  | 'web'
+  | 'other'
 
 interface GrillActivityGroup {
   turnId: string
+  key: string
   firstSeq: number
   latestSeq: number
   events: GrillEvent[]
   progress: GrillEvent | null
+  plan: GrillEvent | null
+  notices: GrillEvent[]
+  tasks: GrillEvent[]
 }
 
 type ConversationEntry =
   | { kind: 'event'; event: GrillEvent }
+  | { kind: 'notice'; event: GrillEvent }
+  | { kind: 'files'; event: GrillEvent }
   | { kind: 'activity-group'; group: GrillActivityGroup }
 
 function groupActivityEvents(events: GrillEvent[]): ConversationEntry[] {
   const entries: ConversationEntry[] = []
   const groups = new Map<string, GrillActivityGroup>()
+  // A message splits a turn's activity so work done after it renders below it.
+  let segment = 0
   for (const event of events) {
     if (event.kind !== 'activity' && event.kind !== 'progress') {
+      if (event.kind === 'message') segment += 1
       entries.push({ kind: 'event', event })
       continue
     }
     if (event.kind === 'progress' && !progressLabel(event)) continue
+    if (event.kind === 'progress' && event.payload.stage === 'files') {
+      entries.push({ kind: 'files', event })
+      segment += 1
+      continue
+    }
+    if (
+      event.kind === 'progress' &&
+      event.payload.stage === 'notice' &&
+      event.payload.severity !== 'info'
+    ) {
+      entries.push({ kind: 'notice', event })
+      segment += 1
+      continue
+    }
     const turnId =
       typeof event.payload.turn_id === 'string' && event.payload.turn_id
         ? event.payload.turn_id
         : `unassigned-${event.seq}`
-    let group = groups.get(turnId)
+    const groupKey = `${turnId}:${segment}`
+    let group = groups.get(groupKey)
     if (!group) {
-      group = { turnId, firstSeq: event.seq, latestSeq: event.seq, events: [], progress: null }
-      groups.set(turnId, group)
+      group = { turnId, key: groupKey, firstSeq: event.seq, latestSeq: event.seq, events: [], progress: null, plan: null, notices: [], tasks: [] }
+      groups.set(groupKey, group)
       entries.push({ kind: 'activity-group', group })
     }
     group.firstSeq = Math.min(group.firstSeq, event.seq)
     group.latestSeq = Math.max(group.latestSeq, event.seq)
     if (event.kind === 'activity') group.events.push(event)
-    else if (!group.progress || event.seq > group.progress.seq) group.progress = event
+    else if (event.payload.stage === 'notice') group.notices.push(event)
+    else if (event.payload.stage === 'task') {
+      const at = group.tasks.findIndex((task) => task.payload.task_id === event.payload.task_id)
+      if (at >= 0) group.tasks[at] = event
+      else group.tasks.push(event)
+    } else if (event.payload.stage === 'plan') {
+      if (!group.plan || event.seq > group.plan.seq) group.plan = event
+    } else if (!group.progress || event.seq > group.progress.seq) group.progress = event
   }
-  return entries.sort((a, b) => {
-    const aSeq = a.kind === 'activity-group' ? a.group.latestSeq : a.event.seq
-    const bSeq = b.kind === 'activity-group' ? b.group.latestSeq : b.event.seq
+  // Transient progress only belongs to a turn's newest segment; earlier ones are settled.
+  const newestByTurn = new Map<string, GrillActivityGroup>()
+  for (const group of groups.values()) newestByTurn.set(group.turnId, group)
+  for (const group of groups.values()) {
+    if (newestByTurn.get(group.turnId) !== group) group.progress = null
+  }
+  // A settled group left with nothing to show (only transient status) would render empty.
+  const visible = entries.filter(
+    (entry) =>
+      entry.kind !== 'activity-group' ||
+      entry.group.events.length ||
+      entry.group.plan ||
+      entry.group.tasks.length ||
+      entry.group.notices.length ||
+      entry.group.progress,
+  )
+  return visible.sort((a, b) => {
+    const aSeq = a.kind === 'activity-group' ? a.group.firstSeq : a.event.seq
+    const bSeq = b.kind === 'activity-group' ? b.group.firstSeq : b.event.seq
     return aSeq - bSeq
   })
 }
@@ -929,9 +1011,12 @@ function ActivityGroup({
   return (
     <details name="grill-activity" open={expanded} className="ml-1 border-l border-line pl-3">
       <summary className="cursor-pointer font-mono text-xs text-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-ink">
-        {summarizeActivity(group.events)}
+        {summarizeGroup(group)}
       </summary>
       <div className="mt-2 flex flex-col gap-2">
+        {group.plan && <PlanItem event={group.plan} />}
+        {group.tasks.length > 0 && <TaskList tasks={group.tasks} />}
+        {group.notices.map((notice) => <NoticeItem key={notice.id} event={notice} />)}
         {[...group.events, ...(group.progress ? [group.progress] : [])]
           .sort((a, b) => a.seq - b.seq)
           .map((event) =>
@@ -944,14 +1029,186 @@ function ActivityGroup({
   )
 }
 
+function summarizeGroup(group: GrillActivityGroup): string {
+  if (group.events.length) return summarizeActivity(group.events)
+  const parts: string[] = []
+  if (group.plan) parts.push('Plan')
+  if (group.tasks.length) parts.push(pluralize(group.tasks.length, 'background task'))
+  if (group.notices.length) {
+    parts.push(
+      group.notices.length === 1
+        ? noticeText(group.notices[0]?.payload.label, 80) || '1 notice'
+        : pluralize(group.notices.length, 'notice'),
+    )
+  }
+  return parts.join(' · ') || 'Agent activity'
+}
+
 function ProgressItem({ event }: { event: GrillEvent }) {
   const label = progressLabel(event)
   if (!label) return null
-  return <p role="status" className="font-mono text-xs text-muted">{label}</p>
+  const detail = progressDetail(event)
+  if (!detail) return <p role="status" className="font-mono text-xs text-muted">{label}</p>
+  return (
+    <details className="font-mono text-xs text-muted">
+      <summary role="status" className="cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-ink">
+        {label}
+      </summary>
+      <p className="mt-1 whitespace-pre-wrap border-l border-line pl-3">{detail}</p>
+    </details>
+  )
+}
+
+function progressDetail(event: GrillEvent): string | null {
+  if (event.payload.stage !== 'thinking') return null
+  const detail = event.payload.detail
+  if (typeof detail !== 'string') return null
+  return detail.replace(/\p{Cc}/gu, ' ').trim().slice(0, 600) || null
+}
+
+interface PlanEntry {
+  text: string
+  status: 'pending' | 'in_progress' | 'completed'
+}
+
+function planEntries(event: GrillEvent): PlanEntry[] {
+  const items = event.payload.items
+  if (!Array.isArray(items)) return []
+  return items.flatMap((item): PlanEntry[] => {
+    if (!item || typeof item !== 'object') return []
+    const { text, status } = item as Record<string, unknown>
+    if (typeof text !== 'string' || !text.trim()) return []
+    return [{
+      text: text.slice(0, 200),
+      status: status === 'completed' || status === 'in_progress' ? status : 'pending',
+    }]
+  })
+}
+
+function PlanItem({ event }: { event: GrillEvent }) {
+  const entries = planEntries(event)
+  if (!entries.length) return null
+  const done = entries.filter((entry) => entry.status === 'completed').length
+  return (
+    <div className="font-mono text-xs text-muted">
+      <p>Plan · {done}/{entries.length} done</p>
+      <ul className="mt-1 flex flex-col gap-0.5">
+        {entries.map((entry, index) => (
+          <li key={index} className={entry.status === 'in_progress' ? 'text-ink' : undefined}>
+            <span aria-hidden>
+              {entry.status === 'completed' ? '✓' : entry.status === 'in_progress' ? '›' : '○'}
+            </span>{' '}
+            <span className={entry.status === 'completed' ? 'line-through' : undefined}>{entry.text}</span>
+            <span className="sr-only">
+              {entry.status === 'completed' ? ' (done)' : entry.status === 'in_progress' ? ' (in progress)' : ' (pending)'}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+function noticeText(value: unknown, limit = 240): string {
+  return typeof value === 'string' ? value.replace(/\p{Cc}/gu, ' ').trim().slice(0, limit) : ''
+}
+
+function NoticeItem({ event }: { event: GrillEvent }) {
+  const label = noticeText(event.payload.label)
+  if (!label) return null
+  const detail = noticeText(event.payload.detail)
+  const severity = event.payload.severity
+  const prefix = severity === 'error' ? 'Error' : severity === 'warning' ? 'Warning' : null
+  return (
+    <p
+      className={`font-mono text-xs ${severity === 'error' ? 'text-critical-ink' : severity === 'warning' ? 'text-ink' : 'text-muted'}`}
+    >
+      {prefix && <span className="sr-only">{prefix}: </span>}
+      <span aria-hidden>{severity === 'info' ? '·' : '!'}</span> {label}
+      {detail && <span className="text-muted"> · {detail}</span>}
+    </p>
+  )
+}
+
+function TaskList({ tasks }: { tasks: GrillEvent[] }) {
+  return (
+    <ul className="flex flex-col gap-0.5 font-mono text-xs text-muted" aria-label="Background tasks">
+      {tasks.map((task) => {
+        const state = task.payload.state
+        const detail = noticeText(task.payload.detail, 300)
+        const uses = task.payload.tool_uses
+        const duration = task.payload.duration_ms
+        return (
+          <li key={String(task.payload.task_id)} className={state === 'failed' ? 'text-critical-ink' : undefined}>
+            <span aria-hidden>
+              {state === 'completed' ? '✓' : state === 'failed' ? '✕' : state === 'stopped' ? '■' : '›'}
+            </span>{' '}
+            {noticeText(task.payload.label, 200)}
+            <span className="sr-only">
+              {` (${state === 'completed' ? 'done' : state === 'failed' ? 'failed' : state === 'stopped' ? 'stopped' : 'running'})`}
+            </span>
+            {typeof uses === 'number' && uses > 0 ? ` · ${pluralize(uses, 'tool call')}` : ''}
+            {typeof duration === 'number' && duration >= 0 ? ` · ${formatActivityDuration(duration)}` : ''}
+            {detail && <span> · {detail}</span>}
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
+interface ChangedFile {
+  path: string
+  action: 'created' | 'edited'
+}
+
+function filesChanged(event: GrillEvent): ChangedFile[] {
+  const items = event.payload.items
+  if (!Array.isArray(items)) return []
+  return items.flatMap((item): ChangedFile[] => {
+    if (!item || typeof item !== 'object') return []
+    const { path, action } = item as Record<string, unknown>
+    if (typeof path !== 'string' || !path.trim()) return []
+    return [{ path: path.slice(0, 300), action: action === 'created' ? 'created' : 'edited' }]
+  })
+}
+
+function FilesChanged({
+  event,
+  onOpen,
+}: {
+  event: GrillEvent
+  onOpen: (path: string) => void
+}) {
+  const files = filesChanged(event)
+  if (!files.length) return null
+  return (
+    <div className="ml-1 border-l border-line pl-3 font-mono text-xs text-muted">
+      <p>Files changed · {files.length}</p>
+      <ul className="mt-1 flex flex-col gap-0.5">
+        {files.map((file) => (
+          <li key={file.path}>
+            <button
+              type="button"
+              className="text-left text-ink underline decoration-line underline-offset-2 hover:decoration-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-ink"
+              onClick={() => onOpen(file.path)}
+              aria-label={`Open ${file.path}`}
+            >
+              {file.path}
+            </button>{' '}
+            <span>({file.action})</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
 }
 
 function progressLabel(event: GrillEvent): string | null {
   const stage = event.payload.stage
+  if (stage === 'plan') return planEntries(event).length ? 'Plan' : null
+  if (stage === 'notice' || stage === 'task') return noticeText(event.payload.label) || null
+  if (stage === 'files') return filesChanged(event).length ? 'Files changed' : null
   if (stage === 'thinking') return 'Thinking'
   if (stage === 'intent') {
     if (typeof event.payload.label !== 'string') return null
@@ -980,6 +1237,8 @@ function summarizeActivity(events: GrillEvent[]): string {
     search: 0,
     command: 0,
     file_change: 0,
+    subagent: 0,
+    web: 0,
     other: 0,
   }
   let failures = 0
@@ -1002,6 +1261,8 @@ function summarizeActivity(events: GrillEvent[]): string {
   if (counts.search) parts.push(`Searched for ${pluralize(counts.search, 'phrase')}`)
   if (counts.command) parts.push(`Ran ${pluralize(counts.command, 'command')}`)
   if (counts.file_change) parts.push(`Changed ${pluralize(counts.file_change, 'file')}`)
+  if (counts.subagent) parts.push(`Delegated ${pluralize(counts.subagent, 'task')}`)
+  if (counts.web) parts.push(`${pluralize(counts.web, 'web lookup')}`)
   if (counts.other) parts.push(`${counts.other} ${counts.other === 1 ? 'other step' : 'other steps'}`)
   if (failures) parts.push(`${failures} failed`)
   if (durationMs) parts.push(formatActivityDuration(durationMs))
@@ -1019,6 +1280,8 @@ function activityCategory(event: GrillEvent): ActivityCategory {
     category === 'search' ||
     category === 'command' ||
     category === 'file_change' ||
+    category === 'subagent' ||
+    category === 'web' ||
     category === 'other'
   ) {
     return category
@@ -1036,6 +1299,21 @@ function ActivityItem({ event }: { event: GrillEvent }) {
   const state = event.payload.state
   const label = activityLabel(event)
   const path = typeof event.payload.path === 'string' ? ` · ${event.payload.path}` : ''
+  const description =
+    typeof event.payload.description === 'string' && event.payload.description.trim()
+      ? ` · ${event.payload.description.replace(/\p{Cc}/gu, ' ').trim().slice(0, 120)}`
+      : ''
+  const nested = event.payload.subagent === true
+  const query = noticeText(event.payload.query, 120)
+  const url = noticeText(event.payload.url, 200)
+  const result = resultInfo(event.payload.result)
+  const outcome = [
+    query ? `“${query}”` : '',
+    url,
+    result.hits === undefined ? '' : pluralize(result.hits, 'hit'),
+    result.exitCode ? `exit ${result.exitCode}` : '',
+  ].filter(Boolean).map((part) => ` · ${part}`).join('')
+  const change = changeInfo(event.payload.change)
   const duration =
     typeof event.payload.duration_ms === 'number' &&
     Number.isFinite(event.payload.duration_ms) &&
@@ -1043,19 +1321,58 @@ function ActivityItem({ event }: { event: GrillEvent }) {
       ? ` · ${formatActivityDuration(event.payload.duration_ms)}`
       : ''
   return (
-    <p
-      className="font-mono text-xs text-muted"
-      role={state === 'running' ? 'status' : undefined}
-    >
-      {state === 'done'
-        ? 'Completed'
-        : state === 'failed'
-          ? 'Failed'
-          : state === 'stopped'
-            ? 'Stopped'
-            : 'Working'}: {label}{path}{duration}
-    </p>
+    <div className={`font-mono text-xs text-muted${nested ? ' ml-4' : ''}`}>
+      <p role={state === 'running' ? 'status' : undefined}>
+        {state === 'done'
+          ? 'Completed'
+          : state === 'failed'
+            ? 'Failed'
+            : state === 'stopped'
+              ? 'Stopped'
+              : 'Working'}: {label}{path}{description}{outcome}{change ? ` · +${change.added} −${change.removed}` : ''}{duration}
+      </p>
+      {result.error && <p className="ml-4 text-critical-ink">{result.error}</p>}
+      {(result.output || change?.preview.length) ? (
+        <details className="ml-4">
+          <summary className="cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-ink">
+            {result.output ? 'Output' : 'Changes'}
+          </summary>
+          <pre className="mt-1 overflow-x-auto whitespace-pre-wrap border-l border-line pl-3">
+            {result.output ?? change?.preview.join('\n')}
+          </pre>
+        </details>
+      ) : null}
+    </div>
   )
+}
+
+function resultInfo(value: unknown): {
+  hits?: number
+  exitCode?: number
+  output?: string
+  error?: string
+} {
+  if (!value || typeof value !== 'object') return {}
+  const { hits, exit_code: exitCode, output, error } = value as Record<string, unknown>
+  return {
+    ...(typeof hits === 'number' && hits >= 0 ? { hits: Math.floor(hits) } : {}),
+    ...(typeof exitCode === 'number' ? { exitCode } : {}),
+    ...(typeof output === 'string' && output.trim() ? { output: output.slice(0, 500) } : {}),
+    ...(typeof error === 'string' && error.trim() ? { error: noticeText(error, 300) } : {}),
+  }
+}
+
+function changeInfo(value: unknown): { added: number; removed: number; preview: string[] } | null {
+  if (!value || typeof value !== 'object') return null
+  const { added, removed, preview } = value as Record<string, unknown>
+  if (typeof added !== 'number' || typeof removed !== 'number') return null
+  return {
+    added,
+    removed,
+    preview: Array.isArray(preview)
+      ? preview.filter((line): line is string => typeof line === 'string').slice(0, 6)
+      : [],
+  }
 }
 
 function activityLabel(event: GrillEvent): string {
@@ -1063,6 +1380,8 @@ function activityLabel(event: GrillEvent): string {
   if (category === 'read') return 'Read file'
   if (category === 'search') return 'Search files'
   if (category === 'command') return 'Run command'
+  if (category === 'subagent') return 'Delegate to subagent'
+  if (category === 'web') return event.payload.label === 'Fetch web page' ? 'Fetch web page' : 'Search the web'
   const label = event.payload.label
   if (category === 'other') {
     if (label === 'glob' || label === 'Find files') return 'Find files'
@@ -1100,6 +1419,7 @@ function mergeActivityEvents(events: GrillEvent[]): GrillEvent[] {
             ...(typeof event.payload.duration_ms === 'number'
               ? { duration_ms: event.payload.duration_ms }
               : {}),
+            ...(event.payload.result ? { result: event.payload.result } : {}),
           },
         })
       } else {
@@ -1112,6 +1432,7 @@ function mergeActivityEvents(events: GrillEvent[]): GrillEvent[] {
             ...(typeof event.payload.duration_ms === 'number'
               ? { duration_ms: event.payload.duration_ms }
               : {}),
+            ...(event.payload.result ? { result: event.payload.result } : {}),
           },
         })
       }

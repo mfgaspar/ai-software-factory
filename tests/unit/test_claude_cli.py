@@ -12,7 +12,13 @@ import pytest
 from claude_agent_sdk import ClaudeAgentOptions
 
 from compose.core.config import Config
-from compose.engines.base import EngineOptions, EngineTask, ToolCallEvent, ToolResultEvent
+from compose.engines.base import (
+    EngineOptions,
+    EngineTask,
+    TaskEvent,
+    ToolCallEvent,
+    ToolResultEvent,
+)
 from compose.engines.claude.adapter import ClaudeEngine, ClaudeRun, build_options
 from compose.engines.claude.cli import ClaudeCliRun, build_command, build_env
 from compose.engines.claude.mapping import EventMapper
@@ -88,6 +94,7 @@ def test_maps_stream_json_lines() -> None:
     mapper = EventMapper(clock=lambda: next(ticks))
     events = [e for line in STREAM for e in mapper.map_json(line)]
     assert [e.kind for e in events] == [
+        "notice",
         "progress",
         "message",
         "tool_call",
@@ -97,11 +104,11 @@ def test_maps_stream_json_lines() -> None:
         "usage_update",
         "usage_update",
     ]
-    call = events[2]
+    call = events[3]
     assert (
         isinstance(call, ToolCallEvent) and call.name == "Read" and call.input == {"file_path": "a"}
     )
-    result_event = events[4]
+    result_event = events[5]
     assert isinstance(result_event, ToolResultEvent)
     assert result_event.output == "hello" and result_event.duration_ms == 250
     result = mapper.result
@@ -316,7 +323,7 @@ async def test_stop_kills_the_process(fake_cli: dict[str, Any]) -> None:
     run = _start(fake_cli, "hang")
     events = run.events()
     first = await events.__anext__()
-    while first.kind == "progress":  # normalized progress precedes the first message
+    while first.kind in ("progress", "notice"):  # progress and notices precede the first message
         first = await events.__anext__()
     assert first.kind == "message"
     started = time.monotonic()
@@ -360,3 +367,46 @@ def test_cli_transport_passes_resume_as_a_flag(tmp_path: Path) -> None:
 def test_no_resume_flag_without_a_session(tmp_path: Path) -> None:
     argv = build_command(ClaudeAgentOptions(cwd=str(tmp_path), cli_path="claude"))
     assert not any(a.startswith("--resume") for a in argv)
+
+
+def test_maps_system_tasks_mcp_denials_and_limits() -> None:
+    mapper = EventMapper()
+    init = {
+        "type": "system",
+        "subtype": "init",
+        "model": "m1",
+        "mcp_servers": [
+            {"name": "git", "status": "connected"},
+            {"name": "jira", "status": "failed"},
+        ],
+    }
+    model, mcp = mapper.map_json(init)
+    assert model.label == "Model: m1" and mcp.severity == "warning"  # type: ignore[union-attr]
+    assert mcp.label == "MCP servers: git connected, jira failed"  # type: ignore[union-attr]
+    started = mapper.map_json(
+        {"type": "system", "subtype": "task_started", "task_id": "t", "description": "Scan"}
+    )
+    assert started == [TaskEvent("t", "Scan", "running")]
+    done = mapper.map_json(
+        {
+            "type": "system",
+            "subtype": "task_notification",
+            "task_id": "t",
+            "status": "failed",
+            "summary": "no luck",
+            "usage": {"tool_uses": 4, "duration_ms": 900, "total_tokens": 1},
+        }
+    )
+    assert done == [TaskEvent("t", "no luck", "failed", "no luck", 4, 900)]
+    ended = mapper.map_json(
+        {
+            "type": "result",
+            "subtype": "error_max_turns",
+            "is_error": True,
+            "terminal_reason": "max_turns",
+            "permission_denials": [{"tool_name": "Bash", "tool_input": {"command": "rm x"}}],
+        }
+    )
+    assert [e.kind for e in ended] == ["notice", "notice", "usage_update"]
+    assert ended[0].label == "Permission denied: Bash" and ended[0].detail == "rm x"  # type: ignore[union-attr]
+    assert ended[1].label == "Turn limit reached"  # type: ignore[union-attr]

@@ -14,6 +14,7 @@ from compose.engines.base import (
     EngineResult,
     EngineTask,
     MessageEvent,
+    PlanEvent,
     ProgressEvent,
     ToolCallEvent,
     ToolResultEvent,
@@ -35,6 +36,9 @@ class Act:
     write: dict[str, str] = field(default_factory=dict)  # path -> content (relative to cwd)
     delete: list[str] = field(default_factory=list)
     progress: ProgressEvent | None = None
+    plan: PlanEvent | None = None
+    event: EngineEvent | None = None  # any other event, passed through as is
+    parent_call_id: str | None = None  # a subagent's tool call
     usage: Usage | None = None
     sleep: float = 0.0
     call_id_suffix: str = ""
@@ -102,11 +106,17 @@ class FakeRun:
                 yield MessageEvent(act.say)
             if act.progress is not None:
                 yield act.progress
+            if act.plan is not None:
+                yield act.plan
+            if act.event is not None:
+                yield act.event
             if act.tool is not None:
                 call_id = f"call-{i}{act.call_id_suffix}"
                 use = {"type": "tool_use", "id": call_id, "name": act.tool, "input": act.tool_input}
                 log({"type": "assistant", "message": {"content": [use]}})
-                yield ToolCallEvent(call_id, act.tool, dict(act.tool_input))
+                yield ToolCallEvent(
+                    call_id, act.tool, dict(act.tool_input), parent_call_id=act.parent_call_id
+                )
                 for rel, content in act.write.items():
                     target = self.cwd / rel
                     target.parent.mkdir(parents=True, exist_ok=True)

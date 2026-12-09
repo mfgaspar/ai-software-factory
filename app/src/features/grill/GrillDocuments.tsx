@@ -64,6 +64,8 @@ export function GrillDocuments({
   onApplyGuidance,
   applyingGuidance,
   guidanceError,
+  requestedPath = null,
+  onRequestHandled,
 }: {
   repo: string
   session: GrillSessionInfo | null
@@ -73,6 +75,9 @@ export function GrillDocuments({
   onApplyGuidance: () => Promise<void>
   applyingGuidance: boolean
   guidanceError: string | null
+  /** A document the chat asked to open (a changed-file link). */
+  requestedPath?: string | null
+  onRequestHandled?: () => void
 }) {
   const documents = useGrillDocuments(repo, session?.id ?? null)
   const [selected, setSelected] = useState<string | null>(null)
@@ -86,6 +91,14 @@ export function GrillDocuments({
   useEffect(() => {
     if (selected && !paths.includes(selected)) setSelected(null)
   }, [paths, selected])
+
+  useEffect(() => {
+    if (!requestedPath) return
+    if (paths.includes(requestedPath)) {
+      setSelected(requestedPath)
+      onRequestHandled?.()
+    } else if (documents.data) onRequestHandled?.()
+  }, [requestedPath, paths, documents.data, onRequestHandled])
 
   useEffect(() => {
     if (!guidance) setGuidancePreview(null)
