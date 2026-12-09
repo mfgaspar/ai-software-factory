@@ -52,8 +52,8 @@ from compose.runner.errors import (
     RunStopped,
     StepFailed,
 )
-from compose.runner.state import CompletedStep, RunFiles, RunState, check_transition
 from compose.runner.questionnaire import Question
+from compose.runner.state import CompletedStep, RunFiles, RunState, check_transition
 from compose.runner.steps import (
     control,
     engine,
@@ -1284,9 +1284,8 @@ class Runner:
             raise RunError(
                 f"Run {run_id} is {run.status.value}; only paused or failed runs can be resumed"
             )
-        if choice is not None:
-            if not state.paused_at or state.paused_by is not None:
-                raise RunError(f"Run {run_id} is not waiting at a gate")
+        if choice is not None and (not state.paused_at or state.paused_by is not None):
+            raise RunError(f"Run {run_id} is not waiting at a gate")
         if inputs:
             merged = {**run.inputs, **inputs}
             run.inputs = self.resolve_inputs(definition, merged, ask_missing=False)

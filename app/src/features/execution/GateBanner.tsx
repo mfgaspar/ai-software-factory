@@ -228,7 +228,7 @@ export function SkillsReview({ ctx, decision }: { ctx: GateContext; decision: Ga
               </Field>
               <p className="mt-2 text-sm">{skill.description || 'No description supplied; inspect the source before installing.'}</p>
               <a
-                href={`https://github.com/${owner}/${repo}`}
+                href={owner && repo ? `https://github.com/${owner}/${repo}` : undefined}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="mt-2 inline-block font-mono text-xs text-info-ink underline underline-offset-2"

@@ -9,7 +9,6 @@ from pathlib import Path
 from compose.core.db import Database
 from compose.core.home import Home
 from compose.core.models import Repo
-from compose.engines.claude.install import ASSETS
 from compose.engines.registry import EngineRegistry
 from compose.repos import git, registry
 from compose.repos.git import GitError

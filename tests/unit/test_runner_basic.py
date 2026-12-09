@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from compose.core import store
-from compose.core.models import ExecStatus, Feature, Repo, Run, RunStatus
+from compose.core.models import ExecStatus, Feature, RunStatus
 from compose.engines.base import Usage
 from compose.engines.fake import Act, Script, edit
 from compose.runner.errors import InputError, RunError
@@ -16,7 +16,6 @@ from compose.runner.state import (
     atomic_write,
     check_transition,
 )
-from compose.tracking import views
 from tests.unit.runner_helpers import Env, interaction
 
 LINEAR = """

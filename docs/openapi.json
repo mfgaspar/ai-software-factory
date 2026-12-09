@@ -353,6 +353,20 @@
         "title": "ItemGate",
         "type": "object"
       },
+      "MarkCompleted": {
+        "properties": {
+          "reason": {
+            "description": "Why this blocked item is being manually completed.",
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "MarkCompleted",
+        "type": "object"
+      },
       "NewWorkItem": {
         "properties": {
           "engine": {
@@ -4202,6 +4216,86 @@
           }
         },
         "summary": "Change Assessment",
+        "tags": [
+          "work items"
+        ]
+      }
+    },
+    "/repos/{repo}/work-items/{item}/complete": {
+      "post": {
+        "description": "Manually complete a blocked item without changing its verification evidence.",
+        "operationId": "complete_item_repos__repo__work_items__item__complete_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "repo",
+            "required": true,
+            "schema": {
+              "title": "Repo",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "item",
+            "required": true,
+            "schema": {
+              "title": "Item",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MarkCompleted"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Complete Item Repos  Repo  Work Items  Item  Complete Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Complete Item",
         "tags": [
           "work items"
         ]

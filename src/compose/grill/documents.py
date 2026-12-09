@@ -31,7 +31,10 @@ def list_documents(
             if not path.startswith(".fidelity/"):
                 continue
             target = checkout / path
-            stat = target.stat()
+            try:
+                stat = target.stat()
+            except FileNotFoundError:
+                continue  # the agent removed it between listing and stat
             entries.append(
                 {
                     "path": path,

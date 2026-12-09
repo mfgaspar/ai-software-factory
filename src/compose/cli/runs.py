@@ -38,9 +38,8 @@ from compose.core.db import Database
 from compose.core.home import Home
 from compose.core.models import Feature, Repo, Run, RunStatus
 from compose.engines.registry import EngineRegistry, default_registry
-from compose.runner.questionnaire import Question
 from compose.repos import git, registry
-from compose.runner.errors import RunError
+from compose.runner.questionnaire import Question
 from compose.runner.recovery import recover_stale_runs
 from compose.runner.runner import Interaction, Runner
 from compose.runner.state import RunFiles
@@ -928,7 +927,7 @@ def run(
     progress = None if as_json or detach else Progress(verbose)
     with open_store() as (home, db):
         target = registry.resolve_repo(db, repo, Path.cwd())
-        definition = loader.resolve(
+        loader.resolve(
             workflow or load_config(home).defaults.workflow, Path(target.path)
         )
         runner = _make_runner(db, home, interactive=ask, progress=progress)

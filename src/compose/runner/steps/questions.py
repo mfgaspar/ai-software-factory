@@ -16,9 +16,9 @@ from typing import TYPE_CHECKING
 
 from compose.core.models import StepExec
 from compose.repos import git
+from compose.runner import questionnaire as questions
 from compose.runner.context import Scope
 from compose.runner.errors import InputError, RunPaused
-from compose.runner import questionnaire as questions
 from compose.runner.steps.base import Outcome
 from compose.workflows.schema import QuestionsStep
 

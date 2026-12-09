@@ -88,6 +88,7 @@ def test_maps_stream_json_lines() -> None:
     mapper = EventMapper(clock=lambda: next(ticks))
     events = [e for line in STREAM for e in mapper.map_json(line)]
     assert [e.kind for e in events] == [
+        "progress",
         "message",
         "tool_call",
         "usage_update",
@@ -96,11 +97,11 @@ def test_maps_stream_json_lines() -> None:
         "usage_update",
         "usage_update",
     ]
-    call = events[1]
+    call = events[2]
     assert (
         isinstance(call, ToolCallEvent) and call.name == "Read" and call.input == {"file_path": "a"}
     )
-    result_event = events[3]
+    result_event = events[4]
     assert isinstance(result_event, ToolResultEvent)
     assert result_event.output == "hello" and result_event.duration_ms == 250
     result = mapper.result
@@ -315,6 +316,8 @@ async def test_stop_kills_the_process(fake_cli: dict[str, Any]) -> None:
     run = _start(fake_cli, "hang")
     events = run.events()
     first = await events.__anext__()
+    while first.kind == "progress":  # normalized progress precedes the first message
+        first = await events.__anext__()
     assert first.kind == "message"
     started = time.monotonic()
     await run.stop()

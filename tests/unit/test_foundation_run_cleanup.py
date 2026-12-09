@@ -84,4 +84,5 @@ def test_cleanup_rejects_path_traversal_without_clearing_manifest(
         cleanup.cleanup_purged_run_artifacts(db, home)
 
     assert (outside / "keep.txt").read_text() == "keep"
-    assert db.execute("SELECT run_id FROM foundation_run_artifact_cleanup").fetchone()[0] == "../outside"
+    remaining = db.execute("SELECT run_id FROM foundation_run_artifact_cleanup")
+    assert remaining.fetchone()[0] == "../outside"

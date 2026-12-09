@@ -45,15 +45,15 @@ def _tables(db: Database) -> set[str]:
 
 def test_migrate_creates_schema(db: Database) -> None:
     assert _tables(db) == EXPECTED_TABLES
-    assert db.schema_version() == 22
+    assert db.schema_version() == 24
 
 
 def test_migrate_is_idempotent(db: Database, home: Home) -> None:
-    assert db.migrate() == 22
+    assert db.migrate() == 24
     again = open_database(home)
-    assert again.migrate() == 22
+    assert again.migrate() == 24
     count = again.execute("SELECT COUNT(*) FROM schema_migrations").fetchone()[0]
-    assert count == 22
+    assert count == 24
     again.close()
 
 
@@ -74,7 +74,7 @@ def test_grill_coverage_mode_migration_defaults_existing_sessions_to_optional(
     )
 
     db._migrations = lambda: migrations  # type: ignore[method-assign]
-    assert db.migrate() == 22
+    assert db.migrate() == 24
     row = db.execute(
         "SELECT coverage_mode FROM grill_sessions WHERE id = 'old-grill'"
     ).fetchone()
@@ -101,7 +101,7 @@ def test_grill_custom_document_paths_migration_defaults_existing_sessions_to_nul
     )
 
     db._migrations = lambda: migrations  # type: ignore[method-assign]
-    assert db.migrate() == 22
+    assert db.migrate() == 24
     row = db.execute(
         "SELECT custom_document_paths_json FROM grill_sessions WHERE id = 'old-grill'"
     ).fetchone()
@@ -128,7 +128,7 @@ def test_migration_keeps_existing_unstarted_items_queued(tmp_path: Path) -> None
         "(id, number, repo_id, type, title, spec, created_by, created_at, updated_at) "
         "VALUES ('CB-1', 1, 'r', 'feature', 'Old item', 'Build it', 'Ana', 'now', 'now')"
     )
-    assert db.migrate() == 22
+    assert db.migrate() == 24
     assert db.execute("SELECT queued FROM work_items WHERE id = 'CB-1'").fetchone()[0] == 1
     db.close()
 
@@ -236,7 +236,7 @@ def test_legacy_foundation_migration_removes_only_root_run_tree(tmp_path: Path) 
         run_id=root.id,
     )
 
-    assert db.migrate() == 22
+    assert db.migrate() == 24
 
     remaining = {row["id"] for row in db.execute("SELECT id FROM runs")}
     assert remaining == {feature_foundation.id, feature_run.id}
@@ -247,7 +247,8 @@ def test_legacy_foundation_migration_removes_only_root_run_tree(tmp_path: Path) 
         row["id"] for row in db.execute("SELECT id FROM foundation_sessions")
     } == {"linked-turn", "unrelated-empty"}
     assert db.execute("SELECT COUNT(*) FROM foundation_turns").fetchone()[0] == 1
-    assert db.execute("SELECT run_id FROM audit WHERE action = 'legacy_foundation_run'").fetchone()[0] == root.id
+    audited = db.execute("SELECT run_id FROM audit WHERE action = 'legacy_foundation_run'")
+    assert audited.fetchone()[0] == root.id
     assert {
         row["run_id"] for row in db.execute("SELECT run_id FROM foundation_run_artifact_cleanup")
     } == {root.id, child.id}
@@ -278,7 +279,7 @@ def test_fidelity_migration_renames_stored_workflow_and_chat(tmp_path: Path) -> 
         " 'now', 'now')"
     )
     db._migrations = lambda: packaged  # type: ignore[method-assign]
-    assert db.migrate() == 22
+    assert db.migrate() == 24
     assert db.execute("SELECT 1 FROM runs WHERE id = 'old'").fetchone() is None
     assert (
         db.execute(

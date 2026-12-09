@@ -14,6 +14,7 @@ from compose.cli import runs
 from compose.engines.fake import FakeEngine
 from compose.engines.registry import EngineRegistry
 from compose.repos import git
+
 FEATURE = """
 workflow: {id: feat, name: Feat, version: 1.0.0}
 inputs:

@@ -17,7 +17,7 @@ from compose.api.app import create_app
 from compose.core import store
 from compose.core.db import Database, format_ts, utcnow
 from compose.core.home import Home
-from compose.core.models import Repo, Run
+from compose.core.models import Run
 from compose.engines.fake import FakeEngine
 from compose.engines.registry import EngineRegistry
 from tests.unit.oidc_helpers import FakeIssuer

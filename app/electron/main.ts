@@ -6,6 +6,7 @@ import path from 'node:path'
 import {
   app,
   BrowserWindow,
+  nativeTheme,
   ipcMain,
   Menu,
   Notification,
@@ -25,6 +26,7 @@ import { DesktopStore, loadWindowBounds, saveWindowBounds, type WindowBounds } f
 import * as v from './validate'
 
 const PAPER = '#f7f6f1'
+const PAPER_DARK = '#101820'
 const DEFAULT_BOUNDS = { width: 1440, height: 900 }
 
 /**
@@ -122,7 +124,7 @@ async function createWindow() {
     y: bounds?.y,
     minWidth: 1024,
     minHeight: 700,
-    backgroundColor: PAPER,
+    backgroundColor: nativeTheme.shouldUseDarkColors ? PAPER_DARK : PAPER,
     title: 'Compose Build',
     show: false,
     webPreferences: {
