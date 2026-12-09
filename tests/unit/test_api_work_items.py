@@ -21,7 +21,7 @@ from compose.api.app import create_app
 from compose.core import store
 from compose.core.home import Home
 from compose.core.models import Feature
-from compose.engines.fake import FakeEngine
+from compose.engines.fake import FakeEngine, Script
 from compose.engines.registry import EngineRegistry
 from compose.repos import git
 from compose.workitems import assessment
@@ -204,6 +204,68 @@ def test_create_with_refused_start_keeps_item(
     shown = ok(client.get(f"{BASE}/CB-1", headers=admin))
     assert shown["start_error"] is None and shown["run_ids"] == []
     assert [e["action"] for e in shown["audit"]] == ["work_item_create"]
+
+
+def test_mark_blocked_item_completed_persists_and_audits(
+    client: TestClient,
+    repo: str,
+    issuer: FakeIssuer,
+    admin: dict[str, str],
+    install: Callable[[str], None],
+) -> None:
+    install("""
+        workflow: {id: automated, name: Automated, verification_check: converged-check}
+        inputs: {spec: {type: string, required: true}}
+        steps:
+          - {id: implement-remaining, prompt: verify}
+          - id: converged-check
+            run: printf '%s\\n' open_tasks '1:- [ ] T027 Verify Safari'
+    """)
+    engine = client.app.state.server.engines.get("fake")
+    assert isinstance(engine, FakeEngine)
+    engine.scripts = lambda *args: Script(
+        [],
+        final_text=(
+            'COMPOSE_VERIFICATION: [{"task_id":"T027","disposition":"blocked",'
+            '"reason":"Safari automation is disabled","next_action":"Enable Safari automation"}]'
+        ),
+    )
+    created = ok(client.post(BASE, json={**NEW, "start": True}, headers=admin), 201)
+    blocked = status_of(client, admin, created["key"], "blocked")
+
+    for body in ({}, {"reason": "  "}):
+        response = client.post(f"{BASE}/{created['key']}/complete", json=body, headers=admin)
+        assert response.status_code == 422
+
+    viewer = as_(issuer, "eve")
+    assert client.post(
+        f"{BASE}/{created['key']}/complete",
+        json={"reason": "close it"},
+        headers=viewer,
+    ).status_code == 403
+    pending = ok(client.post(BASE, json=NEW, headers=admin), 201)
+    assert client.post(
+        f"{BASE}/{pending['key']}/complete",
+        json={"reason": "close it"},
+        headers=admin,
+    ).status_code == 409
+
+    completed = ok(client.post(
+        f"{BASE}/{created['key']}/complete",
+        json={"reason": "  prerequisite is intentionally deferred  "},
+        headers=admin,
+    ))
+    assert completed["status"] == "completed"
+    assert completed["run_ids"] == blocked["run_ids"]
+    assert completed["verification"] == blocked["verification"]
+    assert ok(client.get(f"{BASE}/{created['key']}", headers=admin))["status"] == "completed"
+    counts = ok(client.get("/repos/app/dashboard", headers=admin))["counts"]
+    assert counts["blocked"]["total"] == 0
+    assert counts["completed"]["total"] == 1
+    entry = audit.query(db_of(client), repo_ids=None, action="work_item_mark_completed")[0]
+    assert entry.actor_id == uid("root")
+    assert entry.run_id == blocked["run_id"]
+    assert entry.detail == {"reason": "prerequisite is intentionally deferred"}
 
 
 def test_search_by_key_and_title(client: TestClient, repo: str, admin: dict[str, str]) -> None:
@@ -429,6 +491,53 @@ def test_item_gate_needs_tech_lead(
     assert nothing.status_code == 409
 
 
+def test_skills_gate_requires_selected_eligible_skills(
+    client: TestClient, repo: str, admin: dict[str, str], install: Callable[[str], None]
+) -> None:
+    install("""
+        workflow: {id: automated, name: Automated}
+        inputs:
+          spec: {type: string, required: true}
+          approved_skills: {type: string, default: ""}
+        steps:
+          - id: skills-list
+            run: "echo '  - a/b@one: First skill'; echo '  - c/d@two: Second skill'"
+          - {id: skills-gate, type: gate, message: "Choose skills", options: [install, reject]}
+          - {id: last, run: "echo finished"}
+    """)
+    made = ok(client.post(BASE, json={**NEW, "start": True}, headers=admin), 201)
+    item = status_of(client, admin, made["key"], "needs_attention")
+    run_id = item["run_id"]
+    waiting = ok(client.get(f"/runs/{run_id}", headers=admin))["waiting"]
+    assert waiting["skills"] == [
+        {"package": "a/b@one", "description": "First skill"},
+        {"package": "c/d@two", "description": "Second skill"},
+    ]
+    endpoint = f"{BASE}/{made['key']}/gate"
+    for selected in (None, [], ["a/b@one", "a/b@one"], ["unknown/repo@bad"]):
+        response = client.post(
+            endpoint, json={"choice": "install", "selected_skills": selected}, headers=admin
+        )
+        assert response.status_code == 422, response.text
+    assert client.post(
+        f"/runs/{run_id}/gates/skills-gate", json={"choice": "install"}, headers=admin
+    ).status_code == 422
+    assert client.post(
+        f"/runs/{run_id}/resume", json={"choice": "install"}, headers=admin
+    ).status_code == 422
+    assert client.post(
+        endpoint, json={"choice": "reject", "selected_skills": ["a/b@one"]}, headers=admin
+    ).status_code == 422
+    ok(client.post(
+        endpoint, json={"choice": "install", "selected_skills": ["c/d@two"]}, headers=admin
+    ))
+    status_of(client, admin, made["key"], "completed")
+    run_detail = ok(client.get(f"/runs/{run_id}", headers=admin))
+    assert run_detail["inputs"]["approved_skills"] == "c/d@two"
+    entry = audit.query(db_of(client), repo_ids=None, action="work_item_gate")[0]
+    assert entry.detail["selected_skills"] == ["c/d@two"]
+
+
 def test_item_detail_has_audit(
     client: TestClient, repo: str, issuer: FakeIssuer, admin: dict[str, str]
 ) -> None:
@@ -481,7 +590,7 @@ def test_item_changes_run_on_the_event_loop() -> None:
         r for r in routes_work_items.router.routes
         if isinstance(r, APIRoute) and r.methods - {"GET"}
     ]  # fmt: skip
-    assert len(changing) == 12
+    assert len(changing) == 13
     assert [r.name for r in changing if not inspect.iscoroutinefunction(r.endpoint)] == []
 
 
@@ -596,7 +705,7 @@ def test_create_and_edit_with_a_workflow(
     created = audit.query(db_of(client), repo_ids=None, action="work_item_create")
     assert created[0].detail["workflow"] == "custom"
 
-    for refused in ("nope", "consolidation", "automated-retry"):
+    for refused in ("nope", "fidelity", "automated-retry"):
         response = client.post(BASE, json={**NEW, "workflow": refused}, headers=admin)
         assert response.status_code == 422, (refused, response.text)
     pending = ok(client.post(BASE, json=NEW, headers=admin), 201)
@@ -628,7 +737,7 @@ def test_server_workflows_need_no_project(
     listed = {w["id"]: w for w in ok(client.get("/workflows", headers=admin))}
     assert listed["automated"]["source"] == "builtin"  # not the repo's own shadowing one
     assert {w["source"] for w in listed.values()} <= {"builtin", "user"}
-    assert listed["bugfix"]["work_item"] and not listed["consolidation"]["work_item"]
+    assert listed["bugfix"]["work_item"]
     bugfix = ok(client.get("/workflows/bugfix", headers=admin))
     assert bugfix["source"] == "builtin" and bugfix["definition"]["stages"]
     assert client.get("/workflows/nope", headers=admin).status_code == 404
@@ -640,7 +749,7 @@ def test_project_workflow_per_type_is_the_new_items_default(
     shown = ok(client.get("/repos/app/settings", headers=admin))
     assert (shown["feature_workflow"], shown["bug_workflow"]) == ("automated", "bugfix")
     bad = client.put(
-        "/repos/app/settings", json={"feature_workflow": "consolidation"}, headers=admin
+        "/repos/app/settings", json={"feature_workflow": "fidelity"}, headers=admin
     )
     assert bad.status_code == 422 and "feature_workflow" in bad.json()["detail"]
     ok(client.put("/repos/app/settings", json={"feature_workflow": "quick"}, headers=admin))
@@ -695,38 +804,3 @@ def test_item_files_lists_its_changes_and_shows_their_content(
     assert client.get(url, params={"path": "../etc/passwd"}, headers=admin).status_code == 422
     assert client.get(url, params={"path": ".git/config"}, headers=admin).status_code == 422
     assert client.get(url, params={"path": "nope.md"}, headers=admin).status_code == 404
-
-
-def test_documents_list_upload_and_content(
-    client: TestClient, repo: str, admin: dict[str, str], git_repo: Path
-) -> None:
-    listed = ok(client.get("/repos/app/documents", headers=admin))
-    assert listed["source"] == "default_branch"
-    assert [d["path"] for d in listed["documents"]] == ["README.md"]
-    assert listed["documents"][0]["group"] == "project"
-
-    upload = [
-        ("files", ("brief notes.md", b"# Brief\n", "text/markdown")),
-        ("files", ("brief notes.md", b"# Again\n", "text/markdown")),
-    ]
-    saved = ok(client.post("/repos/app/documents", files=upload, headers=admin), 201)
-    paths = [d["path"] for d in saved["documents"]]
-    assert paths == [
-        ".consolidation/attachments/brief-notes.md",
-        ".consolidation/attachments/brief-notes-2.md",
-    ]
-    (row,) = audit.query(db_of(client), repo_ids=None, action="document_upload")
-    assert row.detail == {"paths": paths}
-
-    after = ok(client.get("/repos/app/documents", headers=admin))
-    assert after["source"] == "worktree" and after["version"] != listed["version"]
-    groups = {d["path"]: d["group"] for d in after["documents"]}
-    assert groups[paths[0]] == "attachment" and groups["README.md"] == "project"
-    shown = ok(client.get("/repos/app/documents/content", params={"path": paths[1]}, headers=admin))
-    assert shown["text"] == "# Again\n"
-
-    bad = [("files", ("run.sh", b"echo", "text/x-sh"))]
-    assert client.post("/repos/app/documents", files=bad, headers=admin).status_code == 422
-    content = "/repos/app/documents/content"
-    assert client.get(content, params={"path": "../x.md"}, headers=admin).status_code == 422
-    assert client.get(content, params={"path": "src/app.py"}, headers=admin).status_code == 404

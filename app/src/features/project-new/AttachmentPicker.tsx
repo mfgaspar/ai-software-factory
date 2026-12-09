@@ -1,5 +1,5 @@
 import { Cross2Icon, FilePlusIcon } from '@radix-ui/react-icons'
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { Button } from '@/ui'
 import { cn } from '@/lib/cn'
 import {
@@ -14,11 +14,12 @@ export interface AttachmentPickerProps {
   onChange: (files: File[]) => void
   disabled?: boolean
   storedPaths?: Array<string | undefined>
+  actions?: ReactNode
 }
 
 const accept = ACCEPTED_ATTACHMENT_EXTENSIONS.join(',')
 
-export function AttachmentPicker({ files, onChange, disabled = false, storedPaths = [] }: AttachmentPickerProps) {
+export function AttachmentPicker({ files, onChange, disabled = false, storedPaths = [], actions }: AttachmentPickerProps) {
   const fileInput = useRef<HTMLInputElement>(null)
   const folderInput = useRef<HTMLInputElement>(null)
   const assessment = assessAttachments(files)
@@ -101,6 +102,7 @@ export function AttachmentPicker({ files, onChange, disabled = false, storedPath
             Add folder
           </Button>
         </div>
+        {actions && <div className="ml-auto flex items-center gap-2">{actions}</div>}
       </div>
       {files.length > 0 && (
         <ul aria-label="Attached files" className="flex flex-wrap gap-1.5">

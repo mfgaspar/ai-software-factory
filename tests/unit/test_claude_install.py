@@ -32,51 +32,48 @@ def assets(tmp_path: Path) -> Path:
 
 
 @pytest.fixture
-def consolidation_assets(assets: Path) -> Path:
-    skill = assets / "skills" / "consolidation-validate"
+def grill_assets(assets: Path) -> Path:
+    skill = assets / "skills" / "fidelity-foundation-grill"
     skill.mkdir()
-    (skill / "SKILL.md").write_text("---\nname: consolidation-validate\n---\nv1\n")
-    consolidation = assets / "templates" / "consolidation"
-    (consolidation / "goal").mkdir(parents=True)
-    (consolidation / "manifest.yml").write_text("version: 1\n")
-    (consolidation / "goal" / "problem.md").write_text("# Problem\n")
+    (skill / "SKILL.md").write_text("---\nname: fidelity-foundation-grill\n---\nv1\n")
+    fidelity = assets / "templates" / "fidelity"
+    (fidelity / "goal").mkdir(parents=True)
+    (fidelity / "manifest.yml").write_text("version: 1\n")
+    (fidelity / "goal" / "problem.md").write_text("# Problem\n")
     return assets
 
 
-def test_consolidation_skills_install_with_compose(
-    git_repo: Path, consolidation_assets: Path
+def test_grill_skill_and_templates_install_with_compose(
+    git_repo: Path, grill_assets: Path
 ) -> None:
-    written = rel(installer.install(git_repo, assets=consolidation_assets), git_repo)
-    assert ".claude/skills/consolidation-validate/SKILL.md" in written
+    written = rel(installer.install(git_repo, assets=grill_assets), git_repo)
+    assert ".claude/skills/fidelity-foundation-grill/SKILL.md" in written
     assert ".claude/skills/compose-plan/SKILL.md" in written
     assert ".claude/skills/other-skill/SKILL.md" not in written
-    assert ".compose/templates/consolidation/manifest.yml" in written
-    assert ".compose/templates/consolidation/goal/problem.md" in written
+    assert ".compose/templates/fidelity/manifest.yml" in written
+    assert ".compose/templates/fidelity/goal/problem.md" in written
 
-    # the manifest is refreshed like a skill; document templates keep local edits
-    (git_repo / ".compose/templates/consolidation/goal/problem.md").write_text("# Ours\n")
-    (consolidation_assets / "templates/consolidation/manifest.yml").write_text("version: 2\n")
-    (consolidation_assets / "templates/consolidation/goal/problem.md").write_text("# Problem v2\n")
-    again = rel(installer.install(git_repo, assets=consolidation_assets), git_repo)
-    assert again == [".compose/templates/consolidation/manifest.yml"]
-    assert (
-        git_repo / ".compose/templates/consolidation/manifest.yml"
-    ).read_text() == "version: 2\n"
-    assert (git_repo / ".compose/templates/consolidation/goal/problem.md").read_text() == "# Ours\n"
+    # Templates are added when missing and local edits are preserved.
+    (git_repo / ".compose/templates/fidelity/goal/problem.md").write_text("# Ours\n")
+    (grill_assets / "templates/fidelity/manifest.yml").write_text("version: 2\n")
+    (grill_assets / "templates/fidelity/goal/problem.md").write_text("# Problem v2\n")
+    again = rel(installer.install(git_repo, assets=grill_assets), git_repo)
+    assert again == []
+    assert (git_repo / ".compose/templates/fidelity/goal/problem.md").read_text() == "# Ours\n"
 
 
-def test_consolidation_skills_install_into_a_run_worktree(
-    git_repo: Path, consolidation_assets: Path, tmp_path: Path
+def test_grill_skill_installs_into_a_run_worktree(
+    git_repo: Path, grill_assets: Path, tmp_path: Path
 ) -> None:
     worktree = tmp_path / "wt"
     git(git_repo, "worktree", "add", "-q", "-b", "002-x", str(worktree))
-    written = rel(installer.install(worktree, worktree=True, assets=consolidation_assets), worktree)
-    assert ".claude/skills/consolidation-validate/SKILL.md" in written
-    assert ".compose/templates/consolidation/manifest.yml" in written
+    written = rel(installer.install(worktree, worktree=True, assets=grill_assets), worktree)
+    assert ".claude/skills/fidelity-foundation-grill/SKILL.md" in written
+    assert ".compose/templates/fidelity/manifest.yml" in written
     assert git(worktree, "status", "--porcelain") == ""
     exclude = Path(git(worktree, "rev-parse", "--git-path", "info/exclude").strip())
     exclude = exclude if exclude.is_absolute() else worktree / exclude
-    assert "/.claude/skills/consolidation-validate/" in exclude.read_text()
+    assert "/.claude/skills/fidelity-foundation-grill/" in exclude.read_text()
 
 
 def rel(paths: list[Path], base: Path) -> list[str]:

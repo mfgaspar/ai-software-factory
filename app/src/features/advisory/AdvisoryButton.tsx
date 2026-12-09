@@ -48,7 +48,7 @@ export function AdvisoryButton() {
       </PopoverAnchor>
       <PopoverContent align="end" className="flex flex-col gap-1 text-sm">
         {repos.isPending || loading ? (
-          <p>Loading…</p>
+          <p role="status">Loading…</p>
         ) : repos.isError ? (
           <p>Couldn't load the projects.</p>
         ) : (

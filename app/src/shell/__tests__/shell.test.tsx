@@ -145,6 +145,21 @@ describe('AppShell (desktop)', () => {
     expect(within(menu).getByRole('menuitem', { name: /Sign-in is off/ })).toHaveAttribute('aria-disabled', 'true')
   })
 
+  it('changes and persists the appearance from the desktop account menu', async () => {
+    mockViewport(false)
+    localStorage.removeItem('compose.theme.preference')
+    const user = userEvent.setup()
+    renderApp(null, { route: '/p/billing-engine-v2' })
+
+    await user.click(await screen.findByRole('button', { name: 'Account: local' }))
+    const menu = await screen.findByRole('menu')
+    expect(within(menu).getByRole('menuitemradio', { name: 'Light' })).toHaveAttribute('aria-checked', 'true')
+    await user.click(within(menu).getByRole('menuitemradio', { name: 'Dark' }))
+
+    expect(document.documentElement).toHaveAttribute('data-theme', 'dark')
+    expect(localStorage.getItem('compose.theme.preference')).toBe('dark')
+  })
+
   it('forgets the old person on sign-out and on a sign-in as someone else', async () => {
     const auth = { enabled: true, issuer: 'https://dex.test', client_id: 'compose-desktop' }
     const jwt = (sub: string) =>
@@ -290,6 +305,21 @@ describe('AppShell (mobile)', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/documentation'))
     expect(router.state.location.search).toBe('?since=30d')
     expect(await screen.findByRole('heading', { name: 'Documentation' })).toBeInTheDocument()
+  })
+
+  it('changes and persists the appearance from the mobile menu', async () => {
+    mockViewport(true)
+    localStorage.removeItem('compose.theme.preference')
+    const user = userEvent.setup()
+    renderApp(null, { route: '/p/billing-engine-v2' })
+
+    await user.click(await screen.findByRole('button', { name: 'Menu' }))
+    const menu = await screen.findByRole('menu')
+    expect(within(menu).getByRole('menuitemradio', { name: 'Light' })).toHaveAttribute('aria-checked', 'true')
+    await user.click(within(menu).getByRole('menuitemradio', { name: 'Dark' }))
+
+    expect(document.documentElement).toHaveAttribute('data-theme', 'dark')
+    expect(localStorage.getItem('compose.theme.preference')).toBe('dark')
   })
 })
 

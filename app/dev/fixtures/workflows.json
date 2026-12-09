@@ -20,26 +20,6 @@
     "work_item": false
   },
   {
-    "id": "brainstorming",
-    "source": "builtin",
-    "shadowed": false,
-    "name": "Design brainstorming",
-    "version": "1.1.0",
-    "description": "A conversation with a person, one engine turn per message, that writes the design summary (.consolidation/design-summary.md) and ends when the person approves it. compose checks the summary's format, records the approval and commits it on the consolidation branch. With an approved summary, the conversation revises it in design-summary.next.md.\n",
-    "error": null,
-    "work_item": false
-  },
-  {
-    "id": "brainstorming-check",
-    "source": "builtin",
-    "shadowed": false,
-    "name": "Check the design summary",
-    "version": "1.0.0",
-    "description": "After compose brainstorming --mode interactive: checks the design summary the session approved (.consolidation/design-summary.md, or design-summary.next.md for a revision), records the approval when it is clean, and commits on the consolidation branch. No model call.\n",
-    "error": null,
-    "work_item": false
-  },
-  {
     "id": "bugfix",
     "source": "builtin",
     "shadowed": false,
@@ -56,26 +36,6 @@
     "name": "Bug fix, retry",
     "version": "1.2.0",
     "description": "Runs the fix and test loop again on a bug whose bugfix run ended with failing tests (up to 3 fresh tries), then verifies the fix. Fails at converged-check if the tests still fail or the verification failed.\n",
-    "error": null,
-    "work_item": false
-  },
-  {
-    "id": "consolidation",
-    "source": "builtin",
-    "shadowed": false,
-    "name": "Fidelity Consolidation foundation",
-    "version": "1.2.0",
-    "description": "Drafts the consolidation foundation from the sources, asks and applies the questions it raises (mixed mode, up to 4 rounds), publishes it to .compose/memory/, validates, commits on the consolidation branch and, on PASS, fast-forwards the default branch.\n",
-    "error": null,
-    "work_item": false
-  },
-  {
-    "id": "consolidation-validate",
-    "source": "builtin",
-    "shadowed": false,
-    "name": "Validate the consolidation foundation",
-    "version": "1.1.0",
-    "description": "Validates the consolidation foundation and records the verdict; on PASS, publishes it to .compose/memory/, commits on the consolidation branch and fast-forwards the default branch.\n",
     "error": null,
     "work_item": false
   },

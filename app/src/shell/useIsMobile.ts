@@ -1,6 +1,6 @@
 import { useCallback, useSyncExternalStore } from 'react'
 
-/** DESIGN / design/test.md: the mobile companion is anything under 768 px. */
+/** The responsive mobile companion uses the documented 768 px breakpoint. */
 export const MOBILE_QUERY = '(max-width: 767px)'
 
 /** Under 1200 px the top bar folds Documentation and Advanced destinations into "More". */

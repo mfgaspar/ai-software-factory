@@ -11,7 +11,30 @@ if TYPE_CHECKING:
     from compose.api.app import Server
 
 
-async def decide(server: "Server", run: Run, choice: str, step_id: str | None = None) -> str:
+def selection_inputs(
+    server: "Server", run: Run, step_id: str, choice: str, selected_skills: list[str] | None
+) -> dict[str, str]:
+    """Validate an explicit interactive selection before changing the run."""
+    if step_id != "skills-gate":
+        if selected_skills is not None:
+            raise HTTPException(422, "selected_skills is only valid for the skills gate")
+        return {}
+    if choice != "install":
+        if selected_skills is not None:
+            raise HTTPException(422, "selected_skills requires the install choice")
+        return {}
+    candidates = {skill["package"] for skill in views.suggested_skills(server.db, run.id)}
+    if not selected_skills or len(selected_skills) != len(set(selected_skills)):
+        raise HTTPException(422, "Select at least one distinct skill to install")
+    if not set(selected_skills) <= candidates:
+        raise HTTPException(422, "Selected skills must be eligible suggestions for this run")
+    return {"approved_skills": "\n".join(selected_skills)}
+
+
+async def decide(
+    server: "Server", run: Run, choice: str, step_id: str | None = None,
+    selected_skills: list[str] | None = None,
+) -> str:
     """Check ``run`` waits at a gate (the one named by ``step_id``, when given) that offers
     ``choice``, then resume it with that choice. Returns the gate's step id.
 
@@ -28,7 +51,8 @@ async def decide(server: "Server", run: Run, choice: str, step_id: str | None = 
     options = waiting.get("options")
     if options and choice not in options:
         raise HTTPException(422, f"choice must be one of {', '.join(options)}")
+    inputs = selection_inputs(server, run, str(waiting["step_id"]), choice, selected_skills)
     runner = server.runner()
-    runner.prepare_resume(run.id, choice=choice)
+    runner.prepare_resume(run.id, inputs, choice=choice)
     await server.launch(runner, run.id)
     return str(waiting["step_id"])

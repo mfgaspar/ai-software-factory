@@ -125,6 +125,9 @@ using a new recurring visual value; do not silently substitute raw values.
   sends visible with a shared Retry button that reuses the original key and payload. Do not show a
   message until its attachment uploads succeed, preserve the draft on upload failure, and do not
   persist pending local messages across navigation or reload.
+- In Fidelity Foundation, use the existing primary-action palette (`--ink` and `--inverse`)
+  for primary actions and selected question coverage. Do not introduce feature-specific colors;
+  keep secondary actions neutral and status tags on their existing semantic colors.
 
 ## Platform adaptation rules
 

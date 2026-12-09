@@ -22,6 +22,29 @@ function open(key: string) {
   return renderApp(<ExecutionScreen />, { route: `/p/${REPO}/items/${key}`, path: '/p/:repo/items/:key' })
 }
 
+function serveSkillsRun() {
+  server.use(
+    http.get(`${DEMO_URL}/repos/:repo/work-items/:key`, () => HttpResponse.json({
+      ...gateItem,
+      waiting_for: { kind: 'gate', step_id: 'skills-gate', role: 'tech_lead' },
+    })),
+    http.get(`${DEMO_URL}/runs/${gateItem.run_id}`, () => HttpResponse.json({
+      ...fixtures.runGate,
+      id: gateItem.run_id,
+      waiting: {
+        ...fixtures.runGate.waiting,
+        step_id: 'skills-gate',
+        message: 'Install all skills?',
+        options: ['install', 'reject'],
+        skills: [
+          { package: 'agents-inc/skills@api-specs-openapi', description: 'OpenAPI contracts for payment endpoints' },
+          { package: 'anthropics/skills@webapp-testing', description: 'Browser journeys' },
+        ],
+      },
+    })),
+  )
+}
+
 function mockViewport(mobile: boolean) {
   vi.spyOn(window, 'matchMedia').mockImplementation(
     (query: string) =>
@@ -546,8 +569,45 @@ describe('ExecutionScreen: actions (the shared rules)', () => {
 })
 
 describe('ExecutionScreen: gate (4b)', () => {
+  it('does not offer installation when skill suggestions are missing', async () => {
+    serveSkillsRun()
+    server.use(
+      http.get(`${DEMO_URL}/runs/${gateItem.run_id}`, () => HttpResponse.json({
+        ...fixtures.runGate,
+        id: gateItem.run_id,
+        waiting: { ...fixtures.runGate.waiting, step_id: 'skills-gate', options: ['install', 'reject'] },
+      })),
+    )
+    open('CB-6')
+    const banner = await screen.findByRole('region', { name: 'Gate review' })
+    expect(await within(banner).findByText(/Skill suggestions are unavailable/)).toBeInTheDocument()
+    expect(within(banner).getByRole('button', { name: 'Approve install (0)' })).toBeDisabled()
+  })
+
+  it('reviews skills individually, selects all or clears all, and skips without a selection', async () => {
+    serveSkillsRun()
+    const bodies = captureGate()
+    const user = userEvent.setup()
+    open('CB-6')
+    const banner = await screen.findByRole('region', { name: 'Gate review' })
+    expect(await within(banner).findByText('OpenAPI contracts for payment endpoints')).toBeInTheDocument()
+    expect(banner).not.toHaveTextContent('Found an API contract skill')
+    expect(banner).not.toHaveTextContent('Clarifications & proposed resolutions')
+    expect(within(banner).getByRole('button', { name: 'Approve install (0)' })).toBeDisabled()
+    expect(within(banner).getByRole('link', { name: /agents-inc\/skills@api-specs-openapi/ })).toHaveAttribute(
+      'href', 'https://github.com/agents-inc/skills',
+    )
+    await user.click(within(banner).getByRole('button', { name: 'Select all' }))
+    expect(within(banner).getByRole('button', { name: 'Approve install (2)' })).toBeEnabled()
+    await user.click(within(banner).getByRole('button', { name: 'Clear all' }))
+    expect(within(banner).getByRole('button', { name: 'Approve install (0)' })).toBeDisabled()
+    await user.click(within(banner).getByRole('button', { name: 'Skip installation' }))
+    await waitFor(() => expect(bodies).toEqual([{ choice: 'reject' }]))
+  })
+
   it('shows the decision section instead of a log when selecting a paused step', async () => {
     serveGateRun()
+    const scrollIntoView = vi.spyOn(HTMLElement.prototype, 'scrollIntoView')
     const user = userEvent.setup()
     open('CB-6')
 
@@ -557,6 +617,8 @@ describe('ExecutionScreen: gate (4b)', () => {
 
     expect(screen.getByRole('heading', { name: 'Needs your decision' })).toBeInTheDocument()
     expect(screen.queryByRole('region', { name: 'Step log: clarify-gate' })).not.toBeInTheDocument()
+    await waitFor(() => expect(scrollIntoView).toHaveBeenCalled())
+    expect(scrollIntoView.mock.contexts.at(-1)).toContainElement(screen.getByRole('region', { name: 'Gate review' }))
   })
 
   it('opens a changed file from the gate review', async () => {
@@ -637,6 +699,24 @@ describe('ExecutionScreen: gate (4b)', () => {
 })
 
 describe('ExecutionScreen: mobile', () => {
+  it('selects individual skills in the sticky review and installs only the selected one', async () => {
+    mockViewport(true)
+    serveSkillsRun()
+    const bodies = captureGate()
+    const user = userEvent.setup()
+    open('CB-6')
+    const banner = await screen.findByRole('region', { name: 'Gate review' })
+    const approve = await screen.findByRole('button', { name: 'Approve install (0)' })
+    expect(approve).toBeDisabled()
+    expect(banner).not.toHaveTextContent('Clarifications & proposed resolutions')
+    await user.click(within(banner).getByRole('checkbox', { name: 'api-specs-openapi' }))
+    expect(screen.getByRole('button', { name: 'Approve install (1)' })).toBeEnabled()
+    await user.click(screen.getByRole('button', { name: 'Approve install (1)' }))
+    await waitFor(() => expect(bodies).toEqual([
+      { choice: 'install', selected_skills: ['agents-inc/skills@api-specs-openapi'] },
+    ]))
+  })
+
   it('shows cumulative item activity rather than the net branch diff', async () => {
     mockViewport(true)
     open('CB-1')

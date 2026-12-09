@@ -212,3 +212,24 @@ def test_demo_server_assigns_ports_overrides_stale_hook_and_stops_both(
         assert port is not None
         with pytest.raises(OSError):
             socket.create_connection(("127.0.0.1", port), timeout=1)
+
+
+def test_seed_only_does_not_bind_the_normal_api_port(tmp_path: Path) -> None:
+    root = Path(__file__).resolve().parents[2]
+    result = subprocess.run(
+        [
+            sys.executable, "-u", "app/dev/demo_server.py",
+            "--home", str(tmp_path), "--seed-only", "--no-seed",
+        ],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        timeout=20,
+        check=True,
+    )
+
+    match = re.search(r"compose demo server on http://127\.0\.0\.1:(\d+)", result.stdout)
+    assert match, result.stdout
+    assert int(match.group(1)) != 8765
+    assert "Repos registered, no work items" in result.stdout
+    assert "CancelledError" not in result.stderr

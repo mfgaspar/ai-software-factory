@@ -13,6 +13,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/ui'
+import { ThemeMenuItems } from './ThemeMenuItems'
 
 /** Who is signed in: name, email, Admin badge and the role in each project. */
 export function PersonSummary() {
@@ -75,6 +76,8 @@ export function PersonMenu({ extra }: { extra?: ReactNode }) {
         <DropdownMenuLabel>Signed in as</DropdownMenuLabel>
         <PersonSummary />
         {extra}
+        <DropdownMenuSeparator />
+        <ThemeMenuItems />
         <DropdownMenuSeparator />
         <SignOutItem />
       </DropdownMenuContent>

@@ -16,7 +16,7 @@ DOCS = [
     "docs/cli.md",
     "docs/api.md",
     "docs/custom-workflows.md",
-    "docs/consolidation.md",
+    "docs/fidelity.md",
     "docs/app.md",
     "app/README.md",
 ]
@@ -40,6 +40,19 @@ def test_relative_links_resolve() -> None:
             if not (page.parent / target).exists():
                 broken.append(f"{name}: {target}")
     assert broken == []
+
+
+def test_fidelity_foundation_guide_explains_grill_presets_and_working_documents() -> None:
+    text = " ".join((ROOT / "docs" / "fidelity.md").read_text().split()).lower()
+    assert "lean" in text and "minimum" in text and "shipped defaults" in text and "all" in text
+    assert "not a completion checklist or an allowlist" in text
+    assert "document panel beside the conversation" in text
+    assert "read-only source material" in text
+    assert "optional** is the default" in text
+    assert "mandatory** requires the documents currently included" in text
+    assert "rather than all 24 shipped templates" in text
+    assert "fixed for the session" in text
+    assert "not shown as a checklist" in text
 
 
 def test_cli_reference_covers_every_command() -> None:

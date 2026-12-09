@@ -60,7 +60,7 @@ export const routes: RouteObject[] = [
             path: '/p/:repo',
             children: [
               { index: true, element: screen(() => import('@/features/dashboard/DashboardScreen')) },
-              { path: 'foundation', element: screen(() => import('@/features/foundation/FoundationScreen')) },
+              { path: 'foundation', element: screen(() => import('@/features/grill/GrillScreen')) },
               { path: 'setup', element: screen(() => import('@/features/project-new/ProjectSetupScreen')) },
               { path: 'new', element: screen(() => import('@/features/work-item-new/WorkItemNewScreen')) },
               { path: 'items/:key', element: screen(() => import('@/features/execution/ExecutionScreen')) },

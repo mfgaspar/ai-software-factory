@@ -109,102 +109,6 @@ async def test_failure_stops_run(env: Env) -> None:
     assert env.exec_of(run, "never") == []
 
 
-async def test_brainstorming_continuation_copies_only_saved_conversation_state(env: Env) -> None:
-    runner = env.runner()
-    source = runner.create_run(
-        env.repo,
-        "brainstorming",
-        {
-            "sources": "docs/idea.md",
-            "opening": "A word counter",
-            "reasoning": "",
-        },
-    )
-    # a run started before Fidelity Consolidation began from the handoff card still carries these
-    source.inputs = {**source.inputs, "then_consolidation": True, "consolidation_mode": "auto"}
-    store.update(env.db, source)
-    source_state = env.files(source).read_state()
-    source_state.conversations["talk"] = {
-        "session_id": "provider-session",
-        "turn": 4,
-        "reply": "Consider storage.",
-        "fixes": 1,
-        "file": ".consolidation/design-summary.md",
-    }
-    source_state.completed["unrelated"] = {
-        "exec_id": "exec_old",
-        "step_id": "build",
-        "status": "completed",
-        "result": {},
-    }
-    env.files(source).write_state(source_state)
-    source.status = RunStatus.ABORTED
-    store.update(env.db, source)
-
-    continuation, warnings = runner.create_brainstorming_continuation(env.repo, source)
-
-    assert continuation.restored_from_run_id == source.id
-    assert continuation.inputs == {
-        k: v
-        for k, v in source.inputs.items()
-        if k not in ("then_consolidation", "consolidation_mode")
-    }
-    assert "then_consolidation" not in continuation.inputs
-    assert warnings == []
-    continuation_state = env.files(continuation).read_state()
-    assert {
-        **continuation_state.conversations["talk"],
-        "file": ".consolidation/design-summary.md",
-    } == source_state.conversations["talk"]
-    assert continuation_state.completed == {}
-
-
-async def test_brainstorming_transcript_and_history_share_cycle_safe_repo_lineage(env: Env) -> None:
-    runner = env.runner()
-    inputs = {
-        "sources": "",
-        "opening": "A word counter",
-        "reasoning": "",
-    }
-    ancestor = runner.create_run(env.repo, "brainstorming", inputs)
-    ancestor.status = RunStatus.ABORTED
-    store.update(env.db, ancestor)
-    selected = runner.create_run(env.repo, "brainstorming", inputs)
-    ancestor.restored_from_run_id = selected.id
-    selected.restored_from_run_id = ancestor.id
-    store.update(env.db, ancestor)
-    store.update(env.db, selected)
-    env.files(ancestor).append_event({"type": "person_message", "text": "Earlier context"})
-    env.files(selected).append_event({"type": "agent_reply", "text": "Latest context"})
-
-    lineage = views.conversation_lineage_runs(env.db, selected)
-    assert [run.id for run in lineage] == [ancestor.id, selected.id]
-    messages = views.conversation_lineage(env.db, env.home, selected)
-    assert [message["text"] for message in messages] == ["Earlier context", "Latest context"]
-    assert runner._brainstorming_transcript(selected.id) == (
-        "Person: Earlier context\nAssistant: Latest context"
-    )
-
-    foreign_repo = Repo(id="repo_foreign", name="foreign", path=str(env.home.root / "foreign"))
-    store.insert(env.db, foreign_repo)
-    foreign = Run(
-        id="run_foreign",
-        repo_id=foreign_repo.id,
-        workflow_id="brainstorming",
-        workflow_version="1",
-        status=RunStatus.ABORTED,
-    )
-    store.insert(env.db, foreign)
-    ancestor.restored_from_run_id = foreign.id
-    store.update(env.db, ancestor)
-
-    lineage = views.conversation_lineage_runs(env.db, selected)
-    assert [run.id for run in lineage] == [ancestor.id, selected.id]
-    assert runner._brainstorming_transcript(selected.id) == (
-        "Person: Earlier context\nAssistant: Latest context"
-    )
-
-
 async def test_continue_on_error_and_branch_on_exit_code(env: Env) -> None:
     wf = env.workflow(
         """
@@ -417,7 +321,7 @@ async def test_busy_feature_rejected(env: Env) -> None:
             await runner.execute(run.id)
 
 
-def test_created_repo_run_blocks_competing_foundation_run(env: Env) -> None:
+def test_created_repo_run_blocks_competing_repo_workflow(env: Env) -> None:
     workflow = env.workflow(
         """
         workflow: {id: repo-run, name: Repo run, scope: repo}
@@ -429,7 +333,7 @@ def test_created_repo_run_blocks_competing_foundation_run(env: Env) -> None:
     created = runner.create_run(env.repo, workflow)
 
     assert created.status is RunStatus.CREATED
-    with pytest.raises(RunError, match="already has an active foundation run"):
+    with pytest.raises(RunError, match="already has a root workflow run"):
         runner.create_run(env.repo, workflow)
 
 

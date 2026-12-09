@@ -19,7 +19,7 @@ BILLING = "billing-engine-v2"
 PAYMENTS = "payments-api"
 TEST_COMMAND = "python3 -m unittest discover -q"
 CORS = ["http://localhost:5173", "http://127.0.0.1:5173", "http://localhost:4173"]
-MARK = re.compile(r"\[demo:(gate|fail|unconverged|slow)\]")
+MARK = re.compile(r"\[demo:(gate|fail|unconverged|slow|skills|blocked)\]")
 IDLE = False  # set by --idle: slow steps wait forever
 
 

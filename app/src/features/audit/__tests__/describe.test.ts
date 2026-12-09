@@ -18,6 +18,7 @@ const entry = (action: string, detail: Record<string, unknown> = {}, result: Aud
 describe('summary', () => {
   it.each([
     ['work_item_gate', { step_id: 'clarify-gate', choice: 'approve', note: 'Looks right.' }, 'Approve at Clarify gate · “Looks right.”'],
+    ['work_item_mark_completed', { reason: 'Prerequisite is intentionally deferred' }, '“Prerequisite is intentionally deferred”'],
     ['work_item_abort', { reason: 'Superseded' }, '“Superseded”'],
     ['work_item_import', { provider: 'jira', source_keys: ['ENG-1', 'ENG-2'] }, '2 items · from Jira'],
     ['work_item_create', { source: 'jira', source_key: 'ENG-1', import: true }, 'Imported from Jira · ENG-1'],
@@ -26,8 +27,7 @@ describe('summary', () => {
     ['work_item_start', { auto: true }, 'Started automatically by the scheduler'],
     ['member_set', { user_id: 'u1', email: 'rui@example.com', role: 'tech_lead' }, 'rui@example.com · as Tech lead'],
     ['server_settings', { capacity: 2 }, 'Up to 2 items running at once'],
-    ['consolidation_answers', { questions: ['q1', 'q2', 'q3'], by: 'Rui' }, '3 questions · on behalf of Rui'],
-    ['start_brainstorming', { message: 'Add CSV', then_consolidation: true, consolidation_mode: 'quick' }, '“Add CSV” · then consolidation (quick)'],
+    ['grill_start', { preset: 'shipped-defaults' }, 'Shipped defaults document guidance'],
   ])('%s %j', (action, detail, expected) => {
     expect(summary(entry(action, detail))).toBe(expected)
   })

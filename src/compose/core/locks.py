@@ -27,8 +27,8 @@ def feature_lock_key(feature_id: str) -> str:
 
 
 def repo_lock_key(repo_id: str) -> str:
-    """The lock of a repo's (single) active repo-scoped run, e.g. consolidation."""
-    return f"consolidation:{repo_id}"
+    """The lock of a repo's single active repo-scoped workflow run."""
+    return f"fidelity:{repo_id}"
 
 
 @dataclass(frozen=True)

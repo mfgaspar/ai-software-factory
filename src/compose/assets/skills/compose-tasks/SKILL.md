@@ -17,11 +17,9 @@ $ARGUMENTS
 1. Run `compose feature paths --json`. Read `plan_file` and `spec_file` (both required — if
    either is missing, say which skill to run first). Read whichever exist of
    `research_file`, `data-model.md`, `contracts/` and `quickstart.md` in the feature folder,
-   and the template `tasks.md` in `templates_dir`.
-   Read the constitution at `constitution_file` if it exists. When it is a memory index
-   (its first line is `<!-- memory-index: … -->`), also read the guide at
-   `.compose/templates/compose/consolidation.md` and open the files the index lists for the
-   `tasks` step: the failure modes, the standards in the requirements and the setup guide.
+   and the template `tasks.md` in `templates_dir`. Read the constitution at `constitution_file`
+   if it exists. Read relevant committed project guidance with `compose feature context
+   --purpose tasks`.
 2. Take the user stories and their priorities from the spec, and the stack, structure and
    components from the plan.
 3. Write tasks in phases:

@@ -33,7 +33,6 @@ def test_init_fresh_repo(
     assert data["registered"] is True
     assert ".claude/skills/compose-specify/SKILL.md" in data["written"]
     assert ".claude/skills/compose/SKILL.md" in data["written"]
-    assert ".compose/memory/constitution.md" in data["written"]
     assert ".compose/templates/compose/spec.md" in data["written"]
     assert ".gitignore" in data["written"]
     assert "/.compose/runs/" in (git_repo / ".gitignore").read_text()

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useCan } from '@/api/access'
 import { useGateWorkItem, useItemFileContent } from '@/api/queries'
 import type { RunEvent, RunWaiting, StepChanges, WorkItem } from '@/api/types'
@@ -6,7 +6,7 @@ import { FileViewer } from '@/features/files/FileViewer'
 import { DEFAULT_GATE_OPTIONS, gateChoiceLabel, gateChoices } from '@/api/workItemActions'
 import { cn } from '@/lib/cn'
 import { tourTarget } from '@/features/advisory/tour/target'
-import { Badge, Button, Eyebrow, Field, Textarea, Tip, toast } from '@/ui'
+import { Badge, Button, Checkbox, Eyebrow, Field, Textarea, Tip, toast } from '@/ui'
 import { messagesFor } from './logLines'
 import { allCards, previousCommand, type StepGroup } from './pipeline'
 
@@ -35,6 +35,8 @@ export function gateContext(
     stepId,
     message,
     options,
+    skills: waiting?.skills,
+    skillsLoading: waiting === undefined,
     /** From the workflow definition; null (no badge) until it is known. */
     onReject: card?.gate?.onReject ?? null,
     subject,
@@ -108,16 +110,18 @@ export function Resolutions({ ctx }: { ctx: GateContext }) {
 }
 
 /** Approve / reject the waiting gate with an optional note (the hook other views share). */
-export function useGateDecision(repo: string, itemKey: string, onDecided?: () => void) {
+export function useGateDecision(repo: string, itemKey: string, onDecided?: () => void, runId?: string | null) {
   const { can } = useCan()
   const approve = can('approve', repo)
   const gate = useGateWorkItem(repo)
   const [note, setNote] = useState('')
   const [pending, setPending] = useState<string | null>(null)
-  const decide = (choice: string) => {
+  const [selectedSkills, setSelectedSkills] = useState<string[]>([])
+  useEffect(() => setSelectedSkills([]), [itemKey, runId])
+  const decide = (choice: string, skills?: string[]) => {
     setPending(choice)
     gate.mutate(
-      { key: itemKey, choice, note: note.trim() || undefined },
+      { key: itemKey, choice, note: note.trim() || undefined, selected_skills: skills },
       {
         onSuccess: () => {
           toast({
@@ -132,28 +136,39 @@ export function useGateDecision(repo: string, itemKey: string, onDecided?: () =>
       },
     )
   }
-  return { approve, note, setNote, decide, pending, busy: gate.isPending }
+  return { approve, note, setNote, decide, selectedSkills, setSelectedSkills, pending, busy: gate.isPending }
 }
 
 export type GateDecision = ReturnType<typeof useGateDecision>
 
 /** Reject (Abort) and Approve & Plan, disabled with the role reason. */
-export function GateButtons({ decision, options, fullWidth = false }: { decision: GateDecision; options: string[]; fullWidth?: boolean }) {
+export function GateButtons({
+  decision, options, skills, skillsGate = false, fullWidth = false,
+}: {
+  decision: GateDecision
+  options: string[]
+  skills?: GateContext['skills']
+  skillsGate?: boolean
+  fullWidth?: boolean
+}) {
   const { approve, decide, pending, busy } = decision
   const reason = approve.reason ?? undefined
   const { approve: yes, reject: no } = gateChoices(options)
+  const selected = skillsGate
+    ? decision.selectedSkills.filter((pkg) => skills?.some((skill) => skill.package === pkg))
+    : []
   return (
     <div className={cn('flex gap-3', fullWidth && 'grid grid-cols-2')} {...tourTarget('gate-buttons')}>
       {no && (
         <Tip content={reason}>
           <Button
-            variant="danger"
+            variant={skillsGate ? 'secondary' : 'danger'}
             fullWidth={fullWidth}
             disabled={!approve.allowed || (busy && pending !== no)}
             loading={pending === no}
             onClick={() => decide(no)}
           >
-            {gateChoiceLabel(no)}
+            {skillsGate ? 'Skip installation' : gateChoiceLabel(no)}
           </Button>
         </Tip>
       )}
@@ -161,13 +176,69 @@ export function GateButtons({ decision, options, fullWidth = false }: { decision
         <Button
           variant="primary"
           fullWidth={fullWidth}
-          disabled={!approve.allowed || (busy && pending !== yes)}
+          disabled={!approve.allowed || (skillsGate && selected.length === 0) || (busy && pending !== yes)}
           loading={pending === yes}
-          onClick={() => decide(yes)}
+          onClick={() => decide(yes, skillsGate ? selected : undefined)}
         >
-          {gateChoiceLabel(yes)}
+          {skillsGate ? `Approve install (${selected.length})` : gateChoiceLabel(yes)}
         </Button>
       </Tip>
+    </div>
+  )
+}
+
+export function SkillsReview({ ctx, decision }: { ctx: GateContext; decision: GateDecision }) {
+  const skills = ctx.skills
+  if (!skills?.length) {
+    return (
+      <p role="status" className="text-sm text-attention-ink">
+        {ctx.skillsLoading
+          ? 'Loading eligible skills for review…'
+          : skills
+            ? 'No eligible skills are available to install.'
+            : 'Skill suggestions are unavailable. Refresh the run before approving installation.'}
+      </p>
+    )
+  }
+  const selected = decision.selectedSkills.filter((pkg) => skills.some((skill) => skill.package === pkg))
+  return (
+    <div className="mt-4 flex flex-col gap-3" {...tourTarget('gate-review')}>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="font-mono text-xs font-semibold">{selected.length} of {skills.length} selected</p>
+        <div className="flex gap-3">
+          <Button size="sm" variant="tertiary" disabled={!decision.approve.allowed} onClick={() => decision.setSelectedSkills(skills.map((s) => s.package))}>Select all</Button>
+          <Button size="sm" variant="tertiary" disabled={!decision.approve.allowed || selected.length === 0} onClick={() => decision.setSelectedSkills([])}>Clear all</Button>
+        </div>
+      </div>
+      <ul className="flex flex-col gap-2">
+        {skills.map((skill) => {
+          const [owner, repo] = skill.package.split('@')[0].split('/')
+          return (
+            <li key={skill.package} className="rounded-sm border border-line bg-card p-3">
+              <Field label={skill.package.split('@')[1] ?? skill.package} inline>
+                <Checkbox
+                  checked={selected.includes(skill.package)}
+                  disabled={!decision.approve.allowed}
+                  onCheckedChange={(checked) => decision.setSelectedSkills(
+                    checked
+                      ? [...selected, skill.package]
+                      : selected.filter((pkg) => pkg !== skill.package),
+                  )}
+                />
+              </Field>
+              <p className="mt-2 text-sm">{skill.description || 'No description supplied; inspect the source before installing.'}</p>
+              <a
+                href={`https://github.com/${owner}/${repo}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mt-2 inline-block font-mono text-xs text-info-ink underline underline-offset-2"
+              >
+                {skill.package} · View source
+              </a>
+            </li>
+          )
+        })}
+      </ul>
     </div>
   )
 }
@@ -202,17 +273,26 @@ export function GateBanner({
           <span className="font-mono text-xs text-attention-ink">options: {ctx.options.join(' · ')}</span>
         )}
       </div>
-      {ctx.message && <p className="mt-3 text-base">{ctx.message}</p>}
-      <div className="mt-4 grid gap-4 lg:grid-cols-2" {...tourTarget('gate-review')}>
-        <div className="flex flex-col gap-2">
-          <p className="font-mono text-xs font-semibold uppercase">Clarifications &amp; proposed resolutions</p>
-          <Resolutions ctx={ctx} />
-        </div>
-        <QaDiff ctx={ctx} repo={repo} itemKey={itemKey} className="self-start" />
-      </div>
+      {ctx.stepId === 'skills-gate' ? (
+        <>
+          <p className="mt-3 text-sm">Review the suggested skills. Only checked skills will be installed into this worktree.</p>
+          <SkillsReview ctx={ctx} decision={decision} />
+        </>
+      ) : (
+        <>
+          {ctx.message && <p className="mt-3 text-base">{ctx.message}</p>}
+          <div className="mt-4 grid gap-4 lg:grid-cols-2" {...tourTarget('gate-review')}>
+            <div className="flex flex-col gap-2">
+              <p className="font-mono text-xs font-semibold uppercase">Clarifications &amp; proposed resolutions</p>
+              <Resolutions ctx={ctx} />
+            </div>
+            <QaDiff ctx={ctx} repo={repo} itemKey={itemKey} className="self-start" />
+          </div>
+        </>
+      )}
       <div className="mt-4 flex flex-col gap-4 lg:flex-row lg:items-end">
         <div className="flex flex-1 flex-col" {...tourTarget('gate-note')}>
-          <Field label="Clarification override or abort reason" hint="Optional. Goes in the audit trail.">
+          <Field label={ctx.stepId === 'skills-gate' ? 'Decision note' : 'Clarification override or abort reason'} hint="Optional. Goes in the audit trail.">
             <Textarea
               rows={2}
               value={decision.note}
@@ -222,7 +302,7 @@ export function GateBanner({
             />
           </Field>
         </div>
-        <GateButtons decision={decision} options={ctx.options} />
+        <GateButtons decision={decision} options={ctx.options} skills={ctx.skills} skillsGate={ctx.stepId === 'skills-gate'} />
       </div>
     </section>
   )

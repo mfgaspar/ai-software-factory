@@ -12,6 +12,7 @@ seeds work items in every status through the HTTP API. No sign-in: every request
 A marker in a work item's spec steers the fake engine (default: converge and complete):
 
     [demo:gate]         the seeder leaves it waiting at its review gate
+    [demo:skills]       the seeder leaves it at the skills gate with two skill suggestions
     [demo:fail]         the engine fails during implement (or fix, for a bug)
     [demo:unconverged]  open tasks (or failing tests) remain: the run fails at converged-check
     [demo:slow]         implement/fix takes 2-5 minutes (forever with --idle)
@@ -22,9 +23,9 @@ in the home (say the demo kit's todo-lite) runs the real Claude / Copilot engine
 other repos are kept), leaves no run going and no ``auto`` item, sends no desktop
 notifications, and exits: serving that home later starts nothing on its own.
 
-The foundation phase is scripted too (brainstorming, consolidation draft/apply,
-consolidation-validate), so the New Project wizard runs end to end on a repo added with POST /repos;
-see the README.
+The demo engine provides a short scripted response for Fidelity Foundation Grill turns, so the
+screen and session lifecycle can be exercised without external SDK credentials. Document
+authoring requires a real engine; see the README.
 """
 
 from __future__ import annotations
@@ -59,8 +60,7 @@ def main() -> None:
     parser.add_argument(
         "--port",
         type=int,
-        default=DEFAULT_API_PORT,
-        help=f"API port (default: {DEFAULT_API_PORT})",
+        help=f"API port (default: {DEFAULT_API_PORT}; --seed-only uses an available port)",
     )
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--home", type=Path, help="COMPOSE_HOME to use (default: a temp dir)")
@@ -81,7 +81,14 @@ def main() -> None:
         action="store_true",
         help="make the demo repos and items in --home (replacing earlier ones), then exit",
     )
-    parser.add_argument("--log-level", default="warning")
+    parser.add_argument(
+        "--log-level",
+        default="warning",
+        help=(
+            "Uvicorn log level: critical, error, warning, info, debug, or trace "
+            "(default: %(default)s)."
+        ),
+    )
     args = parser.parse_args()
     demo.base.IDLE = args.idle
 
@@ -100,6 +107,7 @@ def main() -> None:
         parser.error("--seed-only needs --home")
     if args.seed_only:
         os.environ["COMPOSE_NOTIFY"] = "0"  # no desktop notification for every seeded run
+    port = args.port if args.port is not None else (0 if args.seed_only else DEFAULT_API_PORT)
     refresh = args.seed_only and not fresh
     failed = False
     fixture_server = None
@@ -112,9 +120,9 @@ def main() -> None:
             except OSError as exc:
                 parser.error(f"Cannot start demo webhook fixture: {exc}")
         try:
-            api_socket = socket.create_server((args.host, args.port))
+            api_socket = socket.create_server((args.host, port))
         except OSError as exc:
-            if args.port != DEFAULT_API_PORT or exc.errno != errno.EADDRINUSE:
+            if port != DEFAULT_API_PORT or exc.errno != errno.EADDRINUSE:
                 parser.error(f"Cannot start demo API: {exc}")
             print(
                 f"Port {DEFAULT_API_PORT} is already in use; selecting an available API port.",

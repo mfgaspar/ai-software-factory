@@ -141,6 +141,65 @@ def plan(c: Ctx) -> Script:
 
 
 def find_skills(c: Ctx) -> Script:
+    if c.mode == "skills":
+        if c.pkg == "billing":
+            query = "stripe unittest"
+            candidates = [
+                (
+                    "wshobson/agents@stripe-integration",
+                    "Stripe subscription billing and idempotent webhook handling",
+                    "14.4K",
+                ),
+                (
+                    "lambdatest/agent-skills@unittest-skill",
+                    "Python unittest patterns for billing rule tests",
+                    "244",
+                ),
+            ]
+        else:
+            query = "stripe openapi"
+            candidates = [
+                (
+                    "wshobson/agents@stripe-integration",
+                    "Stripe payment webhooks, retries and idempotency",
+                    "14.4K",
+                ),
+                (
+                    "wshobson/agents@openapi-spec-generation",
+                    "OpenAPI 3.1 contracts for payment endpoints",
+                    "17.8K",
+                ),
+            ]
+        details = "\n".join(
+            f"- `{package.split('@')[1]}`: {reason} ({installs} installs). "
+            f"Source: https://github.com/{package.split('@')[0]}; "
+            f"details: https://skills.sh/{package.replace('@', '/')}."
+            for package, reason, installs in candidates
+        )
+        commands = "\n".join(
+            f"npx skills add {package} # {reason}" for package, reason, _ in candidates
+        )
+        body = (
+            f"# Suggested skills\n\nSearched skills.sh for {query} support.\n\n"
+            f"{details}\n\n## Install\n\n{commands}\n"
+        )
+        return Script(
+            [
+                c.bash(
+                    f"npx --yes skills find {query}",
+                    "\n".join(
+                        f"{package.split('@')[1]}  {reason}"
+                        for package, reason, _ in candidates
+                    ),
+                ),
+                c.write(f"{c.dir}/skills.md", body),
+                c.say(
+                    "Two skills fit this plan. Review their purpose and source at the skills gate."
+                ),
+                c.cost(0.02, 0.06),
+            ],
+            final_text="Two skills suggested for review",
+        )
     body = textwrap.dedent("""\
         # Suggested skills
 
@@ -192,6 +251,11 @@ def tasks(c: Ctx) -> Script:
         ## Phase 3: Polish
         - [ ] T006 Unit tests for the edge cases in the clarifications (FR-004)
         """)
+    if c.mode == "blocked":
+        body = body.replace(
+            "- [ ] T005 Append an audit log entry for every applied rule (FR-003)",
+            "- [ ] T005 Configure payment processor sandbox credentials",
+        )
     return Script(
         [
             c.read_file(f"{c.dir}/plan.md"),
@@ -278,8 +342,8 @@ def implement(c: Ctx) -> Script:
             fail="Engine error: API overloaded (529) after 3 retries; the session ended early",
         )
     done = task_text.replace("- [ ]", "- [x]")
-    if c.mode == "unconverged":
-        # leave the audit-log task open: converge will keep finding it
+    if c.mode in ("unconverged", "blocked"):
+        # Leave one task open so the convergence loop can show its outcome.
         done = done.replace("- [x] T005", "- [ ] T005")
     invoice = c.read("billing/invoice.py")
     if invoice:
@@ -290,8 +354,15 @@ def implement(c: Ctx) -> Script:
     acts += [
         c.bash(TEST_COMMAND, "Ran 9 tests in 0.004s\n\nOK"),
         c.edit(rel, "- [ ]", "- [x]", done),
-        c.say("All tasks implemented and tests pass." if c.mode != "unconverged"
-              else "T005 (audit log) is blocked: the audit table has no schema yet."),
+        c.say(
+            "All tasks implemented and tests pass."
+            if c.mode not in ("unconverged", "blocked")
+            else (
+                "T005 is blocked: payment processor sandbox credentials are unavailable."
+                if c.mode == "blocked"
+                else "T005 (audit log) is blocked: the audit table has no schema yet."
+            )
+        ),
         c.cost(0.15, 0.4),
     ]  # fmt: skip
     return Script(acts, final_text="Implementation done")
@@ -324,6 +395,19 @@ def slow_acts(c: Ctx) -> list[Act]:
 def implement_remaining(c: Ctx) -> Script:
     rel = f"{c.dir}/tasks.md"
     text = c.read(rel)
+    if c.mode == "blocked" and not c.retry:
+        return Script(
+            [
+                c.read_file(rel),
+                c.say("The payment processor sandbox is unavailable; leaving T005 open."),
+                c.cost(0.05, 0.2),
+            ],
+            final_text=(
+                'COMPOSE_VERIFICATION: [{"task_id":"T005","disposition":"blocked",'
+                '"reason":"Payment processor sandbox credentials are unavailable.",'
+                '"next_action":"Configure sandbox credentials, then retry this feature."}]'
+            ),
+        )
     if c.mode == "unconverged" and not c.retry:
         n = c.steps.bump(c.run_id + ":impl")
         return Script(
@@ -354,6 +438,12 @@ def converge(c: Ctx) -> Script:
     rel = f"{c.dir}/tasks.md"
     text = c.read(rel)
     acts = [c.read_file(f"{c.dir}/spec.md"), c.read_file(rel), c.grep("audit")]
+    if c.mode == "blocked" and not c.retry:
+        acts += [
+            c.say("T005 cannot be completed until payment processor sandbox access is configured."),
+            c.cost(0.04, 0.15),
+        ]
+        return Script(acts, final_text="1 task blocked")
     if c.mode == "unconverged" and not c.retry:
         n = c.steps.bump(c.run_id + ":converge")
         line = (

@@ -50,10 +50,9 @@ const FIELD_LABEL: Record<string, string> = {
   note: 'Note',
   reason: 'Reason',
   message: 'Message',
-  then_consolidation: 'Then consolidation',
-  consolidation_mode: 'Fidelity Consolidation mode',
   mode: 'Mode',
-  after_brainstorming: 'After brainstorming',
+  preset: 'Document guidance',
+  session_id: 'Grill session',
   error: 'Why it didn’t start',
   questions: 'Questions answered',
   by: 'On behalf of',
@@ -71,7 +70,7 @@ const FIELD_ORDER = Object.keys(FIELD_LABEL)
 /** Text fields people wrote: shown as a quote. */
 const QUOTED = new Set(['note', 'reason', 'message', 'error'])
 /** Values that are commands, ids or names: shown in mono. */
-const CODE = new Set(['feature_workflow', 'bug_workflow', 'test_command', 'source_key', 'user_id', 'after_brainstorming', 'step_id', 'workflow', 'member'])
+const CODE = new Set(['feature_workflow', 'bug_workflow', 'test_command', 'source_key', 'user_id', 'session_id', 'step_id', 'workflow', 'member'])
 
 function fieldValue(key: string, value: unknown): DetailField['value'] | null {
   if (value === null || value === undefined || value === '') return null
@@ -79,7 +78,7 @@ function fieldValue(key: string, value: unknown): DetailField['value'] | null {
   if (key === 'admin') return value ? 'Admin' : 'Not an Admin'
   if (key === 'auto') return value ? 'The scheduler (auto start)' : 'A person'
   if (key === 'role' || key === 'needs') return role(value)
-  if (['choice', 'type', 'mode', 'consolidation_mode', 'provider', 'source'].includes(key)) return humanize(String(value))
+  if (['choice', 'type', 'mode', 'provider', 'source'].includes(key)) return humanize(String(value))
   if (typeof value === 'boolean') return value ? 'Yes' : 'No'
   if (typeof value === 'object') return JSON.stringify(value)
   return String(value)
@@ -144,20 +143,15 @@ export function summary(entry: AuditEntry): string | null {
     case 'abort_run':
     case 'work_item_abort':
       return str(d.reason) ? quote(str(d.reason)!) : null
-    case 'start_brainstorming':
-      return join(
-        str(d.message) && quote(str(d.message)!),
-        d.then_consolidation === true && `then consolidation${str(d.consolidation_mode) ? ` (${str(d.consolidation_mode)})` : ''}`,
-      )
-    case 'brainstorming_message':
-      return join(str(d.turn) && `Turn ${str(d.turn)}`, str(d.by) && `on behalf of ${str(d.by)}`)
-    case 'start_consolidation':
-      return join(str(d.mode) && `${humanize(str(d.mode)!)} mode`, str(d.after_brainstorming) && 'after the brainstorming')
-    case 'start_consolidation_refused':
-      return str(d.error) ? quote(str(d.error)!) : null
-    case 'consolidation_answers': {
-      const n = list(d.questions).length
-      return join(n > 0 && plural(n, 'question'), str(d.by) && `on behalf of ${str(d.by)}`)
+    case 'work_item_mark_completed':
+      return str(d.reason) ? quote(str(d.reason)!) : null
+    case 'grill_start':
+      return str(d.preset) ? `${humanize(str(d.preset)!)} document guidance` : null
+    case 'grill_change_preset':
+      return str(d.preset) ? `${humanize(str(d.preset)!)} document guidance` : null
+    case 'grill_attachment_upload': {
+      const paths = list(d.paths)
+      return paths.length ? paths.map((x) => x.split('/').pop()).join(', ') : null
     }
     case 'work_item_create':
       if (d.import === true) return join(str(d.source) && `Imported from ${humanize(str(d.source)!)}`, str(d.source_key))

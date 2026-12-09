@@ -93,8 +93,8 @@ export function StatusBadge({ status, className }: StatusBadgeProps) {
       <motion.span
         aria-hidden
         className="size-1.5 shrink-0 rounded-[1px] bg-current"
-        animate={pulse ? { opacity: [1, 0.3, 1] } : undefined}
-        transition={pulse ? { duration: 1.6, repeat: Infinity, ease: 'easeInOut' } : undefined}
+        animate={pulse ? { opacity: [1, 0, 1] } : undefined}
+        transition={pulse ? { duration: 1.2, repeat: Infinity, ease: 'linear' } : undefined}
       />
       {meta.label}
     </Badge>

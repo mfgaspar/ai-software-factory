@@ -289,6 +289,10 @@ def test_trace_full_reads_each_steps_transcript_file(
     file = Path(data["run_dir"], "steps", f"{build['exec_id']}.transcript.jsonl")
     assert file.is_file()
 
+    trace = as_json(cli("trace", data["id"], "--json"))
+    traced_build = next(s for s in trace["steps"] if s["step_id"] == "build")
+    assert traced_build["transcript"] == str(file), trace
+
     short = cli("trace", data["id"])
     assert short.exit_code == 0, short.output
     assert "transcript:" in short.output and ".transcript.j" in short.output

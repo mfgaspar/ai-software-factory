@@ -20,10 +20,6 @@ def test_list_and_info(
         "automated-retry",
         "bugfix-retry",
         "quick",
-        "consolidation",
-        "consolidation-validate",
-        "brainstorming",
-        "brainstorming-check",
     }
 
     result = cli("workflow", "info", "full-cycle", "--json")
@@ -70,6 +66,15 @@ def test_add_outside_repo(
     monkeypatch.chdir(tmp_path)
     res = cli("workflow", "add", "x.yml")
     assert res.exit_code == 1 and "inside a git repo" in res.output
+
+
+def test_foundation_cli_groups_are_not_registered(cli: Callable[..., Result]) -> None:
+    import typer
+
+    from compose.cli.app import app
+
+    root = typer.main.get_command(app)
+    assert not {"brainstorming", "fidelity", "brainstorm", "clarity"} & set(root.commands)
 
 
 def test_add_remove_user(

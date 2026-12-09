@@ -77,6 +77,14 @@ SEED_BILLING: list[dict[str, Any]] = [
         "spec": "Business customers can upload a VAT exemption certificate; once approved, "
         "invoices apply the reverse-charge rule. [demo:gate]",
     },
+    {
+        "type": "feature",
+        "title": "Reconcile subscription webhook invoices",
+        "priority": "P1",
+        "target": "skills-gate",
+        "spec": "Reconcile retried Stripe subscription webhooks against invoices without "
+        "double charging; cover idempotency with unittest. [demo:skills]",
+    },
     # target: needs_attention after an engine failure
     {
         "type": "feature",
@@ -194,6 +202,30 @@ SEED_PAYMENTS: list[dict[str, Any]] = [
         "target": "pending",
         "spec": "Offer Apple Pay where the browser supports it.",
     },
+    {
+        "type": "feature",
+        "title": "Idempotent payment webhook retries",
+        "priority": "P1",
+        "target": "skills-gate",
+        "spec": "Safely retry payment webhooks without creating duplicate captures. [demo:skills]",
+    },
+    {
+        "type": "feature",
+        "title": "Network token provisioning",
+        "priority": "P1",
+        "target": "blocked",
+        "spec": "Provision network tokens through the payment processor. [demo:blocked]",
+    },
+    {
+        "type": "feature",
+        "title": "Payment method account updater",
+        "priority": "P2",
+        "target": "blocked",
+        "spec": (
+            "Refresh expired card details through the processor account updater. "
+            "[demo:blocked]"
+        ),
+    },
 ]
 
 GATE_NOTES = {
@@ -273,11 +305,19 @@ class Seeder:
             item = self.item(repo, key)
             status, waiting = item["status"], item["waiting_for"]
             if waiting and waiting["kind"] == "gate" and target != "gate":
+                if (
+                    target == "skills-gate"
+                    and status == "needs_attention"
+                    and waiting["step_id"] == "skills-gate"
+                ):
+                    return f"{status} at {waiting['step_id']}"
                 note = GATE_NOTES.get(waiting["step_id"], "Looks good.")
                 self.call("POST", f"{path}/gate", json={"choice": "approve", "note": note})
                 continue
             if target == "gate" and status == "needs_attention" and waiting:
                 return f"{status} at {waiting['step_id']}"
+            if target == "blocked" and status == "blocked":
+                return f"{status}: {item['reason']}"
             if target == "slow" and status == "started" and item["current_step"] in (
                 "implement", "fix-loop", "fix",
             ):  # fmt: skip

@@ -5,6 +5,7 @@ import { createQueryClient } from '@/api/queries'
 import type { ServerStore } from '@/api/servers'
 import { ServersProvider } from '@/api/ServersProvider'
 import { ToastProvider, TooltipProvider } from '@/ui'
+import { ThemeProvider } from './ThemeProvider'
 
 export interface ProvidersProps {
   children: ReactNode
@@ -21,14 +22,16 @@ export interface ProvidersProps {
 export function Providers({ children, queryClient, store }: ProvidersProps) {
   const [client] = useState(() => queryClient ?? createQueryClient())
   return (
-    <MotionConfig reducedMotion="user">
-      <QueryClientProvider client={client}>
-        <ServersProvider store={store}>
-          <TooltipProvider>
-            <ToastProvider>{children}</ToastProvider>
-          </TooltipProvider>
-        </ServersProvider>
-      </QueryClientProvider>
-    </MotionConfig>
+    <ThemeProvider>
+      <MotionConfig reducedMotion="user">
+        <QueryClientProvider client={client}>
+          <ServersProvider store={store}>
+            <TooltipProvider>
+              <ToastProvider>{children}</ToastProvider>
+            </TooltipProvider>
+          </ServersProvider>
+        </QueryClientProvider>
+      </MotionConfig>
+    </ThemeProvider>
   )
 }

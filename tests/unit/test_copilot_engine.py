@@ -592,7 +592,7 @@ def test_maps_copilot_intent_and_skill_events_without_sensitive_payloads(
 def test_copilot_installs_skills_in_github_skills(tmp_path: Path) -> None:
     written = CopilotEngine().install(tmp_path)
     rel = {str(p.relative_to(tmp_path)) for p in written}
-    assert ".github/skills/consolidation/SKILL.md" in rel
+    assert ".github/skills/fidelity-foundation-grill/SKILL.md" in rel
     assert not (tmp_path / ".claude").exists()
 
 

@@ -1,10 +1,9 @@
-"""Repo-scoped runs (``scope: repo``): no feature, the consolidation worktree, a repo lock."""
+"""Repo-scoped runs (``scope: repo``): no feature, the repo checkout, a repo lock."""
 
 from __future__ import annotations
 
 import pytest
 
-from compose.consolidation import preflight
 from compose.core import locks, store
 from compose.core.models import Feature, Run, RunStatus
 from compose.repos import git
@@ -39,16 +38,15 @@ steps:
 """
 
 
-async def test_repo_run_has_no_feature_and_works_in_consolidation_worktree(env: Env) -> None:
+async def test_repo_run_has_no_feature_and_works_in_repo_checkout(env: Env) -> None:
     branches = git.local_branches(env.repo_path)
     run = await env.runner().start(env.repo, env.workflow(REPO_WORKFLOW))
     assert run.status is RunStatus.COMPLETED, run.error
     assert run.feature_id is None
     assert store.select(env.db, Feature) == []
-    assert set(git.local_branches(env.repo_path)) == {*branches, "consolidation"}
+    assert git.local_branches(env.repo_path) == branches
     workdir = env.worktree(run)
-    assert workdir == (env.home.worktrees / env.repo.name / "consolidation").resolve()
-    assert git.current_branch(workdir) == "consolidation"
+    assert workdir == env.repo_path.resolve()
     assert (workdir / "probe.txt").read_text() == f"repo|unset|{workdir}"
     events = env.files(run).read_events()
     assert events[0] == {**events[0], "type": "run_created", "scope": "repo"}
@@ -67,16 +65,16 @@ async def test_feature_run_sets_scope_feature(env: Env) -> None:
     assert (env.worktree(run) / "probe.txt").read_text() == "feature|001-thing"
 
 
-async def test_second_repo_run_refused_while_one_is_paused(
-    env: Env, monkeypatch: pytest.MonkeyPatch
-) -> None:
+async def test_second_repo_run_refused_while_one_is_paused(env: Env) -> None:
     runner = env.runner()
     paused = await runner.start(env.repo, env.workflow(PAUSING_WORKFLOW))
     assert paused.status is RunStatus.PAUSED
-    with pytest.raises(RunError, match=f"active foundation run \\({paused.id}, ask\\)"):
+    with pytest.raises(
+        RunError,
+        match=f"root workflow run \\({paused.id}, ask\\) in paused state",
+    ):
         runner.create_run(env.repo, env.workflow(REPO_WORKFLOW, name="tidy"))
-    # feature runs aren't affected (past the pre-run check: consolidation has started here)
-    monkeypatch.setattr(preflight, "check", lambda *a, **k: preflight.Preflight())
+    # Feature runs are independent of the repo-scoped run lock.
     feature_wf = env.workflow(FEATURE_WORKFLOW, name="f")
     assert runner.create_run(env.repo, feature_wf).feature_id is not None
     runner.request_abort(paused.id)
@@ -128,7 +126,7 @@ async def test_run_detail_shows_workdir(env: Env) -> None:
     assert detail["worktree"] == str(env.worktree(run))
 
 
-async def test_cli_text_says_consolidation(env: Env, cli) -> None:  # type: ignore[no-untyped-def]
+async def test_cli_text_shows_repo_scope(env: Env, cli) -> None:  # type: ignore[no-untyped-def]
     run = await env.runner().start(env.repo, env.workflow(REPO_WORKFLOW))
     shown = cli("status", run.id)
     assert shown.exit_code == 0, shown.output
@@ -148,10 +146,6 @@ def _root_run(env: Env, workflow_id: str, status: RunStatus) -> Run:
     return run
 
 
-def test_failed_brainstorming_holds_the_lock_until_a_later_repo_run(env: Env) -> None:
-    failed = _root_run(env, "brainstorming", RunStatus.FAILED)
-    with pytest.raises(RunError, match=f"Brainstorming {failed.id} stopped with an error"):
-        env.runner().create_run(env.repo, env.workflow(REPO_WORKFLOW))
-    # a later repo-scoped root run (say, created before the lock existed) releases it
-    _root_run(env, "tidy", RunStatus.COMPLETED)
+def test_failed_repo_run_does_not_hold_the_lock(env: Env) -> None:
+    _root_run(env, "failed-workflow", RunStatus.FAILED)
     assert env.runner().create_run(env.repo, env.workflow(REPO_WORKFLOW)).feature_id is None

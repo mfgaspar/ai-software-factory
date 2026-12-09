@@ -2,10 +2,7 @@ import { http, HttpResponse, type HttpHandler } from 'msw'
 import type {
   Backlog,
   ItemFiles,
-  ProjectDocuments,
-  BrainstormingStatus,
   Changes,
-  ConsolidationStatus,
   Costs,
   Dashboard,
   EventsPage,
@@ -24,14 +21,10 @@ import type {
   WorkItem,
   WorkItemDetail,
   AuditPage,
-  SessionSummary,
-  SessionView,
 } from '@/api/types'
 import auditJson from '../../../dev/fixtures/audit.json'
 import backlogJson from '../../../dev/fixtures/backlog-jira.json'
-import brainstormingJson from '../../../dev/fixtures/brainstorming-status.json'
 import changesJson from '../../../dev/fixtures/changes-completed.json'
-import consolidationJson from '../../../dev/fixtures/consolidation-status.json'
 import costsJson from '../../../dev/fixtures/costs.json'
 import dashboardJson from '../../../dev/fixtures/dashboard.json'
 import eventsJson from '../../../dev/fixtures/events-completed.json'
@@ -42,7 +35,6 @@ import repoDashboardJson from '../../../dev/fixtures/repo-dashboard.json'
 import reposJson from '../../../dev/fixtures/repos.json'
 import runCompletedJson from '../../../dev/fixtures/run-completed.json'
 import runGateJson from '../../../dev/fixtures/run-gate.json'
-import sessionJson from '../../../dev/fixtures/session.json'
 import serverJson from '../../../dev/fixtures/server.json'
 import settingsRepoJson from '../../../dev/fixtures/settings-repo.json'
 import settingsServerJson from '../../../dev/fixtures/settings-server.json'
@@ -97,36 +89,14 @@ export const fixtures = {
     ],
     totals: { files: 3, added: 42, removed: 3 },
   } as ItemFiles,
-  documents: {
-    source: 'worktree',
-    version: 'v1',
-    documents: [
-      { path: '.consolidation/design-summary.md', group: 'foundation', size: 2300, modified: '2026-12-01T10:00:00Z' },
-      { path: 'README.md', group: 'project', size: 400, modified: '2026-12-01T10:00:00Z' },
-      { path: 'docs/brief.md', group: 'project', size: 1200, modified: '2026-12-01T10:00:00Z' },
-    ],
-  } as ProjectDocuments,
   workflowAutomated: workflowAutomatedJson as unknown as Workflow,
   settingsServer: settingsServerJson as ServerSettings,
   settingsRepo: settingsRepoJson as unknown as RepoSettings,
   members: membersJson as unknown as Member[],
   users: usersJson as unknown as User[],
   audit: auditJson as unknown as AuditPage,
-  brainstorming: brainstormingJson as unknown as BrainstormingStatus,
-  consolidation: consolidationJson as unknown as ConsolidationStatus,
   costs: costsJson as unknown as Costs,
   sseSample: sseSample as string,
-  session: sessionJson as unknown as SessionView,
-  sessions: [
-    {
-      id: 'ses_old',
-      status: 'archived',
-      created_at: '2026-12-01T09:00:00Z',
-      archived_at: '2026-12-02T09:00:00Z',
-      items: 12,
-      first_message: 'An earlier idea',
-    },
-  ] as SessionSummary[],
 }
 
 const runs: Record<string, RunDetail> = {
@@ -189,8 +159,7 @@ export function createHandlers(base = DEMO_URL): HttpHandler[] {
         : fixtures.dashboard.spend_usd - fixtures.repoDashboard.spend_usd
       return HttpResponse.json({
         spend_usd: spend,
-        brainstorming_usd: 0,
-        consolidation_usd: 0,
+        fidelity_foundation_usd: 0,
         work_items_usd: spend,
         other_usd: 0,
       })
@@ -265,20 +234,6 @@ export function createHandlers(base = DEMO_URL): HttpHandler[] {
           ? HttpResponse.json({ path, source: 'worktree', size: 2048, binary: true, truncated: false, text: null })
           : notFound(`No file ${path}`)
     }),
-    http.get(u('/repos/:repo/documents'), () => HttpResponse.json(fixtures.documents)),
-    http.get(u('/repos/:repo/documents/content'), ({ request }) => {
-      const path = new URL(request.url).searchParams.get('path') ?? ''
-      return HttpResponse.json({ path, source: 'worktree', size: 12, binary: false, truncated: false, text: `# ${path}\n` })
-    }),
-    // jsdom's File doesn't survive the test fetch (names and bytes are lost), so this answers one
-    // attachment per multipart part; tests that care about names answer with their own.
-    http.post(u('/repos/:repo/documents'), async ({ request }) => {
-      const parts = ((await request.text()).match(/name="files"/g) ?? []).length
-      return HttpResponse.json(
-        { documents: Array.from({ length: parts }, (_, i) => ({ path: `.consolidation/attachments/file-${i + 1}.md`, size: 1 })) },
-        { status: 201 },
-      )
-    }),
     http.get(u('/workflows'), () => HttpResponse.json(fixtures.workflows.filter((w) => w.source !== 'repo'))),
     http.get(u('/workflows/:id'), ({ params }) =>
       params.id === 'automated'
@@ -309,21 +264,6 @@ export function createHandlers(base = DEMO_URL): HttpHandler[] {
       )
     }),
     http.delete(u('/repos/:repo/members/:who'), ({ params }) => HttpResponse.json({ removed: params.who })),
-    http.get(u('/repos/:repo/brainstorming'), () => HttpResponse.json(fixtures.brainstorming)),
-    http.get(u('/repos/:repo/brainstorming/messages'), () => HttpResponse.json([])),
-    http.get(u('/repos/:repo/session'), () => HttpResponse.json(fixtures.session)),
-    // no live changes in the demo: the stream says where the header is and stays quiet
-    http.get(u('/repos/:repo/session/stream'), () =>
-      new HttpResponse(`event: state_changed\ndata: ${JSON.stringify({ state: fixtures.session.state })}\n\n`, {
-        headers: { 'Content-Type': 'text/event-stream' },
-      }),
-    ),
-    http.get(u('/repos/:repo/sessions'), () => HttpResponse.json(fixtures.sessions)),
-    http.get(u('/repos/:repo/sessions/:id'), ({ params }) =>
-      HttpResponse.json({ ...fixtures.session, session: { ...fixtures.session.session, id: String(params.id), status: 'archived' } }),
-    ),
-    http.get(u('/repos/:repo/consolidation'), () => HttpResponse.json(fixtures.consolidation)),
-    http.get(u('/repos/:repo/consolidation/questions'), () => HttpResponse.json([])),
     http.get(u('/runs/:run'), ({ params }) => {
       const run = runs[String(params.run)]
       return run ? HttpResponse.json(run) : notFound(`Run ${String(params.run)}`)

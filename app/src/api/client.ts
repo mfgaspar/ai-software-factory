@@ -1,19 +1,15 @@
-import type { Problem } from './types'
-
 /** A failed request: the HTTP status and the server's `detail`, rendered readable. */
 export class ApiError extends Error {
   readonly status: number
   readonly detail: string
-  readonly problems?: Problem[]
-  /** The parsed error body, for callers that need more (e.g. consolidation merge's pending_reason). */
+  /** The parsed error body, for callers that need more than the detail string. */
   readonly body: unknown
 
-  constructor(status: number, detail: string, problems?: Problem[], body?: unknown) {
+  constructor(status: number, detail: string, body?: unknown) {
     super(detail)
     this.name = 'ApiError'
     this.status = status
     this.detail = detail
-    this.problems = problems
     this.body = body
   }
 }
@@ -127,7 +123,7 @@ export class ApiClient {
         return await doFetch(this.url(path, options.query), { method, headers, body, signal: options.signal })
       } catch (err) {
         if (options.signal?.aborted) throw err
-        throw new ApiError(NETWORK_ERROR, `Can't reach ${this.baseUrl}`, undefined, err)
+        throw new ApiError(NETWORK_ERROR, `Can't reach ${this.baseUrl}`, err)
       }
     }
 
@@ -187,8 +183,8 @@ async function toApiError(res: Response): Promise<ApiError> {
   }
   const fallback = `${res.status} ${res.statusText || 'error'}`.trim()
   if (body && typeof body === 'object' && 'detail' in body) {
-    const b = body as { detail: unknown; problems?: Problem[] }
-    return new ApiError(res.status, renderDetail(b.detail, fallback), b.problems, body)
+    const b = body as { detail: unknown }
+    return new ApiError(res.status, renderDetail(b.detail, fallback), body)
   }
-  return new ApiError(res.status, typeof body === 'string' && body ? body : fallback, undefined, body)
+  return new ApiError(res.status, typeof body === 'string' && body ? body : fallback, body)
 }

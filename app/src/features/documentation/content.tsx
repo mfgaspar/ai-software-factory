@@ -90,8 +90,8 @@ export const DOC_TOPICS: DocumentationTopic[] = [
             </li>
             <li>
               On Projects, open an existing project. If there are none, ask an Admin to register
-              a repository with New project and finish Brainstorming, Fidelity Consolidation,
-              and setup before continuing. See <TopicLink id="projects">Projects</TopicLink>.
+              a               repository with New project, start Fidelity Foundation, and finish setup
+              before continuing. See <TopicLink id="projects">Projects</TopicLink>.
             </li>
             <li>
               On the project dashboard, choose New / Import, then the Create tab. If you are
@@ -137,8 +137,8 @@ export const DOC_TOPICS: DocumentationTopic[] = [
         </Section>
         <Section title="From project setup to completed work">
           <Steps>
-            <li>Register a repository and agree its design in Brainstorming.</li>
-            <li>Validate and merge the Fidelity Foundation before setting up the backlog.</li>
+            <li>Register a repository and use Fidelity Foundation to shape its project documents.</li>
+            <li>Continue with backlog sync and project setup when ready.</li>
             <li>Create or import work, then choose when and how it should run.</li>
             <li>Follow run history, respond to requested decisions, and inspect the audit trail.</li>
           </Steps>
@@ -219,8 +219,8 @@ export const DOC_TOPICS: DocumentationTopic[] = [
             <li>On Projects, choose New project. Registering a repository requires the Admin role; other members can use projects that already exist.</li>
             <li>Enter Project Name. Choose Existing path for a Git repository already on the server, or Git URL to have the server clone it. A path on your laptop is not a path on the server.</li>
             <li>Optionally enter Stack Tags and Project Description. These are stored on this device only. Choose Create project to register the repository.</li>
-            <li>In Brainstorming, discuss the project's purpose and answer questions. Review the handoff summary, then choose Keep talking or Start Consolidation. The latter begins Fidelity Consolidation.</li>
-            <li>Answer any Consolidation questions, validate its documents, and merge after a current PASS verdict. Complete the remaining backlog and project setup steps before starting new work.</li>
+            <li>Start a shared Fidelity Foundation session with the project's intention. Choose a document preset as guidance, then discuss the project and inspect documents as the agent updates them.</li>
+            <li>Continue with backlog sync and project setup before starting feature or bug work. Grill sessions do not merge or publish documents automatically.</li>
           </Steps>
         </Section>
         <Note title="Repository paths">
@@ -240,45 +240,35 @@ export const DOC_TOPICS: DocumentationTopic[] = [
       <>
         <Section title="Create the Fidelity Foundation">
           <p>
-            During project setup, Brainstorming is a shared conversation for the whole project,
-            not a private thread. Describe the goal and constraints, answer the question cards,
-            and attach files when they provide useful context. Messages sent while Compose is
-            working are queued and delivered when it is free; you can cancel your own queued
-            message or send it after stopping the run.
+            Fidelity Foundation is a shared, resumable coding-agent SDK conversation
+            for the project, not a workflow run or a private thread. Start with the project's
+            intention and choose Lean, Minimum, Shipped defaults, or All as document guidance.
+            The preset is a reference rather than a checklist: the agent decides which documents
+            are useful and updates them as the conversation progresses. You can attach files as
+            read-only context.
           </p>
           <p>
-            When the handoff card says Ready for Consolidation?, read its summary and reviewer
-            fixes. Keep talking returns to the conversation; Start Consolidation approves the
-            handoff and starts drafting the Fidelity Foundation. Answer questions in the same
-            conversation, then use Validate to review the verdict. A Member can validate;
-            merging needs an approval role and a current PASS verdict. If documents change after
-            validation, validate again before merging.
+            The agent uses the configured Claude or Copilot SDK engine, runs in an isolated
+            session worktree, and writes relevant `.fidelity/` documents incrementally. The
+            conversation and document preview appear side by side on desktop and web. Starting
+            a new session archives the previous idle session; documents are not automatically
+            merged or published.
           </p>
         </Section>
         <Section title="Review or update Fidelity Foundation">
           <p>
-            Choose Brainstorming on the project dashboard. The Session tab contains the shared
-            thread and the Fidelity Foundation document rail; Run history is a separate,
-            read-only view of individual runs. The rail groups documents into Published (the
-            default branch) and Working (newer changes). Open a document to read it as Markdown
-            or Raw Content, and compare a working change with its published version when offered.
-          </p>
-          <p>
-            For a later change, continue Brainstorming, review the new handoff, and choose Start
-            Consolidation again. The document rail is for inspecting generated files, not editing
-            them. A completed run's closing card offers Merge after a passing validation, or
-            Validate after fixes are needed; a failed Consolidation run offers Retry. Merge can
-            remain pending when there are uncommitted changes under the Consolidation directory;
-            read the displayed reason rather than assuming it succeeded.
+            Choose Fidelity Foundation on the project dashboard to open the active session and
+            its document panel. Documents are previewed from the session worktree while a Grill
+            is active and from the project repository otherwise. A new session starts a separate
+            isolated worktree; it does not overwrite documents from an earlier session.
           </p>
         </Section>
-        <Note title="Fidelity Consolidation questions">
-          Question cards appear in the shared conversation. Answer a choice card in place, or
-          select an unanswered free-text question and send the answer there. History shows
-          archived conversations; restoring one replaces the active session after confirmation,
-          whereas Run history only lets you read earlier runs.
+        <Note title="Document presets">
+          Lean, Minimum, Shipped defaults, and All list included and omitted document paths in
+          the screen. They guide the conversation only; selecting another preset does not remove
+          existing documents. See <TopicLink id="foundation">the Fidelity Foundation guide</TopicLink>
+          for the exact paths.
         </Note>
-        <p>For who can validate and merge, see <TopicLink id="roles-settings">Roles and settings</TopicLink>.</p>
       </>
     ),
   },
@@ -300,15 +290,15 @@ export const DOC_TOPICS: DocumentationTopic[] = [
           </p>
           <p>
             The date range in the header changes time-based activity and spend, not the active
-            project. Expand the spend summary to see how much came from Brainstorming, Fidelity
-            Consolidation, work items, and other activity. A project with no work items shows
+            project.             Expand the spend summary to see how much came from Fidelity Foundation,
+            work items, and other activity. A project with no work items shows
             New / Import on desktop.
           </p>
         </Section>
         <Section title="Open an item and choose an action">
           <Steps>
             <li>Select the item key or title to see its run, files, and Activity.</li>
-            <li>Use the row's available action for its current state: Start for a Pending item, Pause during a run, or Review Plan/Answer when a decision is needed. Retry, Resume, and Relaunch appear only when applicable.</li>
+            <li>Use the row's available action for its current state: Start for a Pending item, Pause during a run, or Review Plan/Answer when a decision is needed. Retry, Resume, and Relaunch appear only when applicable. For a blocked item, use More actions → Mark Completed to close it manually with a reason; the verification report is preserved.</li>
             <li>Archive a Pending, Queued, or Stopped item to clear it from the usual queue without deleting its record; enable Archived to find and unarchive it later.</li>
           </Steps>
           <p>
@@ -428,13 +418,18 @@ export const DOC_TOPICS: DocumentationTopic[] = [
             <li>Use the offered approval or rejection action; labels depend on the gate, such as Approve &amp; Plan and Reject (Abort). The optional Clarification override or abort reason is recorded in the audit trail.</li>
             <li>If an action is disabled, focus or hover it for the role requirement. A Tech lead or Superuser can make approval decisions; do not assume every workflow has a gate.</li>
           </Steps>
+          <p>
+            At a skills gate, review each proposed skill's purpose and source, then check only
+            the ones you want. Select all and Clear all are available; Approve install requires
+            at least one selection and installs only the checked skills. Skip installation
+            continues without installing. The dashboard opens this full review for skills gates.
+          </p>
         </Section>
         <Section title="Continue when a run needs Foundation input">
           <p>
-            Brainstorming messages and Fidelity Consolidation questions are answered in the project's setup or
-            Foundation workspace, not on the work item's run page. Use the link shown on the item
-            to open the right place. After answering, return to the item to check whether the
-            run continued; an item waiting on another action is not the same as a gate.
+            Fidelity Foundation conversations are separate from work-item runs. Use the
+            project navigation to open the Grill; its turn status does not change a work item's
+            run state.
           </p>
         </Section>
         <Note title="Mobile review">
@@ -545,8 +540,8 @@ export const DOC_TOPICS: DocumentationTopic[] = [
       <>
         <Section title="Project roles">
           <Bullets>
-            <li><strong>Member:</strong> create work, start, resume, and abort runs; start builds; answer Fidelity Consolidation questions; and send Brainstorming messages.</li>
-            <li><strong>Tech lead:</strong> Member actions plus approvals, including gate decisions and Fidelity Consolidation approval or merge.</li>
+            <li><strong>Member:</strong> create work, start, resume, and abort runs; start builds; and use Fidelity Foundation.</li>
+            <li><strong>Tech lead:</strong> Member actions plus approvals, including work-item gate decisions.</li>
             <li><strong>Superuser:</strong> Tech lead permissions plus project settings, member management, and project audit visibility.</li>
             <li><strong>Admin:</strong> server-wide access, including registering projects and assigning Superusers.</li>
           </Bullets>
@@ -623,7 +618,7 @@ export const DOC_TOPICS: DocumentationTopic[] = [
             <li><strong>Can't take an action?</strong> Focus or hover the disabled control for the role required. On a phone, authoring controls are intentionally absent; use a wider window instead.</li>
             <li><strong>An item was created but will not start?</strong> Read its start error or reason callout. A workflow that runs tests needs a Test command in Project settings; a Superuser can add one. A queued item may also be waiting for capacity.</li>
             <li><strong>No backlog issues appear?</strong> Check the Connected/Not connected and Sample data badges, change the provider, clear Search issues, or ask your administrator about the integration. Sample data is made up on the server, not fetched from Jira, Azure DevOps, or GitHub.</li>
-            <li><strong>A run is waiting for input?</strong> Check whether it is a gate on the latest run, a question in the Foundation workspace, or another waiting state. Follow the link on the item for Brainstorming or Consolidation questions.</li>
+            <li><strong>A run is waiting for input?</strong> Check the latest work-item run for a gate or another waiting state. Fidelity Foundation turns are separate from work-item runs.</li>
             <li><strong>A screen failed to load?</strong> Read the displayed error and use Try again when available. If the server is unreachable or sign-in has expired, reconnect or sign in before retrying.</li>
           </Bullets>
         </Section>
@@ -633,7 +628,7 @@ export const DOC_TOPICS: DocumentationTopic[] = [
             <li>Backlog providers marked Not connected do not access the external tracker; sample issues are illustrative only.</li>
             <li>Service blast radius and production disruption cannot be measured without a deployable map and linked production telemetry. The optional test matrix is sample data, not measured test results.</li>
             <li>Stack tags and project descriptions are kept on this device.</li>
-            <li>AI Enhance and inline specification brainstorming are not available on the work-item form; write the specification yourself.</li>
+            <li>AI Enhance is not available on the work-item form; write the specification yourself.</li>
           </Bullets>
         </Section>
         <p>For a first successful run, return to <TopicLink id="overview">Getting started</TopicLink>.</p>

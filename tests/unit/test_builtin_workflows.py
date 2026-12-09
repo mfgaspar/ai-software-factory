@@ -537,6 +537,22 @@ async def test_automated_finds_skills_after_plan_and_waits(builtin: Env, fake_np
     assert install.status.value == "completed"
 
 
+async def test_automated_installs_only_approved_skills(builtin: Env, fake_npx: Path) -> None:
+    builtin.fake.scripts = skill_finder  # type: ignore[assignment]
+    runner = builtin.runner()
+    run = await runner.start(builtin.repo, workflow("automated"), AUTOMATED_SKILLS)
+    assert run.status is RunStatus.PAUSED
+    run = await runner.resume(
+        run.id,
+        inputs={"approved_skills": "anthropics/skills@webapp-testing"},
+        choice="install",
+    )
+    assert run.status is RunStatus.COMPLETED, run.error
+    assert fake_npx.read_text().splitlines() == [
+        "--yes skills add anthropics/skills@webapp-testing -a claude-code -y"
+    ]
+
+
 async def test_automated_asks_nothing_when_no_skill_is_suggested(builtin: Env) -> None:
     """The default scripts suggest nothing, so there is no gate to stop at."""
     run = await builtin.runner().start(builtin.repo, workflow("automated"), AUTOMATED_SKILLS)
@@ -555,44 +571,6 @@ async def test_automated_rejected_skills_are_not_installed(builtin: Env, fake_np
     assert "compose-implement" in called(builtin)
 
 
-def test_brainstorming_loads_with_its_conversation_loop() -> None:
-    definition = workflow("brainstorming").definition
-    assert (definition.workflow.scope, definition.workflow.version) == ("repo", "1.2.0")
-    assert {name: spec.default for name, spec in definition.inputs.items()} == {
-        "sources": "",
-        "opening": "",
-        "context": "",
-        "reasoning": "",
-    }
-    loop, approved, commit = definition.steps
-    assert (loop.type, loop.max_iterations, loop.condition) == (
-        "do-while",
-        500,
-        "{{ not steps.check.output.ok }}",
-    )
-    talk, handoff, check = loop.steps
-    assert (talk.id, talk.type, talk.command, talk.model) == (
-        "talk",
-        "conversation",
-        "consolidation-brainstorming",
-        "{{ inputs.reasoning }}",
-    )
-    assert talk.input.args == "{{ inputs.sources }} {{ inputs.opening }}\n\n{{ inputs.context }}"
-    assert (handoff.type, handoff.condition) == ("if", "{{ steps.talk.output.handoff_requested }}")
-    (review,) = handoff.then
-    assert (review.id, review.type, review.command) == (
-        "review",
-        "command",
-        "consolidation-brainstorming-review",
-    )
-    assert review.input.args.startswith("{{ steps.talk.output.file }}")
-    assert (check.id, check.type, check.action) == (
-        "check",
-        "consolidation",
-        "check-design-summary",
-    )
-    assert (approved.type, approved.action) == ("consolidation", "require-design-summary")
-    assert (commit.type, commit.action) == ("consolidation", "commit")
 
 
 AUTOMATED = {"spec": "Add login", "skip_clarify": "true", "with_skills": "false"}

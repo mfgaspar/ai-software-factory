@@ -10,7 +10,6 @@ from compose.access import audit
 from compose.access.principal import Action, Principal, require
 from compose.api import gates
 from compose.api.deps import P, S, speaker
-from compose.consolidation.preflight import PreflightError
 from compose.core import store
 from compose.core.models import Feature, Repo
 from compose.repos import git, registry
@@ -66,9 +65,14 @@ class Abort(BaseModel):
     reason: str = Field(description="Why; shown on the item.")
 
 
+class MarkCompleted(BaseModel):
+    reason: str = Field(description="Why this blocked item is being manually completed.")
+
+
 class ItemGate(BaseModel):
     choice: str
     note: str | None = Field(None, description="Kept in the audit detail.")
+    selected_skills: list[str] | None = None
 
 
 def _repo(server: S, p: Principal, repo: str, action: Action) -> Repo:
@@ -149,7 +153,7 @@ async def _try_start(
     """Run a start; a refusal leaves the item as it was and comes back as its message."""
     try:
         await action()
-    except (PreflightError, RunError, WorkItemError) as exc:
+    except (RunError, WorkItemError) as exc:
         return str(exc)
     _audit(server, p, "start", repo, item, item.latest_run_id)
     return None
@@ -291,7 +295,7 @@ async def remove_from_queue(repo: str, item: str, server: S, p: P) -> dict[str, 
 
 @router.post("/{item}/start")
 async def start_item(repo: str, item: str, server: S, p: P) -> dict[str, Any]:
-    """Start a pending item's workflow. 409 when refused (already started, preflight)."""
+    """Start a pending item's workflow. 409 when refused (for example, already started)."""
     found = _repo(server, p, repo, Action.WORK)
     shown = _item(server, found, item)
     await service.start(server, shown, by=_by(p))
@@ -333,6 +337,21 @@ async def retry_item(repo: str, item: str, server: S, p: P) -> dict[str, Any]:
     return _view(server, shown.id)
 
 
+@router.post("/{item}/complete")
+async def complete_item(
+    repo: str, item: str, body: MarkCompleted, server: S, p: P
+) -> dict[str, Any]:
+    """Manually complete a blocked item without changing its verification evidence."""
+    found = _repo(server, p, repo, Action.WORK)
+    shown = _item(server, found, item)
+    reason = body.reason.strip()
+    if not reason:
+        raise _invalid(ValueError("Give a reason to mark this item completed"))
+    shown = service.mark_completed(server, shown)
+    _audit(server, p, "mark_completed", found, shown, shown.latest_run_id, reason=reason)
+    return _view(server, shown.id)
+
+
 @router.post("/{item}/abort")
 async def abort_item(repo: str, item: str, body: Abort, server: S, p: P) -> dict[str, Any]:
     """Abort the run, with a reason (blank is 422)."""
@@ -354,9 +373,12 @@ async def decide_item_gate(repo: str, item: str, body: ItemGate, server: S, p: P
     run = work_status.latest_run(server.db, shown)
     if run is None:
         raise WorkItemError(f"{shown.id} hasn't started")
-    step_id = await gates.decide(server, run, body.choice)
+    step_id = await gates.decide(server, run, body.choice, selected_skills=body.selected_skills)
+    selection = (
+        {"selected_skills": body.selected_skills} if body.selected_skills is not None else {}
+    )
     _audit(
         server, p, "gate", found, shown, run.id,
-        step_id=step_id, choice=body.choice, note=body.note,
+        step_id=step_id, choice=body.choice, note=body.note, **selection,
     )  # fmt: skip
     return _view(server, shown.id)

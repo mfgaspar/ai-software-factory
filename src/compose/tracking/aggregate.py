@@ -20,7 +20,7 @@ from typing import Any, Literal
 from compose.core.db import Database, format_ts
 
 GroupBy = Literal["step", "run", "feature", "repo", "day", "user"]
-LEAF = "('command', 'prompt', 'shell', 'gate', 'questions', 'consolidation', 'conversation')"
+LEAF = "('command', 'prompt', 'shell', 'gate', 'questions')"
 
 _KEYS: dict[str, str] = {
     "step": "step_id",

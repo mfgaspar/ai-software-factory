@@ -6,11 +6,11 @@ Every view returns plain JSON-ready data. A run's view covers its child runs
 
 from __future__ import annotations
 
+import re
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from compose.consolidation import questions
 from compose.core import store
 from compose.core.db import Database
 from compose.core.home import Home
@@ -22,6 +22,7 @@ from compose.core.models import (
     RunStatus,
     StepExec,
 )
+from compose.runner import questionnaire as questions
 from compose.runner.errors import InputError
 from compose.runner.state import RunFiles
 from compose.tracking import aggregate, journal
@@ -68,6 +69,25 @@ def step_execs(db: Database, run_id: str, step_id: str | None = None) -> list[St
         where += " AND step_id = ?"
         params.append(step_id)
     return store.select(db, StepExec, where, tuple(params), "started_at, id")
+
+
+_SKILL_LINE = re.compile(
+    r"  - ([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(?:@[A-Za-z0-9_.:-]+)?)(?:: (.*))?"
+)
+
+
+def suggested_skills(db: Database, run_id: str) -> list[dict[str, str]]:
+    """Eligible packages from the completed skills-list step, not the gate's free-form text."""
+    rows = step_execs(db, run_id, "skills-list")
+    output = str((rows[-1].output or {}).get("stdout", "")) if rows else ""
+    skills: list[dict[str, str]] = []
+    seen: set[str] = set()
+    for line in output.splitlines():
+        match = _SKILL_LINE.fullmatch(line)
+        if match and match[1] not in seen:
+            skills.append({"package": match[1], "description": match[2] or ""})
+            seen.add(match[1])
+    return skills
 
 
 def _names(db: Database, run: Run) -> tuple[str | None, str | None]:
@@ -135,8 +155,7 @@ def _paused_target(home: Home, run: Run) -> tuple[RunFiles, str | None, str] | N
 
 
 def _waiting_event(files: RunFiles, key: str | None, kind: str) -> dict[str, Any] | None:
-    """The ``kind`` event (``questions_waiting``, ``message_waiting``) of the step paused at
-    ``key``, if that step wrote one since the run last started."""
+    """The questions event of the step paused at ``key``, if written this run."""
     for event in reversed(files.read_events()):
         if event.get("type") == kind:
             return event if key and event.get("key") == key else None
@@ -157,11 +176,7 @@ def waiting_gate(home: Home, run: Run) -> dict[str, Any] | None:
     if target is None:
         return None
     files, key, owner = target
-    asked = (
-        _questions_event(files, key)
-        or _waiting_event(files, key, "message_waiting")
-        or _waiting_event(files, key, "handoff_waiting")
-    )
+    asked = _questions_event(files, key)
     waiting = (
         None
         if asked is not None
@@ -195,107 +210,6 @@ def waiting_questions(home: Home, run: Run) -> list[dict[str, Any]] | None:
         return [{"id": qid} for qid in ids]
     return [
         found[qid].model_dump(mode="json") for qid in ids if qid in found and found[qid].is_pending
-    ]
-
-
-def waiting_message(home: Home, run: Run) -> dict[str, Any] | None:
-    """What a run paused at a ``conversation`` step waits for: the person's next message
-    after turn ``turn``, whose reply was ``reply``. None when it waits for anything else."""
-    target = _paused_target(home, run)
-    if target is None:
-        return None
-    files, key, _ = target
-    event = _waiting_event(files, key, "message_waiting")
-    if event is None:
-        return None
-    return {
-        "step_id": event.get("step_id"),
-        "kind": "message",
-        "turn": event.get("turn"),
-        "reply": event.get("reply"),
-    }
-
-
-def waiting_handoff(home: Home, run: Run) -> dict[str, Any] | None:
-    """What a brainstorming session paused on its handoff card waits for: the decision on handoff
-    round ``handoff``, with the card's recap and the reviewer's fixes. None when it waits
-    for anything else."""
-    target = _paused_target(home, run)
-    if target is None:
-        return None
-    files, key, _ = target
-    event = _waiting_event(files, key, "handoff_waiting")
-    if event is None:
-        return None
-    return {
-        "step_id": event.get("step_id"),
-        "kind": "handoff",
-        "handoff": event.get("round"),
-        "recap_markdown": event.get("recap_markdown"),
-        "summary_revision": event.get("summary_revision"),
-        "fixes": list(event.get("fixes") or []),
-    }
-
-
-def conversation(home: Home, run: Run) -> list[dict[str, Any]]:
-    """Both sides of a run's conversation, in the order they were said."""
-    said: list[dict[str, Any]] = []
-    for event in RunFiles(home.run_dir(run.id)).read_events():
-        kind = event.get("type")
-        if kind == "person_message":
-            said.append(
-                {
-                    "turn": event.get("turn"),
-                    "from": "person",
-                    "by": event.get("by"),
-                    "text": event.get("text"),
-                    "at": event.get("ts"),
-                }
-            )
-        elif kind == "fix_message":  # compose asking for a format fix, not a person
-            said.append(
-                {
-                    "turn": event.get("turn"),
-                    "from": "compose",
-                    "text": event.get("text"),
-                    "at": event.get("ts"),
-                }
-            )
-        elif kind == "agent_reply":
-            said.append(
-                {
-                    "turn": event.get("turn"),
-                    "from": "agent",
-                    "text": event.get("text"),
-                    "at": event.get("ts"),
-                }
-            )
-    return said
-
-
-def conversation_lineage_runs(db: Database, run: Run) -> list[Run]:
-    """Return a run's valid restored ancestry, oldest first."""
-    lineage: list[Run] = []
-    seen: set[str] = set()
-    current: Run | None = run
-    while current is not None and current.id not in seen:
-        seen.add(current.id)
-        lineage.append(current)
-        parent = (
-            store.get(db, Run, current.restored_from_run_id)
-            if current.restored_from_run_id is not None
-            else None
-        )
-        current = parent if parent is not None and parent.repo_id == run.repo_id else None
-    return list(reversed(lineage))
-
-
-def conversation_lineage(db: Database, home: Home, run: Run) -> list[dict[str, Any]]:
-    """The selected run's ancestry followed by its own conversation."""
-    return [
-        message
-        for item in conversation_lineage_runs(db, run)
-        for message in conversation(home, item)
     ]
 
 
@@ -336,7 +250,7 @@ def run_detail(db: Database, home: Home, run_id: str) -> dict[str, Any]:
         "worktree": feature.worktree_path if feature else _workdir(home, run),
         "inputs": run.inputs,
         "outputs": run.outputs,
-        "waiting": _waiting(home, run),
+        "waiting": _waiting(db, home, run),
         "children": children,
         "steps": [step_summary(r) for r in steps],
         "verification": report,
@@ -391,12 +305,12 @@ def _paused_by(home: Home, run: Run) -> str | None:
     return files.read_state().paused_by if files.state.exists() else None
 
 
-def _waiting(home: Home, run: Run) -> dict[str, Any] | None:
+def _waiting(db: Database, home: Home, run: Run) -> dict[str, Any] | None:
     waiting = waiting_gate(home, run)
     if waiting is not None:
         waiting["questions"] = waiting_questions(home, run)
-        waiting.update(waiting_message(home, run) or {})
-        waiting.update(waiting_handoff(home, run) or {})
+        if waiting["step_id"] == "skills-gate":
+            waiting["skills"] = suggested_skills(db, run.id)
     return waiting
 
 

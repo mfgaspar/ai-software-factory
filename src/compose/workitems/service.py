@@ -14,18 +14,16 @@ from pydantic import ValidationError
 
 from compose.access import settings
 from compose.access.models import RepoSettings
-from compose.consolidation import service as consolidation
 from compose.core import store
 from compose.core.config import Config
 from compose.core.db import Database, format_ts, utcnow
 from compose.core.home import Home
 from compose.core.models import ExecStatus, Feature, Repo, Run, RunStatus, StepExec
-from compose.runner.errors import InputError
 from compose.runner.runner import Runner
 from compose.runner.state import RunFiles
-from compose.runner.steps.consolidation import CONSOLIDATION_WORKFLOWS
 from compose.tracking import aggregate
 from compose.workflows import loader
+from compose.workflows.inputs import build_description_inputs
 from compose.workflows.loader import LoadedWorkflow, WorkflowError
 from compose.workflows.schema import Workflow
 from compose.workflows.verification import run_verification_report
@@ -88,19 +86,13 @@ def items(db: Database, repo_id: str) -> list[WorkItem]:
 
 def is_work_item_workflow(definition: Workflow) -> bool:
     """Whether a work item can run ``definition``: a feature workflow that takes the item's
-    spec (a required string input, as ``compose build`` gives it), not a foundation
-    workflow (brainstorming, consolidation) and not a ``-retry`` one."""
+    spec (a required string input, as ``compose build`` gives it), not a ``-retry`` one."""
     if (
-        definition.id in CONSOLIDATION_WORKFLOWS
-        or definition.id.endswith(RETRY_SUFFIX)
+        definition.id.endswith(RETRY_SUFFIX)
         or definition.workflow.scope != "feature"
     ):
         return False
-    try:
-        consolidation.spec_input(definition)
-    except InputError:
-        return False
-    return True
+    return any(spec.required and spec.type.value == "string" for spec in definition.inputs.values())
 
 
 def default_workflow(db: Database, repo_id: str, type: str) -> str:
@@ -212,6 +204,25 @@ def archive(db: Database, home: Home, item: WorkItem) -> WorkItem:
     ):
         raise WorkItemError(f"{item.id} changed while archiving")
     current.archived = True
+    return current
+
+
+def mark_completed(server: Host, item: WorkItem) -> WorkItem:
+    """Manually close a blocked item without changing its run or verification evidence."""
+    current = get(server.db, item.id)
+    if current is None:
+        raise WorkItemError(f"{item.id} was deleted")
+    if status.derive(server.db, server.home, current).status != "blocked":
+        raise WorkItemError(f"{item.id} is no longer blocked")
+    if not _write(
+        server.db,
+        item.id,
+        {"manually_completed": 1, "updated_at": format_ts(utcnow())},
+        run_ids=current.run_ids,
+    ):
+        raise WorkItemError(f"{item.id} changed while marking it completed")
+    current.manually_completed = True
+    current.updated_at = utcnow()
     return current
 
 
@@ -387,13 +398,12 @@ def _spec_inputs(
     inputs the repo's settings own."""
     given: dict[str, Any] = {k: v for k, v in item.inputs.items() if k in definition.inputs}
     given.update(_repo_inputs(definition, repo_settings))
-    return consolidation.build_inputs(definition, item.spec, given)
+    return build_description_inputs(definition, item.spec, given)
 
 
 async def start(server: Host, item: WorkItem, *, by: str) -> WorkItem:
     """Start the item's workflow (by default ``automated`` for a feature, ``bugfix`` for a
-    bug) on a new feature. A refusal (``PreflightError``, ``RunError``, ``WorkItemError``)
-    changes nothing."""
+    bug) on a new feature. A refusal (``RunError``, ``WorkItemError``) changes nothing."""
     if item.archived:
         raise WorkItemError(f"{item.id} is archived; unarchive it before starting")
     if item.run_ids:
@@ -445,7 +455,7 @@ async def _continue(server: Host, item: WorkItem, run_id: str, by: str) -> WorkI
     if fresh.latest_run_id != run_id:
         raise WorkItemError(f"{item.id} has a newer run; nothing was resumed")
     runner = server.runner()
-    runner.prepare_resume(run_id, by=by)  # refuses a run aborted meanwhile
+    runner.prepare_resume(run_id)  # refuses a run aborted meanwhile
     await server.launch(runner, run_id)
     return fresh
 

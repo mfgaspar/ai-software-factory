@@ -11,7 +11,7 @@ import { Activity } from './Activity'
 import { ChangeAssessment } from './ChangeAssessment'
 import { Evidence } from './Evidence'
 import { DiffValue, ReasonCallout } from './parts'
-import { GateButtons, gateContext, QaDiff, Resolutions, useGateDecision } from './GateBanner'
+import { GateButtons, gateContext, QaDiff, Resolutions, SkillsReview, useGateDecision } from './GateBanner'
 import { ItemActions } from './ItemActions'
 import { RunHistory } from './RunHistory'
 import { formatDuration } from './pipeline'
@@ -27,7 +27,7 @@ export function MobileExecution({ repo, x }: { repo: string; x: Execution }) {
     () => gateContext(item, run?.waiting, x.groups, x.events, x.changesByExec),
     [item, run?.waiting, x.groups, x.events, x.changesByExec],
   )
-  const decision = useGateDecision(repo, item.key, x.stream.reconnect)
+  const decision = useGateDecision(repo, item.key, x.stream.reconnect, x.runId)
   const completed = item.status === 'completed' && !!item.scores
 
   return (
@@ -73,10 +73,19 @@ export function MobileExecution({ repo, x }: { repo: string; x: Execution }) {
             <Eyebrow as="h2">{ctx.stepId}</Eyebrow>
             {ctx.onReject && <Badge variant="attention">on_reject: {ctx.onReject}</Badge>}
           </div>
-          {ctx.message && <p className="text-sm">{ctx.message}</p>}
-          <Resolutions ctx={ctx} />
-          <QaDiff ctx={ctx} repo={repo} itemKey={item.key} />
-          <Field label="Clarification override or abort reason" hint="Optional.">
+          {ctx.stepId === 'skills-gate' ? (
+            <>
+              <p className="text-sm">Review the suggested skills. Only checked skills will be installed into this worktree.</p>
+              <SkillsReview ctx={ctx} decision={decision} />
+            </>
+          ) : (
+            <>
+              {ctx.message && <p className="text-sm">{ctx.message}</p>}
+              <Resolutions ctx={ctx} />
+              <QaDiff ctx={ctx} repo={repo} itemKey={item.key} />
+            </>
+          )}
+          <Field label={ctx.stepId === 'skills-gate' ? 'Decision note' : 'Clarification override or abort reason'} hint="Optional.">
             <Textarea
               rows={2}
               value={decision.note}
@@ -135,7 +144,7 @@ export function MobileExecution({ repo, x }: { repo: string; x: Execution }) {
 
       {atGate && (
         <div className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-card px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
-          <GateButtons decision={decision} options={ctx.options} fullWidth />
+          <GateButtons decision={decision} options={ctx.options} skills={ctx.skills} skillsGate={ctx.stepId === 'skills-gate'} fullWidth />
         </div>
       )}
     </div>

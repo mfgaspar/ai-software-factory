@@ -20,7 +20,6 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
-from compose.consolidation import compat
 from compose.core.blobs import BlobStore, LocalBlobStore
 from compose.core.db import utcnow
 from compose.core.models import RunStatus
@@ -83,22 +82,13 @@ class RunState:
     retry_gates: list[str] = field(default_factory=list)
     children: dict[str, str] = field(default_factory=dict)  # key -> child run id
     gate_choices: dict[str, str] = field(default_factory=dict)  # key -> decision given on resume
-    # key -> a person's message given on resume ({text, by, can_approve?}), kept until its
-    # turn succeeds; can_approve False: that turn can't approve the design summary (no key:
-    # it can)
+    # key -> a person's note given on resume, kept until the next engine step receives it
     messages: dict[str, dict[str, Any]] = field(default_factory=dict)
-    # a message given while the run had failed ({text, by, can_approve?}): the next person's
-    # turn takes it (into ``messages``); dropped, with a queued_message_dropped event, if the
-    # run completes or is aborted first (a failed run keeps it for its resume)
-    queued_message: dict[str, Any] | None = None
     # notes a person gave a run paused at a questions step ({text, by}), in order: context
     # for its open questions, never an answer (see steps.questions)
     notes: list[dict[str, Any]] = field(default_factory=list)
     # how many of ``notes`` an engine step has been given (the next command step gets the rest)
     notes_given: int = 0
-    # conversation step id -> {session_id, turn, fixes, approved_by, reply, file, logged_turn,
-    # can_approve}
-    conversations: dict[str, dict[str, Any]] = field(default_factory=dict)
     snapshots: dict[str, str] = field(default_factory=dict)  # exec id -> tree at step start
     workflow_dir: str | None = None
     workflow_source: str | None = None
@@ -114,9 +104,10 @@ class RunState:
 
     @classmethod
     def from_json(cls, data: dict[str, Any]) -> RunState:
-        data = compat.upgrade_state(data)  # paths saved under .clarity/ by an older compose
         completed = {k: CompletedStep(**v) for k, v in data.get("completed", {}).items()}
-        return cls(**{**data, "completed": completed})
+        allowed = cls.__dataclass_fields__
+        current = {key: value for key, value in data.items() if key in allowed}
+        return cls(**{**current, "completed": completed})
 
 
 class RunFiles:
@@ -174,7 +165,7 @@ class RunFiles:
         if not self.log.exists():
             return []
         lines = self.log.read_text().splitlines()
-        return [compat.upgrade_event(json.loads(line)) for line in lines if line]
+        return [json.loads(line) for line in lines if line]
 
     def transcript(self, exec_id: str) -> Path:
         """The engine's whole session for one step or hook execution."""

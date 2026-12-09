@@ -1,0 +1,2 @@
+ALTER TABLE work_items
+ADD COLUMN manually_completed INTEGER NOT NULL DEFAULT 0;

@@ -13,6 +13,29 @@ from typing import Any
 from compose.repos import git
 
 MAX_TEXT_BYTES = 512 * 1024  # longer files are cut here (``truncated``)
+DOCUMENT_FOLDERS = ("docs/", "specs/", ".fidelity/", ".clarity/", ".compose/memory/")
+DOCUMENT_EXTENSIONS = (
+    ".md", ".markdown", ".txt", ".rst", ".adoc", ".pdf", ".docx", ".csv", ".json", ".yaml",
+    ".yml", ".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp",
+)  # fmt: skip
+
+
+def is_document(path: str) -> bool:
+    return path.lower().endswith(DOCUMENT_EXTENSIONS) and (
+        "/" not in path or path.startswith(DOCUMENT_FOLDERS)
+    )
+
+
+def document_paths(root: Path) -> list[str]:
+    """Tracked and unignored document files in a checkout, excluding symlinks."""
+    raw = git.run_git(
+        root, "ls-files", "-z", "--cached", "--others", "--exclude-standard"
+    ).stdout
+    return [
+        path
+        for path in sorted(set(filter(None, raw.split("\0"))))
+        if is_document(path) and not (root / path).is_symlink() and (root / path).is_file()
+    ]
 
 
 class FileError(ValueError):

@@ -15,12 +15,11 @@ from compose.repos import git, registry
 from compose.repos.git import GitError
 from compose.tracking.snapshot import EXCLUDED
 
-CONSTITUTION = Path(".compose") / "memory" / "constitution.md"
 GITIGNORE_HEADER = "# compose: local state"
 GITIGNORE_ENTRIES = [f"/{p}/" for p in EXCLUDED]
 MARKER_SKILLS = (
-    Path(".claude") / "skills" / "compose-specify" / "SKILL.md",
-    Path(".github") / "skills" / "compose-specify" / "SKILL.md",
+    Path(".claude") / "skills" / "compose" / "SKILL.md",
+    Path(".github") / "skills" / "compose" / "SKILL.md",
 )
 
 
@@ -53,8 +52,8 @@ def _ensure_gitignore(root: Path) -> Path | None:
 def init_repo(
     db: Database, home: Home, path: Path, engines: EngineRegistry, engine: str
 ) -> InitReport:
-    """Install the engine's skills and compose's templates, add a starter constitution and
-    ``.gitignore`` entries, and register the repo. Commits nothing; safe to repeat."""
+    """Install the engine's skills and compose's templates, add ``.gitignore`` entries,
+    and register the repo. Commits nothing; safe to repeat."""
     root = git.toplevel(path.expanduser().resolve())
     adapter = engines.get(engine)
     existing = registry.find_repo_for_path(db, root)
@@ -65,11 +64,6 @@ def init_repo(
     repo = existing or registry.add_repo(db, home, str(root))
     report = InitReport(root=root, repo=repo, registered=existing is None)
     report.written.extend(adapter.install(root))
-    constitution = root / CONSTITUTION
-    if not constitution.exists():
-        constitution.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(ASSETS / "templates" / "compose" / "constitution.md", constitution)
-        report.written.append(constitution)
     gitignore = _ensure_gitignore(root)
     if gitignore is not None:
         report.written.append(gitignore)
@@ -148,14 +142,14 @@ def check_all(db: Database, cwd: Path, engines: EngineRegistry, engine: str) -> 
             None if repo else "run `compose init` here",
         )
     )
-    initialized = any((root / m).exists() for m in MARKER_SKILLS) and (root / CONSTITUTION).exists()
+    initialized = any((root / m).exists() for m in MARKER_SKILLS)
     items.append(
         CheckItem(
             "repository initialized",
             initialized,
-            "skills and constitution present"
+            "compose skills present"
             if initialized
-            else "compose skills or the constitution are missing in this checkout",
+            else "compose skills are missing in this checkout",
             None if initialized else "run `compose init` here",
             # runs install the skills into their worktrees anyway
             required=False,

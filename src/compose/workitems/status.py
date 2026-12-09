@@ -1,4 +1,4 @@
-"""A work item's status, derived from the item and its latest run (never stored).
+"""A work item's status, derived from the item and its latest run unless manually completed.
 
 | Status            | When                                                                |
 |-------------------|---------------------------------------------------------------------|
@@ -9,7 +9,7 @@
 |                   | reason but unconverged (a restart included), or an auto start was |
 |                   | refused (``start_error``)                                         |
 | ``stopped``         | paused by a person, or aborted                                    |
-| ``completed``       | run completed                                                     |
+| ``completed``       | run completed successfully, or a person manually closed it       |
 | ``blocked``         | verification requires a human-controlled prerequisite            |
 | ``buggy``           | unfinished verification, or a run failed at ``converged-check`` |
 """
@@ -61,6 +61,8 @@ def latest_run(db: Database, item: WorkItem) -> Run | None:
 
 def derive(db: Database, home: Home, item: WorkItem) -> Status:
     run = latest_run(db, item)
+    if item.manually_completed:
+        return Status("completed", run=run)
     if run is None:
         if item.start_error:
             return Status("needs_attention", item.start_error)
@@ -113,11 +115,7 @@ def unconverged(db: Database, run: Run) -> bool:
 
 
 def waiting_for(home: Home, run: Run) -> dict[str, Any] | None:
-    """What a paused run waits for: a brainstorming message or a consolidation question (a Member
-    answers) or a gate (a Tech lead decides)."""
-    message = views.waiting_message(home, run)
-    if message is not None:
-        return {"kind": "message", "step_id": message["step_id"], "role": "member"}
+    """What a paused run waits for: workflow questions or a gate decision."""
     gate = views.waiting_gate(home, run)
     if gate is None:
         return None

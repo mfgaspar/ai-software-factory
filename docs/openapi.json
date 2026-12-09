@@ -75,37 +75,7 @@
         "title": "AddRepo",
         "type": "object"
       },
-      "Answers": {
-        "properties": {
-          "answers": {
-            "additionalProperties": {
-              "type": "string"
-            },
-            "description": "Question id to answer.",
-            "title": "Answers",
-            "type": "object"
-          },
-          "by": {
-            "description": "Who answers (an approval's approver).",
-            "minLength": 1,
-            "title": "By",
-            "type": "string"
-          },
-          "resume": {
-            "default": true,
-            "description": "Resume the paused consolidation run when nothing it asked is pending.",
-            "title": "Resume",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "answers",
-          "by"
-        ],
-        "title": "Answers",
-        "type": "object"
-      },
-      "Body_upload_documents_repos__repo__documents_post": {
+      "Body_upload_attachments_repos__repo__grill_sessions__session_id__attachments_post": {
         "properties": {
           "files": {
             "items": {
@@ -119,30 +89,34 @@
         "required": [
           "files"
         ],
-        "title": "Body_upload_documents_repos__repo__documents_post",
+        "title": "Body_upload_attachments_repos__repo__grill_sessions__session_id__attachments_post",
         "type": "object"
       },
-      "BrainstormingMessage": {
-        "additionalProperties": false,
+      "ChangePreset": {
         "properties": {
-          "by": {
-            "description": "Who says it.",
-            "minLength": 1,
-            "title": "By",
-            "type": "string"
+          "custom_document_paths": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Custom Document Paths"
           },
-          "message": {
-            "description": "The person's next message.",
-            "minLength": 1,
-            "title": "Message",
+          "preset": {
+            "title": "Preset",
             "type": "string"
           }
         },
         "required": [
-          "message",
-          "by"
+          "preset"
         ],
-        "title": "BrainstormingMessage",
+        "title": "ChangePreset",
         "type": "object"
       },
       "EditWorkItem": {
@@ -264,6 +238,20 @@
           "choice": {
             "title": "Choice",
             "type": "string"
+          },
+          "selected_skills": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Selected Skills"
           }
         },
         "required": [
@@ -271,6 +259,14 @@
         ],
         "title": "GateDecision",
         "type": "object"
+      },
+      "GrillCoverageMode": {
+        "enum": [
+          "optional",
+          "mandatory"
+        ],
+        "title": "GrillCoverageMode",
+        "type": "string"
       },
       "HTTPValidationError": {
         "properties": {
@@ -283,25 +279,6 @@
           }
         },
         "title": "HTTPValidationError",
-        "type": "object"
-      },
-      "HandoffDecision": {
-        "additionalProperties": false,
-        "properties": {
-          "choice": {
-            "description": "start: approve the design summary and start Fidelity Consolidation; keep_talking: go on with the Brainstorming.",
-            "enum": [
-              "start",
-              "keep_talking"
-            ],
-            "title": "Choice",
-            "type": "string"
-          }
-        },
-        "required": [
-          "choice"
-        ],
-        "title": "HandoffDecision",
         "type": "object"
       },
       "Import": {
@@ -354,6 +331,20 @@
             ],
             "description": "Kept in the audit detail.",
             "title": "Note"
+          },
+          "selected_skills": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Selected Skills"
           }
         },
         "required": [
@@ -457,33 +448,6 @@
         "title": "NewWorkItem",
         "type": "object"
       },
-      "QuestionAnswer": {
-        "additionalProperties": false,
-        "properties": {
-          "other": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Their own words.",
-            "title": "Other"
-          },
-          "values": {
-            "description": "The chosen options.",
-            "items": {
-              "type": "string"
-            },
-            "title": "Values",
-            "type": "array"
-          }
-        },
-        "title": "QuestionAnswer",
-        "type": "object"
-      },
       "RepoSettingsBody": {
         "properties": {
           "allowed_tools": {
@@ -555,35 +519,6 @@
         "title": "RepoSettingsBody",
         "type": "object"
       },
-      "ResetBrainstorming": {
-        "additionalProperties": false,
-        "properties": {
-          "then_consolidation": {
-            "default": false,
-            "description": "Ignored: a reset starts no run. Kept so older clients are not refused (also as then_clarity); Fidelity Consolidation starts from the session's handoff card.",
-            "title": "Then Consolidation",
-            "type": "boolean"
-          }
-        },
-        "title": "ResetBrainstorming",
-        "type": "object"
-      },
-      "RestoreBrainstorming": {
-        "additionalProperties": false,
-        "properties": {
-          "run_id": {
-            "description": "Terminal brainstorming run to continue from.",
-            "minLength": 1,
-            "title": "Run Id",
-            "type": "string"
-          }
-        },
-        "required": [
-          "run_id"
-        ],
-        "title": "RestoreBrainstorming",
-        "type": "object"
-      },
       "ResumeRun": {
         "properties": {
           "choice": {
@@ -602,6 +537,20 @@
             "additionalProperties": true,
             "title": "Inputs",
             "type": "object"
+          },
+          "selected_skills": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Selected Skills"
           }
         },
         "title": "ResumeRun",
@@ -615,6 +564,39 @@
         ],
         "title": "Role",
         "type": "string"
+      },
+      "SendMessage": {
+        "properties": {
+          "attachments": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Attachments",
+            "type": "array"
+          },
+          "key": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Key"
+          },
+          "text": {
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "SendMessage",
+        "type": "object"
       },
       "ServerSettings": {
         "properties": {
@@ -632,27 +614,6 @@
         "title": "ServerSettings",
         "type": "object"
       },
-      "SessionMessage": {
-        "additionalProperties": false,
-        "properties": {
-          "attachments": {
-            "description": "Paths of files the reply should read first.",
-            "items": {
-              "type": "string"
-            },
-            "title": "Attachments",
-            "type": "array"
-          },
-          "text": {
-            "default": "",
-            "description": "What the person says (may be empty when files are attached).",
-            "title": "Text",
-            "type": "string"
-          }
-        },
-        "title": "SessionMessage",
-        "type": "object"
-      },
       "SetMember": {
         "additionalProperties": false,
         "properties": {
@@ -664,61 +625,6 @@
           "role"
         ],
         "title": "SetMember",
-        "type": "object"
-      },
-      "StartBrainstorming": {
-        "additionalProperties": false,
-        "properties": {
-          "by": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Who says the message (default: the git user). For a new brainstorming session, who starts it: the opening message and the run are credited to them.",
-            "title": "By"
-          },
-          "consolidation_mode": {
-            "default": "mixed",
-            "description": "Ignored (see then_consolidation); also as clarity_mode.",
-            "enum": [
-              "mixed",
-              "auto"
-            ],
-            "title": "Consolidation Mode",
-            "type": "string"
-          },
-          "message": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "A new brainstorming session's opening message, sent with the skill on turn 1; for a paused or failed one, the person's next message.",
-            "title": "Message"
-          },
-          "sources": {
-            "description": "Paths or URLs to start from, passed to /consolidation-brainstorming. No interactive mode here: a person in a Claude Code session uses compose brainstorming --mode interactive.",
-            "items": {
-              "type": "string"
-            },
-            "title": "Sources",
-            "type": "array"
-          },
-          "then_consolidation": {
-            "default": false,
-            "description": "Ignored: Fidelity Consolidation starts from the session's handoff card. Kept so older clients are not refused (also as then_clarity).",
-            "title": "Then Consolidation",
-            "type": "boolean"
-          }
-        },
-        "title": "StartBrainstorming",
         "type": "object"
       },
       "StartBuild": {
@@ -765,28 +671,41 @@
         "title": "StartBuild",
         "type": "object"
       },
-      "StartConsolidation": {
+      "StartGrill": {
         "properties": {
-          "mode": {
-            "default": "mixed",
-            "description": "mixed pauses for answers; auto only drafts. No interactive here.",
-            "enum": [
-              "mixed",
-              "auto"
+          "coverage_mode": {
+            "$ref": "#/components/schemas/GrillCoverageMode",
+            "default": "optional"
+          },
+          "custom_document_paths": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
             ],
-            "title": "Mode",
+            "title": "Custom Document Paths"
+          },
+          "intention": {
+            "minLength": 1,
+            "title": "Intention",
             "type": "string"
           },
-          "sources": {
-            "description": "Paths or URLs to draft from, passed to /consolidation.",
-            "items": {
-              "type": "string"
-            },
-            "title": "Sources",
-            "type": "array"
+          "preset": {
+            "default": "shipped-defaults",
+            "title": "Preset",
+            "type": "string"
           }
         },
-        "title": "StartConsolidation",
+        "required": [
+          "intention"
+        ],
+        "title": "StartGrill",
         "type": "object"
       },
       "StartRun": {
@@ -1768,855 +1687,9 @@
         ]
       }
     },
-    "/repos/{repo}/brainstorm": {
-      "get": {
-        "deprecated": true,
-        "description": "The design summary, the brainstorming in progress (and its turn) and whether\nconsolidation accounts for the summary. No model call.",
-        "operationId": "brainstorming_status_legacy_repos__repo__brainstorm_get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "repo",
-            "required": true,
-            "schema": {
-              "title": "Repo",
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Brainstorming Status Legacy Repos  Repo  Brainstorm Get",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Brainstorming Status Legacy",
-        "tags": [
-          "brainstorm"
-        ]
-      },
-      "post": {
-        "deprecated": true,
-        "description": "Start a brainstorming session, or continue the repo's paused or failed one: a failed one\nreruns its failed turn; ``message`` is then the next turn (a new one's opening).\n409 while another foundation run is active.",
-        "operationId": "start_brainstorming_legacy_repos__repo__brainstorm_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "repo",
-            "required": true,
-            "schema": {
-              "title": "Repo",
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/StartBrainstorming"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "202": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Start Brainstorming Legacy Repos  Repo  Brainstorm Post",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "409": {
-            "description": "Another foundation run is active, the brainstorming is running, or a message is already queued for it."
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Start Brainstorming Legacy",
-        "tags": [
-          "brainstorm"
-        ]
-      }
-    },
-    "/repos/{repo}/brainstorm/messages": {
-      "get": {
-        "deprecated": true,
-        "description": "The conversation of the active brainstorming, else the latest one, in the order it\nwas said: ``[{turn, from: person|agent|compose, by?, text, at}]`` (compose: a fix\nturn's request). Replies stream through\n``GET /runs/{run_id}/events?stream=true``.",
-        "operationId": "brainstorming_messages_legacy_repos__repo__brainstorm_messages_get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "repo",
-            "required": true,
-            "schema": {
-              "title": "Repo",
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "items": {
-                    "additionalProperties": true,
-                    "type": "object"
-                  },
-                  "title": "Response Brainstorming Messages Legacy Repos  Repo  Brainstorm Messages Get",
-                  "type": "array"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Brainstorming Messages Legacy",
-        "tags": [
-          "brainstorm"
-        ]
-      },
-      "post": {
-        "deprecated": true,
-        "description": "Send the next message to the brainstorming waiting for one: ``turn`` is the turn it\nstarts. A failed brainstorming reruns its failed turn first, then takes the message. 409\nwhen no brainstorming session is waiting for a message (none, or it is running), and when it\nwaits for the handoff decision (POST /repos/{repo}/session/handoff/{item_id}).",
-        "operationId": "brainstorming_message_legacy_repos__repo__brainstorm_messages_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "repo",
-            "required": true,
-            "schema": {
-              "title": "Repo",
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/BrainstormingMessage"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "202": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Brainstorming Message Legacy Repos  Repo  Brainstorm Messages Post",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "409": {
-            "description": "No brainstorming session is waiting for a message, or a message is already queued for it."
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Brainstorming Message Legacy",
-        "tags": [
-          "brainstorm"
-        ]
-      }
-    },
-    "/repos/{repo}/brainstorm/reset": {
-      "post": {
-        "deprecated": true,
-        "description": "Clear the brainstorming: archive and remove an unapproved working summary, so the\nconversation starts over. No run is started: the next POST /repos/{repo}/brainstorming\nstarts the fresh brainstorming, with the person's own opening message. Member; 409\nwhile another foundation run holds the repo lock.",
-        "operationId": "reset_brainstorming_legacy_repos__repo__brainstorm_reset_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "repo",
-            "required": true,
-            "schema": {
-              "title": "Repo",
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ResetBrainstorming"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "202": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Reset Brainstorming Legacy Repos  Repo  Brainstorm Reset Post",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "409": {
-            "description": "Another foundation run is active for this repo."
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Reset Brainstorming Legacy",
-        "tags": [
-          "brainstorm"
-        ]
-      }
-    },
-    "/repos/{repo}/brainstorm/restore": {
-      "post": {
-        "deprecated": true,
-        "description": "Create a linked continuation from a completed or aborted brainstorming.",
-        "operationId": "restore_brainstorming_legacy_repos__repo__brainstorm_restore_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "repo",
-            "required": true,
-            "schema": {
-              "title": "Repo",
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RestoreBrainstorming"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "202": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Restore Brainstorming Legacy Repos  Repo  Brainstorm Restore Post",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "409": {
-            "description": "Another foundation run is active for this repo."
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Restore Brainstorming Legacy",
-        "tags": [
-          "brainstorm"
-        ]
-      }
-    },
-    "/repos/{repo}/brainstorming": {
-      "get": {
-        "deprecated": true,
-        "description": "The design summary, the brainstorming in progress (and its turn) and whether\nconsolidation accounts for the summary. No model call.",
-        "operationId": "brainstorming_status_repos__repo__brainstorming_get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "repo",
-            "required": true,
-            "schema": {
-              "title": "Repo",
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Brainstorming Status Repos  Repo  Brainstorming Get",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Brainstorming Status",
-        "tags": [
-          "brainstorming"
-        ]
-      },
-      "post": {
-        "deprecated": true,
-        "description": "Start a brainstorming session, or continue the repo's paused or failed one: a failed one\nreruns its failed turn; ``message`` is then the next turn (a new one's opening).\n409 while another foundation run is active.",
-        "operationId": "start_brainstorming_repos__repo__brainstorming_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "repo",
-            "required": true,
-            "schema": {
-              "title": "Repo",
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/StartBrainstorming"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "202": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Start Brainstorming Repos  Repo  Brainstorming Post",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "409": {
-            "description": "Another foundation run is active, the brainstorming is running, or a message is already queued for it."
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Start Brainstorming",
-        "tags": [
-          "brainstorming"
-        ]
-      }
-    },
-    "/repos/{repo}/brainstorming/messages": {
-      "get": {
-        "deprecated": true,
-        "description": "The conversation of the active brainstorming, else the latest one, in the order it\nwas said: ``[{turn, from: person|agent|compose, by?, text, at}]`` (compose: a fix\nturn's request). Replies stream through\n``GET /runs/{run_id}/events?stream=true``.",
-        "operationId": "brainstorming_messages_repos__repo__brainstorming_messages_get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "repo",
-            "required": true,
-            "schema": {
-              "title": "Repo",
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "items": {
-                    "additionalProperties": true,
-                    "type": "object"
-                  },
-                  "title": "Response Brainstorming Messages Repos  Repo  Brainstorming Messages Get",
-                  "type": "array"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Brainstorming Messages",
-        "tags": [
-          "brainstorming"
-        ]
-      },
-      "post": {
-        "deprecated": true,
-        "description": "Send the next message to the brainstorming waiting for one: ``turn`` is the turn it\nstarts. A failed brainstorming reruns its failed turn first, then takes the message. 409\nwhen no brainstorming session is waiting for a message (none, or it is running), and when it\nwaits for the handoff decision (POST /repos/{repo}/session/handoff/{item_id}).",
-        "operationId": "brainstorming_message_repos__repo__brainstorming_messages_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "repo",
-            "required": true,
-            "schema": {
-              "title": "Repo",
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/BrainstormingMessage"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "202": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Brainstorming Message Repos  Repo  Brainstorming Messages Post",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "409": {
-            "description": "No brainstorming session is waiting for a message, or a message is already queued for it."
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Brainstorming Message",
-        "tags": [
-          "brainstorming"
-        ]
-      }
-    },
-    "/repos/{repo}/brainstorming/reset": {
-      "post": {
-        "deprecated": true,
-        "description": "Clear the brainstorming: archive and remove an unapproved working summary, so the\nconversation starts over. No run is started: the next POST /repos/{repo}/brainstorming\nstarts the fresh brainstorming, with the person's own opening message. Member; 409\nwhile another foundation run holds the repo lock.",
-        "operationId": "reset_brainstorming_repos__repo__brainstorming_reset_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "repo",
-            "required": true,
-            "schema": {
-              "title": "Repo",
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ResetBrainstorming"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "202": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Reset Brainstorming Repos  Repo  Brainstorming Reset Post",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "409": {
-            "description": "Another foundation run is active for this repo."
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Reset Brainstorming",
-        "tags": [
-          "brainstorming"
-        ]
-      }
-    },
-    "/repos/{repo}/brainstorming/restore": {
-      "post": {
-        "deprecated": true,
-        "description": "Create a linked continuation from a completed or aborted brainstorming.",
-        "operationId": "restore_brainstorming_repos__repo__brainstorming_restore_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "repo",
-            "required": true,
-            "schema": {
-              "title": "Repo",
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RestoreBrainstorming"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "202": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Restore Brainstorming Repos  Repo  Brainstorming Restore Post",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "409": {
-            "description": "Another foundation run is active for this repo."
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Restore Brainstorming",
-        "tags": [
-          "brainstorming"
-        ]
-      }
-    },
     "/repos/{repo}/builds": {
       "post": {
-        "description": "Build a feature: the default workflow with ``spec`` as its description, after the\npre-run check (409 with ``problems`` when it refuses; ``warnings`` otherwise).",
+        "description": "Build a feature with ``spec`` as the default workflow's initial input.",
         "operationId": "start_build_repos__repo__builds_post",
         "parameters": [
           {
@@ -2682,804 +1755,6 @@
         "summary": "Start Build",
         "tags": [
           "runs"
-        ]
-      }
-    },
-    "/repos/{repo}/clarity": {
-      "get": {
-        "deprecated": true,
-        "description": "Documents, verdict and whether it's current, questions, constitution currency and\nwhether a build would start. No model call.",
-        "operationId": "consolidation_status_legacy_repos__repo__clarity_get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "repo",
-            "required": true,
-            "schema": {
-              "title": "Repo",
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Consolidation Status Legacy Repos  Repo  Clarity Get",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Consolidation Status Legacy",
-        "tags": [
-          "clarity"
-        ]
-      },
-      "post": {
-        "deprecated": true,
-        "description": "Start a consolidation run (mixed or auto). 409 while another one is active.",
-        "operationId": "start_consolidation_legacy_repos__repo__clarity_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "repo",
-            "required": true,
-            "schema": {
-              "title": "Repo",
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/StartConsolidation"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "202": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Start Consolidation Legacy Repos  Repo  Clarity Post",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Start Consolidation Legacy",
-        "tags": [
-          "clarity"
-        ]
-      }
-    },
-    "/repos/{repo}/clarity/answers": {
-      "post": {
-        "deprecated": true,
-        "description": "Record answers, all or nothing (422 on any invalid one). Then resume the paused\nconsolidation run when nothing it asked is pending. Answering an approval needs the Tech\nlead role (and to be its named approver).",
-        "operationId": "consolidation_answers_legacy_repos__repo__clarity_answers_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "repo",
-            "required": true,
-            "schema": {
-              "title": "Repo",
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/Answers"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Consolidation Answers Legacy Repos  Repo  Clarity Answers Post",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Consolidation Answers Legacy",
-        "tags": [
-          "clarity"
-        ]
-      }
-    },
-    "/repos/{repo}/clarity/merge": {
-      "post": {
-        "deprecated": true,
-        "description": "Retry merging a passing consolidation branch into the default branch. Tech lead.",
-        "operationId": "consolidation_merge_legacy_repos__repo__clarity_merge_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "repo",
-            "required": true,
-            "schema": {
-              "title": "Repo",
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          },
-          "409": {
-            "description": "Not merged: `pending_reason` says why."
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Consolidation Merge Legacy",
-        "tags": [
-          "clarity"
-        ]
-      }
-    },
-    "/repos/{repo}/clarity/questions": {
-      "get": {
-        "deprecated": true,
-        "description": "The repo's questions, pending only unless answered history is requested.",
-        "operationId": "consolidation_questions_legacy_repos__repo__clarity_questions_get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "repo",
-            "required": true,
-            "schema": {
-              "title": "Repo",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "include_answered",
-            "required": false,
-            "schema": {
-              "default": false,
-              "title": "Include Answered",
-              "type": "boolean"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "items": {
-                    "additionalProperties": true,
-                    "type": "object"
-                  },
-                  "title": "Response Consolidation Questions Legacy Repos  Repo  Clarity Questions Get",
-                  "type": "array"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Consolidation Questions Legacy",
-        "tags": [
-          "clarity"
-        ]
-      }
-    },
-    "/repos/{repo}/clarity/validate": {
-      "post": {
-        "deprecated": true,
-        "description": "Start a consolidation-validate run: records the verdict; on PASS refreshes the\nconstitution and merges.",
-        "operationId": "consolidation_validate_legacy_repos__repo__clarity_validate_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "repo",
-            "required": true,
-            "schema": {
-              "title": "Repo",
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "responses": {
-          "202": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Consolidation Validate Legacy Repos  Repo  Clarity Validate Post",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Consolidation Validate Legacy",
-        "tags": [
-          "clarity"
-        ]
-      }
-    },
-    "/repos/{repo}/consolidation": {
-      "get": {
-        "description": "Documents, verdict and whether it's current, questions, constitution currency and\nwhether a build would start. No model call.",
-        "operationId": "consolidation_status_repos__repo__consolidation_get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "repo",
-            "required": true,
-            "schema": {
-              "title": "Repo",
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Consolidation Status Repos  Repo  Consolidation Get",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Consolidation Status",
-        "tags": [
-          "consolidation"
-        ]
-      },
-      "post": {
-        "description": "Start a consolidation run (mixed or auto). 409 while another one is active.",
-        "operationId": "start_consolidation_repos__repo__consolidation_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "repo",
-            "required": true,
-            "schema": {
-              "title": "Repo",
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/StartConsolidation"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "202": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Start Consolidation Repos  Repo  Consolidation Post",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Start Consolidation",
-        "tags": [
-          "consolidation"
-        ]
-      }
-    },
-    "/repos/{repo}/consolidation/answers": {
-      "post": {
-        "description": "Record answers, all or nothing (422 on any invalid one). Then resume the paused\nconsolidation run when nothing it asked is pending. Answering an approval needs the Tech\nlead role (and to be its named approver).",
-        "operationId": "consolidation_answers_repos__repo__consolidation_answers_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "repo",
-            "required": true,
-            "schema": {
-              "title": "Repo",
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/Answers"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Consolidation Answers Repos  Repo  Consolidation Answers Post",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Consolidation Answers",
-        "tags": [
-          "consolidation"
-        ]
-      }
-    },
-    "/repos/{repo}/consolidation/merge": {
-      "post": {
-        "description": "Retry merging a passing consolidation branch into the default branch. Tech lead.",
-        "operationId": "consolidation_merge_repos__repo__consolidation_merge_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "repo",
-            "required": true,
-            "schema": {
-              "title": "Repo",
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          },
-          "409": {
-            "description": "Not merged: `pending_reason` says why."
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Consolidation Merge",
-        "tags": [
-          "consolidation"
-        ]
-      }
-    },
-    "/repos/{repo}/consolidation/questions": {
-      "get": {
-        "description": "The repo's questions, pending only unless answered history is requested.",
-        "operationId": "consolidation_questions_repos__repo__consolidation_questions_get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "repo",
-            "required": true,
-            "schema": {
-              "title": "Repo",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "include_answered",
-            "required": false,
-            "schema": {
-              "default": false,
-              "title": "Include Answered",
-              "type": "boolean"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "items": {
-                    "additionalProperties": true,
-                    "type": "object"
-                  },
-                  "title": "Response Consolidation Questions Repos  Repo  Consolidation Questions Get",
-                  "type": "array"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Consolidation Questions",
-        "tags": [
-          "consolidation"
-        ]
-      }
-    },
-    "/repos/{repo}/consolidation/validate": {
-      "post": {
-        "description": "Start a consolidation-validate run: records the verdict; on PASS refreshes the\nconstitution and merges.",
-        "operationId": "consolidation_validate_repos__repo__consolidation_validate_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "repo",
-            "required": true,
-            "schema": {
-              "title": "Repo",
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "responses": {
-          "202": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Consolidation Validate Repos  Repo  Consolidation Validate Post",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Consolidation Validate",
-        "tags": [
-          "consolidation"
         ]
       }
     },
@@ -3575,207 +1850,6 @@
         "summary": "Repo Dashboard",
         "tags": [
           "dashboard"
-        ]
-      }
-    },
-    "/repos/{repo}/documents": {
-      "get": {
-        "description": "``{source, version, documents}``: the documents, ``{path, group, size, modified}``,\nsorted by path. ``group`` is ``project``, ``foundation`` or ``attachment``; ``source``\nsays where they were read (``worktree`` or ``default_branch``); ``version`` changes when\nany document is added, removed or changed, so a client can poll it cheaply.",
-        "operationId": "list_documents_repos__repo__documents_get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "repo",
-            "required": true,
-            "schema": {
-              "title": "Repo",
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response List Documents Repos  Repo  Documents Get",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "List Documents",
-        "tags": [
-          "documents"
-        ]
-      },
-      "post": {
-        "description": "Attach files (multipart, field ``files``, up to 10 of 10 MB each): saved in the consolidation\nworktree under ``.consolidation/attachments/`` (made from the default branch when there is\nnone), a taken name getting ``-2``, ``-3``\u2026. Answers ``{documents: [{path, size}]}``, the paths\nto point the brainstorming at. Member; audited as ``document_upload``.",
-        "operationId": "upload_documents_repos__repo__documents_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "repo",
-            "required": true,
-            "schema": {
-              "title": "Repo",
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "multipart/form-data": {
-              "schema": {
-                "$ref": "#/components/schemas/Body_upload_documents_repos__repo__documents_post"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Upload Documents Repos  Repo  Documents Post",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Upload Documents",
-        "tags": [
-          "documents"
-        ]
-      }
-    },
-    "/repos/{repo}/documents/content": {
-      "get": {
-        "description": "A document's content (UTF-8 text, cut at 512 KB; ``binary: true`` and no text for a\nbinary file such as a PDF). 404 for a path that isn't one of the documents.",
-        "operationId": "document_content_repos__repo__documents_content_get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "repo",
-            "required": true,
-            "schema": {
-              "title": "Repo",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "path",
-            "required": true,
-            "schema": {
-              "minLength": 1,
-              "title": "Path",
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Document Content Repos  Repo  Documents Content Get",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Document Content",
-        "tags": [
-          "documents"
         ]
       }
     },
@@ -3913,9 +1987,9 @@
         ]
       }
     },
-    "/repos/{repo}/foundation": {
+    "/repos/{repo}/grill": {
       "get": {
-        "operationId": "documents_repos__repo__foundation_get",
+        "operationId": "active_grill_repos__repo__grill_get",
         "parameters": [
           {
             "in": "path",
@@ -3949,7 +2023,7 @@
               "application/json": {
                 "schema": {
                   "additionalProperties": true,
-                  "title": "Response Documents Repos  Repo  Foundation Get",
+                  "title": "Response Active Grill Repos  Repo  Grill Get",
                   "type": "object"
                 }
               }
@@ -3967,15 +2041,15 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Documents",
+        "summary": "Active Grill",
         "tags": [
-          "foundation"
+          "Fidelity Foundation Grill"
         ]
       }
     },
-    "/repos/{repo}/foundation/documents": {
+    "/repos/{repo}/grill/documents": {
       "get": {
-        "operationId": "document_metadata_repos__repo__foundation_documents_get",
+        "operationId": "list_active_documents_repos__repo__grill_documents_get",
         "parameters": [
           {
             "in": "path",
@@ -4009,7 +2083,7 @@
               "application/json": {
                 "schema": {
                   "additionalProperties": true,
-                  "title": "Response Document Metadata Repos  Repo  Foundation Documents Get",
+                  "title": "Response List Active Documents Repos  Repo  Grill Documents Get",
                   "type": "object"
                 }
               }
@@ -4027,15 +2101,15 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Document Metadata",
+        "summary": "List Active Documents",
         "tags": [
-          "foundation"
+          "Fidelity Foundation Grill"
         ]
       }
     },
-    "/repos/{repo}/foundation/documents/content": {
+    "/repos/{repo}/grill/documents/content": {
       "get": {
-        "operationId": "document_content_repos__repo__foundation_documents_content_get",
+        "operationId": "read_active_document_repos__repo__grill_documents_content_get",
         "parameters": [
           {
             "in": "path",
@@ -4043,19 +2117,6 @@
             "required": true,
             "schema": {
               "title": "Repo",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "state",
-            "required": true,
-            "schema": {
-              "enum": [
-                "working",
-                "published"
-              ],
-              "title": "State",
               "type": "string"
             }
           },
@@ -4064,6 +2125,7 @@
             "name": "path",
             "required": true,
             "schema": {
+              "minLength": 1,
               "title": "Path",
               "type": "string"
             }
@@ -4091,7 +2153,7 @@
               "application/json": {
                 "schema": {
                   "additionalProperties": true,
-                  "title": "Response Document Content Repos  Repo  Foundation Documents Content Get",
+                  "title": "Response Read Active Document Repos  Repo  Grill Documents Content Get",
                   "type": "object"
                 }
               }
@@ -4109,15 +2171,15 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Document Content",
+        "summary": "Read Active Document",
         "tags": [
-          "foundation"
+          "Fidelity Foundation Grill"
         ]
       }
     },
-    "/repos/{repo}/foundation/runs": {
+    "/repos/{repo}/grill/presets": {
       "get": {
-        "operationId": "history_repos__repo__foundation_runs_get",
+        "operationId": "list_presets_repos__repo__grill_presets_get",
         "parameters": [
           {
             "in": "path",
@@ -4129,25 +2191,592 @@
             }
           },
           {
-            "in": "query",
-            "name": "limit",
+            "in": "header",
+            "name": "authorization",
             "required": false,
             "schema": {
-              "default": 25,
-              "maximum": 100,
-              "minimum": 1,
-              "title": "Limit",
-              "type": "integer"
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "title": "Response List Presets Repos  Repo  Grill Presets Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Presets",
+        "tags": [
+          "Fidelity Foundation Grill"
+        ]
+      }
+    },
+    "/repos/{repo}/grill/sessions": {
+      "get": {
+        "operationId": "list_grills_repos__repo__grill_sessions_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "repo",
+            "required": true,
+            "schema": {
+              "title": "Repo",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "title": "Response List Grills Repos  Repo  Grill Sessions Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Grills",
+        "tags": [
+          "Fidelity Foundation Grill"
+        ]
+      },
+      "post": {
+        "operationId": "start_grill_repos__repo__grill_sessions_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "repo",
+            "required": true,
+            "schema": {
+              "title": "Repo",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartGrill"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Start Grill Repos  Repo  Grill Sessions Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Start Grill",
+        "tags": [
+          "Fidelity Foundation Grill"
+        ]
+      }
+    },
+    "/repos/{repo}/grill/sessions/{session_id}": {
+      "get": {
+        "operationId": "get_grill_repos__repo__grill_sessions__session_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "repo",
+            "required": true,
+            "schema": {
+              "title": "Repo",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Get Grill Repos  Repo  Grill Sessions  Session Id  Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Grill",
+        "tags": [
+          "Fidelity Foundation Grill"
+        ]
+      },
+      "patch": {
+        "operationId": "change_preset_repos__repo__grill_sessions__session_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "repo",
+            "required": true,
+            "schema": {
+              "title": "Repo",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangePreset"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Change Preset Repos  Repo  Grill Sessions  Session Id  Patch",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Change Preset",
+        "tags": [
+          "Fidelity Foundation Grill"
+        ]
+      }
+    },
+    "/repos/{repo}/grill/sessions/{session_id}/attachments": {
+      "post": {
+        "operationId": "upload_attachments_repos__repo__grill_sessions__session_id__attachments_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "repo",
+            "required": true,
+            "schema": {
+              "title": "Repo",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_upload_attachments_repos__repo__grill_sessions__session_id__attachments_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "title": "Response Upload Attachments Repos  Repo  Grill Sessions  Session Id  Attachments Post",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Upload Attachments",
+        "tags": [
+          "Fidelity Foundation Grill"
+        ]
+      }
+    },
+    "/repos/{repo}/grill/sessions/{session_id}/documents": {
+      "get": {
+        "operationId": "list_session_documents_repos__repo__grill_sessions__session_id__documents_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "repo",
+            "required": true,
+            "schema": {
+              "title": "Repo",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response List Session Documents Repos  Repo  Grill Sessions  Session Id  Documents Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Session Documents",
+        "tags": [
+          "Fidelity Foundation Grill"
+        ]
+      }
+    },
+    "/repos/{repo}/grill/sessions/{session_id}/documents/content": {
+      "get": {
+        "operationId": "read_session_document_repos__repo__grill_sessions__session_id__documents_content_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "repo",
+            "required": true,
+            "schema": {
+              "title": "Repo",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
             }
           },
           {
             "in": "query",
-            "name": "offset",
+            "name": "path",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "title": "Path",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Read Session Document Repos  Repo  Grill Sessions  Session Id  Documents Content Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Read Session Document",
+        "tags": [
+          "Fidelity Foundation Grill"
+        ]
+      }
+    },
+    "/repos/{repo}/grill/sessions/{session_id}/events": {
+      "get": {
+        "operationId": "grill_events_repos__repo__grill_sessions__session_id__events_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "repo",
+            "required": true,
+            "schema": {
+              "title": "Repo",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "after_seq",
             "required": false,
             "schema": {
               "default": 0,
               "minimum": 0,
-              "title": "Offset",
+              "title": "After Seq",
               "type": "integer"
             }
           },
@@ -4172,9 +2801,100 @@
           "200": {
             "content": {
               "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Grill Events",
+        "tags": [
+          "Fidelity Foundation Grill"
+        ]
+      }
+    },
+    "/repos/{repo}/grill/sessions/{session_id}/messages": {
+      "post": {
+        "operationId": "send_message_repos__repo__grill_sessions__session_id__messages_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "repo",
+            "required": true,
+            "schema": {
+              "title": "Repo",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SendMessage"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
                 "schema": {
                   "additionalProperties": true,
-                  "title": "Response History Repos  Repo  Foundation Runs Get",
+                  "title": "Response Send Message Repos  Repo  Grill Sessions  Session Id  Messages Post",
                   "type": "object"
                 }
               }
@@ -4192,15 +2912,15 @@
             "description": "Validation Error"
           }
         },
-        "summary": "History",
+        "summary": "Send Message",
         "tags": [
-          "foundation"
+          "Fidelity Foundation Grill"
         ]
       }
     },
-    "/repos/{repo}/foundation/runs/{run_id}": {
-      "get": {
-        "operationId": "run_history_repos__repo__foundation_runs__run_id__get",
+    "/repos/{repo}/grill/sessions/{session_id}/stop": {
+      "post": {
+        "operationId": "stop_grill_repos__repo__grill_sessions__session_id__stop_post",
         "parameters": [
           {
             "in": "path",
@@ -4213,10 +2933,10 @@
           },
           {
             "in": "path",
-            "name": "run_id",
+            "name": "session_id",
             "required": true,
             "schema": {
-              "title": "Run Id",
+              "title": "Session Id",
               "type": "string"
             }
           },
@@ -4243,7 +2963,7 @@
               "application/json": {
                 "schema": {
                   "additionalProperties": true,
-                  "title": "Response Run History Repos  Repo  Foundation Runs  Run Id  Get",
+                  "title": "Response Stop Grill Repos  Repo  Grill Sessions  Session Id  Stop Post",
                   "type": "object"
                 }
               }
@@ -4261,9 +2981,9 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Run History",
+        "summary": "Stop Grill",
         "tags": [
-          "foundation"
+          "Fidelity Foundation Grill"
         ]
       }
     },
@@ -4483,7 +3203,7 @@
     },
     "/repos/{repo}/runs": {
       "post": {
-        "description": "Create a run and start it in the background. 409 when the feature is busy or the\npre-run check refuses (with ``problems``); its ``warnings`` otherwise.",
+        "description": "Create a run and start it in the background. 409 when the feature or repo is busy;\nincludes non-blocking ``warnings`` in the response when present.",
         "operationId": "start_run_repos__repo__runs_post",
         "parameters": [
           {
@@ -4549,951 +3269,6 @@
         "summary": "Start Run",
         "tags": [
           "runs"
-        ]
-      }
-    },
-    "/repos/{repo}/session": {
-      "get": {
-        "description": "The active session (created on first read): its newest items, or the page before\n``before_seq``, and the header state.",
-        "operationId": "get_session_repos__repo__session_get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "repo",
-            "required": true,
-            "schema": {
-              "title": "Repo",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "before_seq",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "minimum": 1,
-                  "type": "integer"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Before Seq"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Get Session Repos  Repo  Session Get",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Get Session",
-        "tags": [
-          "session"
-        ]
-      }
-    },
-    "/repos/{repo}/session/handoff/{item_id}": {
-      "post": {
-        "description": "Decide the handoff card. ``start`` approves the design summary (by whoever clicks) and, once\nthe brainstorming has recorded it, starts Fidelity Consolidation; ``keep_talking`` lets the\nBrainstorming go on with the next message. Any project member. 404 for no such card, 409 when it\nis already decided or its brainstorming no longer waits for it.",
-        "operationId": "decide_handoff_repos__repo__session_handoff__item_id__post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "repo",
-            "required": true,
-            "schema": {
-              "title": "Repo",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "item_id",
-            "required": true,
-            "schema": {
-              "title": "Item Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/HandoffDecision"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Decide Handoff Repos  Repo  Session Handoff  Item Id  Post",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Decide Handoff",
-        "tags": [
-          "session"
-        ]
-      }
-    },
-    "/repos/{repo}/session/messages": {
-      "post": {
-        "description": "Add a person's message. Delivered at once when no foundation run is working (a new\nbrainstorming, the brainstorming session's next turn, or a note to a paused Fidelity\nConsolidation); else ``queued`` and delivered with any others when the run is free. Member.",
-        "operationId": "post_message_repos__repo__session_messages_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "repo",
-            "required": true,
-            "schema": {
-              "title": "Repo",
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SessionMessage"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "202": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Post Message Repos  Repo  Session Messages Post",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Post Message",
-        "tags": [
-          "session"
-        ]
-      }
-    },
-    "/repos/{repo}/session/messages/{item_id}": {
-      "delete": {
-        "description": "Take a queued message out of the queue (``delivery: cancelled``). Only its sender,\nonly while it is queued (409 after).",
-        "operationId": "cancel_message_repos__repo__session_messages__item_id__delete",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "repo",
-            "required": true,
-            "schema": {
-              "title": "Repo",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "item_id",
-            "required": true,
-            "schema": {
-              "title": "Item Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Cancel Message Repos  Repo  Session Messages  Item Id  Delete",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Cancel Message",
-        "tags": [
-          "session"
-        ]
-      }
-    },
-    "/repos/{repo}/session/messages/{item_id}/send": {
-      "post": {
-        "description": "Send now: deliver the queued messages (this one with them), continuing a stopped or\nfailed run. They stay queued while a run is still working. Member.",
-        "operationId": "send_now_repos__repo__session_messages__item_id__send_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "repo",
-            "required": true,
-            "schema": {
-              "title": "Repo",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "item_id",
-            "required": true,
-            "schema": {
-              "title": "Item Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "responses": {
-          "202": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Send Now Repos  Repo  Session Messages  Item Id  Send Post",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Send Now",
-        "tags": [
-          "session"
-        ]
-      }
-    },
-    "/repos/{repo}/session/new": {
-      "post": {
-        "description": "Archive the active session (it stays readable in History; its queued messages are cancelled)\nand start an empty one. A brainstorming session waiting for a message or its handoff, or stopped\nor failed, is aborted, and its unapproved design summary archived and removed. 409 while a\nfoundation run is working or a Fidelity Consolidation is in progress. Member.",
-        "operationId": "new_session_repos__repo__session_new_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "repo",
-            "required": true,
-            "schema": {
-              "title": "Repo",
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response New Session Repos  Repo  Session New Post",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "New Session",
-        "tags": [
-          "session"
-        ]
-      }
-    },
-    "/repos/{repo}/session/questions/{item_id}/answer": {
-      "post": {
-        "description": "Answer a question card. A Brainstorming card's answer is said as the person's next\nmessage; a Fidelity Consolidation card's is recorded for that question, and the run resumes once\nnothing it holds on is left unanswered. Member (an approval: its named approver, with the\nTech lead role). 409 when answered or obsolete, 422 when it doesn't fit the card.",
-        "operationId": "answer_question_repos__repo__session_questions__item_id__answer_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "repo",
-            "required": true,
-            "schema": {
-              "title": "Repo",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "item_id",
-            "required": true,
-            "schema": {
-              "title": "Item Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/QuestionAnswer"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Answer Question Repos  Repo  Session Questions  Item Id  Answer Post",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Answer Question",
-        "tags": [
-          "session"
-        ]
-      }
-    },
-    "/repos/{repo}/session/retry/{run_id}": {
-      "post": {
-        "description": "Retry a failed foundation run: the same run is resumed from the step that failed, not started\nanew. For a brainstorming session whose handoff Start could not start Fidelity Consolidation,\nthat start is tried again. 404 for no such foundation run of this repo, 409 when it is not\nfailed or another foundation run is active. Member.",
-        "operationId": "retry_repos__repo__session_retry__run_id__post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "repo",
-            "required": true,
-            "schema": {
-              "title": "Repo",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "run_id",
-            "required": true,
-            "schema": {
-              "title": "Run Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "responses": {
-          "202": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Retry Repos  Repo  Session Retry  Run Id  Post",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Retry",
-        "tags": [
-          "session"
-        ]
-      }
-    },
-    "/repos/{repo}/session/stop": {
-      "post": {
-        "description": "Stop the working foundation run without discarding it: the engine turn in progress\nis interrupted and the run fails, resumable (the next message or Retry continues it);\nbetween steps it pauses instead. Queued messages stay queued. 409 when nothing is\nworking. Member.",
-        "operationId": "stop_repos__repo__session_stop_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "repo",
-            "required": true,
-            "schema": {
-              "title": "Repo",
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Stop Repos  Repo  Session Stop Post",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Stop",
-        "tags": [
-          "session"
-        ]
-      }
-    },
-    "/repos/{repo}/session/stream": {
-      "get": {
-        "description": "Live changes to the active session: ``item_added``, ``item_updated``,\n``state_changed``. Ends when the client disconnects, or when the session is archived (by\nNew session or Restore): reconnect to follow the new active session.",
-        "operationId": "stream_session_repos__repo__session_stream_get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "repo",
-            "required": true,
-            "schema": {
-              "title": "Repo",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "after_seq",
-            "required": false,
-            "schema": {
-              "default": 0,
-              "minimum": 0,
-              "title": "After Seq",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "query",
-            "name": "version",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "minimum": 0,
-                  "type": "integer"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Version"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Stream Session",
-        "tags": [
-          "session"
-        ]
-      }
-    },
-    "/repos/{repo}/sessions": {
-      "get": {
-        "operationId": "list_sessions_repos__repo__sessions_get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "repo",
-            "required": true,
-            "schema": {
-              "title": "Repo",
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "items": {
-                    "additionalProperties": true,
-                    "type": "object"
-                  },
-                  "title": "Response List Sessions Repos  Repo  Sessions Get",
-                  "type": "array"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "List Sessions",
-        "tags": [
-          "session"
-        ]
-      }
-    },
-    "/repos/{repo}/sessions/{session_id}": {
-      "get": {
-        "operationId": "get_past_session_repos__repo__sessions__session_id__get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "repo",
-            "required": true,
-            "schema": {
-              "title": "Repo",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "session_id",
-            "required": true,
-            "schema": {
-              "title": "Session Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "before_seq",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "minimum": 1,
-                  "type": "integer"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Before Seq"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Get Past Session Repos  Repo  Sessions  Session Id  Get",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Get Past Session",
-        "tags": [
-          "session"
-        ]
-      }
-    },
-    "/repos/{repo}/sessions/{session_id}/restore": {
-      "post": {
-        "description": "Make an archived session active again; the active one is archived (its queued\nmessages cancelled). A brainstorming session that is not working is aborted, as for New session.\n409 while a foundation run is working or a Fidelity Consolidation is in progress. Member.",
-        "operationId": "restore_session_repos__repo__sessions__session_id__restore_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "repo",
-            "required": true,
-            "schema": {
-              "title": "Repo",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "session_id",
-            "required": true,
-            "schema": {
-              "title": "Session Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Restore Session Repos  Repo  Sessions  Session Id  Restore Post",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Restore Session",
-        "tags": [
-          "session"
         ]
       }
     },
@@ -5627,6 +3402,103 @@
         ]
       }
     },
+    "/repos/{repo}/spend": {
+      "get": {
+        "description": "Project spend by activity for the same window as the dashboard.",
+        "operationId": "repo_spend_repos__repo__spend_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "repo",
+            "required": true,
+            "schema": {
+              "title": "Repo",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "since",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Since"
+            }
+          },
+          {
+            "in": "query",
+            "name": "until",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Until"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "number"
+                  },
+                  "title": "Response Repo Spend Repos  Repo  Spend Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Repo Spend",
+        "tags": [
+          "dashboard"
+        ]
+      }
+    },
     "/repos/{repo}/work-items": {
       "get": {
         "description": "The repo's work items, newest first. `q` matches the key or the title (any case).",
@@ -5655,6 +3527,7 @@
                     "stopped",
                     "needs_attention",
                     "completed",
+                    "blocked",
                     "buggy"
                   ],
                   "type": "string"
@@ -6264,6 +4137,76 @@
         ]
       }
     },
+    "/repos/{repo}/work-items/{item}/change-assessment": {
+      "get": {
+        "description": "Assess the item's current committed branch, not a particular run.",
+        "operationId": "change_assessment_repos__repo__work_items__item__change_assessment_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "repo",
+            "required": true,
+            "schema": {
+              "title": "Repo",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "item",
+            "required": true,
+            "schema": {
+              "title": "Item",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Change Assessment Repos  Repo  Work Items  Item  Change Assessment Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Change Assessment",
+        "tags": [
+          "work items"
+        ]
+      }
+    },
     "/repos/{repo}/work-items/{item}/files": {
       "get": {
         "description": "The files the item changed: its branch against where it left the default branch,\nfrom its worktree while it has one (uncommitted edits and new files included).",
@@ -6776,7 +4719,7 @@
     },
     "/repos/{repo}/work-items/{item}/start": {
       "post": {
-        "description": "Start a pending item's workflow. 409 when refused (already started, preflight).",
+        "description": "Start a pending item's workflow. 409 when refused (for example, already started).",
         "operationId": "start_item_repos__repo__work_items__item__start_post",
         "parameters": [
           {
@@ -6916,7 +4859,7 @@
     },
     "/repos/{repo}/workflows": {
       "get": {
-        "description": "Every workflow the repo can run: the server's plus the repo's own\n(``.compose/workflows``, which shadow a server one with the same id); ``work_item``:\nwhether a work item can run it (it takes a spec and isn't a foundation or ``-retry``\nworkflow). A shadowed one never runs, so it isn't.",
+        "description": "Every workflow the repo can run: the server's plus the repo's own\n(``.compose/workflows``, which shadow a server one with the same id); ``work_item``:\nwhether a work item can run it (it takes a spec and isn't a ``-retry`` workflow).\nA shadowed one never runs, so it isn't.",
         "operationId": "list_workflows_repos__repo__workflows_get",
         "parameters": [
           {

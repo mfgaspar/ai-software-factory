@@ -12,7 +12,6 @@ import unicodedata
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
-from compose.consolidation import summary as consolidation
 from compose.core import store
 from compose.core.db import Database
 from compose.core.ids import new_id
@@ -113,15 +112,12 @@ class FeaturePaths:
     tasks_file: Path
     research_file: Path
     checklists_dir: Path
-    constitution_file: Path
     templates_dir: Path
 
     def to_json(self) -> dict[str, object]:
         data: dict[str, object] = {
             k: str(v) if isinstance(v, Path) else v for k, v in asdict(self).items()
         }
-        # The application-level rules every feature follows, when the repo has them.
-        data["consolidation"] = consolidation.summary(self.repo_root)
         return data
 
 
@@ -141,7 +137,6 @@ def feature_paths(root: Path, name: str) -> FeaturePaths:
         tasks_file=feature_dir / "tasks.md",
         research_file=feature_dir / "research.md",
         checklists_dir=feature_dir / "checklists",
-        constitution_file=root / ".compose" / "memory" / "constitution.md",
         templates_dir=root / ".compose" / "templates" / "compose",
     )
 

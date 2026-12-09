@@ -1,0 +1,547 @@
+import { useId, useState } from 'react'
+import { Badge, Button, Field, Input } from '@/ui'
+import { MarkdownContent, MarkdownInlineContent } from '@/ui/MarkdownContent'
+
+interface QuestionOption {
+  label: string
+  description?: string
+  recommended?: boolean
+}
+
+interface QuestionBase {
+  question: string
+}
+
+export type GrillQuestion =
+  | (QuestionBase & { type: 'confirm' })
+  | (QuestionBase & { type: 'single_select'; options: QuestionOption[] })
+  | (QuestionBase & {
+      type: 'multi_select'
+      options: QuestionOption[]
+      min_selections: number
+      max_selections: number
+    })
+  | (QuestionBase & {
+      type: 'number'
+      minimum?: number
+      maximum?: number
+      step?: number
+      integer?: boolean
+      unit?: string
+    })
+  | (QuestionBase & {
+      type: 'date'
+      minimum?: string
+      maximum?: string
+      with_time?: boolean
+    })
+  | (QuestionBase & {
+      type: 'rating'
+      minimum: number
+      maximum: number
+      minimum_label?: string
+      maximum_label?: string
+    })
+  | (QuestionBase & {
+      type: 'rank'
+      options: QuestionOption[]
+    })
+  | (QuestionBase & { type: 'text'; format: 'text' | 'code' })
+
+export type GrillMessagePart =
+  | { kind: 'text'; text: string }
+  | { kind: 'question'; question: GrillQuestion }
+
+const QUESTION_BLOCK = /```grill-question\s*\r?\n([\s\S]*?)\r?\n```/gi
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function boundedString(value: unknown, maximum: number): value is string {
+  return typeof value === 'string' && value.trim().length > 0 && value.length <= maximum
+}
+
+function readOptions(value: unknown, maximum = 4): QuestionOption[] | null {
+  if (!Array.isArray(value) || value.length < 2 || value.length > maximum) return null
+  const options: QuestionOption[] = []
+  for (const item of value) {
+    if (!isRecord(item) || !boundedString(item.label, 120)) return null
+    if (item.description !== undefined && !boundedString(item.description, 300)) return null
+    if (item.recommended !== undefined && typeof item.recommended !== 'boolean') return null
+    options.push({
+      label: item.label.trim(),
+      ...(typeof item.description === 'string' ? { description: item.description.trim() } : {}),
+      ...(typeof item.recommended === 'boolean' ? { recommended: item.recommended } : {}),
+    })
+  }
+  return new Set(options.map((option) => option.label)).size === options.length ? options : null
+}
+
+function plainQuestion(text: string): GrillQuestion {
+  const choice = /^(.*?)\s*,\s+or\s+(.+?)\?$/i.exec(text)
+  if (choice) {
+    const cleanOption = (value: string) =>
+      value
+        .trim()
+        .replace(/^(?:should|would|could|can|do|does|did|will)\s+(?:the\s+)?(?:users?|we|you)\s+/i, '')
+        .replace(/[?.!]+$/, '')
+        .replace(/^./, (first) => first.toUpperCase())
+    const options = [cleanOption(choice[1]), cleanOption(choice[2])]
+    if (options.every(Boolean) && new Set(options).size === options.length) {
+      return {
+        type: 'single_select',
+        question: text,
+        options: options.map((label) => ({ label })),
+      }
+    }
+  }
+  return { type: 'text', question: text, format: 'text' }
+}
+
+function plainLabel(text: string): string {
+  return text
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/(`+)(.*?)\1/g, '$2')
+    .replace(/(\*\*|__|~~)(.*?)\1/g, '$2')
+    .replace(/([*_])([^*_]+)\1/g, '$2')
+}
+
+function optionalNumber(value: unknown): number | undefined | null {
+  if (value === undefined) return undefined
+  return typeof value === 'number' && Number.isFinite(value) ? value : null
+}
+
+function parseQuestion(value: unknown): GrillQuestion | null {
+  if (!isRecord(value) || !boundedString(value.question, 1000)) return null
+  const question = value.question.trim()
+
+  if (value.type === 'confirm') return { type: 'confirm', question }
+
+  if (value.type === 'single_select' || value.type === 'multi_select' || value.type === 'rank') {
+    const options = readOptions(value.options, value.type === 'rank' ? 6 : 4)
+    if (!options || options.filter((option) => option.recommended).length > 1) return null
+    if (value.type === 'single_select') return { type: value.type, question, options }
+    if (value.type === 'rank') return { type: value.type, question, options }
+    const minimum = optionalNumber(value.min_selections)
+    const maximum = optionalNumber(value.max_selections)
+    const minSelections = minimum ?? 1
+    const maxSelections = maximum ?? options.length
+    if (
+      minimum === null ||
+      maximum === null ||
+      !Number.isInteger(minSelections) ||
+      !Number.isInteger(maxSelections) ||
+      minSelections < 1 ||
+      maxSelections < minSelections ||
+      maxSelections > options.length
+    ) return null
+    return {
+      type: value.type,
+      question,
+      options,
+      min_selections: minSelections,
+      max_selections: maxSelections,
+    }
+  }
+
+  if (value.type === 'number') {
+    const minimum = optionalNumber(value.minimum)
+    const maximum = optionalNumber(value.maximum)
+    const step = optionalNumber(value.step)
+    if (
+      minimum === null ||
+      maximum === null ||
+      step === null ||
+      (minimum !== undefined && maximum !== undefined && minimum > maximum) ||
+      (step !== undefined && step <= 0) ||
+      (value.integer !== undefined && typeof value.integer !== 'boolean') ||
+      (value.unit !== undefined && !boundedString(value.unit, 40))
+    ) return null
+    return {
+      type: value.type,
+      question,
+      ...(minimum !== undefined ? { minimum } : {}),
+      ...(maximum !== undefined ? { maximum } : {}),
+      ...(step !== undefined ? { step } : {}),
+      ...(typeof value.integer === 'boolean' ? { integer: value.integer } : {}),
+      ...(typeof value.unit === 'string' ? { unit: value.unit.trim() } : {}),
+    }
+  }
+
+  if (value.type === 'date') {
+    if (
+      (value.minimum !== undefined && !boundedString(value.minimum, 40)) ||
+      (value.maximum !== undefined && !boundedString(value.maximum, 40)) ||
+      (value.with_time !== undefined && typeof value.with_time !== 'boolean')
+    ) return null
+    return {
+      type: value.type,
+      question,
+      ...(typeof value.minimum === 'string' ? { minimum: value.minimum } : {}),
+      ...(typeof value.maximum === 'string' ? { maximum: value.maximum } : {}),
+      ...(typeof value.with_time === 'boolean' ? { with_time: value.with_time } : {}),
+    }
+  }
+
+  if (value.type === 'rating') {
+    const minimum = optionalNumber(value.minimum)
+    const maximum = optionalNumber(value.maximum)
+    if (
+      minimum === undefined ||
+      minimum === null ||
+      maximum === undefined ||
+      maximum === null ||
+      !Number.isInteger(minimum) ||
+      !Number.isInteger(maximum) ||
+      minimum >= maximum ||
+      maximum - minimum > 10 ||
+      (value.minimum_label !== undefined && !boundedString(value.minimum_label, 60)) ||
+      (value.maximum_label !== undefined && !boundedString(value.maximum_label, 60))
+    ) return null
+    return {
+      type: value.type,
+      question,
+      minimum,
+      maximum,
+      ...(typeof value.minimum_label === 'string' ? { minimum_label: value.minimum_label.trim() } : {}),
+      ...(typeof value.maximum_label === 'string' ? { maximum_label: value.maximum_label.trim() } : {}),
+    }
+  }
+
+  if (value.type === 'text' && (value.format === 'text' || value.format === 'code')) {
+    return { type: value.type, question, format: value.format }
+  }
+
+  return null
+}
+
+export function parseGrillMessage(text: string): {
+  parts: GrillMessagePart[]
+  invalidQuestionCount: number
+} {
+  const parts: GrillMessagePart[] = []
+  let invalidQuestionCount = 0
+  let previousEnd = 0
+
+  for (const match of text.matchAll(QUESTION_BLOCK)) {
+    const index = match.index ?? 0
+    const before = text.slice(previousEnd, index).trim()
+    if (before) parts.push({ kind: 'text', text: before })
+
+    try {
+      const question = parseQuestion(JSON.parse(match[1]))
+      if (question) parts.push({ kind: 'question', question })
+      else invalidQuestionCount++
+    } catch {
+      invalidQuestionCount++
+    }
+    previousEnd = index + match[0].length
+  }
+
+  const after = text.slice(previousEnd).trim()
+  if (after) parts.push({ kind: 'text', text: after })
+  if (parts.length === 0 && invalidQuestionCount === 0 && text.trim()) {
+    parts.push({ kind: 'text', text: text.trim() })
+  }
+
+  if (!parts.some((part) => part.kind === 'question')) {
+    const last = parts.at(-1)
+    if (last?.kind === 'text') {
+      const paragraphs = last.text.split(/\n\s*\n/)
+      const candidate = paragraphs.at(-1)?.trim()
+      if (
+        candidate &&
+        candidate.length <= 1000 &&
+        !candidate.includes('```') &&
+        /\?\s*(?:["'’”)\]]+)?$/.test(candidate)
+      ) {
+        const context = paragraphs.slice(0, -1).join('\n\n').trim()
+        const questions = candidate.match(/[^?]+\?(?:["'’”)\]]*)/g)?.map((item) => item.trim()) ?? []
+        parts.splice(
+          parts.length - 1,
+          1,
+          ...(context ? [{ kind: 'text' as const, text: context }] : []),
+          ...questions.map((item) => ({ kind: 'question' as const, question: plainQuestion(item) })),
+        )
+      }
+    }
+  }
+
+  return { parts, invalidQuestionCount }
+}
+
+export function GrillQuestionCard({
+  question,
+  disabled,
+  onAnswer,
+}: {
+  question: GrillQuestion
+  disabled: boolean
+  onAnswer: (question: string, answer: string) => void
+}) {
+  const id = useId()
+  const [selected, setSelected] = useState<string[]>([])
+  const [numberValue, setNumberValue] = useState('')
+  const [dateValue, setDateValue] = useState('')
+  const [ratingValue, setRatingValue] = useState<number | null>(null)
+  const [ranked, setRanked] = useState(() =>
+    question.type === 'rank' ? question.options.map((option) => option.label) : [],
+  )
+
+  const send = (answer: string) => onAnswer(question.question, answer)
+
+  const optionButton = (
+    option: QuestionOption,
+    optionIndex: number,
+    selectedValue = false,
+    onClick?: () => void,
+  ) => {
+    const descriptionId = `${id}-option-${optionIndex}-description`
+    return (
+      <div key={option.label} className="flex flex-col gap-1">
+        <Button
+          variant={selectedValue ? 'secondary' : 'tertiary'}
+          size="md"
+          fullWidth
+          disabled={disabled}
+          aria-pressed={onClick ? selectedValue : undefined}
+          aria-describedby={option.description ? descriptionId : undefined}
+          className={`flex-col items-start whitespace-normal text-left ${
+            option.recommended ? 'border-line-strong bg-paper-2' : ''
+          }`}
+          onClick={onClick}
+        >
+          <span className="flex w-full flex-wrap items-center justify-between gap-2">
+            <span><MarkdownInlineContent text={option.label} /></span>
+            {option.recommended && (
+              <Badge variant="attention" className="text-xs">
+                Recommended
+              </Badge>
+            )}
+          </span>
+        </Button>
+        {option.description && (
+          <div id={descriptionId}>
+            <MarkdownContent
+              text={option.description}
+              className="space-y-1 px-3 text-xs text-muted [&_p]:text-xs [&_p]:text-muted"
+            />
+          </div>
+        )}
+      </div>
+    )
+  }
+
+  const toggleOption = (label: string, maxSelections: number) => {
+    setSelected((current) => {
+      if (current.includes(label)) return current.filter((item) => item !== label)
+      return current.length < maxSelections ? [...current, label] : current
+    })
+  }
+
+  const moveRank = (index: number, direction: -1 | 1) => {
+    setRanked((current) => {
+      const next = [...current]
+      const destination = index + direction
+      if (destination < 0 || destination >= next.length) return current
+      ;[next[index], next[destination]] = [next[destination], next[index]]
+      return next
+    })
+  }
+
+  const numberValid = question.type === 'number' &&
+    numberValue.trim() !== '' &&
+    Number.isFinite(Number(numberValue)) &&
+    (question.minimum === undefined || Number(numberValue) >= question.minimum) &&
+    (question.maximum === undefined || Number(numberValue) <= question.maximum) &&
+    (!question.integer || Number.isInteger(Number(numberValue)))
+
+  return (
+    <section
+      role="group"
+      aria-label={`Agent question: ${plainLabel(question.question)}`}
+      className="flex flex-col gap-3 rounded-sm border border-line bg-paper p-3"
+    >
+      <div>
+        <MarkdownContent
+          text={question.question}
+          className="space-y-0 [&_p]:font-semibold"
+        />
+      </div>
+
+      {question.type === 'confirm' && (
+        <div className="grid gap-2 sm:grid-cols-3">
+          {['Yes', 'No', 'Not sure'].map((answer) => (
+            <Button key={answer} variant="tertiary" fullWidth disabled={disabled} onClick={() => send(answer)}>
+              {answer}
+            </Button>
+          ))}
+        </div>
+      )}
+
+      {question.type === 'single_select' && (
+        <div className="flex flex-col gap-2">
+          {question.options.map((option, index) =>
+            optionButton(option, index, false, () => send(option.label)),
+          )}
+        </div>
+      )}
+
+      {question.type === 'multi_select' && (
+        <div className="flex flex-col gap-2">
+          {question.options.map((option, index) =>
+            optionButton(
+              option,
+              index,
+              selected.includes(option.label),
+              () => toggleOption(option.label, question.max_selections),
+            ),
+          )}
+          <Button
+            variant="primary"
+            size="sm"
+            disabled={disabled || selected.length < question.min_selections}
+            onClick={() => send(selected.join(', '))}
+          >
+            Send answer
+          </Button>
+        </div>
+      )}
+
+      {question.type === 'number' && (
+        <Field
+          id={`${id}-number`}
+          label={(
+            <MarkdownInlineContent
+              text={question.unit ? `${question.question} (${question.unit})` : question.question}
+            />
+          )}
+        >
+          <Input
+            id={`${id}-number`}
+            type="number"
+            aria-label={plainLabel(question.question)}
+            min={question.minimum}
+            max={question.maximum}
+            step={question.step ?? (question.integer ? 1 : 'any')}
+            value={numberValue}
+            disabled={disabled}
+            onChange={(event) => setNumberValue(event.target.value)}
+          />
+          <Button
+            variant="primary"
+            size="sm"
+            disabled={disabled || !numberValid}
+            onClick={() => send(`${numberValue}${question.unit ? ` ${question.unit}` : ''}`)}
+          >
+            Send answer
+          </Button>
+        </Field>
+      )}
+
+      {question.type === 'date' && (
+        <Field id={`${id}-date`} label={<MarkdownInlineContent text={question.question} />}>
+          <Input
+            id={`${id}-date`}
+            type={question.with_time ? 'datetime-local' : 'date'}
+            aria-label={plainLabel(question.question)}
+            min={question.minimum}
+            max={question.maximum}
+            value={dateValue}
+            disabled={disabled}
+            onChange={(event) => setDateValue(event.target.value)}
+          />
+          <Button
+            variant="primary"
+            size="sm"
+            disabled={disabled || !dateValue}
+            onClick={() => send(dateValue)}
+          >
+            Send answer
+          </Button>
+        </Field>
+      )}
+
+      {question.type === 'rating' && (
+        <div className="flex flex-col gap-2">
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Rating">
+            {Array.from(
+              { length: question.maximum - question.minimum + 1 },
+              (_, index) => question.minimum + index,
+            ).map((value) => (
+              <Button
+                key={value}
+                variant="tertiary"
+                size="md"
+                disabled={disabled}
+                aria-label={`Rate ${value}`}
+                onClick={() => {
+                  setRatingValue(value)
+                  send(String(value))
+                }}
+              >
+                {value}
+              </Button>
+            ))}
+          </div>
+          {(question.minimum_label || question.maximum_label) && (
+            <div className="flex justify-between gap-3 text-xs text-muted">
+              <span>{question.minimum_label}</span>
+              <span>{question.maximum_label}</span>
+            </div>
+          )}
+          {ratingValue !== null && <span className="sr-only">Selected rating {ratingValue}</span>}
+        </div>
+      )}
+
+      {question.type === 'rank' && (
+        <ol className="flex flex-col gap-2">
+          {ranked.map((label, index) => (
+            <li key={label} className="flex items-center gap-2 rounded-sm border border-line bg-card p-2">
+              <span className="min-w-6 font-mono text-xs text-muted">{index + 1}.</span>
+              <span className="min-w-0 flex-1 text-sm">
+                <MarkdownInlineContent text={label} />
+              </span>
+              <Button
+                variant="tertiary"
+                size="sm"
+                disabled={disabled || index === 0}
+                aria-label={`Move ${label} up`}
+                onClick={() => moveRank(index, -1)}
+              >
+                Up
+              </Button>
+              <Button
+                variant="tertiary"
+                size="sm"
+                disabled={disabled || index === ranked.length - 1}
+                aria-label={`Move ${label} down`}
+                onClick={() => moveRank(index, 1)}
+              >
+                Down
+              </Button>
+            </li>
+          ))}
+          <li>
+            <Button
+              variant="primary"
+              size="sm"
+              disabled={disabled}
+              onClick={() => send(ranked.join(' > '))}
+            >
+              Send ranking
+            </Button>
+          </li>
+        </ol>
+      )}
+
+      {question.type === 'text' && (
+        <p className="text-xs text-muted">
+          {question.format === 'code' ? 'Share code or an example in' : 'Answer in'} Message the Grill below.
+        </p>
+      )}
+    </section>
+  )
+}

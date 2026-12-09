@@ -86,17 +86,6 @@ const TABLE: Row[] = [
     null,
     0,
   ],
-  [
-    'message',
-    { status: 'needs_attention', run_id: 'r', waiting_for: { kind: 'message', step_id: 'brainstorming', role: 'member' } },
-    member,
-    'questions',
-    true,
-    QUESTIONS_HEADLINE,
-    null,
-    null,
-    0,
-  ],
   ['failed run', FAILED, member, 'failed', true, FAILED_HEADLINE, null, 'failed', 1],
   [
     'failed run, no current step',

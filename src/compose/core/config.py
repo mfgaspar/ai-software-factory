@@ -18,7 +18,6 @@ from pydantic import (
     model_validator,
 )
 
-from compose.consolidation import compat
 from compose.core.home import Home
 
 TOKEN_ENV = "COMPOSE_API_TOKEN"
@@ -120,10 +119,6 @@ class DefaultsConfig(_Section):
     workflow: str = "automated"  # what compose run starts when no workflow is named
 
 
-class ConsolidationConfig(_Section):
-    branch: str = Field(default="consolidation", min_length=1)  # where consolidation runs work
-
-
 class FeaturesConfig(_Section):
     # a completed feature run fast-forwards the default branch to the feature branch
     merge: bool = True
@@ -144,7 +139,6 @@ class Config(_Section):
     server: ServerConfig = Field(default_factory=ServerConfig)
     auth: AuthConfig = Field(default_factory=AuthConfig)
     defaults: DefaultsConfig = Field(default_factory=DefaultsConfig)
-    consolidation: ConsolidationConfig = Field(default_factory=ConsolidationConfig)
     features: FeaturesConfig = Field(default_factory=FeaturesConfig)
     notifications: NotificationsConfig = Field(default_factory=NotificationsConfig)
     telemetry: TelemetryConfig = Field(default_factory=TelemetryConfig)
@@ -175,7 +169,6 @@ def load_config(home: Home) -> Config:
             raise ConfigError(f"Cannot parse compose config {path}: {exc}") from exc
         if not isinstance(data, dict):
             raise ConfigError(f"Invalid compose config in {path}: top level must be a mapping")
-    compat.upgrade_config(data)  # the legacy clarity: section
     try:
         config = Config.model_validate(data)
     except ValidationError as exc:

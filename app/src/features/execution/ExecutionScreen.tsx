@@ -29,13 +29,13 @@ import { useExecution, type Execution } from './useExecution'
 
 const PRIORITY: Record<string, string> = { P0: 'P0 — Critical', P1: 'P1 — High', P2: 'P2 — Normal' }
 
-/** A run waiting for consolidation answers or a brainstorming message: the app can't take those yet. */
+/** A run waiting for workflow questions that the app cannot answer directly. */
 function WaitingElsewhere({ item }: { item: WorkItem }) {
   return (
     <div role="status" className="rounded-sm border border-attention-ink bg-attention-tint px-4 py-3">
       <p className="font-mono text-xs font-bold text-attention-ink uppercase">Waiting · {item.waiting_for?.kind}</p>
       <p className="mt-1 text-sm">
-        It's waiting for answers to its questions, which the app can't take yet: answer them from the CLI.
+        Update the workflow&apos;s questions file, then resume the run from the CLI.
       </p>
     </div>
   )
@@ -113,14 +113,19 @@ function Desktop({ repo, x }: { repo: string; x: Execution }) {
   const item = x.item.data!
   const run = x.run.data
   const reduce = useReducedMotion()
+  const atGate = item.waiting_for?.kind === 'gate' && x.runId === x.latestRunId
+  const waitingStep = atGate ? (item.waiting_for?.step_id ?? null) : null
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [closed, setClosed] = useState(true)
   const [traceOpen, setTraceOpen] = useState(false)
   const logRef = useRef<HTMLDivElement>(null)
-  // A clicked step's log comes into view (the stepper can be taller than the window).
+  const gateReviewRef = useRef<HTMLDivElement>(null)
+  // A clicked step's relevant section comes into view (the stepper can be taller than the window).
   useEffect(() => {
-    if (selectedId) logRef.current?.scrollIntoView?.({ block: 'start', behavior: reduce ? 'auto' : 'smooth' })
-  }, [selectedId, reduce])
+    if (!selectedId) return
+    const target = selectedId === waitingStep ? gateReviewRef.current : logRef.current
+    target?.scrollIntoView?.({ block: 'start', behavior: reduce ? 'auto' : 'smooth' })
+  }, [selectedId, waitingStep, reduce])
   const cards = allCards(x.groups)
   const active = activeCard(x.groups)
   const autoId = !closed && active?.status === 'running' ? active.id : null
@@ -132,13 +137,11 @@ function Desktop({ repo, x }: { repo: string; x: Execution }) {
         return changes ? [changes] : []
       })
     : undefined
-  const atGate = item.waiting_for?.kind === 'gate' && x.runId === x.latestRunId
-  const waitingStep = atGate ? (item.waiting_for?.step_id ?? null) : null
   const ctx = useMemo(
     () => gateContext(item, run?.waiting, x.groups, x.events, x.changesByExec),
     [item, run?.waiting, x.groups, x.events, x.changesByExec],
   )
-  const decision = useGateDecision(repo, item.key, x.stream.reconnect)
+  const decision = useGateDecision(repo, item.key, x.stream.reconnect, x.runId)
   const completed = item.status === 'completed' && !!item.scores
   const passed = gatePassed(x.events, item.audit)
   return (
@@ -184,7 +187,11 @@ function Desktop({ repo, x }: { repo: string; x: Execution }) {
 
         <Pane className="flex flex-col gap-5 desk:pr-1">
           {!atGate && <ReasonCallout item={item} />}
-          {atGate && <GateBanner ctx={ctx} decision={decision} repo={repo} itemKey={item.key} />}
+          {atGate && (
+            <div ref={gateReviewRef} className="scroll-mt-4">
+              <GateBanner ctx={ctx} decision={decision} repo={repo} itemKey={item.key} />
+            </div>
+          )}
           {item.waiting_for && item.waiting_for.kind !== 'gate' && <WaitingElsewhere item={item} />}
           <div ref={logRef} className="scroll-mt-4">
           <AnimatePresence initial={false} mode="popLayout">

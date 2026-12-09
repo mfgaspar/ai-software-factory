@@ -37,7 +37,7 @@ steps:
         condition: >-
           {{ steps.open-tasks.output.exit_code == 0 and steps.open-tasks.output.stdout != '' and
              (steps.implement-remaining.output.text | default('') |
-              verification_retry(steps.open-tasks.output.stdout, steps.remaining-tasks.output.stdout)) }}
+              verification_retry(steps.open-tasks.output.stdout, steps.remaining-tasks.output.stdout | default(''))) }}
         steps:
           - id: converge
             command: compose-converge

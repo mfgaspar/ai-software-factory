@@ -60,7 +60,7 @@ inputs:
   spec: {type: string, required: true}
 steps:
   - {id: draft, prompt: draft}
-  - {id: ask, type: questions, file: .consolidation/questions.yml}
+  - {id: ask, type: questions, file: .fidelity/questions.yml}
 """
 
 SLOW = """
@@ -101,6 +101,12 @@ inputs:
   allowed_tools: {type: string, default: ""}
 steps:
   - {id: test, run: "echo {{ inputs.test_command }}"}
+"""
+
+REPO_ONLY = """
+workflow: {id: repo-only, name: Repo only, scope: repo}
+steps:
+  - {id: noop, run: "true"}
 """
 
 GAP = {"id": "Q-001", "kind": "gap", "question": "Which roles?", "recommended": "3"}
@@ -194,12 +200,12 @@ def test_status_pending_before_start(env: Env) -> None:
 
 def test_status_needs_attention_after_refused_auto_start(env: Env) -> None:
     item = _item(env, start_mode="auto")
-    item.start_error = "The consolidation foundation doesn't pass"
+    item.start_error = "The fidelity foundation doesn't pass"
     store.update(env.db, item)
     got = _status(env, item)
     assert (got.status, got.reason) == (
         "needs_attention",
-        "The consolidation foundation doesn't pass",
+        "The fidelity foundation doesn't pass",
     )
 
 
@@ -222,7 +228,7 @@ async def test_status_needs_attention_at_gate(env: Env, server: Server) -> None:
 
 async def test_status_needs_attention_at_question(env: Env, server: Server) -> None:
     _install(env, ASKS)
-    env.fake.scripts = {"draft": Script(edit(".consolidation/questions.yml", _questions(GAP)))}
+    env.fake.scripts = {"draft": Script(edit(".fidelity/questions.yml", _questions(GAP)))}
     item = await _started(server, env)
     got = _status(env, item)
     assert got.status == "needs_attention", got.run and got.run.error
@@ -347,6 +353,77 @@ steps:
     assert retry_run.workflow_id == "automated-retry"
     assert retry_run.feature_id == run.feature_id
     assert _status(env, retried).status == "completed"
+
+
+async def test_mark_completed_blocked_item_preserves_verification_evidence(
+    env: Env, server: Server
+) -> None:
+    _install(
+        env,
+        """
+workflow: {id: automated, name: Automated, verification_check: converged-check}
+inputs: {spec: {type: string, required: true}}
+steps:
+  - {id: implement-remaining, prompt: verify}
+  - id: converged-check
+    run: printf '%s\\n' open_tasks '1:- [ ] T027 Verify Safari'
+""",
+    )
+    env.fake.scripts = lambda *args: Script(
+        [],
+        final_text=(
+            'COMPOSE_VERIFICATION: [{"task_id":"T027","disposition":"blocked",'
+            '"reason":"Safari automation is disabled","next_action":"Enable Safari automation"}]'
+        ),
+    )
+    item = await _started(server, env)
+    run = await _settled(server, item)
+    assert _status(env, item).status == "blocked"
+    original_verification = run.outputs["verification"].copy()  # type: ignore[index]
+
+    completed = service.mark_completed(server, item)
+
+    assert _status(env, completed).status == "completed"
+    assert completed.manually_completed is True
+    assert completed.run_ids == item.run_ids
+    assert run.outputs["verification"] == original_verification  # type: ignore[index]
+    assert _fresh(env, item).manually_completed is True
+
+
+async def test_mark_completed_refuses_nonblocked_and_stale_items(env: Env, server: Server) -> None:
+    pending = _item(env)
+    assert pending.manually_completed is False
+    with pytest.raises(WorkItemError):
+        service.mark_completed(server, pending)
+
+    _install(
+        env,
+        """
+workflow: {id: automated, name: Automated, verification_check: converged-check}
+inputs: {spec: {type: string, required: true}}
+steps:
+  - {id: implement-remaining, prompt: verify}
+  - id: converged-check
+    run: printf '%s\\n' open_tasks '1:- [ ] T027 Verify Safari'
+""",
+    )
+    env.fake.scripts = lambda *args: Script(
+        [],
+        final_text=(
+            'COMPOSE_VERIFICATION: [{"task_id":"T027","disposition":"blocked",'
+            '"reason":"Safari automation is disabled","next_action":"Enable Safari automation"}]'
+        ),
+    )
+    blocked = await _started(server, env)
+    run = await _settled(server, blocked)
+    assert _status(env, blocked).status == "blocked"
+
+    assert run.outputs is not None
+    run.outputs["verification"]["outcome"] = "verified"
+    store.update(env.db, run)
+    with pytest.raises(WorkItemError):
+        service.mark_completed(server, blocked)
+    assert _fresh(env, blocked).manually_completed is False
 
 
 async def test_status_needs_attention_after_restart(env: Env, server: Server) -> None:
@@ -685,12 +762,13 @@ def test_workflow_must_be_a_work_item_workflow(env: Env) -> None:
     _install(env, CUSTOM, "custom")
     assert _item(env, workflow="custom").workflow == "custom"
     assert _item(env, workflow="quick").workflow == "quick"  # a built-in
-    for refused in ("nope", "consolidation", "brainstorming", "automated-retry", "../x", ""):
+    for refused in ("nope", "automated-retry", "../x", ""):
         with pytest.raises(ValueError):
             _item(env, workflow=refused)
     item = _item(env)
+    _install(env, REPO_ONLY, "repo-only")
     with pytest.raises(ValueError, match="isn't a workflow a work item can run"):
-        service.edit(env.db, item, workflow="consolidation-validate")
+        service.edit(env.db, item, workflow="repo-only")
     assert service.edit(env.db, item, workflow="custom").workflow == "custom"
     assert _fresh(env, item).workflow == "custom"
 

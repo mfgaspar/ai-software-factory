@@ -26,7 +26,6 @@ from demo.features import (
     specify,
     tasks,
 )
-from demo.foundation import brainstorming, consolidation, consolidation_validate
 
 
 class Steps:
@@ -48,11 +47,13 @@ class Steps:
             first = self.first_run.setdefault(feature, run_id)
         ctx = Ctx(task, cwd, feature, run_id, retry=first != run_id, steps=self)
         ctx.env = options.env
-        workflow = Path(options.env.get("COMPOSE_WORKFLOW_DIR", "")).name
-        if task.text == "consolidation-brainstorming" or (
-            task.kind == "prompt" and workflow == "brainstorming"
-        ):
-            return brainstorming(ctx, first=task.kind == "skill")
+        if task.text == "fidelity-foundation-grill":
+            return Script(
+                final_text=(
+                    "I’ll help shape the project guidance as we go. What problem should "
+                    "this project solve, and who needs it?"
+                )
+            )
         handler = HANDLERS.get(task.text)
         if handler is None:
             return Script([*ctx.think(f"Running {task.text}."), ctx.say("Done."), ctx.cost(0.03)])
@@ -78,8 +79,6 @@ HANDLERS = {
     "compose-bug-assess": assess,
     "compose-bug-fix": bug_fix,
     "compose-bug-test": bug_test,
-    "consolidation": consolidation,
-    "consolidation-validate": consolidation_validate,
 }
 
 

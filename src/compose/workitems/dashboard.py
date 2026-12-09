@@ -2,18 +2,17 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 
 from compose.access import members
 from compose.access.models import Role
 from compose.access.principal import Principal
-from compose.consolidation.service import BRAINSTORMING
 from compose.core import store
 from compose.core.db import Database
 from compose.core.home import Home
 from compose.core.models import Repo, Run
-from compose.runner.steps.consolidation import CONSOLIDATION_WORKFLOWS
+from compose.grill import store as grill_store
 from compose.tracking import aggregate
 from compose.workitems import service
 from compose.workitems.status import STATUSES
@@ -46,7 +45,9 @@ def summary(
     attention: list[dict[str, Any]] = []
     spend = 0.0
     for repo in repos:
-        spend += aggregate.grand_total(db, repo_id=repo.id, since=since, until=until).cost_usd
+        spend += aggregate.grand_total(
+            db, repo_id=repo.id, since=since, until=until
+        ).cost_usd + _grill_spend(db, repo.id, since, until)
         for item in service.items(db, repo.id):
             shown = service.view(db, home, item)
             bucket = counts["archived" if item.archived else shown["status"]]
@@ -61,30 +62,54 @@ def summary(
     return {"counts": counts, "spend_usd": float(spend), "attention": attention}
 
 
+def _grill_spend(db: Database, repo_id: str, since: datetime, until: datetime) -> float:
+    """Cost from completed Grill turns in the requested UTC window."""
+    start = since.replace(tzinfo=UTC) if since.tzinfo is None else since.astimezone(UTC)
+    end = until.replace(tzinfo=UTC) if until.tzinfo is None else until.astimezone(UTC)
+    total = 0.0
+    for session in grill_store.sessions(db, repo_id):
+        for turn in grill_store.turns(db, session.id):
+            completed_at = (
+                turn.updated_at.replace(tzinfo=UTC)
+                if turn.updated_at.tzinfo is None
+                else turn.updated_at.astimezone(UTC)
+            )
+            if not start <= completed_at < end:
+                continue
+            usage = (turn.result or {}).get("usage", {})
+            cost = usage.get("cost_usd", 0.0) if isinstance(usage, dict) else 0.0
+            if isinstance(cost, (int, float)):
+                total += float(cost)
+    return round(total, 10)
+
+
 def spend_breakdown(
     db: Database, repo: Repo, *, since: datetime, until: datetime
 ) -> dict[str, float]:
-    """Attribute the dashboard's spend window to the root runs that incurred it."""
+    """Attribute project spend; Foundation spend is from Grill sessions only."""
     roots = {
         run.id: run
         for run in store.select(db, Run, "repo_id = ? AND parent_run_id IS NULL", (repo.id,))
     }
     work_item_runs = {run_id for item in service.items(db, repo.id) for run_id in item.run_ids}
     breakdown = {
-        "brainstorming_usd": 0.0,
-        "consolidation_usd": 0.0,
+        "fidelity_foundation_usd": 0.0,
         "work_items_usd": 0.0,
         "other_usd": 0.0,
     }
+    breakdown["fidelity_foundation_usd"] = _grill_spend(db, repo.id, since, until)
+
     for total in aggregate.totals(db, "run", repo_id=repo.id, since=since, until=until):
-        run = roots[total.key]
-        if run.id in work_item_runs:
-            category = "work_items_usd"
-        elif run.workflow_id == BRAINSTORMING:
-            category = "brainstorming_usd"
-        elif run.workflow_id in CONSOLIDATION_WORKFLOWS:
-            category = "consolidation_usd"
-        else:
-            category = "other_usd"
+        if total.key is None:
+            breakdown["other_usd"] += total.cost_usd
+            continue
+        run = roots.get(total.key)
+        if run is None:
+            for chapter in aggregate.totals(
+                db, "step", run_id=total.key, repo_id=repo.id, since=since, until=until
+            ):
+                breakdown["other_usd"] += chapter.cost_usd
+            continue
+        category = "work_items_usd" if run.id in work_item_runs else "other_usd"
         breakdown[category] += total.cost_usd
     return {"spend_usd": sum(breakdown.values()), **breakdown}

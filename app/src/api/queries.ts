@@ -20,11 +20,8 @@ import type {
   Backlog,
   BacklogProvider,
   BacklogProviderInfo,
-  BrainstormingStatus,
   ChangeAssessment,
   Changes,
-  ConsolidationMergeResult,
-  ConsolidationStatus,
   CostFilters,
   Costs,
   CreatedWorkItem,
@@ -32,10 +29,6 @@ import type {
   DateWindow,
   EditWorkItemBody,
   EventsPage,
-  FoundationDocumentContent,
-  FoundationDocumentIndex,
-  FoundationHistory,
-  FoundationRun,
   GateBody,
   Health,
   ImportBody,
@@ -66,8 +59,6 @@ import type {
   WorkflowSummary,
   FileContent,
   ItemFiles,
-  ProjectDocuments,
-  UploadedDocuments,
   WorkItem,
   WorkItemDetail,
   WorkItemFilters,
@@ -144,12 +135,6 @@ export const qk = {
   itemFiles: (s: string, repo: string, key: string) => ['srv', s, 'repo', repo, 'item', key, 'files'] as const,
   itemFile: (s: string, repo: string, key: string, path: string) =>
     ['srv', s, 'repo', repo, 'item', key, 'files', path] as const,
-  documents: (s: string, repo: string) => ['srv', s, 'repo', repo, 'documents'] as const,
-  foundationRuns: (s: string, repo: string) => [s, 'foundation', repo, 'runs'] as const,
-  document: (s: string, repo: string, path: string) => ['srv', s, 'repo', repo, 'documents', path] as const,
-  foundationDocuments: (s: string, repo: string) => ['srv', s, 'foundation', repo, 'documents'] as const,
-  foundationDocument: (s: string, repo: string, state: string | null, path: string | null) =>
-    ['srv', s, 'foundation', repo, 'documents', 'content', state, path] as const,
   backlog: (s: string, repo: string, provider: BacklogProvider) => ['srv', s, 'repo', repo, 'backlog', provider] as const,
   backlogProviders: (s: string, repo: string) => ['srv', s, 'repo', repo, 'backlog', 'providers'] as const,
   workflows: (s: string, repo: string) => ['srv', s, 'repo', repo, 'workflows'] as const,
@@ -158,13 +143,6 @@ export const qk = {
   serverWorkflow: (s: string, id: string) => ['srv', s, 'workflows', id] as const,
   repoSettings: (s: string, repo: string) => ['srv', s, 'repo', repo, 'settings'] as const,
   members: (s: string, repo: string) => ['srv', s, 'repo', repo, 'members'] as const,
-  brainstorming: (s: string, repo: string) => ['srv', s, 'repo', repo, 'brainstorming'] as const,
-  /** The repo's active foundation session (items, header state). */
-  session: (s: string, repo: string) => ['srv', s, 'repo', repo, 'session'] as const,
-  /** Past sessions: the list, and (with an id) one archived session. */
-  sessions: (s: string, repo: string, id?: string) =>
-    (id ? ['srv', s, 'repo', repo, 'sessions', id] : ['srv', s, 'repo', repo, 'sessions']) as QueryKey,
-  consolidation: (s: string, repo: string) => ['srv', s, 'repo', repo, 'consolidation'] as const,
   runs: (s: string) => ['srv', s, 'runs'] as const,
   runList: (s: string, f: RunFilters = {}) => ['srv', s, 'runs', f] as const,
   run: (s: string, id: string) => ['srv', s, 'run', id] as const,
@@ -230,24 +208,30 @@ export function useApiQuery<T>(
   })
 }
 
-interface MutationOptions<TVars, TData> {
+interface MutationOptions<TVars, TData, TContext = undefined> {
   /** Keys to invalidate once it succeeded. */
   invalidate?: (s: string, vars: TVars, data: TData) => QueryKey[]
   /** Runs first on success, e.g. to put the response straight into a cache. */
   onData?: (qc: QueryClient, s: string, data: TData) => void
+  onMutate?: (qc: QueryClient, s: string, vars: TVars) => TContext | Promise<TContext>
+  onError?: (qc: QueryClient, s: string, error: Error, vars: TVars, context: TContext | undefined) => void
   errorTitle?: string
   silent?: boolean
 }
 
-export function useApiMutation<TVars, TData>(
+export function useApiMutation<TVars, TData, TContext = undefined>(
   fn: (api: ApiClient, vars: TVars) => Promise<TData>,
-  opts: MutationOptions<TVars, TData> = {},
+  opts: MutationOptions<TVars, TData, TContext> = {},
 ) {
   const { conn } = useConn()
   const qc = useQueryClient()
-  return useMutation<TData, Error, TVars>({
+  return useMutation<TData, Error, TVars, TContext | undefined>({
     mutationFn: (vars) => (conn ? fn(conn.api, vars) : noConn()),
     meta: { errorTitle: opts.errorTitle, silent: opts.silent },
+    onMutate: (vars) => (conn && opts.onMutate ? opts.onMutate(qc, conn.serverId, vars) : undefined),
+    onError: (error, vars, context) => {
+      if (conn) opts.onError?.(qc, conn.serverId, error, vars, context)
+    },
     onSuccess: async (data, vars) => {
       if (conn) opts.onData?.(qc, conn.serverId, data)
       if (!conn || !opts.invalidate) return
@@ -258,43 +242,6 @@ export function useApiMutation<TVars, TData>(
 
 const repoPath = (repo: string) => `/repos/${enc(repo)}`
 
-export function useFoundationDocuments(repo: string) {
-  return useApiQuery<FoundationDocumentIndex>(
-    (s) => qk.foundationDocuments(s, repo),
-    `${repoPath(repo)}/foundation/documents`,
-    { enabled: !!repo, live: true },
-  )
-}
-
-export function useFoundationDocumentContent(
-  repo: string,
-  state: 'working' | 'published' | null,
-  path: string | null,
-) {
-  return useApiQuery<FoundationDocumentContent>(
-    (s) => qk.foundationDocument(s, repo, state, path),
-    `${repoPath(repo)}/foundation/documents/content`,
-    { enabled: !!repo && !!state && !!path, query: { state, path } },
-  )
-}
-
-export const FOUNDATION_PAGE_SIZE = 25
-
-export function useFoundationHistory(repo: string, offset: number) {
-  return useApiQuery<FoundationHistory>(
-    (s) => [...qk.foundationRuns(s, repo), offset],
-    `${repoPath(repo)}/foundation/runs`,
-    { enabled: !!repo, query: { offset, limit: FOUNDATION_PAGE_SIZE } },
-  )
-}
-
-export function useFoundationRun(repo: string, runId: string | null) {
-  return useApiQuery<FoundationRun>(
-    (s) => [s, 'foundation', repo, 'run', runId],
-    `${repoPath(repo)}/foundation/runs/${enc(runId ?? '')}`,
-    { enabled: !!repo && !!runId },
-  )
-}
 const itemPath = (repo: string, key: string) => `${repoPath(repo)}/work-items/${enc(key)}`
 
 // ------------------------------------------------------------------ server, me, repos
@@ -459,6 +406,17 @@ export const usePauseWorkItem = (repo: string) => useWorkItemAction(repo, 'pause
 export const useResumeWorkItem = (repo: string) => useWorkItemAction(repo, 'resume')
 export const useRetryWorkItem = (repo: string) => useWorkItemAction(repo, 'retry')
 
+export function useCompleteWorkItem(repo: string) {
+  return useApiMutation(
+    (api, v: { key: string; reason: string }) =>
+      api.post<WorkItem>(`${itemPath(repo, v.key)}/complete`, { reason: v.reason }),
+    {
+      errorTitle: "Couldn't mark the work item completed",
+      invalidate: (s, v) => itemKeys(s, repo, v.key),
+    },
+  )
+}
+
 export function useSetWorkItemArchived(repo: string) {
   return useApiMutation(
     (api, v: { key: string; archived: boolean }) =>
@@ -487,7 +445,11 @@ export function useAbortWorkItem(repo: string) {
 export function useGateWorkItem(repo: string) {
   return useApiMutation(
     (api, v: { key: string } & GateBody) =>
-      api.post<WorkItem>(`${itemPath(repo, v.key)}/gate`, { choice: v.choice, note: v.note || undefined }),
+      api.post<WorkItem>(`${itemPath(repo, v.key)}/gate`, {
+        choice: v.choice,
+        note: v.note || undefined,
+        selected_skills: v.selected_skills,
+      }),
     { errorTitle: "Couldn't record the decision", invalidate: (s, v) => itemKeys(s, repo, v.key) },
   )
 }
@@ -704,32 +666,6 @@ export function useExportAuditCsv() {
   return useApiMutation((api, f: AuditFilters) => exportAuditCsv(api, f), { errorTitle: "Couldn't export the audit" })
 }
 
-// ------------------------------------------------------------------ brainstorming, consolidation, builds
-
-export const useBrainstorming = (repo: string | undefined) =>
-  useApiQuery<BrainstormingStatus>((s) => qk.brainstorming(s, repo ?? ''), `${repoPath(repo ?? '')}/brainstorming`, {
-    enabled: !!repo,
-  })
-
-export const useConsolidation = (repo: string | undefined) =>
-  useApiQuery<ConsolidationStatus>((s) => qk.consolidation(s, repo ?? ''), `${repoPath(repo ?? '')}/consolidation`, { enabled: !!repo })
-
-const consolidationKeys = (s: string, repo: string) => [qk.consolidation(s, repo), qk.brainstorming(s, repo)]
-
-export function useValidateConsolidation(repo: string) {
-  return useApiMutation((api, _: void) => api.post<StartedRun>(`${repoPath(repo)}/consolidation/validate`), {
-    errorTitle: "Couldn't validate",
-    invalidate: (s) => consolidationKeys(s, repo),
-  })
-}
-
-export function useMergeConsolidation(repo: string) {
-  return useApiMutation((api, _: void) => api.post<ConsolidationMergeResult>(`${repoPath(repo)}/consolidation/merge`), {
-    errorTitle: "Couldn't merge the documents",
-    invalidate: (s) => consolidationKeys(s, repo),
-  })
-}
-
 export function useStartBuild(repo: string) {
   return useApiMutation((api, body: StartBuildBody) => api.post<StartedRun>(`${repoPath(repo)}/builds`, body), {
     errorTitle: "Couldn't start the build",
@@ -741,7 +677,7 @@ export function useStartBuild(repo: string) {
 
 export const useCosts = (f: CostFilters = {}) => useApiQuery<Costs>((s) => qk.costs(s, f), '/costs', { query: { ...f } })
 
-// ------------------------------------------------------------------ files and documents
+// ------------------------------------------------------------------ files
 
 /** The files a work item changed; `live` polls while its run is going. */
 export const useItemFiles = (repo: string, key: string, opts: { live?: boolean } = {}) =>
@@ -752,24 +688,3 @@ export const useItemFileContent = (repo: string, key: string, path: string | nul
     query: { path },
     enabled: !!path,
   })
-
-/** The project's documents, polled so the list follows files the agent (or anyone) changes. */
-export const useDocuments = (repo: string) =>
-  useApiQuery<ProjectDocuments>((s) => qk.documents(s, repo), `${repoPath(repo)}/documents`, { live: true })
-
-export const useDocumentContent = (repo: string, path: string | null, version?: string) =>
-  useApiQuery<FileContent>((s) => [...qk.document(s, repo, path ?? ''), version ?? ''], `${repoPath(repo)}/documents/content`, {
-    query: { path },
-    enabled: !!path,
-  })
-
-export function useUploadDocuments(repo: string) {
-  return useApiMutation(
-    (api, files: File[]) => {
-      const form = new FormData()
-      for (const f of files) form.append('files', f, f.name)
-      return api.postForm<UploadedDocuments>(`${repoPath(repo)}/documents`, form)
-    },
-    { errorTitle: "Couldn't attach the files", invalidate: (s) => [qk.documents(s, repo)] },
-  )
-}

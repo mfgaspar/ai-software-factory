@@ -13,10 +13,11 @@ import { useDateRange } from './dateRange'
 import { PersonSummary, SignOutItem } from './PersonMenu'
 import { ProjectSwitcher } from './ProjectSwitcher'
 import { ServerMenuItems } from './ServerSwitcher'
+import { ThemeMenuItems } from './ThemeMenuItems'
 
 /**
- * Under 768 px: project switcher, date filter and a menu. No Workflows, New project or
- * New Feature / Bug (design/test.md FR-09: no builder, wizard or authoring on mobile).
+ * Under 768 px: project switcher, date filter and a menu. Workflows, project setup, and
+ * authoring controls are omitted from the mobile companion.
  */
 export function MobileHeader() {
   const navigate = useNavigate()
@@ -33,6 +34,8 @@ export function MobileHeader() {
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-[min(18rem,calc(100vw-2rem))]">
           <PersonSummary />
+          <DropdownMenuSeparator />
+          <ThemeMenuItems />
           <DropdownMenuSeparator />
           <DropdownMenuItem onSelect={() => navigate(`/${range.search}`)}>All projects</DropdownMenuItem>
           <DropdownMenuItem onSelect={() => navigate(`/audit${range.search}`)}>Audit</DropdownMenuItem>

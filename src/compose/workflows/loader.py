@@ -16,7 +16,6 @@ import httpx
 import yaml
 from pydantic import ValidationError
 
-from compose.consolidation import compat
 from compose.core.home import home_root
 from compose.workflows.schema import BUILTIN_TRACKING_HOOKS, Workflow
 
@@ -70,7 +69,6 @@ def parse_workflow(text: str, origin: str) -> Workflow:
         raise WorkflowError(f"{origin}: invalid YAML: {exc}") from exc
     if not isinstance(data, dict):
         raise WorkflowError(f"{origin}: a workflow must be a YAML mapping")
-    compat.upgrade_definition(data)  # a run folder's definition from before the rename
     try:
         return Workflow.model_validate(data)
     except ValidationError as exc:
@@ -93,28 +91,7 @@ def definition_file(path: Path) -> Path:
 def load_path(path: Path, source: Source = "file") -> LoadedWorkflow:
     file = definition_file(path.expanduser().resolve())
     definition = parse_workflow(file.read_text(), str(file))
-    if source != "builtin" and not file.is_relative_to(BUILTIN_DIR.resolve()):
-        _reject_internal_steps(definition, file)
     return LoadedWorkflow(definition, file, source)
-
-
-INTERNAL_STEP_KINDS = ("consolidation", "conversation")
-
-
-def _reject_internal_steps(definition: Workflow, file: Path) -> None:
-    """``type: consolidation`` and ``type: conversation`` steps are compose's own: only built-in
-    workflows may use them."""
-    internal = [
-        (where, step.kind)
-        for where, step, _ in definition.iter_steps()
-        if step.kind in INTERNAL_STEP_KINDS
-    ]
-    if internal:
-        details = "\n".join(
-            f"  {where}: type {kind} is internal to compose's built-in workflows"
-            for where, kind in internal
-        )
-        raise WorkflowError(f"{file}: invalid workflow:\n{details}")
 
 
 def _looks_like_path(ref: str) -> bool:
@@ -142,9 +119,7 @@ def resolve(ref: str, repo_root: Path | None) -> LoadedWorkflow:
 
 def find(workflow_id: str, repo_root: Path | None) -> LoadedWorkflow | None:
     """Load a workflow by id like :func:`resolve`; ``None`` when no source has it (one that
-    exists but doesn't load still raises). A built-in's id from before the rename
-    (``clarity``, ``brainstorm``, ...) finds it under its current id, unless a workflow of
-    that old id exists."""
+    exists but doesn't load still raises)."""
     for base, source in _candidates(repo_root):
         folder = base / workflow_id
         if folder.is_dir():
@@ -154,9 +129,6 @@ def find(workflow_id: str, repo_root: Path | None) -> LoadedWorkflow | None:
                     f"{loaded.path}: workflow.id is {loaded.id!r} but its folder is {workflow_id!r}"
                 )
             return loaded
-    current = compat.WORKFLOW_IDS.get(workflow_id)
-    if current is not None:  # a built-in's id from before the rename, and nobody's own
-        return find(current, repo_root)
     return None
 
 

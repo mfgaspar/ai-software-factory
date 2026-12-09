@@ -468,7 +468,7 @@ export default function GrillScreen() {
           conversation={
             <Panel
               title={
-                <span className="flex items-center gap-2">
+                <span className="inline-flex items-center gap-2">
                   <span>Conversation</span>
                   {conversationStatus && (
                     <Badge
@@ -578,6 +578,9 @@ export default function GrillScreen() {
                             key={entry.event.id}
                             event={entry.event}
                             questionAnswerDisabled={questionAnswerDisabled}
+                            isQuestionAnswered={(question) =>
+                              questionHasAnswer(question, entry.event.seq, events, optimisticMessages)
+                            }
                             onQuestionAnswer={onQuestionAnswer}
                           />
                         ),
@@ -591,9 +594,9 @@ export default function GrillScreen() {
                   </div>
                   {!conversationAtLatest && (
                     <Button
+                      className="absolute bottom-3 left-1/2 z-10 -translate-x-1/2"
                       size="sm"
                       variant="primary"
-                      className="absolute bottom-3 left-1/2 z-10 -translate-x-1/2"
                       onClick={() => {
                         const log = conversationLog.current
                         if (!log) return
@@ -699,10 +702,10 @@ function insertOptimisticMessages(
 }
 
 function matchesOptimisticMessage(message: OptimisticMessage, event: GrillEvent): boolean {
-  if (event.kind !== 'message' || event.payload.role !== 'user' || event.seq <= message.afterSeq) {
+  if (!isUserMessageEvent(event) || event.seq <= message.afterSeq) {
     return false
   }
-  if (message.turnId) return event.payload.turn_id === message.turnId
+  if (message.turnId && event.payload.turn_id !== message.turnId) return false
   if (event.payload.text !== message.payload.text) return false
   const eventAttachments = event.payload.attachments ?? []
   return Array.isArray(eventAttachments) &&
@@ -710,13 +713,44 @@ function matchesOptimisticMessage(message: OptimisticMessage, event: GrillEvent)
     eventAttachments.every((attachment, index) => attachment === message.payload.attachments[index])
 }
 
+function isUserMessageEvent(event: GrillEvent): boolean {
+  return event.kind === 'message' &&
+    (event.payload.role === 'user' || (event.payload.role === undefined && event.by !== null))
+}
+
+function questionHasAnswer(
+  question: string,
+  questionSeq: number,
+  events: GrillEvent[],
+  optimisticMessages: OptimisticMessage[],
+): boolean {
+  const answerPrefix = `Question: ${question}\nAnswer:`
+  const hasAnswer = (text: string) =>
+    text.startsWith(answerPrefix) && text.slice(answerPrefix.length).trim().length > 0
+
+  return events.some(
+    (event) =>
+      isUserMessageEvent(event) &&
+      event.seq > questionSeq &&
+      typeof event.payload.text === 'string' &&
+      hasAnswer(event.payload.text),
+  ) || optimisticMessages.some(
+    (message) =>
+      message.status !== 'failed' &&
+      message.afterSeq >= questionSeq &&
+      hasAnswer(message.payload.text),
+  )
+}
+
 function EventItem({
   event,
   questionAnswerDisabled,
+  isQuestionAnswered,
   onQuestionAnswer,
 }: {
   event: GrillEvent
   questionAnswerDisabled: boolean
+  isQuestionAnswered: (question: string) => boolean
   onQuestionAnswer: (question: string, answer: string) => void
 }) {
   const payload = event.payload
@@ -746,7 +780,10 @@ function EventItem({
                 <GrillQuestionCard
                   key={`question-${index}`}
                   question={part.question}
-                  disabled={questionAnswerDisabled}
+                  disabled={
+                    questionAnswerDisabled ||
+                    isQuestionAnswered(part.question.question)
+                  }
                   onAnswer={onQuestionAnswer}
                 />
               )

@@ -31,7 +31,7 @@ log = logging.getLogger(__name__)
 # Steps whose usage is their own (control steps' totals are their children's, so counting
 # them would count twice).
 LEAF_TYPES = frozenset(
-    {"command", "prompt", "shell", "gate", "questions", "consolidation", "conversation"}
+    {"command", "prompt", "shell", "gate", "questions"}
 )
 
 

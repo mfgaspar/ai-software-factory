@@ -14,7 +14,11 @@ LOCAL_HOSTS = ("127.0.0.1", "localhost", "::1")
 def serve(
     host: str | None = typer.Option(None, "--host", help="Address to bind (default: config)."),
     port: int | None = typer.Option(None, "--port", help="Port (default: config, 8765)."),
-    log_level: str = typer.Option("info", "--log-level", help="uvicorn log level."),
+    log_level: str = typer.Option(
+        "info",
+        "--log-level",
+        help="Uvicorn log level: critical, error, warning, info, debug, or trace.",
+    ),
     sample_data: bool = typer.Option(
         False,
         "--sample-data",

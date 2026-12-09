@@ -1,14 +1,10 @@
-import { readFileSync } from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
 
-/** The demo session fixture the unit tests use: a Brainstorming waiting on one question card. */
-const SESSION_FIXTURE = JSON.parse(readFileSync(new URL('../dev/fixtures/session.json', import.meta.url), 'utf8'))
-
-async function installFoundationLayoutTestServer(page: Page) {
+async function installGrillLayoutTestServer(page: Page) {
   const apiUrl = `http://127.0.0.1:${process.env.E2E_API_PORT ?? '8767'}`
   await page.addInitScript((url) => {
     const server = {
-      id: 'foundation-layout-test',
+      id: 'grill-layout-test',
       url,
       name: 'Layout test server',
       version: 'test',
@@ -152,226 +148,204 @@ test('server settings can scroll when the desktop window is short', async ({ pag
   expect((await roles.boundingBox())!.y + (await roles.boundingBox())!.height).toBeLessThanOrEqual(640)
 })
 
-test('Brainstorming stacked workspace keeps the composer reachable', async ({ page }) => {
-  for (const { width, height } of [{ width: 1270, height: 738 }, { width: 1280, height: 640 }]) {
-    await page.setViewportSize({ width, height })
-    await page.goto('/p/billing-engine-v2/foundation')
-    const composer = page.getByRole('textbox', { name: 'Message Compose' })
-    await expect(composer).toBeVisible()
-    await page.locator('main > div').first().evaluate((element) => { element.scrollTop = element.scrollHeight })
-    expect((await composer.boundingBox())!.y).toBeGreaterThanOrEqual(0)
-    expect((await composer.boundingBox())!.y + (await composer.boundingBox())!.height).toBeLessThanOrEqual(height)
-  }
-})
-
-test('Foundation desktop workspace has no outer or nested scrollbars', async ({ page }) => {
-  await installFoundationLayoutTestServer(page)
-  await page.setViewportSize({ width: 1440, height: 900 })
-  await page.goto('/p/billing-engine-v2/foundation')
-  await expect(page.getByRole('heading', { level: 1, name: 'Brainstorming' })).toBeVisible()
-
-  const layout = await page.evaluate(() => {
-    const pageContent = document.querySelector('main > div')!
-    const activeTab = pageContent.querySelector('[role="tabpanel"][data-state="active"]')!
-    const workspace = activeTab.querySelector('.grid')!
-    const panes = ['Brainstorming', 'Fidelity documents'].map((name) =>
-      pageContent.querySelector(`[aria-label="${name}"]`)!,
-    )
-    const scrollers = (root: Element) =>
-      [root, ...Array.from(root.querySelectorAll('*'))].filter((element) => {
-        const overflowY = getComputedStyle(element).overflowY
-        return ['auto', 'scroll'].includes(overflowY) && element.scrollHeight > element.clientHeight + 1
-      })
-    const nestedScrollers = panes.flatMap((pane) => {
-      const elements = scrollers(pane)
-      return elements.flatMap((outer) =>
-        elements
-          .filter((inner) => outer !== inner && outer.contains(inner))
-          .map(() => pane.getAttribute('aria-label')),
-      )
-    })
-    const chatViewport = panes[0].querySelector('[aria-label="Session thread"]')
-    return {
-      pageClientHeight: pageContent.clientHeight,
-      pageScrollHeight: pageContent.scrollHeight,
-      workspace: workspace.getBoundingClientRect().toJSON(),
-      page: pageContent.getBoundingClientRect().toJSON(),
-      paneBounds: panes.map((pane) => pane.getBoundingClientRect().toJSON()),
-      chatViewportHeight: chatViewport?.getBoundingClientRect().height ?? 0,
-      nestedScrollers,
-    }
-  })
-
-  expect(layout.pageScrollHeight).toBeLessThanOrEqual(layout.pageClientHeight + 1)
-  expect(layout.workspace.bottom).toBeLessThanOrEqual(layout.page.bottom + 1)
-  expect(layout.paneBounds.every((pane) =>
-    pane.top >= layout.workspace.top - 1 && pane.bottom <= layout.workspace.bottom + 1,
-  )).toBe(true)
-  expect(layout.chatViewportHeight).toBeGreaterThan(0)
-  expect(layout.nestedScrollers).toEqual([])
-})
-
-test('Foundation short desktop workspace allows page flow and keeps controls reachable', async ({ page }) => {
-  await installFoundationLayoutTestServer(page)
-  await page.setViewportSize({ width: 1280, height: 640 })
-  await page.goto('/p/billing-engine-v2/foundation')
-  await expect(page.getByRole('heading', { level: 1, name: 'Brainstorming' })).toBeVisible()
-
-  const pageContent = page.locator('main > div').first()
-  const thread = page.getByRole('log', { name: 'Session thread' })
-  await expect(thread).toBeVisible()
-  expect((await thread.boundingBox())!.height).toBeGreaterThan(0)
-
-  const send = page.getByRole('button', { name: 'Send', exact: true })
-  await pageContent.evaluate((element) => { element.scrollTop = element.scrollHeight })
-  await expect(send).toBeInViewport()
-  await expect(page.getByRole('button', { name: 'Add files' })).toBeInViewport()
-})
-
-test('Brainstorming attachment controls align with the send action on desktop', async ({ page }) => {
-  await installFoundationLayoutTestServer(page)
+test('Fidelity Foundation shows the conversation and document panel on desktop', async ({ page }) => {
+  await installGrillLayoutTestServer(page)
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/p/billing-engine-v2/foundation')
 
-  const addFiles = page.getByRole('button', { name: 'Add files' })
-  const send = page.getByRole('button', { name: 'Send', exact: true })
-  await expect(addFiles).toBeVisible()
-  await expect(send).toBeVisible()
-  const attachmentBounds = await addFiles.boundingBox()
-  const actionBounds = await send.boundingBox()
-  expect(attachmentBounds).toBeTruthy()
-  expect(actionBounds).toBeTruthy()
-  expect(Math.abs(attachmentBounds!.y - actionBounds!.y)).toBeLessThanOrEqual(8)
-
-  await page.setViewportSize({ width: 390, height: 740 })
-  await expect(addFiles).toBeVisible()
-  await expect(send).toBeVisible()
-  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+  await expect(page.getByRole('heading', { level: 1, name: 'Fidelity Foundation' })).toBeVisible()
+  await expect(page.getByRole('textbox', { name: 'Project intention' })).toBeVisible()
+  const conversation = page.getByRole('region', { name: 'Fidelity Foundation conversation' })
+  const documents = page.getByRole('region', { name: 'Fidelity Foundation documents' })
+  await expect(conversation).toBeVisible()
+  await expect(documents).toBeVisible()
+  expect((await documents.boundingBox())!.x).toBeGreaterThan((await conversation.boundingBox())!.x)
 })
 
-test('Brainstorming page: the session with an open composer, and a card answered in place', async ({ page }) => {
-  await installFoundationLayoutTestServer(page)
-  // The demo session fixture stands in for the server's session; the answer round-trips through it.
-  let session = structuredClone(SESSION_FIXTURE)
-  const answers: unknown[] = []
-  await page.route(/\/repos\/billing-engine-v2\/session(\?.*)?$/, (route) => route.fulfill({ json: session }))
-  await page.route(/\/repos\/billing-engine-v2\/session\/stream/, (route) =>
-    route.fulfill({ contentType: 'text/event-stream', body: `event: state_changed\ndata: ${JSON.stringify({ state: session.state })}\n\n` }),
+test('Fidelity Foundation keeps a long conversation, documents, and composer usable at narrow desktop width', async ({ page }) => {
+  await installGrillLayoutTestServer(page)
+  await page.setViewportSize({ width: 1440, height: 900 })
+
+  const sessionId = 'grill-layout-narrow'
+  await page.route('**/repos/billing-engine-v2/grill', (route) =>
+    route.fulfill({
+      json: {
+        session: {
+          id: sessionId,
+          status: 'active',
+          version: 1,
+          intention: 'Build a billing engine',
+          preset: 'shipped-defaults',
+          preset_label: 'Shipped defaults',
+          document_paths: ['goal/problem.md'],
+          engine: 'copilot',
+          model: 'test-model',
+          branch: 'fidelity-foundation/grill-layout-narrow',
+          created_at: '2026-12-08T10:00:00Z',
+          archived_at: null,
+        },
+        turns: [],
+        events: Array.from({ length: 12 }, (_, index) => ({
+          id: `message-${index}`,
+          seq: index + 1,
+          kind: 'message',
+          at: `2026-12-08T10:00:${String(index).padStart(2, '0')}Z`,
+          by: null,
+          payload: {
+            role: 'assistant',
+            text: `Agent response ${index + 1}. This is a longer project discussion that should scroll inside the conversation panel rather than push the composer and document list below the viewport.`,
+          },
+        })),
+        attachments: [],
+        spend_usd: 0,
+      },
+    }),
   )
-  await page.route(/\/repos\/billing-engine-v2\/session\/questions\/itm_4\/answer$/, async (route) => {
-    const body = route.request().postDataJSON() as { values: string[]; other: string | null }
-    answers.push(body)
-    const question = session.items.find((item: { id: string }) => item.id === 'itm_4')
-    const answered = { ...question, payload: { ...question.payload, answer: { ...body, by: 'local', at: '2026-12-06T09:01:00Z' } } }
-    session = {
-      ...session,
-      session: { ...session.session, version: session.session.version + 1 },
-      items: session.items.map((item: { id: string }) => (item.id === 'itm_4' ? answered : item)),
-      state: { ...session.state, state: 'working' },
-    }
-    await route.fulfill({ json: { item: answered, resumed_run: null } })
-  })
+  await page.route(`**/repos/billing-engine-v2/grill/sessions/${sessionId}/documents`, (route) =>
+    route.fulfill({
+      json: {
+        source: 'worktree',
+        version: 'v1',
+        documents: [{ path: '.fidelity/goal/problem.md', size: 20, modified: null }],
+      },
+    }),
+  )
+  await page.route(`**/repos/billing-engine-v2/grill/sessions/${sessionId}/events`, (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'text/event-stream',
+      body: ': keepalive\n\n',
+    }),
+  )
 
-  await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/p/billing-engine-v2/foundation')
-  await expect(page.getByRole('heading', { level: 1, name: 'Brainstorming' })).toBeVisible()
-  const composer = page.getByRole('textbox', { name: 'Message Compose' })
+  const conversation = page.getByRole('region', { name: 'Fidelity Foundation conversation' })
+  const documents = page.getByRole('region', { name: 'Fidelity Foundation documents' })
+  const log = page.getByRole('log', { name: 'Grill conversation' })
+  const composer = page.getByRole('textbox', { name: 'Message the Grill' })
+  const send = page.getByRole('button', { name: 'Send' })
+
+  await expect(log.getByRole('article', { name: 'Agent message' })).toHaveCount(12)
+  await expect(documents.getByRole('button', { name: 'goal/problem.md' })).toBeVisible()
   await expect(composer).toBeVisible()
-  await expect(composer).toBeEnabled()
+  await expect(send).toBeVisible()
 
-  const thread = page.getByRole('log', { name: 'Session thread' })
-  await expect(thread.getByText('We want a billing engine for invoices.')).toBeVisible()
-  await thread.getByRole('radio', { name: /Customers/ }).check()
-  await thread.getByRole('button', { name: 'Answer' }).click()
-  await expect.poll(() => answers).toEqual([{ values: ['Customers'], other: null }])
-  await expect(thread.getByText('Answered by local')).toBeVisible()
-  await expect(thread.getByRole('button', { name: 'Answer' })).toHaveCount(0)
-  await expect(composer).toBeEnabled()
-})
+  for (const width of [1060, 800]) {
+    await page.setViewportSize({ width, height: 800 })
+    const conversationBox = await conversation.boundingBox()
+    const documentsBox = await documents.boundingBox()
+    const composerBox = await composer.boundingBox()
+    const sendBox = await send.boundingBox()
+    expect(conversationBox).toBeTruthy()
+    expect(documentsBox).toBeTruthy()
+    expect(composerBox).toBeTruthy()
+    expect(sendBox).toBeTruthy()
+    expect(documentsBox!.x).toBeGreaterThan(conversationBox!.x)
+    expect(documentsBox!.y + documentsBox!.height).toBeLessThanOrEqual(800)
+    expect(composerBox!.y + composerBox!.height).toBeLessThanOrEqual(800)
+    expect(sendBox!.y + sendBox!.height).toBeLessThanOrEqual(800)
 
-test('Foundation Documents rail resizes by pointer and keyboard and restores per project', async ({ page }) => {
-  await installFoundationLayoutTestServer(page)
-  await page.addInitScript(() => {
-    localStorage.setItem('compose.foundation.documents-width.other-project', '380')
-  })
-  await page.setViewportSize({ width: 1440, height: 900 })
-  await page.goto('/p/billing-engine-v2/foundation')
-
-  const separator = page.getByRole('separator', { name: 'Resize Documents panel' })
-  await expect(separator).toHaveAttribute('aria-valuenow', '260')
-  await separator.focus()
-  await page.keyboard.press('ArrowRight')
-  await expect(separator).toHaveAttribute('aria-valuenow', '276')
-  await page.keyboard.press('ArrowLeft')
-  await expect(separator).toHaveAttribute('aria-valuenow', '260')
-
-  let bounds = await separator.boundingBox()
-  expect(bounds).toBeTruthy()
-  await page.mouse.move(bounds!.x + bounds!.width / 2, bounds!.y + bounds!.height / 2)
-  await page.mouse.down()
-  await page.mouse.move(bounds!.x - 500, bounds!.y + bounds!.height / 2)
-  await page.mouse.up()
-  await expect(separator).toHaveAttribute('aria-valuenow', '420')
-
-  bounds = await separator.boundingBox()
-  expect(bounds).toBeTruthy()
-  await page.mouse.move(bounds!.x + bounds!.width / 2, bounds!.y + bounds!.height / 2)
-  await page.mouse.down()
-  await page.mouse.move(bounds!.x + 500, bounds!.y + bounds!.height / 2)
-  await page.mouse.up()
-  await expect(separator).toHaveAttribute('aria-valuenow', '220')
-  await page.keyboard.press('ArrowRight')
-  await expect(separator).toHaveAttribute('aria-valuenow', '236')
-
-  await page.reload()
-  await expect(page.getByRole('separator', { name: 'Resize Documents panel' })).toHaveAttribute('aria-valuenow', '236')
-  expect(await page.evaluate(() => localStorage.getItem('compose.foundation.documents-width.other-project'))).toBe('380')
-})
-
-test('Foundation Documents rail clamps saved widths and ignores malformed values', async ({ page }) => {
-  await installFoundationLayoutTestServer(page)
-  await page.setViewportSize({ width: 1440, height: 900 })
-  await page.goto('/p/billing-engine-v2/foundation')
-
-  await page.evaluate(() => localStorage.setItem('compose.foundation.documents-width.billing-engine-v2', 'not-a-width'))
-  await page.reload()
-  await expect(page.getByRole('separator', { name: 'Resize Documents panel' })).toHaveAttribute('aria-valuenow', '260')
-
-  await page.evaluate(() => localStorage.setItem('compose.foundation.documents-width.billing-engine-v2', '999'))
-  await page.reload()
-  await expect(page.getByRole('separator', { name: 'Resize Documents panel' })).toHaveAttribute('aria-valuenow', '420')
-
-  await page.evaluate(() => localStorage.setItem('compose.foundation.documents-width.billing-engine-v2', '-1'))
-  await page.reload()
-  await expect(page.getByRole('separator', { name: 'Resize Documents panel' })).toHaveAttribute('aria-valuenow', '220')
-})
-
-test('mobile overview, server settings and Foundation do not widen the page', async ({ page }) => {
-  for (const viewportWidth of [390, 320]) {
-    await page.setViewportSize({ width: viewportWidth, height: 740 })
-    for (const route of ['/', '/settings', '/p/billing-engine-v2/foundation']) {
-      await page.goto(route)
-      await expect(page.locator('main h1')).toBeVisible()
-      if (route === '/') await expect(page.getByRole('table', { name: 'Features and bugs created over time' })).toBeAttached()
-      if (route === '/settings') await expect(page.getByText('off — every request acts as local')).toBeVisible()
-      if (route.includes('foundation')) await expect(page.getByRole('region', { name: 'Fidelity documents' })).toBeVisible()
-      const width = await page.evaluate(() => document.documentElement.scrollWidth)
-      expect(width, `${route} at ${viewportWidth}px`).toBeLessThanOrEqual(viewportWidth)
-    }
+    const logSize = await log.evaluate((element) => ({
+      clientHeight: element.clientHeight,
+      scrollHeight: element.scrollHeight,
+    }))
+    expect(logSize.scrollHeight).toBeGreaterThan(logSize.clientHeight)
   }
 })
 
-test('editing a pending work item can reach Save changes in a short desktop window', async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 640 })
-  await page.goto('/p/billing-engine-v2?status=pending')
-  const key = await page.getByRole('table', { name: 'Work item queue' }).locator('tr[data-key]').first().getAttribute('data-key')
-  expect(key).toBeTruthy()
-  await page.goto(`/p/billing-engine-v2/items/${key}/edit`)
+test('Fidelity Foundation can start a session and receive an SDK response', async ({ page }) => {
+  await installGrillLayoutTestServer(page)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/p/billing-engine-v2/foundation')
 
-  const save = page.getByRole('button', { name: 'Save changes' })
-  await expect(save).toBeVisible()
-  const content = page.locator('main > div').first()
-  await content.evaluate((element) => { element.scrollTop = element.scrollHeight })
-  expect(await content.evaluate((element) => element.scrollTop)).toBeGreaterThan(0)
-  expect((await save.boundingBox())!.y + (await save.boundingBox())!.height).toBeLessThanOrEqual(640)
+  await page.getByRole('textbox', { name: 'Project intention' }).fill('Help finance teams manage invoices')
+  await page.getByRole('button', { name: 'Start Grill' }).click()
+  await expect(page.getByText('I’ll help shape the project guidance as we go.')).toBeVisible()
+  await expect(page.getByText(/fidelity-foundation\/grill-/)).toBeVisible()
+})
+
+test('mobile Fidelity Foundation prioritizes chat, keeps the composer reachable, and tucks documents away', async ({ page }) => {
+  await installGrillLayoutTestServer(page)
+  await page.setViewportSize({ width: 390, height: 800 })
+  const sessionId = 'grill-layout-mobile'
+  await page.route('**/repos/billing-engine-v2/grill', (route) =>
+    route.fulfill({
+      json: {
+        session: {
+          id: sessionId,
+          status: 'active',
+          version: 1,
+          intention: 'Build a billing engine',
+          preset: 'shipped-defaults',
+          preset_label: 'Shipped defaults',
+          document_paths: ['goal/problem.md'],
+          coverage_mode: 'optional',
+          engine: 'copilot',
+          model: 'test-model',
+          branch: `fidelity-foundation/${sessionId}`,
+          created_at: '2026-12-08T10:00:00Z',
+          archived_at: null,
+        },
+        turns: [],
+        events: Array.from({ length: 16 }, (_, index) => ({
+          id: `mobile-message-${index}`,
+          seq: index + 1,
+          kind: 'message',
+          at: `2026-12-08T10:00:${String(index).padStart(2, '0')}Z`,
+          by: null,
+          payload: {
+            role: 'assistant',
+            text: `Agent response ${index + 1}. This is enough discussion to overflow the chat transcript without pushing the composer off screen.`,
+          },
+        })),
+        attachments: [],
+        spend_usd: 0,
+      },
+    }),
+  )
+  const documents = {
+    source: 'worktree',
+    version: 'v1',
+    documents: [{ path: '.fidelity/goal/problem.md', size: 20, modified: null }],
+  }
+  await page.route(`**/repos/billing-engine-v2/grill/sessions/${sessionId}/documents`, (route) =>
+    route.fulfill({ json: documents }),
+  )
+  await page.route('**/repos/billing-engine-v2/grill/documents', (route) =>
+    route.fulfill({ json: documents }),
+  )
+  await page.route(`**/repos/billing-engine-v2/grill/sessions/${sessionId}/events`, (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'text/event-stream',
+      body: ': keepalive\n\n',
+    }),
+  )
+
+  await page.goto('/p/billing-engine-v2/foundation')
+
+  await expect(page.getByRole('heading', { level: 1, name: 'Fidelity Foundation' })).toBeVisible()
+  const conversation = page.getByRole('region', { name: 'Fidelity Foundation conversation' })
+  const log = page.getByRole('log', { name: 'Grill conversation' })
+  const composer = page.getByRole('textbox', { name: 'Message the Grill' })
+  await expect(conversation).toBeVisible()
+  await expect(log.getByRole('article', { name: 'Agent message' })).toHaveCount(16)
+  await expect(composer).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Send' })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Fidelity Foundation documents' })).toHaveCount(0)
+  await expect(page.getByText('Fidelity Foundation documents', { exact: true })).toBeVisible()
+
+  const logSize = await log.evaluate((element) => ({
+    clientHeight: element.clientHeight,
+    scrollHeight: element.scrollHeight,
+  }))
+  expect(logSize.scrollHeight).toBeGreaterThan(logSize.clientHeight)
+  await log.evaluate((element) => { element.scrollTop = element.scrollHeight })
+  expect(await log.evaluate((element) => element.scrollTop)).toBeGreaterThan(0)
+  expect((await composer.boundingBox())!.y + (await composer.boundingBox())!.height).toBeLessThanOrEqual(800)
+
+  await page.locator('summary').filter({ hasText: 'Fidelity Foundation documents' }).click()
+  await expect(page.getByRole('region', { name: 'Fidelity Foundation documents' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'goal/problem.md' })).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
 })

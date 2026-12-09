@@ -8,7 +8,6 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from compose.consolidation import compat
 from compose.repos.git import git, run_git
 
 ASSETS = Path(__file__).resolve().parents[2] / "assets"
@@ -18,17 +17,14 @@ EXCLUDE_BEGIN = "# >>> compose: installed files (managed by compose)"
 EXCLUDE_END = "# <<< compose"
 
 
-SKILL_PREFIXES = ("compose", "consolidation")
-# Templates that are shipped data rather than starting points, refreshed like skills.
-REFRESHED_TEMPLATES = {Path("consolidation") / "manifest.yml"}
+SKILL_PREFIXES = ("compose", "fidelity-foundation-grill")
 
 
 def _planned(assets: Path, skills_dir: Path = SKILLS_DIR) -> list[tuple[Path, Path, bool]]:
     """(source, target relative to the repo, overwrite) for every installable file.
 
-    Skills (compose's and the consolidation family) are refreshed; templates are only added when
-    missing, so local edits to them survive. The consolidation manifest is the exception: the
-    consolidation skills read it as their source of truth, so it is refreshed with them.
+    Compose and Grill skills are refreshed; templates are only added when missing, so local
+    edits to them survive.
     """
     planned: list[tuple[Path, Path, bool]] = []
     skills = assets / "skills"
@@ -40,7 +36,7 @@ def _planned(assets: Path, skills_dir: Path = SKILLS_DIR) -> list[tuple[Path, Pa
     if templates.is_dir():
         for src in sorted(p for p in templates.rglob("*") if p.is_file()):
             relative = src.relative_to(templates)
-            planned.append((src, TEMPLATES_DIR / relative, relative in REFRESHED_TEMPLATES))
+            planned.append((src, TEMPLATES_DIR / relative, False))
     return planned
 
 
@@ -99,9 +95,6 @@ def install(
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(src, target)
         written.append(target)
-    skills = assets / "skills"
-    shipped = [p.name for p in skills.iterdir()] if skills.is_dir() else []
-    compat.remove_legacy_installs(path, skills_dir, shipped)  # the clarity-* copies
     if worktree:
         untracked = [rel for _, rel, _ in _planned(assets, skills_dir) if not _tracked(path, rel)]
         if untracked:

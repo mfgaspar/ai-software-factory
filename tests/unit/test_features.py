@@ -60,7 +60,6 @@ def test_create_feature_manual(git_repo: Path) -> None:
     assert paths.feature_dir == git_repo.resolve() / "specs" / "001-add-photo-albums"
     assert paths.feature_dir.is_dir()
     assert paths.spec_file.name == "spec.md"
-    assert paths.constitution_file == git_repo.resolve() / ".compose/memory/constitution.md"
 
     second, _ = features.create_feature(git_repo, "ignored", short_name="Search", switch=False)
     assert second.name == "002-search"

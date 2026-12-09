@@ -39,19 +39,18 @@ describe('ApiClient', () => {
     expect(queryString({ a: 1, b: undefined, c: null, d: '', e: false, f: ['x', 'y'] })).toBe('?a=1&e=false&f=x&f=y')
   })
 
-  it('turns a string detail into ApiError with problems', async () => {
+  it('turns a string detail into ApiError', async () => {
     server.use(
       http.post(`${BASE}/repos/app/runs`, () =>
         HttpResponse.json(
-          { detail: "The consolidation foundation doesn't pass.", problems: [{ message: 'x', fix: 'compose consolidation validate' }] },
+          { detail: 'The request could not be completed.' },
           { status: 409 },
         ),
       ),
     )
     const err = await new ApiClient({ baseUrl: BASE }).post('/repos/app/runs', {}).then(noError, (e: unknown) => e as ApiError)
     expect(err).toBeInstanceOf(ApiError)
-    expect(err).toMatchObject({ status: 409, detail: "The consolidation foundation doesn't pass." })
-    expect(err.problems).toEqual([{ message: 'x', fix: 'compose consolidation validate' }])
+    expect(err).toMatchObject({ status: 409, detail: 'The request could not be completed.' })
   })
 
   it("renders FastAPI's 422 arrays readably", async () => {

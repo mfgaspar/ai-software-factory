@@ -84,8 +84,8 @@ export function isPausedByPerson(item: ActionItem, run?: ActionRun | null): bool
 
 /**
  * needs_attention with a run that failed (any reason but unconverged, a restart included):
- * retry resumes it. Not a paused run (a gate, a question, a message, or one paused waiting
- * for nothing): the server refuses retry there.
+ * retry resumes it. Not a paused run (a gate, a question, or one paused waiting for nothing):
+ * the server refuses retry there.
  */
 export function isFailedRun(item: ActionItem, run?: ActionRun | null): boolean {
   if (item.status !== 'needs_attention' || !item.run_id || item.waiting_for) return false
@@ -110,7 +110,7 @@ export function canAbort(item: ActionItem, run?: ActionRun | null): boolean {
   }
 }
 
-/** The one state-specific primary action (design/test.md FR-03.3; mobile labels FR-09.1). */
+/** The one state-specific primary action; mobile labels follow the same state mapping. */
 export function primaryAction(
   item: ActionItem,
   { mobile = false, run }: { mobile?: boolean; run?: ActionRun | null } = {},
@@ -127,7 +127,7 @@ export function primaryAction(
         return mobile
           ? { kind: 'answer', label: 'Review Clarifications', needs: null }
           : { kind: 'review', label: 'Review Plan', needs: null }
-      // Questions and messages can't be answered in the app yet: open the item.
+      // Questions can't be answered in the app yet: open the item.
       if (kind) return { kind: 'view', label: 'View', needs: null }
       // A refused start: the fix is to start it again (retry would be 409).
       if (!item.run_id) return { kind: 'start', label: 'Start', needs: 'work' }
@@ -178,7 +178,6 @@ export function waitingText(item: WorkItem): string {
   const w = item.waiting_for
   if (w?.kind === 'gate') return `Gate ${w.step_id ?? ''}`.trim()
   if (w?.kind === 'questions' || w?.kind === 'question') return 'Clarifying questions'
-  if (w?.kind === 'message') return 'Waiting for a message'
   return item.start_error ?? item.reason ?? 'Needs attention'
 }
 

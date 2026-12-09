@@ -9,7 +9,7 @@ import pytest
 
 from compose.core.db import Database, SqliteDatabase, _statements, format_ts, open_database
 from compose.core.home import Home
-from compose.core.models import Repo, Run
+from compose.core.models import Feature, Repo, Run, RunStatus
 from compose.core.store import get, insert
 
 EXPECTED_TABLES = {
@@ -29,6 +29,12 @@ EXPECTED_TABLES = {
     "work_items",
     "foundation_sessions",
     "session_items",
+    "foundation_turns",
+    "foundation_run_artifact_cleanup",
+    "grill_sessions",
+    "grill_turns",
+    "grill_events",
+    "grill_attachments",
 }
 
 
@@ -39,16 +45,69 @@ def _tables(db: Database) -> set[str]:
 
 def test_migrate_creates_schema(db: Database) -> None:
     assert _tables(db) == EXPECTED_TABLES
-    assert db.schema_version() == 15
+    assert db.schema_version() == 22
 
 
 def test_migrate_is_idempotent(db: Database, home: Home) -> None:
-    assert db.migrate() == 15
+    assert db.migrate() == 22
     again = open_database(home)
-    assert again.migrate() == 15
+    assert again.migrate() == 22
     count = again.execute("SELECT COUNT(*) FROM schema_migrations").fetchone()[0]
-    assert count == 15
+    assert count == 22
     again.close()
+
+
+def test_grill_coverage_mode_migration_defaults_existing_sessions_to_optional(
+    tmp_path: Path,
+) -> None:
+    db = SqliteDatabase(tmp_path / "grill-coverage.db")
+    migrations = db._migrations()
+    before_coverage_mode = [migration for migration in migrations if migration[0] <= 20]
+    db._migrations = lambda: before_coverage_mode  # type: ignore[method-assign]
+    assert db.migrate() == 20
+    db.execute("INSERT INTO repos (id, name, path, created_at) VALUES ('r', 'r', '/r', 'now')")
+    db.execute(
+        "INSERT INTO grill_sessions "
+        "(id, repo_id, status, intention, preset, engine, branch, worktree_path, created_at) "
+        "VALUES ('old-grill', 'r', 'active', 'Build a project', 'minimum', 'copilot', "
+        "'branch', '/worktree', 'now')"
+    )
+
+    db._migrations = lambda: migrations  # type: ignore[method-assign]
+    assert db.migrate() == 22
+    row = db.execute(
+        "SELECT coverage_mode FROM grill_sessions WHERE id = 'old-grill'"
+    ).fetchone()
+    assert row is not None
+    assert row["coverage_mode"] == "optional"
+    db.close()
+
+
+def test_grill_custom_document_paths_migration_defaults_existing_sessions_to_null(
+    tmp_path: Path,
+) -> None:
+    db = SqliteDatabase(tmp_path / "grill-custom-paths.db")
+    migrations = db._migrations()
+    before_custom_paths = [migration for migration in migrations if migration[0] <= 21]
+    db._migrations = lambda: before_custom_paths  # type: ignore[method-assign]
+    assert db.migrate() == 21
+    db.execute("INSERT INTO repos (id, name, path, created_at) VALUES ('r', 'r', '/r', 'now')")
+    db.execute(
+        "INSERT INTO grill_sessions "
+        "(id, repo_id, status, intention, preset, coverage_mode, engine, branch, "
+        "worktree_path, created_at) "
+        "VALUES ('old-grill', 'r', 'active', 'Build a project', 'minimum', 'optional', "
+        "'copilot', 'branch', '/worktree', 'now')"
+    )
+
+    db._migrations = lambda: migrations  # type: ignore[method-assign]
+    assert db.migrate() == 22
+    row = db.execute(
+        "SELECT custom_document_paths_json FROM grill_sessions WHERE id = 'old-grill'"
+    ).fetchone()
+    assert row is not None
+    assert row["custom_document_paths_json"] is None
+    db.close()
 
 
 def test_migration_keeps_existing_unstarted_items_queued(tmp_path: Path) -> None:
@@ -69,8 +128,170 @@ def test_migration_keeps_existing_unstarted_items_queued(tmp_path: Path) -> None
         "(id, number, repo_id, type, title, spec, created_by, created_at, updated_at) "
         "VALUES ('CB-1', 1, 'r', 'feature', 'Old item', 'Build it', 'Ana', 'now', 'now')"
     )
-    assert db.migrate() == 15
+    assert db.migrate() == 22
     assert db.execute("SELECT queued FROM work_items WHERE id = 'CB-1'").fetchone()[0] == 1
+    db.close()
+
+
+def test_legacy_foundation_migration_removes_only_root_run_tree(tmp_path: Path) -> None:
+    from compose.access import audit
+
+    db = SqliteDatabase(tmp_path / "legacy.db")
+    migrations = db._migrations()
+    db._migrations = lambda: [m for m in migrations if m[0] <= 17]  # type: ignore[method-assign]
+    assert db.migrate() == 17
+    db._migrations = lambda: migrations  # type: ignore[method-assign]
+
+    repo = insert(db, Repo(id="repo", name="repo", path="/repo"))
+    feature = insert(
+        db,
+        Feature(
+            id="feature",
+            repo_id=repo.id,
+            number=1,
+            slug="feature",
+            name="feature",
+            branch="feature",
+        ),
+    )
+    root = insert(
+        db,
+        Run(
+            id="foundation-root",
+            repo_id=repo.id,
+            workflow_id="brainstorming",
+            workflow_version="1",
+            status=RunStatus.COMPLETED,
+        ),
+    )
+    child = insert(
+        db,
+        Run(
+            id="foundation-child",
+            repo_id=repo.id,
+            workflow_id="fidelity",
+            workflow_version="1",
+            status=RunStatus.COMPLETED,
+            parent_run_id=root.id,
+        ),
+    )
+    feature_foundation = insert(
+        db,
+        Run(
+            id="feature-foundation",
+            repo_id=repo.id,
+            feature_id=feature.id,
+            workflow_id="fidelity",
+            workflow_version="1",
+        ),
+    )
+    feature_run = insert(
+        db,
+        Run(
+            id="feature-run",
+            repo_id=repo.id,
+            feature_id=feature.id,
+            workflow_id="automated",
+            workflow_version="1",
+        ),
+    )
+    db.execute(
+        "INSERT INTO step_execs (id, run_id, step_id, step_type, status) "
+        "VALUES ('foundation-step', ?, 'draft', 'agent', 'completed')",
+        (root.id,),
+    )
+    db.execute(
+        "INSERT INTO hook_execs "
+        "(id, run_id, event, hook_index, kind, name, status) "
+        "VALUES ('foundation-hook', ?, 'before_run', 0, 'command', 'hook', 'completed')",
+        (root.id,),
+    )
+
+    for session_id in ("linked-empty", "linked-turn", "unrelated-empty"):
+        db.execute(
+            "INSERT INTO foundation_sessions (id, repo_id, status, created_at) "
+            "VALUES (?, ?, 'archived', 'now')",
+            (session_id, repo.id),
+        )
+    for item_id, session_id, run_id in (
+        ("legacy-item-empty", "linked-empty", child.id),
+        ("legacy-item-turn", "linked-turn", root.id),
+    ):
+        db.execute(
+            "INSERT INTO session_items (id, session_id, seq, kind, at, run_id) "
+            "VALUES (?, ?, 1, 'chapter_started', 'now', ?)",
+            (item_id, session_id, run_id),
+        )
+    db.execute(
+        "INSERT INTO foundation_turns "
+        "(id, session_id, seq, key, status, payload_json, created_at, updated_at) "
+        "VALUES ('sdk-turn', 'linked-turn', 1, 'sdk-turn', 'completed', '{}', 'now', 'now')"
+    )
+    audit.record(
+        db,
+        actor_id="person",
+        actor_name="Person",
+        action="legacy_foundation_run",
+        repo_id=repo.id,
+        run_id=root.id,
+    )
+
+    assert db.migrate() == 22
+
+    remaining = {row["id"] for row in db.execute("SELECT id FROM runs")}
+    assert remaining == {feature_foundation.id, feature_run.id}
+    assert db.execute("SELECT COUNT(*) FROM step_execs").fetchone()[0] == 0
+    assert db.execute("SELECT COUNT(*) FROM hook_execs").fetchone()[0] == 0
+    assert db.execute("SELECT COUNT(*) FROM session_items").fetchone()[0] == 0
+    assert {
+        row["id"] for row in db.execute("SELECT id FROM foundation_sessions")
+    } == {"linked-turn", "unrelated-empty"}
+    assert db.execute("SELECT COUNT(*) FROM foundation_turns").fetchone()[0] == 1
+    assert db.execute("SELECT run_id FROM audit WHERE action = 'legacy_foundation_run'").fetchone()[0] == root.id
+    assert {
+        row["run_id"] for row in db.execute("SELECT run_id FROM foundation_run_artifact_cleanup")
+    } == {root.id, child.id}
+    db.close()
+
+
+def test_fidelity_migration_renames_stored_workflow_and_chat(tmp_path: Path) -> None:
+    db = SqliteDatabase(tmp_path / "previous.db")
+    packaged = db._migrations()
+    db._migrations = lambda: packaged[:16]  # type: ignore[method-assign]
+    assert db.migrate() == 16
+    db.execute("INSERT INTO repos (id, name, path, created_at) VALUES ('r', 'r', '/r', 'now')")
+    insert(db, Run(id="old", repo_id="r", workflow_id="consolidation", workflow_version="1"))
+    db.execute(
+        "INSERT INTO foundation_sessions (id, repo_id, status, created_at) "
+        "VALUES ('s', 'r', 'active', 'now')"
+    )
+    db.execute(
+        "INSERT INTO session_items (id, session_id, seq, kind, at, payload_json) "
+        "VALUES ('chapter', 's', 1, 'chapter_started', 'now', "
+        """'{"phase":"fidelity_consolidation"}')"""
+    )
+    db.execute(
+        "INSERT INTO foundation_turns "
+        "(id, session_id, seq, key, status, payload_json, created_at, updated_at) "
+        "VALUES ('turn', 's', 1, 'k', 'completed', "
+        """'{"phase":"fidelity_consolidation","skill":"foundation-chat-consolidate"}',"""
+        " 'now', 'now')"
+    )
+    db._migrations = lambda: packaged  # type: ignore[method-assign]
+    assert db.migrate() == 22
+    assert db.execute("SELECT 1 FROM runs WHERE id = 'old'").fetchone() is None
+    assert (
+        db.execute(
+            "SELECT json_extract(payload_json, '$.phase') FROM session_items WHERE id = 'chapter'"
+        ).fetchone()[0]
+        == "fidelity"
+    )
+    assert (
+        db.execute(
+            "SELECT json_extract(payload_json, '$.skill') FROM foundation_turns WHERE id = 'turn'"
+        ).fetchone()[0]
+        == "foundation-chat-fidelity"
+    )
     db.close()
 
 

@@ -240,5 +240,12 @@ def open_database(home: Home) -> Database:
     if scheme not in BACKENDS:
         raise RuntimeError(f"Unknown database backend {scheme!r}; known: {', '.join(BACKENDS)}")
     db = BACKENDS[scheme](url, home)
-    db.migrate()
+    try:
+        db.migrate()
+        from compose.core.foundation_run_cleanup import cleanup_purged_run_artifacts
+
+        cleanup_purged_run_artifacts(db, home)
+    except Exception:
+        db.close()
+        raise
     return db

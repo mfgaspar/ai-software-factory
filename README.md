@@ -2,33 +2,24 @@
 
 # compose
 
-A spec-driven software factory for coding engines: Claude Code and GitHub Copilot. It works in
-three phases:
+A spec-driven software factory for coding engines: Claude Code and GitHub Copilot. Use the
+Fidelity Foundation in the Compose Build app to create project guidance in `.fidelity/`,
+then use `compose build` to deliver work. The session is a shared SDK conversation; it creates
+and updates relevant documents incrementally rather than requiring a fixed document set.
 
-1. **`compose brainstorming`: the idea (optional).** A conversation, one question at a time,
-   that turns a rough idea into an approved design summary (`.consolidation/design-summary.md`):
-   the why, goals, non-goals, anti-goals, constraints and decisions, each with a stable ID.
-   A project that already has good documents skips it.
-2. **`compose consolidation`: the foundation.** compose drafts the application's why, rules and how
-   (problem, non-functional requirements and standards, architecture, ADRs, product brief,
-   conventions, setup) from the approved design summary, your documents and code, then asks
-   people only what is still open, in batches. Every item of the design summary must be
-   accounted for. Once someone confirms the foundation and the approvers sign off, it passes
-   validation and is merged into your default branch, published to `.compose/memory/` for
-   feature work to read.
-3. **`compose build`: delivery.** You describe a feature in a sentence; compose has the
+1. **Fidelity Foundation.** Start with a project intention, choose document guidance,
+   discuss the project with the configured coding agent, and inspect documents in the side panel.
+2. **`compose build`: delivery.** You describe a feature in a sentence; compose has the
    engine specify, plan, break down and implement it on its own branch and worktree, inside
-   that foundation. A repo that started consolidation only builds on a foundation that passed.
+   the committed project guidance when available.
 
 ```bash
-compose brainstorming                    # talk the idea through, until you approve a summary
-compose consolidation docs/                 # draft from the summary and docs/, then answer what's open
 compose build "Add a CSV export to the reports page"
 ```
 
-Each step's actions, cost, tokens and changed files are recorded. You can drive it from the
-command line, from an HTTP API, or by hand inside Claude Code with the same skills. See
-[Fidelity Consolidation and build](docs/consolidation.md).
+Each workflow step's actions, cost, tokens and changed files are recorded. Use the app or HTTP
+API for Foundation conversations, and the CLI or API for feature workflows. See
+[Fidelity Foundation](docs/fidelity.md).
 
 - **Skills** for Claude Code: `/compose-specify`, `/compose-clarify`, `/compose-plan`,
   `/compose-tasks`, `/compose-analyze`, `/compose-checklist`, `/compose-implement`,
@@ -36,18 +27,12 @@ command line, from an HTTP API, or by hand inside Claude Code with the same skil
   `/compose-find-skills` (search and install other agent skills, with
   `npx skills`; adapted from vercel-labs/skills, MIT),
   `/compose-constitution`, and `/compose`, which operates compose itself.
-- **Fidelity Consolidation skills**, a separate family for the application-level why, rules and how:
-  `/consolidation` writes and validates a project's problem, goals, non-functional requirements and
-  standards, solution, failure analysis, architecture, ADRs, product brief, UX standards, API
-  conventions, data rules and setup guide in `.consolidation/` (adapted from microsoft/clarity-agent,
-  MIT). Before it, `/consolidation-brainstorming` talks a rough idea through, one question at a time,
-  into an approved design summary that `/consolidation` reads first (adapted from the
-  `brainstorming` skill of obra/superpowers, MIT). The compose skills then specify and plan
-  each feature within those rules. See [Fidelity Consolidation and build](docs/consolidation.md).
-- **Workflows**, the engine underneath, chain those skills with shell steps, review gates,
-  question steps, loops, branches and hooks. `automated` (what `compose build` runs),
-  `quick`, `full-cycle` and `bugfix` are built in, plus `brainstorming`, `brainstorming-check`,
-  `consolidation` and `consolidation-validate`, and you can write your own.
+- **Fidelity Foundation skill**: guides the configured SDK agent to ask focused questions
+  and incrementally create or update relevant project documents in `.fidelity/`. See
+  [Fidelity Foundation](docs/fidelity.md).
+- **Workflows**, the engine underneath, chain skills with shell steps, review gates, question
+  steps, loops, branches and hooks. `automated` (what `compose build` runs), `quick`,
+  `full-cycle` and `bugfix` are built in, and you can write your own.
 - **Traceability:** every message, tool call and result per step, with hooks nested.
 - **Cost and change tracking** per step, run, feature, repo, day or user, hooks included.
 - **OpenTelemetry export** (optional, off by default): one trace per run with a span per step,
@@ -121,7 +106,7 @@ compose check
 
 ## Quick start
 
-Want to try the workflow without using your own repo? Follow the [Todo Lite demo](demo/README.md).
+Want to try the workflow without using your own repo? Follow the [Todo Lite demo](app/dev/README.md).
 
 In the repository you want to work on:
 
@@ -131,48 +116,17 @@ compose init
 
 This installs skills for the configured engine: `.claude/skills/` for Claude Code or
 `.github/skills/` for Copilot. It also installs the templates into
-`.compose/templates/compose/` and `.compose/templates/consolidation/`, a starter constitution into
+`.compose/templates/compose/` and `.compose/templates/fidelity/`, a starter constitution into
 `.compose/memory/constitution.md`, adds compose's local folders to `.gitignore` and registers
 the repo. Commit those files so your team gets the skills.
 
-### 1. The idea: compose brainstorming (optional)
+### 1. Fidelity Foundation
 
-```bash
-compose brainstorming docs/idea.md             # sources are optional; so is the whole phase
-```
-
-compose reads the repo and the sources, then asks one question at a time at a `you>` prompt,
-plays back what it understood, lays out two or three approaches and writes the design
-summary. When you approve it in the conversation, compose checks its format, records who
-approved it and commits it on the `consolidation` branch. Empty input leaves the brainstorming paused;
-`compose brainstorming` continues it later, or answer from another terminal with
-`compose brainstorming say "…"`. If you start a brainstorming session, finish it or abort it with
-`compose abort <run-id>` before running Fidelity Consolidation. Running brainstorming again on an approved
-summary revises it, and the next consolidation run accounts for what changed.
-See [Brainstorming](docs/consolidation.md#brainstorming).
-
-### 2. The foundation: compose consolidation
-
-```bash
-compose consolidation docs/prd.md docs/notes.md   # mixed (the default): draft, then ask what's open
-```
-
-compose drafts every document unattended on a `consolidation` branch (an approved design summary
-is read first, without being named), then asks the questions it
-couldn't settle, most important first: the proposed setup, gaps in mandatory documents, one
-review of the whole foundation and the approvals. On a terminal it asks them there; with
-`--detach`, or through the API, the run pauses until they're answered:
-
-```bash
-compose consolidation questions                   # what's pending, with recommendations
-compose consolidation answer Q-003 confirm        # records it; resumes the run when it can go on
-compose consolidation status                      # documents, verdict, whether a build can start
-```
-
-`--mode auto` only drafts and asks nothing (its questions wait for later). compose commits
-the consolidation documents and the published memory files on the `consolidation` branch as it goes, and
-when validation passes (`CONSOLIDATION: PASS`) it fast-forwards your local default branch to it. It
-never pushes.
+Open **Fidelity Foundation** from the project dashboard. Start with the project's intention,
+choose Lean, Minimum, Shipped defaults, or All as document guidance, and discuss what the
+project needs with the configured Claude or Copilot SDK agent. The conversation and live
+document preview are shown together. Presets are references, not checklists; the agent selects
+the documents that fit the project. See [Fidelity Foundation](docs/fidelity.md).
 
 ### 3. Delivery: compose build
 
@@ -180,10 +134,8 @@ never pushes.
 compose build "Add a CSV export to the reports page" -i allowed_tools="Bash(npm test)"
 ```
 
-This runs the default `automated` workflow on a new feature, after a pre-run check: in a repo
-that started consolidation, it refuses until the foundation passes and the constitution is current,
-saying how to fix it. Without consolidation it builds anyway, with a warning that the foundation is a
-guessed constitution. See [Fidelity Consolidation and build](docs/consolidation.md).
+This runs the default `automated` workflow on a new feature. Relevant committed `.fidelity/`
+documents can be supplied as context to feature work. See [Fidelity Foundation](docs/fidelity.md).
 
 ### Workflows
 
@@ -259,60 +211,31 @@ The skills work in Claude Code exactly as they do in a workflow, without trackin
 checkout. Or ask Claude Code to "run the quick compose workflow for …": the `compose`
 skill starts and follows runs for you, and leaves gate decisions to you.
 
-The consolidation skills work by hand too, in your own checkout (you commit yourself):
-
-```text
-/consolidation-brainstorming docs/idea.md        # talk the idea through into a design summary
-/consolidation docs/prd.md docs/notes.md      # mixed: draft, ask only about what's open, apply
-/consolidation docs/ interactive              # or the stage-by-stage conversation
-/consolidation-validate                       # ends with CONSOLIDATION: PASS or CONSOLIDATION: FAIL (n incomplete)
-```
-
-A summary approved by hand counts only once compose records the approval; consolidation leaves
-it out, with a warning, until then. `compose brainstorming --mode interactive` holds the same
-conversation in Claude Code and records it when the session ends.
-
 ## HTTP API
 
 ```bash
 compose serve                        # http://127.0.0.1:8765, docs at /docs
-curl -X POST localhost:8765/repos/myrepo/brainstorming \
-  -H 'content-type: application/json' -d '{"message": "A word count tool for writers"}'
-curl -X POST localhost:8765/repos/myrepo/brainstorming/messages \
-  -H 'content-type: application/json' -d '{"message": "Only me, on my laptop", "by": "Ana"}'
-curl -X POST localhost:8765/repos/myrepo/consolidation \
-  -H 'content-type: application/json' -d '{"sources": ["docs/"]}'
-curl localhost:8765/repos/myrepo/consolidation/questions
-curl -X POST localhost:8765/repos/myrepo/consolidation/answers \
-  -H 'content-type: application/json' -d '{"answers": {"Q-001": "confirm"}, "by": "Ana"}'
+curl -X POST localhost:8765/repos/myrepo/grill/sessions \
+  -H 'content-type: application/json' \
+  -d '{"intention": "A word count tool for writers", "preset": "shipped-defaults"}'
+curl localhost:8765/repos/myrepo/grill | jq '.session'
 curl -X POST localhost:8765/repos/myrepo/builds \
   -H 'content-type: application/json' -d '{"spec": "Add a CSV export"}'
 ```
 
-Runs started through the API and the CLI share one store: each can follow and resume the
-other's. Live progress streams as Server-Sent Events from `/runs/{id}/events?stream=true`.
+Feature workflows started through the API and CLI share one store. Grill sessions use the
+`/repos/{repo}/grill` routes; see the [HTTP API](docs/api.md).
 
 ## Documentation
 
 - [CLI reference](docs/cli.md)
 - [HTTP API](docs/api.md)
 - [Desktop and web app](docs/app.md): screens, running and packaging it, servers and sign-in
-- [Todo Lite demo](demo/README.md): try Compose with the CLI, desktop app or web app
+- [Todo Lite demo](app/dev/README.md): try Compose with the CLI, desktop app or web app
 - [Deploying the server](docs/deploy.md): Docker Compose, Kubernetes and Helm
 - [Writing workflows and hooks](docs/custom-workflows.md)
 - [Workflow reference](docs/workflow-reference.md): every field and behavior
-- [Fidelity Consolidation and build](docs/consolidation.md): the brainstorming and its design summary, modes, the
-  questions file, the consolidation branch, the
-  pre-run check, and the consolidation skills (documents, flow, config, approvals, validation)
-- [Design](docs/superpowers/specs/2026-11-21-compose-design.md) and
-  [implementation plan](docs/superpowers/plans/2026-11-21-compose-plan.md); consolidation
-  [design](docs/superpowers/specs/2026-11-22-clarity-skills-design.md) and
-  [plan](docs/superpowers/plans/2026-11-22-clarity-skills-plan.md); consolidation and build
-  [design](docs/superpowers/specs/2026-11-23-clarity-and-build-design.md) and
-  [plan](docs/superpowers/plans/2026-11-23-clarity-and-build-plan.md); brainstorming
-  [design](docs/superpowers/specs/2026-11-26-brainstorm-phase-design.md) and
-  [plan](docs/superpowers/plans/2026-11-26-brainstorm-phase-plan.md)
-
+- [Fidelity Foundation](docs/fidelity.md): Grill sessions, document guidance, and the live document panel
 ## Where things are kept
 
 | what | where |
@@ -322,7 +245,7 @@ other's. Live progress streams as Server-Sent Events from `/runs/{id}/events?str
 | everything Claude did in a step: prompt, thinking, messages, every tool call and result | `~/.compose/runs/<run>/steps/<exec id>.transcript.jsonl` (`compose trace <run> --full`) |
 | what each step did (`steps/<exec id>.actions.jsonl`) and which files it changed (`steps/<exec id>.changes.jsonl`) | `~/.compose/runs/<run>/steps/` (`compose trace`, `compose changes`) |
 | feature worktrees | `~/.compose/worktrees/<repo>/<feature>/` |
-| the consolidation worktree (branch `consolidation`) | `~/.compose/worktrees/<repo>/consolidation/` |
+| Fidelity Foundation worktrees | `~/.compose/worktrees/<repo>/grill/<session-id>/` |
 | repos cloned from URLs | `~/.compose/repos/` |
 | settings | `~/.compose/config.yml` |
 

@@ -79,6 +79,15 @@ const components: Components = {
   td: ({ className, ...props }) => <td className={cn('border-b border-line px-3 py-2', className)} {...props} />,
 }
 
+const inlineComponents: Components = {
+  p: ({ children }) => <>{children}</>,
+  a: ({ children }) => <span className="text-link underline underline-offset-2">{children}</span>,
+  pre: ({ children }) => <span className="font-mono text-[0.9em]">{children}</span>,
+  code: ({ className, ...props }) => (
+    <code className={cn('font-mono text-[0.9em]', className)} {...props} />
+  ),
+}
+
 export function MarkdownContent({ text, className }: MarkdownContentProps) {
   return (
     <div
@@ -91,5 +100,15 @@ export function MarkdownContent({ text, className }: MarkdownContentProps) {
         {text}
       </ReactMarkdown>
     </div>
+  )
+}
+
+export function MarkdownInlineContent({ text, className }: MarkdownContentProps) {
+  return (
+    <span className={cn('break-words [&_strong]:font-bold', className)}>
+      <ReactMarkdown remarkPlugins={[remarkGfm]} components={inlineComponents}>
+        {text}
+      </ReactMarkdown>
+    </span>
   )
 }

@@ -23,7 +23,6 @@ const item = (over: Partial<ActionItem>): ActionItem => ({
 const run = (status: ActionRun['status'], paused_by: string | null = null): ActionRun => ({ id: RUN, status, paused_by })
 const gate = { kind: 'gate', step_id: 'clarify-gate', role: 'tech_lead' as const }
 const question = { kind: 'question', step_id: 'clarify', role: 'member' as const }
-const message = { kind: 'message', step_id: 'brainstorming', role: 'member' as const }
 
 type Verbs = 'start' | 'pause' | 'resume' | 'retry' | 'abort' | 'edit' | 'delete'
 type Row = [name: string, item: Partial<ActionItem>, run: ActionRun | null, primary: [string, string], verbs: Verbs[]]
@@ -36,7 +35,6 @@ const TABLE: Row[] = [
   ['started, run not loaded', { status: 'started', run_id: RUN }, null, ['pause', 'Pause'], ['pause', 'abort']],
   ['gate', { status: 'needs_attention', run_id: RUN, waiting_for: gate }, run('paused'), ['review', 'Review Plan'], ['abort']],
   ['question', { status: 'needs_attention', run_id: RUN, waiting_for: question }, run('paused'), ['view', 'View'], ['abort']],
-  ['message', { status: 'needs_attention', run_id: RUN, waiting_for: message }, null, ['view', 'View'], ['abort']],
   [
     'refused start (no run): start again, never retry',
     { status: 'needs_attention', reason: 'No test command', run_id: null },

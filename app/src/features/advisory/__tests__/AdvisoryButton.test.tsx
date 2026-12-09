@@ -72,7 +72,8 @@ describe('Advisory Tour button', () => {
     const user = userEvent.setup()
     renderApp(null, { route: '/' })
     await user.click(await screen.findByRole('button', { name: 'Advisory Tour' }))
-    expect(await screen.findByText('Loading…')).toBeInTheDocument()
+    const loading = await screen.findAllByText('Loading…')
+    expect(loading.every((element) => element.closest('[role="status"]'))).toBe(true)
     expect(screen.queryByText('Nothing needs you right now.')).not.toBeInTheDocument()
   })
 

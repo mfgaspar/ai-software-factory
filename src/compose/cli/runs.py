@@ -32,20 +32,21 @@ from rich.tree import Tree
 
 from compose import notify
 from compose.cli.common import console, err_console, handle_errors, open_store, print_json
-from compose.consolidation.questions import Question
 from compose.core import procs, store
 from compose.core.config import load_config
 from compose.core.db import Database
 from compose.core.home import Home
 from compose.core.models import Feature, Repo, Run, RunStatus
 from compose.engines.registry import EngineRegistry, default_registry
+from compose.runner.questionnaire import Question
 from compose.repos import git, registry
+from compose.runner.errors import RunError
 from compose.runner.recovery import recover_stale_runs
 from compose.runner.runner import Interaction, Runner
 from compose.runner.state import RunFiles
-from compose.session.mapper import SessionSink
 from compose.tracking import transcripts, views
 from compose.tracking.aggregate import GroupBy
+from compose.workflows import loader
 from compose.workflows.schema import InputSpec
 
 EXIT_PAUSED = 3
@@ -250,7 +251,7 @@ def ask_question(q: Question, out: Console | None = None) -> str:
 # tools that write a file: Claude Code's, then Copilot's
 WRITE_TOOLS = frozenset({"Write", "Edit", "MultiEdit", "NotebookEdit", "create", "edit"})
 PATH_KEYS = ("file_path", "notebook_path", "path")
-ENGINE_STEPS = frozenset({"command", "prompt", "conversation"})
+ENGINE_STEPS = frozenset({"command", "prompt"})
 HINT_KEYS = (
     "file_path",
     "notebook_path",
@@ -584,7 +585,7 @@ class Progress:
                 f"[yellow]⏸[/yellow] Waiting for your decision at {event.get('step_id')}:"
                 f" {escape(str(event.get('message')))} [dim]({options})[/dim]"
             )
-        elif kind in ("feature_commit_failed", "consolidation_commit_failed"):
+        elif kind == "feature_commit_failed":
             self.pause()
             self._print(
                 f"[yellow]warning:[/yellow] could not commit the work:"
@@ -609,10 +610,8 @@ def _make_runner(
 ) -> Runner:
     recover_stale_runs(db, home)
     config = load_config(home)
-    sink = SessionSink(db, home, config.consolidation.branch)
 
     def on_event(event: dict[str, Any]) -> None:
-        sink(event)  # never raises
         if progress is not None:
             progress(event)
 
@@ -809,13 +808,6 @@ def _print_outcome(detail: dict[str, Any]) -> None:
     )
     if buggy:
         _print_verification_actions(detail, report)
-    elif detail.get("waiting") and detail["waiting"].get("kind") == "message":
-        console.print(
-            f"Waiting for your message (turn {detail['waiting'].get('turn')}):"
-            ' compose brainstorming say "…"',
-            highlight=False,
-            soft_wrap=True,
-        )
     elif detail.get("waiting") and detail["waiting"].get("questions") is not None:
         _print_questions(detail["waiting"]["questions"])
     elif detail.get("waiting"):
@@ -897,10 +889,7 @@ def _print_questions(pending: list[dict[str, Any]]) -> None:
         )
         for detail in q.get("details") or []:
             console.print(f"      • {detail}", highlight=False, soft_wrap=True)
-    console.print(
-        'Answer with: compose consolidation answer <ID> "<answer>" (an option or your own words)',
-        highlight=False,
-    )
+    console.print("Update the workflow's questions file, then resume the run.")
 
 
 def _repo_or_none(db: Database, ref: str | None) -> Repo | None:
@@ -939,6 +928,9 @@ def run(
     progress = None if as_json or detach else Progress(verbose)
     with open_store() as (home, db):
         target = registry.resolve_repo(db, repo, Path.cwd())
+        definition = loader.resolve(
+            workflow or load_config(home).defaults.workflow, Path(target.path)
+        )
         runner = _make_runner(db, home, interactive=ask, progress=progress)
         created = runner.create_run(target, workflow, values, feature=feature)
         follow(
@@ -1053,7 +1045,7 @@ def status(
         for r in runs:
             table.add_row(
                 r["workflow_id"],
-                r["feature"] or "consolidation",
+                r["feature"] or "repo",
                 styled(r["status"]),
                 r["current_step_id"] or "",
                 money(r["cost_usd"]),
@@ -1156,7 +1148,13 @@ def trace(
         for hook in s["hooks"]:
             if hook not in before:
                 _hook_node(node, hook, width, full)
-    console.print(root)
+    console.print(root, soft_wrap=True)
+    for s in data["steps"]:
+        _print_transcript(s, _step_name(s))
+        for hook in s["hooks"]:
+            _print_transcript(hook, hook["event"])
+    for hook in data["run_hooks"]:
+        _print_transcript(hook, hook["event"])
 
 
 def _attach_transcripts(home: Home, data: dict[str, Any], full: bool) -> None:
@@ -1186,8 +1184,12 @@ def _actions(node: Tree, item: dict[str, Any], width: int | None, full: bool) ->
     else:
         for action in item["actions"]:
             node.add(_action_text(action, width))
+
+
+def _print_transcript(item: dict[str, Any], label: str) -> None:
     if item.get("transcript"):
-        node.add(Text(f"transcript: {_shown_path(Path(item['transcript']))}", style="dim"))
+        path = _shown_path(Path(item["transcript"]))
+        console.print(Text(f"transcript: {label} · {path}", style="dim"), soft_wrap=True)
 
 
 def _block(text: object) -> str:

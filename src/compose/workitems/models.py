@@ -50,6 +50,7 @@ class WorkItem(Record):
     abort_reason: str | None = None
     aborted_by: str | None = None
     archived: bool = False
+    manually_completed: bool = False
 
     @field_validator("inputs")
     @classmethod

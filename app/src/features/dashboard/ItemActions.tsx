@@ -27,10 +27,10 @@ import {
   Tip,
   toast,
 } from '@/ui'
-import { AbortDialog, DeleteDialog } from '@/features/work-items/ConfirmDialogs'
+import { AbortDialog, DeleteDialog, MarkCompletedDialog } from '@/features/work-items/ConfirmDialogs'
 import { GateDialog } from './GateDialog'
 
-type Dialogs = { kind: 'gate' | 'abort' | 'delete'; item: WorkItem } | null
+type Dialogs = { kind: 'gate' | 'abort' | 'delete' | 'complete'; item: WorkItem } | null
 
 interface ActionsContextValue {
   repo: string
@@ -45,7 +45,7 @@ interface ActionsContextValue {
   archiving(key: string): boolean
   removeFromQueue(item: WorkItem): void
   removing(key: string): boolean
-  open(kind: 'gate' | 'abort' | 'delete', item: WorkItem, from?: HTMLElement | null): void
+  open(kind: 'gate' | 'abort' | 'delete' | 'complete', item: WorkItem, from?: HTMLElement | null): void
 }
 
 const ActionsContext = createContext<ActionsContextValue | null>(null)
@@ -56,9 +56,10 @@ function useActions() {
   return ctx
 }
 
-/** Owns the action mutations and the three dialogs (gate, abort, delete) for every row. */
+/** Owns the action mutations and dialogs for every row. */
 export function ItemActionsProvider({ repo, children }: { repo: string; children: ReactNode }) {
   const { can } = useCan()
+  const navigate = useNavigate()
   const range = useDateRange()
   const start = useStartWorkItem(repo)
   const pause = usePauseWorkItem(repo)
@@ -111,10 +112,14 @@ export function ItemActionsProvider({ repo, children }: { repo: string; children
   )
   const removing = useCallback((key: string) => removePending && removeVariables === key, [removePending, removeVariables])
 
-  const open = useCallback((kind: 'gate' | 'abort' | 'delete', item: WorkItem, from?: HTMLElement | null) => {
+  const open = useCallback((kind: 'gate' | 'abort' | 'delete' | 'complete', item: WorkItem, from?: HTMLElement | null) => {
+    if (kind === 'gate' && item.waiting_for?.step_id === 'skills-gate') {
+      void navigate(projectPath(repo, `items/${encodeURIComponent(item.key)}`) + range.search)
+      return
+    }
     returnFocus.current = from ?? null
     setDialog({ kind, item })
-  }, [])
+  }, [navigate, repo, range.search])
 
   const close = useCallback((next: boolean) => {
     if (next) return
@@ -153,6 +158,7 @@ export function ItemActionsProvider({ repo, children }: { repo: string; children
       />
       <AbortDialog repo={repo} item={dialog?.kind === 'abort' ? dialog.item : null} onOpenChange={close} />
       <DeleteDialog repo={repo} item={dialog?.kind === 'delete' ? dialog.item : null} onOpenChange={close} />
+      <MarkCompletedDialog repo={repo} item={dialog?.kind === 'complete' ? dialog.item : null} onOpenChange={close} />
     </ActionsContext.Provider>
   )
 }
@@ -264,6 +270,11 @@ export function RowMenu({ item }: { item: WorkItem }) {
         {actions.delete && (
           <DropdownMenuItem variant="danger" disabled={gated} onSelect={() => open('delete', item, trigger.current)}>
             Delete…
+          </DropdownMenuItem>
+        )}
+        {item.status === 'blocked' && (
+          <DropdownMenuItem disabled={gated} onSelect={() => open('complete', item, trigger.current)}>
+            Mark Completed
           </DropdownMenuItem>
         )}
         {abortable && (

@@ -14,11 +14,11 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from compose.consolidation import questions
 from compose.core.models import StepExec
 from compose.repos import git
 from compose.runner.context import Scope
 from compose.runner.errors import InputError, RunPaused
+from compose.runner import questionnaire as questions
 from compose.runner.steps.base import Outcome
 from compose.workflows.schema import QuestionsStep
 

@@ -3,9 +3,8 @@ import { useState, type FormEvent } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useCan } from '@/api/access'
 import { errorMessage } from '@/api/client'
-import { useAddRepo, useConsolidation, useRepo } from '@/api/queries'
+import { useAddRepo, useRepo } from '@/api/queries'
 import type { AddRepoBody } from '@/api/types'
-import { SessionWorkspace } from '@/features/session/SessionWorkspace'
 import { projectPath } from '@/shell/format'
 import { Page } from '@/shell/Page'
 import { useIsMobile } from '@/shell/useIsMobile'
@@ -21,7 +20,6 @@ import {
   toast,
 } from '@/ui'
 import { ChipInput } from './ChipInput'
-import { consolidationGate } from './consolidation'
 import { useProjectMeta } from './projectMeta'
 import { StepTransition, WizardOnMobile, WizardSteps } from './WizardSteps'
 
@@ -35,7 +33,7 @@ export function ProjectNewScreen() {
 }
 
 function ProjectNew() {
-  const [params, setParams] = useSearchParams()
+  const [params] = useSearchParams()
   const repoName = params.get('repo') ?? undefined
   const navigate = useNavigate()
   const { can } = useCan()
@@ -43,7 +41,6 @@ function ProjectNew() {
   const exists = !!repoName && !!repo.data
   const { meta, update, adopt } = useProjectMeta(repoName)
   const addRepo = useAddRepo()
-  const consolidation = useConsolidation(exists ? repoName : undefined)
 
   const [name, setName] = useState('')
   const [target, setTarget] = useState<Target>('path')
@@ -53,7 +50,6 @@ function ProjectNew() {
   const [targetError, setTargetError] = useState<string | null>(null)
 
   const admin = can('admin')
-  const gate = consolidationGate(consolidation.data)
 
   const create = (e: FormEvent) => {
     e.preventDefault()
@@ -68,17 +64,12 @@ function ProjectNew() {
       onSuccess: (created) => {
         adopt(created.name)
         toast({ variant: 'success', title: `Project ${created.name} created` })
-        setParams({ repo: created.name }, { replace: true })
+        navigate(projectPath(created.name, 'foundation'))
       },
     })
   }
 
-  const forwardReason = !exists
-    ? 'Create the project first'
-    : !gate.open
-      ? (gate.missing ?? undefined)
-      : undefined
-  const forwardDisabled = !!forwardReason
+  const forwardReason = !exists ? 'Create the project first' : undefined
 
   const saveAndExit = () => {
     navigate(exists && repoName ? projectPath(repoName) : '/')
@@ -96,8 +87,8 @@ function ProjectNew() {
                 {exists ? repo.data?.name : 'Set up a project.'}
               </h1>
               <p className="max-w-2xl text-muted">
-                A project is a repo on the compose server. Register it, then talk its design through in Brainstorming;
-                Fidelity Consolidation turns what you agree into the project documents before you sync the backlog.
+                A project is a repo on the compose server. Register it, then use Fidelity Foundation
+                to shape the project documents through a conversation with your coding agent.
               </p>
             </div>
           </header>
@@ -182,11 +173,10 @@ function ProjectNew() {
               )}
             </form>
 
-            {exists && repoName ? (
-              <SessionWorkspace repo={repoName} />
-            ) : (
-              <Placeholder title="Brainstorming" text="Create the project to start its Brainstorming." />
-            )}
+            <Placeholder
+              title="Fidelity Foundation"
+              text={exists ? 'Continue the project conversation in Fidelity Foundation.' : 'Create the project to start Fidelity Foundation.'}
+            />
           </div>
 
           <footer className="flex flex-wrap items-center justify-end gap-3 border-t border-line pt-5">
@@ -196,10 +186,10 @@ function ProjectNew() {
             <Tip content={forwardReason}>
               <Button
                 variant="primary"
-                disabled={forwardDisabled}
-                onClick={() => repoName && navigate(projectPath(repoName, 'setup'))}
+                disabled={!exists}
+                onClick={() => repoName && navigate(projectPath(repoName, 'foundation'))}
               >
-                Continue to Backlog Sync <ArrowRightIcon />
+                Open Fidelity Foundation <ArrowRightIcon />
               </Button>
             </Tip>
           </footer>

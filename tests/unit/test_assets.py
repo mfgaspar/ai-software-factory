@@ -30,40 +30,6 @@ WORKFLOW_SKILLS = [
 ]
 # shipped skills that work outside workflows and don't touch features
 OTHER_SKILLS = ["compose-find-skills"]
-# the consolidation family (see docs/consolidation.md); independent of compose workflows
-CONSOLIDATION_SKILLS = [
-    "consolidation",
-    "consolidation-ai-behaviour",
-    "consolidation-api-contracts",
-    "consolidation-approve",
-    "consolidation-architecture",
-    "consolidation-brainstorming",
-    "consolidation-brainstorming-review",
-    "consolidation-configure",
-    "consolidation-conventions",
-    "consolidation-data-model",
-    "consolidation-decision",
-    "consolidation-delivery",
-    "consolidation-discovery-prototype",
-    "consolidation-discovery-research",
-    "consolidation-failure-analysis",
-    "consolidation-failure-brainstorming",
-    "consolidation-failure-management",
-    "consolidation-fmea",
-    "consolidation-glossary",
-    "consolidation-guardrails",
-    "consolidation-integrations",
-    "consolidation-message",
-    "consolidation-prd",
-    "consolidation-problem",
-    "consolidation-security-standards",
-    "consolidation-setup-guide",
-    "consolidation-solution",
-    "consolidation-test-strategy",
-    "consolidation-ux-standards",
-    "consolidation-validate",
-]
-CONSOLIDATION_PENDING: set[str] = set()
 PLANNED: set[str] = set()
 
 
@@ -100,9 +66,13 @@ def referenced(body: str) -> set[str]:
 
 
 def test_all_skills_are_shipped() -> None:
-    shipped = [*WORKFLOW_SKILLS, *OTHER_SKILLS, "compose", *CONSOLIDATION_SKILLS]
-    expected = sorted(name for name in shipped if name not in CONSOLIDATION_PENDING)
-    assert [p.name for p in SKILLS] == expected
+    shipped = [
+        *WORKFLOW_SKILLS,
+        *OTHER_SKILLS,
+        "compose",
+        "fidelity-foundation-grill",
+    ]
+    assert [p.name for p in SKILLS] == sorted(shipped)
 
 
 @pytest.mark.parametrize("skill", SKILLS, ids=lambda p: p.name)
@@ -111,7 +81,8 @@ def test_skill_frontmatter(skill: Path) -> None:
     assert data["name"] == skill.name
     description = data["description"]
     assert isinstance(description, str) and 40 < len(description) < 400
-    assert "$ARGUMENTS" in body
+    if skill.name in WORKFLOW_SKILLS or skill.name == "compose":
+        assert "$ARGUMENTS" in body
 
 
 @pytest.mark.parametrize("skill", SKILLS, ids=lambda p: p.name)
@@ -157,7 +128,6 @@ def test_templates() -> None:
     names = sorted(p.name for p in (ASSETS / "templates" / "compose").iterdir() if p.is_file())
     assert names == [
         "checklist.md",
-        "consolidation.md",
         "constitution.md",
         "plan.md",
         "spec.md",
@@ -168,6 +138,29 @@ def test_templates() -> None:
         assert heading in spec
     tasks = (ASSETS / "templates" / "compose" / "tasks.md").read_text()
     assert "- [ ] T001" in tasks
+
+
+def test_fidelity_document_templates_are_shipped() -> None:
+    root = ASSETS / "templates" / "fidelity"
+    manifest = yaml.safe_load((root / "manifest.yml").read_text())
+    paths = {
+        entry["template"] for entry in manifest["documents"].values()
+    } | set(manifest["companions"].values()) | set(manifest["helpers"].values())
+    paths.add(manifest["config_template"])
+    assert all((root / path).is_file() for path in paths)
+
+
+def test_fidelity_grill_skill_defines_mandatory_coverage_protocol() -> None:
+    _, body = frontmatter(ASSETS / "skills" / "fidelity-foundation-grill" / "SKILL.md")
+    normalized = " ".join(body.split()).lower()
+    assert "mandatory" in normalized and "every supplied path" in normalized
+    assert "material gaps" in normalized
+    assert "unknowns count as accounted for" in normalized
+    assert "explicit disposition" in normalized and "short, project-specific reason" in normalized
+    assert "closing coverage report" in normalized
+    assert "do not create a checklist or coverage file" in normalized
+    assert "continue the conversation" in normalized and "implementing" in normalized
+    assert "inviting corrections" in normalized
 
 
 def test_assets_are_packaged() -> None:

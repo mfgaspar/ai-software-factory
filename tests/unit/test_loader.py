@@ -33,10 +33,6 @@ def test_builtins_all_valid() -> None:
         "automated",
         "automated-retry",
         "bugfix-retry",
-        "consolidation",
-        "consolidation-validate",
-        "brainstorming",
-        "brainstorming-check",
     }
     assert all(i.error is None and i.source == "builtin" for i in items)
 
@@ -177,13 +173,13 @@ def test_order_is_repo_then_user_then_builtin(git_repo: Path, compose_home: Path
     assert listing[("quick", "builtin")].shadowed is True
 
 
-def test_user_workflow_cannot_use_consolidation_steps(compose_home: Path) -> None:
+def test_user_workflow_cannot_use_fidelity_steps(compose_home: Path) -> None:
     write_wf(
         compose_home / "workflows/sneaky",
         "sneaky",
-        extra="  - id: c\n    type: consolidation\n    action: commit\n",
+        extra="  - id: c\n    type: fidelity\n    action: commit\n",
     )
-    with pytest.raises(loader.WorkflowError, match="internal"):
+    with pytest.raises(loader.WorkflowError, match="invalid workflow"):
         loader.resolve("sneaky", None)
 
 

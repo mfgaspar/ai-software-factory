@@ -76,3 +76,28 @@
   --motion-ease: cubic-bezier(.4, 0, .2, 1);
   --motion-color: .15s;
 }
+
+:root[data-theme='dark'] {
+  --paper: #101820;
+  --paper-2: #1b2631;
+  --card: #17212b;
+  --ink: #e7edf3;
+  --muted: rgba(231, 237, 243, 0.72);
+  --inverse: #101820;
+  --line: rgba(231, 237, 243, 0.12);
+  --line-strong: rgba(231, 237, 243, 0.25);
+  --critical: #ef6c60;
+  --critical-surface: #40211f;
+  --critical-ink: #ff9d92;
+  --info-tint: #4b7bbf40;
+  --info-ink: #a9caff;
+  --positive-tint: #2e8b5740;
+  --positive-ink: #85d4a2;
+  --attention-tint: #d4920a40;
+  --attention-ink: #f2c56f;
+  --neutral-tint: rgba(231, 237, 243, 0.08);
+  --activity-green-soft: #263d32;
+  --activity-green: #80b894;
+  --activity-yellow: #e1bd6e;
+  --activity-red: #ef6c60;
+}

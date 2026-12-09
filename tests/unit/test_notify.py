@@ -63,8 +63,8 @@ def test_setup_hint_names_what_to_allow_on_each_system() -> None:
 
 def test_sends_when_on(sent: list[list[str]], monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(notify, "command", lambda message: ["echo", message])
-    notify.notify("consolidation on wc-lite completed")
-    assert sent == [["echo", "consolidation on wc-lite completed"]]
+    notify.notify("fidelity on wc-lite completed")
+    assert sent == [["echo", "fidelity on wc-lite completed"]]
 
 
 @pytest.mark.parametrize("value", ["0", "false", "no", "OFF"])

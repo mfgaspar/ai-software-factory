@@ -17,6 +17,7 @@ from compose.core import store
 from compose.core.config import SAMPLE_DATA_ENV, BacklogHook
 from compose.core.db import utcnow
 from compose.core.models import Run, StepExec
+from compose.grill import store as grill_store
 from compose.repos import registry
 from compose.workitems import samples
 from compose.workitems.models import WorkItem
@@ -117,7 +118,7 @@ def test_spend_breakdown_reconciles_project_runs(
     now = utcnow()
     empty = ok(client.get(f"/repos/{repo}/spend", headers=admin))
     assert empty == {
-        "spend_usd": 0.0, "brainstorming_usd": 0.0, "consolidation_usd": 0.0,
+        "spend_usd": 0.0, "fidelity_foundation_usd": 0.0,
         "work_items_usd": 0.0, "other_usd": 0.0,
     }
 
@@ -145,9 +146,29 @@ def test_spend_breakdown_reconciles_project_runs(
     item.run_ids.append("retry")
     store.update(db, item)
     run_with_cost("brainstorm", "brainstorming", 0.34)
-    run_with_cost("consolidate", "consolidation", 0.29)
+    run_with_cost("consolidate", "fidelity", 0.29)
     run_with_cost("unassigned", "custom", 0.04)
     run_with_cost("old", "brainstorming", 0.5, -timedelta(days=10))
+    session = grill_store.create_session(
+        db,
+        project,
+        session_id="grill_spend_test",
+        by="admin",
+        intention="Build a billing engine",
+        preset="minimum",
+        engine="copilot",
+        model="test-model",
+        branch="fidelity-foundation/grill-spend-test",
+        worktree_path="/tmp/grill-spend-test",
+    )
+    turn = grill_store.enqueue_turn(
+        db, session, "grill-spend-key", {"text": "Draft the problem", "by": "admin"}
+    )
+    grill_store.update_turn(
+        db,
+        turn,
+        result={"status": "completed", "usage": {"cost_usd": 0.05}},
+    )
 
     window = {
         "since": (now - timedelta(days=2)).isoformat(),
@@ -155,8 +176,8 @@ def test_spend_breakdown_reconciles_project_runs(
     }
     breakdown = ok(client.get(f"/repos/{repo}/spend", params=window, headers=admin))
     assert breakdown == pytest.approx({
-        "spend_usd": 0.95, "brainstorming_usd": 0.34, "consolidation_usd": 0.29,
-        "work_items_usd": 0.28, "other_usd": 0.04,
+        "spend_usd": 1.0, "fidelity_foundation_usd": 0.05,
+        "work_items_usd": 0.28, "other_usd": 0.67,
     })
     assert breakdown["spend_usd"] == pytest.approx(
         ok(client.get(f"/repos/{repo}/dashboard", params=window, headers=admin))["spend_usd"]

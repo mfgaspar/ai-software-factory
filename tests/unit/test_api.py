@@ -417,7 +417,17 @@ def test_serve_command(
     monkeypatch.setattr(uvicorn, "run", lambda app, **kw: calls.append({"app": app, **kw}))
     assert cli("serve").exit_code == 0
     assert (calls[0]["host"], calls[0]["port"]) == ("127.0.0.1", 8765)
+    assert calls[0]["log_level"] == "info"
+
+    help_result = cli("serve", "--help")
+    assert help_result.exit_code == 0
+    for level in ("critical", "error", "warning", "info", "debug", "trace"):
+        assert level in help_result.output
 
     open_bind = cli("serve", "--host", "0.0.0.0", "--port", "9000")
     assert open_bind.exit_code == 0 and "without a token" in open_bind.output
     assert (calls[1]["host"], calls[1]["port"]) == ("0.0.0.0", 9000)
+
+    debug = cli("serve", "--log-level", "debug")
+    assert debug.exit_code == 0
+    assert calls[2]["log_level"] == "debug"

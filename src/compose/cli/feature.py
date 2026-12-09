@@ -8,6 +8,7 @@ import typer
 from rich.table import Table
 
 from compose.cli.common import console, handle_errors, open_store, print_json
+from compose.foundation_context import PURPOSES, read_foundation_context
 from compose.repos import features, git, registry
 
 app = typer.Typer(help="Create and locate features (specifications).", no_args_is_help=True)
@@ -57,6 +58,38 @@ def paths_(as_json: bool = typer.Option(False, "--json", help="Print JSON.")) ->
         return
     for key, value in paths.to_json().items():
         console.print(f"{key}: {value}", highlight=False)
+
+
+@app.command("context")
+@handle_errors
+def context_(
+    purpose: str = typer.Option(..., help=f"Feature-work stage: {', '.join(sorted(PURPOSES))}."),
+    context: str = typer.Option(
+        "", "--context", help="Feature or bug description for conditional documents."
+    ),
+    as_json: bool = typer.Option(False, "--json", help="Print JSON."),
+) -> None:
+    """Read relevant Foundation documents from the committed default branch."""
+    root = git.toplevel(Path.cwd())
+    documents = read_foundation_context(root, purpose, context)
+    data = {
+        "purpose": purpose,
+        "source": "default_branch",
+        "documents": [
+            {
+                "path": document.path,
+                "summary": document.summary,
+                "read_when": document.read_when,
+                "content": document.content,
+            }
+            for document in documents
+        ],
+    }
+    if as_json:
+        print_json(data)
+        return
+    for document in documents:
+        console.print(f"## {document.path}\n\n{document.content}\n")
 
 
 @app.command("list")

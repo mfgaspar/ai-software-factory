@@ -43,6 +43,10 @@ inputs:
     type: string
     default: ""
     description: Pre-answer the skills gate (install or reject).
+  approved_skills:
+    type: string
+    default: ""
+    description: Skill packages explicitly selected at the interactive skills gate.
   skip_clarify:
     type: boolean
     default: false
@@ -173,14 +177,24 @@ steps:
                   SKILLS_FILE: "{{ context.feature.dir }}/skills.md"
                   PROCESS_SKILLS: "(^|[^a-z])(tdd|bdd)([^a-z]|$)|test-driven|behaviou?r-driven|test-first"
                   ENGINE: "{{ context.engine }}"
+                  APPROVED_SKILLS: "{{ inputs.approved_skills }}"
                 # only well-formed owner/repo[@skill] names reach npx, one at a time, and
                 # never a test-driven or behaviour-driven development skill
                 run: |
                   # install for the engine that will use them (Copilot reads .github/skills)
                   case "$ENGINE" in copilot) agent=github-copilot ;; *) agent=claude-code ;; esac
                   pkgs=$(awk -v skip="$PROCESS_SKILLS" 'tolower($4) !~ skip' "$SKILLS_FILE" | sed -nE 's|^npx skills add ([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(@[A-Za-z0-9_.:-]+)?)([[:space:]]+#.*)?[[:space:]]*$|\1|p')
-                  if [ -z "$pkgs" ]; then echo "no skills to install in $SKILLS_FILE"; exit 0; fi
+                  if [ -z "$pkgs" ] && [ -z "$APPROVED_SKILLS" ]; then echo "no skills to install in $SKILLS_FILE"; exit 0; fi
+                  for selected in $APPROVED_SKILLS; do
+                    if ! printf '%s\n' "$pkgs" | grep -Fxq "$selected"; then
+                      echo "approved skill $selected is no longer listed in $SKILLS_FILE" >&2
+                      exit 1
+                    fi
+                  done
                   for pkg in $pkgs; do
+                    if [ -n "$APPROVED_SKILLS" ] && ! printf '%s\n' "$APPROVED_SKILLS" | grep -Fxq "$pkg"; then
+                      continue
+                    fi
                     echo "installing $pkg"
                     npx --yes skills add "$pkg" -a "$agent" -y || exit 1
                   done
@@ -218,7 +232,7 @@ steps:
     condition: >-
       {{ steps.open-tasks.output.exit_code == 0 and steps.open-tasks.output.stdout != '' and
          (steps.implement-remaining.output.text | default('') |
-          verification_retry(steps.open-tasks.output.stdout, steps.remaining-tasks.output.stdout)) }}
+          verification_retry(steps.open-tasks.output.stdout, steps.remaining-tasks.output.stdout | default(''))) }}
     steps:
       - id: converge
         command: compose-converge

@@ -15,7 +15,6 @@ from contextlib import suppress
 
 from compose.access import audit, settings
 from compose.access.principal import SCHEDULER
-from compose.consolidation.preflight import PreflightError
 from compose.core import store
 from compose.core.config import ConfigError
 from compose.core.db import Database, utcnow
@@ -40,7 +39,6 @@ DEFAULT_INTERVAL_SECONDS = 30.0
 
 # a start refused for one of these is the item's start_error (it needs a person)
 REFUSALS: tuple[type[Exception], ...] = (
-    PreflightError,
     RunError,
     WorkItemError,
     WorkflowError,

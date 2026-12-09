@@ -93,8 +93,8 @@ describe('DashboardScreen (desktop)', () => {
       http.get(`${DEMO_URL}/repos/:repo/spend`, ({ request }) => {
         requested.push(new URL(request.url).searchParams.get('since') ?? '')
         return HttpResponse.json({
-          spend_usd: 0.913862695, brainstorming_usd: 0.33641,
-          consolidation_usd: 0.29485, work_items_usd: 0.282602695, other_usd: 0,
+          spend_usd: 0.913862695, fidelity_foundation_usd: 0.63126,
+          work_items_usd: 0.282602695, other_usd: 0,
         })
       }),
     )
@@ -104,17 +104,16 @@ describe('DashboardScreen (desktop)', () => {
     const expand = within(breakdown).getByRole('button', { name: 'Expand spend breakdown' })
     expect(expand).toHaveAttribute('aria-expanded', 'false')
     expect(requested).toHaveLength(0)
-    expect(within(breakdown).queryByText('Brainstorming')).not.toBeInTheDocument()
+    expect(within(breakdown).queryByText('Fidelity Foundation')).not.toBeInTheDocument()
     await user.click(expand)
     expect(within(breakdown).getByRole('button', { name: 'Collapse spend breakdown' })).toHaveAttribute('aria-expanded', 'true')
-    expect((await within(breakdown).findByText('Brainstorming')).nextElementSibling).toHaveTextContent('$0.34')
-    expect(within(breakdown).getByText('Fidelity consolidation').nextElementSibling).toHaveTextContent('$0.29')
+    expect((await within(breakdown).findByText('Fidelity Foundation')).nextElementSibling).toHaveTextContent('$0.63')
     expect(within(breakdown).getByText('Work items').nextElementSibling).toHaveTextContent('$0.28')
     expect(within(breakdown).queryByText('Other project activity')).not.toBeInTheDocument()
     expect(requested).toHaveLength(1)
     await user.click(within(breakdown).getByRole('button', { name: 'Collapse spend breakdown' }))
     expect(within(breakdown).getByRole('button', { name: 'Expand spend breakdown' })).toHaveAttribute('aria-expanded', 'false')
-    expect(within(breakdown).getByText('Brainstorming')).not.toBeVisible()
+    expect(within(breakdown).getByText('Fidelity Foundation')).not.toBeVisible()
     expect(within(breakdown).getByTestId('repo-spend')).toHaveTextContent('$0.91')
 
     await act(async () => { await router.navigate(`${ROUTE}?since=30d`) })
@@ -129,7 +128,7 @@ describe('DashboardScreen (desktop)', () => {
     const user = userEvent.setup()
     server.use(
       http.get(`${DEMO_URL}/repos/:repo/spend`, () => HttpResponse.json({
-        spend_usd: 0.95, brainstorming_usd: 0.34, consolidation_usd: 0.29,
+        spend_usd: 0.95, fidelity_foundation_usd: 0.63,
         work_items_usd: 0.28, other_usd: 0.04,
       })),
     )
@@ -501,7 +500,7 @@ describe('DashboardScreen (desktop)', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   })
 
-  it("maps another gate's own options and on_reject (install / reject, skip)", async () => {
+  it('opens the full review instead of approving all skills from the dashboard', async () => {
     const cb7 = fixtures.workItems.find((i) => i.key === 'CB-7')!
     const waiting = { kind: 'gate', step_id: 'skills-gate', role: 'tech_lead' as const }
     server.use(
@@ -517,15 +516,11 @@ describe('DashboardScreen (desktop)', () => {
     )
     const calls = capturePosts()
     const user = userEvent.setup()
-    render()
+    const { router } = render()
     await user.click(await within(await table()).findByRole('button', { name: 'Review Plan CB-7' }))
-    const dialog = await screen.findByRole('dialog', { name: 'Review plan · CB-7' })
-    expect(await within(dialog).findByText('on_reject: skip')).toBeInTheDocument()
-    expect(within(dialog).queryByText('on_reject: abort')).not.toBeInTheDocument()
-    await waitFor(() => expect(within(dialog).getByRole('button', { name: 'install' })).toBeEnabled())
-    expect(within(dialog).getByRole('button', { name: 'Reject (Abort)' })).toBeInTheDocument()
-    await user.click(within(dialog).getByRole('button', { name: 'install' }))
-    await waitFor(() => expect(calls).toContainEqual({ path: 'CB-7/gate', body: { choice: 'install' } }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/p/billing-engine-v2/items/CB-7'))
+    expect(screen.queryByRole('dialog', { name: 'Review plan · CB-7' })).not.toBeInTheDocument()
+    expect(calls).toEqual([])
   })
 
   it('offers Start, not Retry, for a refused start; no Abort or Resume once aborted', async () => {
@@ -571,6 +566,65 @@ describe('DashboardScreen (desktop)', () => {
     await user.type(within(dialog).getByRole('textbox', { name: /Reason/ }), 'Wrong approach')
     await user.click(within(dialog).getByRole('button', { name: 'Abort CB-4' }))
     await waitFor(() => expect(calls).toContainEqual({ path: 'CB-4/abort', body: { reason: 'Wrong approach' } }))
+  })
+
+  it.each([false, true])('lets a member complete a blocked item from More actions (mobile: %s)', async (mobile) => {
+    if (mobile) mockViewport(true)
+    const source = fixtures.workItems.find((item) => item.key === 'CB-13')!
+    const blocked = { ...source, status: 'blocked' as const }
+    let completed = false
+    const calls: { path: string; body: unknown }[] = []
+    server.use(
+      http.get(`${DEMO_URL}/repos/:repo/work-items`, () =>
+        HttpResponse.json(
+          fixtures.workItems.map((item) =>
+            item.key === blocked.key ? { ...blocked, status: completed ? 'completed' : 'blocked' } : item,
+          ),
+        ),
+      ),
+      http.post(`${DEMO_URL}/repos/:repo/work-items/:key/complete`, async ({ params, request }) => {
+        calls.push({
+          path: `${String(params.key)}/complete`,
+          body: await request.json(),
+        })
+        completed = true
+        return HttpResponse.json({ ...blocked, status: 'completed' })
+      }),
+    )
+    const user = userEvent.setup()
+    render()
+    await user.click(statusButton('Completed'))
+    const surface = mobile ? await screen.findByRole('list', { name: 'Work items' }) : await table()
+    const blockedRow = () => {
+      const action = within(surface).getByRole('button', { name: 'More actions for CB-13' })
+      return action.closest<HTMLElement>('[data-key="CB-13"]')!
+    }
+
+    await user.click(within(surface).getByRole('button', { name: 'More actions for CB-22' }))
+    expect(screen.queryByRole('menuitem', { name: 'Mark Completed' })).not.toBeInTheDocument()
+    await user.keyboard('{Escape}')
+
+    expect(within(blockedRow()).getByRole('button', { name: 'Retry verification CB-13' })).toBeInTheDocument()
+    await user.click(within(blockedRow()).getByRole('button', { name: 'More actions for CB-13' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Mark Completed' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Mark CB-13 completed?' })
+    await user.click(within(dialog).getByRole('button', { name: 'Mark Completed' }))
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Give a reason to complete')
+    expect(calls).toHaveLength(0)
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    expect(calls).toHaveLength(0)
+
+    await user.click(within(blockedRow()).getByRole('button', { name: 'More actions for CB-13' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Mark Completed' }))
+    const confirm = await screen.findByRole('dialog', { name: 'Mark CB-13 completed?' })
+    await user.type(within(confirm).getByRole('textbox', { name: /Reason/ }), 'verification waived')
+    await user.click(within(confirm).getByRole('button', { name: 'Mark Completed' }))
+    await waitFor(() =>
+      expect(calls).toContainEqual({ path: 'CB-13/complete', body: { reason: 'verification waived' } }),
+    )
+    await waitFor(() => expect(within(blockedRow()).getByText('Completed')).toBeInTheDocument())
+    await user.click(within(blockedRow()).getByRole('button', { name: 'More actions for CB-13' }))
+    expect(screen.queryByRole('menuitem', { name: 'Mark Completed' })).not.toBeInTheDocument()
   })
 
   it('offers Edit and Delete only on pending items; Delete asks first', async () => {

@@ -14,9 +14,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from pathlib import Path
 from typing import Any
 
-from compose.consolidation import compat
 from compose.core.db import Database
-
 POLL_SECONDS = 0.25
 HEARTBEAT_SECONDS = 15.0
 ACTIVE = ("created", "running")
@@ -24,7 +22,7 @@ ACTIVE = ("created", "running")
 
 def _parse(line: str, seq: int) -> dict[str, Any]:
     try:
-        event = compat.upgrade_event(json.loads(line))
+        event = json.loads(line)
     except json.JSONDecodeError:
         event = {"type": "unreadable", "line": line}
     return {"seq": seq, **event}

@@ -157,19 +157,4 @@ describe('tours on the item screen', () => {
     expect(await screen.findByText('This item has changed since. Nothing to show.', {}, { timeout: 500 })).toBeInTheDocument()
     expect(screen.queryByRole('dialog', { name: 'Read what it intends to do' })).not.toBeInTheDocument()
   })
-
-  it('the questions notice says to answer from the CLI', async () => {
-    server.use(
-      http.get(`${DEMO_URL}/repos/:repo/work-items/CB-6`, () =>
-        HttpResponse.json({ ...fixtures.items.needs_attention, waiting_for: { kind: 'consolidation', step_id: 'q', role: 'member' } }),
-      ),
-    )
-    renderApp(null, { route: `/p/${REPO}/items/CB-6`, routes })
-    expect(
-      await screen.findByText("It's waiting for answers to its questions, which the app can't take yet: answer them from the CLI.", {
-        exact: false,
-      }),
-    ).toBeInTheDocument()
-    expect(screen.queryByRole('link', { name: /project setup/i })).not.toBeInTheDocument()
-  })
 })

@@ -1,6 +1,6 @@
 ---
 name: compose-constitution
-description: Create or amend the project constitution (.compose/memory/constitution.md), the principles every compose feature plan is checked against, in a project without a consolidation foundation. Use when setting up a project's principles or changing them. With a consolidation foundation the constitution is generated, and this skill says so.
+description: Create or amend the independent project constitution (.compose/memory/constitution.md), the principles compose feature work follows. Use when setting up or changing a project's principles. Fidelity Foundation documents are separate and do not generate or overwrite the constitution.
 argument-hint: "[principles or changes to make]"
 ---
 
@@ -17,15 +17,12 @@ $ARGUMENTS
 1. The constitution lives at `.compose/memory/constitution.md` in the repository root
    (`compose feature paths --json` also reports it as `constitution_file` when a feature
    is active).
-2. Load it. **If it is generated, stop.** When its first line is
-   `<!-- memory-index: … -->` or `<!-- generated-from-clarity: … -->`, the project has a
-   consolidation foundation: compose publishes `.compose/memory/` from the consolidation documents,
-   with this file as its index, and overwrites it after every consolidation run. Change nothing.
-   Tell the user that the rules belong in the consolidation documents (`/consolidation`, or
-   `/consolidation-decision` for a decision), and that `compose consolidation validate` publishes them
-   again. If it doesn't exist yet, start from `.compose/templates/compose/constitution.md`; if
-   that is missing too, create the file with the sections: core principles, constraints,
-   development workflow, governance.
+2. Load it. A constitution is independent from the `.fidelity/` documents maintained in the
+   Fidelity Foundation Grill; never generate or overwrite it from those documents. If the file
+   begins with a generated marker, preserve it and its generated content unless the user
+   explicitly asks to take ownership. If it doesn't exist yet, start from
+   `.compose/templates/compose/constitution.md`; if that is missing too, create the file with
+   the sections: core principles, constraints, development workflow, governance.
 3. Collect values for every `[PLACEHOLDER]`:
    - from the user's input first;
    - then from the repository itself (README, docs, existing code conventions, CI);
