@@ -1,6 +1,7 @@
 import { PaperPlaneIcon, StopIcon } from '@radix-ui/react-icons'
 import { useMemo, useState, type KeyboardEvent } from 'react'
 import { useCan } from '@/api/access'
+import { errorMessage } from '@/api/client'
 import type {
   GrillAttachment,
   GrillCoverageMode,
@@ -18,34 +19,39 @@ import {
   useUploadGrillAttachments,
 } from './api'
 
-interface UploadedFile {
+/** What a new Grill session starts with; travels together from the screen to the composer. */
+export interface GrillStartGuidance {
+  preset: GrillPreset
+  /** null means "use the preset's documents"; an array is the applied Custom selection. */
+  customDocumentPaths: string[] | null
+  coverageMode: GrillCoverageMode
+  /** Custom selected but its document paths are not applied yet. */
+  pending: boolean
+}
+
+interface ComposerFile {
   file: File
-  attachment: GrillAttachment
+  /** Set once the file has been uploaded to the session. */
+  attachment?: GrillAttachment
 }
 
 export function GrillComposer({
   repo,
   session,
-  preset,
-  customDocumentPaths,
-  coverageMode,
+  guidance,
   onStartPendingChange,
   turnActive,
   sendPending,
   onSendMessage,
-  guidancePending,
   onSessionCreated,
 }: {
   repo: string
   session: GrillSessionInfo | null
-  preset: GrillPreset
-  customDocumentPaths: string[] | null
-  coverageMode: GrillCoverageMode
+  guidance: GrillStartGuidance
   onStartPendingChange: (pending: boolean) => void
   turnActive: boolean
   sendPending: boolean
   onSendMessage: (input: { sessionId: string } & GrillSendBody) => void
-  guidancePending: boolean
   onSessionCreated: (view: GrillSessionView) => void
 }) {
   const { can } = useCan()
@@ -54,73 +60,78 @@ export function GrillComposer({
   const upload = useUploadGrillAttachments(repo)
   const stop = useStopGrill(repo)
   const [draft, setDraft] = useState('')
-  const [files, setFiles] = useState<File[]>([])
-  const [uploadedFiles, setUploadedFiles] = useState<UploadedFile[]>([])
+  const [entries, setEntries] = useState<ComposerFile[]>([])
   const [error, setError] = useState<string | null>(null)
-  const assessment = useMemo(() => assessAttachments(files), [files])
-  const sending = start.isPending || upload.isPending || sendPending
-  const ready =
-    work.allowed && !sending && !!draft.trim() && (files.length === 0 || assessment.canUpload)
-  const actionDisabled = turnActive
+  const files = useMemo(() => entries.map((entry) => entry.file), [entries])
+  const assessment = assessAttachments(files)
+  const busy = start.isPending || upload.isPending || sendPending
+  const canSubmit =
+    work.allowed && !busy && !!draft.trim() && (files.length === 0 || assessment.canUpload)
+  const primaryDisabled = turnActive
     ? !work.allowed || stop.isPending
-    : !ready || guidancePending
-  const storedPaths = files.map(
-    (file) => uploadedFiles.find((item) => item.file === file)?.attachment.relative_path,
-  )
+    : !canSubmit || guidance.pending
+  const uploadedPaths = entries.map((entry) => entry.attachment?.relative_path)
 
   const changeFiles = (next: File[]) => {
-    setFiles(next)
-    setUploadedFiles((current) => current.filter((item) => next.includes(item.file)))
+    setEntries((current) =>
+      next.map((file) => current.find((entry) => entry.file === file) ?? { file }),
+    )
+  }
+
+  const startSession = async (intention: string): Promise<GrillSessionInfo> => {
+    onStartPendingChange(true)
+    try {
+      const created = await start.mutateAsync({
+        intention,
+        preset: guidance.preset,
+        coverage_mode: guidance.coverageMode,
+        ...(guidance.customDocumentPaths === null
+          ? {}
+          : { custom_document_paths: guidance.customDocumentPaths }),
+      })
+      if (!created.session) throw new Error('The server did not create an active Grill session.')
+      onSessionCreated(created)
+      return created.session
+    } finally {
+      onStartPendingChange(false)
+    }
+  }
+
+  /** Uploads files not yet stored; keeps successful uploads so a retry skips them. */
+  const uploadPending = async (sessionId: string): Promise<GrillAttachment[]> => {
+    const missing = entries.filter((entry) => !entry.attachment)
+    let uploaded = entries
+    if (missing.length) {
+      const received = await upload.mutateAsync({
+        sessionId,
+        files: missing.map((entry) => entry.file),
+      })
+      uploaded = entries.map((entry) => {
+        const index = missing.indexOf(entry)
+        return index < 0 ? entry : { ...entry, attachment: received[index] }
+      })
+      setEntries(uploaded)
+    }
+    return uploaded.flatMap((entry) => (entry.attachment ? [entry.attachment] : []))
   }
 
   const submit = async () => {
-    if (!ready) return
+    if (!canSubmit) return
     const text = draft.trim()
     setError(null)
     try {
-      let activeSession = session
-      if (!activeSession) {
-        onStartPendingChange(true)
-        try {
-          const created = await start.mutateAsync({
-            intention: text,
-            preset,
-            coverage_mode: coverageMode,
-            ...(customDocumentPaths === null
-              ? {}
-              : { custom_document_paths: customDocumentPaths }),
-          })
-          if (!created.session) throw new Error('The server did not create an active Grill session.')
-          activeSession = created.session
-          onSessionCreated(created)
-        } finally {
-          onStartPendingChange(false)
-        }
-      }
-
-      const byFile = new Map(uploadedFiles.map((item) => [item.file, item.attachment]))
-      const missing = files.filter((file) => !byFile.has(file))
-      if (missing.length) {
-        const received = await upload.mutateAsync({ sessionId: activeSession.id, files: missing })
-        missing.forEach((file, index) => byFile.set(file, received[index]))
-      }
-      const pendingUploads = files.flatMap((file) => {
-        const attachment = byFile.get(file)
-        return attachment ? [{ file, attachment }] : []
-      })
-      setUploadedFiles(pendingUploads)
-
+      const activeSession = session ?? (await startSession(text))
+      const attachments = await uploadPending(activeSession.id)
       onSendMessage({
         sessionId: activeSession.id,
         key: crypto.randomUUID(),
         text,
-        attachments: pendingUploads.map((item) => item.attachment.id),
+        attachments: attachments.map((attachment) => attachment.id),
       })
       setDraft('')
-      setFiles([])
-      setUploadedFiles([])
+      setEntries([])
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason))
+      setError(errorMessage(reason))
     }
   }
 
@@ -137,13 +148,13 @@ export function GrillComposer({
     try {
       await stop.mutateAsync(session.id)
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason))
+      setError(errorMessage(reason))
     }
   }
 
   return (
     <div className="flex flex-col gap-2 border-t border-line p-4">
-      {guidancePending && (
+      {guidance.pending && (
         <p role="status" className="text-xs text-muted">
           Apply the custom document selection before starting the Grill.
         </p>
@@ -158,7 +169,7 @@ export function GrillComposer({
           aria-label={session ? 'Message the Grill' : 'Project intention'}
           placeholder={session ? 'Ask, clarify, or add a decision…' : 'What are you building, and why?'}
           value={draft}
-          disabled={!work.allowed || sending}
+          disabled={!work.allowed || busy}
           onChange={(event) => setDraft(event.target.value)}
           onKeyDown={onKeyDown}
         />
@@ -166,8 +177,8 @@ export function GrillComposer({
       <AttachmentPicker
         files={files}
         onChange={changeFiles}
-        disabled={!work.allowed || sending}
-        storedPaths={storedPaths}
+        disabled={!work.allowed || busy}
+        storedPaths={uploadedPaths}
         actions={
           <>
             {!work.allowed && work.reason && <span className="text-xs text-muted">{work.reason}</span>}
@@ -175,9 +186,9 @@ export function GrillComposer({
               <Button
                 variant={turnActive ? 'tertiary' : 'primary'}
                 size="sm"
-                disabled={actionDisabled}
+                disabled={primaryDisabled}
                 aria-label={turnActive ? (stop.isPending ? 'Stopping agent response' : 'Stop agent response') : undefined}
-                aria-busy={sending || turnActive || stop.isPending || undefined}
+                aria-busy={busy || turnActive || stop.isPending || undefined}
                 onClick={() => void (turnActive ? onStop() : submit())}
               >
                 {turnActive ? (
@@ -188,7 +199,7 @@ export function GrillComposer({
                   </>
                 ) : (
                   <>
-                    {sending ? <Spinner /> : <PaperPlaneIcon aria-hidden />}
+                    {busy ? <Spinner /> : <PaperPlaneIcon aria-hidden />}
                     {session ? 'Send' : 'Start Grill'}
                   </>
                 )}

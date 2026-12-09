@@ -70,6 +70,15 @@ using a new recurring visual value; do not silently substitute raw values.
 - Prefer the shared primitives in `app/src/ui/` (import from `@/ui`) over styling raw
   elements or using Radix primitives directly. Add a shared primitive when a pattern will be
   reused; keep feature-only structure in the feature.
+- `RadioGroupItem` has a `segmented` variant for compact, button-like single-choice rows; use the
+  default variant when options need a label and description. `MarkdownInlineContent` renders
+  inline-only Markdown (no block elements) inside labels and descriptions. `ErrorNote` is the
+  shared `role="alert"` block for recoverable inline errors; do not restyle it per feature.
+- Each local echo clears at most one matching server event, so repeated identical sends are
+  kept in order. A pending echo counts as in-flight work for conversation status. The
+  "New messages" badge ignores history present when a session loads and clears whenever the
+  conversation returns to the latest message; it is announced by a live region outside the
+  "Jump to latest" button.
 - Use one `primary` action per action row. Rank other actions as `secondary`, `tertiary`, or
   `ghost`. Use `danger` only for destructive actions; disabled destructive actions use the
   normal disabled treatment, not a red fill.

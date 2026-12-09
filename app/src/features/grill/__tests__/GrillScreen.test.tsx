@@ -444,9 +444,9 @@ it('warns about new agent messages received while scrolled up', async () => {
   const messageStatus = await screen.findByText('New messages')
   expect(messageStatus).toHaveAttribute('role', 'status')
   expect(messageStatus).toBeVisible()
-  expect(screen.getByRole('button', { name: /New messages.*Jump to latest/ })).toBeVisible()
+  expect(screen.getByRole('button', { name: /^Jump to latest$/ })).toBeVisible()
 
-  await user.click(screen.getByRole('button', { name: /New messages.*Jump to latest/ }))
+  await user.click(screen.getByRole('button', { name: /^Jump to latest$/ }))
   expect(screen.queryByText('New messages')).not.toBeInTheDocument()
 
   send({

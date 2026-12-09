@@ -14,6 +14,7 @@ import {
   TabsContent,
   TabsList,
   TabsTrigger,
+  ErrorNote,
 } from '@/ui'
 import { useGrillDocumentContent, useGrillDocuments } from './api'
 
@@ -171,9 +172,9 @@ export function GrillDocuments({
         }
       >
         {documents.isError ? (
-          <p role="alert" className="m-3 rounded-sm bg-critical-surface px-3 py-2 text-sm text-critical-ink">
+          <ErrorNote className="m-3">
             Couldn&apos;t load Foundation documents: {errorMessage(documents.error)}
-          </p>
+          </ErrorNote>
         ) : documents.isPending ? (
           <div role="status" aria-label="Loading Foundation documents" className="flex flex-col gap-2 p-3">
             <Skeleton className="h-10 w-full" />
@@ -246,9 +247,9 @@ export function GrillDocuments({
                   </section>
                 </div>
                 {guidanceError && (
-                  <p role="alert" className="mx-3 mb-2 rounded-sm bg-critical-surface px-3 py-2 text-sm text-critical-ink">
+                  <ErrorNote className="mx-3 mb-2">
                     {guidanceError}
-                  </p>
+                  </ErrorNote>
                 )}
                 {guidance.editable && (
                   <div className="flex justify-end border-t border-line p-3">
@@ -272,9 +273,9 @@ export function GrillDocuments({
                   </div>
                 )}
                 {content.isError ? (
-                  <p role="alert" className="m-5 rounded-sm bg-critical-surface px-3 py-2 text-sm text-critical-ink">
+                  <ErrorNote className="m-5">
                     Couldn&apos;t load this document: {errorMessage(content.error)}
-                  </p>
+                  </ErrorNote>
                 ) : !content.data ? (
                   <div role="status" aria-label="Loading document content" className="flex flex-col gap-2 p-5">
                     <Skeleton className="h-4 w-2/3" />

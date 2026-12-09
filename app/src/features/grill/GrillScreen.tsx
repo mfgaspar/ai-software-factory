@@ -34,6 +34,7 @@ import {
   RadioGroup,
   RadioGroupItem,
   Skeleton,
+  ErrorNote,
 } from '@/ui'
 import { MarkdownContent } from '@/ui/MarkdownContent'
 
@@ -62,8 +63,13 @@ export default function GrillScreen() {
   const [conversationAtLatest, setConversationAtLatest] = useState(true)
   const [unreadAgentMessages, setUnreadAgentMessages] = useState(false)
   const conversationLog = useRef<HTMLDivElement>(null)
-  const seenAgentMessages = useRef<{ sessionId: string | null; seqs: Set<number> }>({
+  const seenAgentMessages = useRef<{
+    sessionId: string | null
+    baselineSeq: number
+    seqs: Set<number>
+  }>({
     sessionId: null,
+    baselineSeq: 0,
     seqs: new Set(),
   })
   const activeView = active.data
@@ -146,10 +152,13 @@ export default function GrillScreen() {
     latestTurn?.status === 'failed' ||
     latestTurn?.status === 'stopped' ||
     latestTurn?.status === 'needs_reconciliation'
+  const hasPendingEcho = optimisticMessages.some(
+    (message) => message.scope === activeMessageScope && message.status === 'sending',
+  )
   const conversationStatus =
     session?.status !== 'active' || latestTurnSuppressesStatus
       ? null
-      : activeTurn
+      : activeTurn || hasPendingEcho
         ? 'working'
         : latestAgentHasQuestion
           ? 'waiting'
@@ -199,11 +208,8 @@ export default function GrillScreen() {
     if (seenAgentMessages.current.sessionId !== sessionId) {
       seenAgentMessages.current = {
         sessionId,
-        seqs: new Set(
-          (view?.events ?? [])
-            .filter((event) => event.kind === 'message' && event.payload.role === 'assistant')
-            .map((event) => event.seq),
-        ),
+        baselineSeq: (view?.events ?? []).reduce((latest, event) => Math.max(latest, event.seq), 0),
+        seqs: new Set(),
       }
       setUnreadAgentMessages(false)
       return
@@ -213,13 +219,16 @@ export default function GrillScreen() {
     let hasNewAgentMessage = false
     for (const event of events) {
       if (event.kind !== 'message' || event.payload.role !== 'assistant') continue
-      if (!tracker.seqs.has(event.seq)) {
+      if (event.seq > tracker.baselineSeq && !tracker.seqs.has(event.seq)) {
         tracker.seqs.add(event.seq)
         hasNewAgentMessage = true
       }
     }
     if (hasNewAgentMessage && !conversationAtLatest) setUnreadAgentMessages(true)
   }, [conversationAtLatest, events, session?.id, view?.events])
+  useEffect(() => {
+    if (conversationAtLatest) setUnreadAgentMessages(false)
+  }, [conversationAtLatest])
   const questionAnswerDisabled =
     !work.allowed ||
     !session ||
@@ -234,11 +243,16 @@ export default function GrillScreen() {
   }, [activeMessageScope])
 
   useEffect(() => {
-    setOptimisticMessages((current) =>
-      current.filter((message) =>
-        !events.some((event) => matchesOptimisticMessage(message, event)),
-      ),
-    )
+    setOptimisticMessages((current) => {
+      const consumed = new Set<number>()
+      return current.filter((message) => {
+        const match = events.find(
+          (event) => !consumed.has(event.seq) && matchesOptimisticMessage(message, event),
+        )
+        if (match) consumed.add(match.seq)
+        return !match
+      })
+    })
   }, [events])
 
   const sendMessage = (payload: OptimisticMessage['payload'], retryId?: string) => {
@@ -452,9 +466,9 @@ export default function GrillScreen() {
       </header>
 
       {active.isError ? (
-        <p role="alert" className="rounded-sm bg-critical-surface px-4 py-3 text-sm text-critical-ink">
+        <ErrorNote>
           Couldn&apos;t load Fidelity Foundation: {errorMessage(active.error)}
-        </p>
+        </ErrorNote>
       ) : active.isPending && !view ? (
         <div role="status" aria-label="Loading Fidelity Foundation" className="flex flex-col gap-3">
           <Skeleton className="h-48 w-full" />
@@ -593,29 +607,31 @@ export default function GrillScreen() {
                     )}
                   </div>
                   {!conversationAtLatest && (
-                    <Button
-                      className="absolute bottom-3 left-1/2 z-10 -translate-x-1/2"
-                      size="sm"
-                      variant="primary"
-                      onClick={() => {
-                        const log = conversationLog.current
-                        if (!log) return
-                        log.scrollTop = log.scrollHeight
-                        setConversationAtLatest(true)
-                        setUnreadAgentMessages(false)
-                      }}
-                    >
-                      <ArrowDownIcon aria-hidden />
+                    <>
                       {unreadAgentMessages && (
                         <span
                           role="status"
-                          className="rounded-control bg-inverse px-2 py-0.5 text-caption text-ink"
+                          className="absolute bottom-14 left-1/2 z-10 -translate-x-1/2 rounded-control bg-ink px-2 py-0.5 text-caption text-inverse"
                         >
                           New messages
                         </span>
                       )}
-                      Jump to latest
-                    </Button>
+                      <Button
+                        className="absolute bottom-3 left-1/2 z-10 -translate-x-1/2"
+                        size="sm"
+                        variant="primary"
+                        onClick={() => {
+                          const log = conversationLog.current
+                          if (!log) return
+                          log.scrollTop = log.scrollHeight
+                          setConversationAtLatest(true)
+                          setUnreadAgentMessages(false)
+                        }}
+                      >
+                        <ArrowDownIcon aria-hidden />
+                        Jump to latest
+                      </Button>
+                    </>
                   )}
                 </div>
                 {eventStream.error && (
@@ -627,14 +643,16 @@ export default function GrillScreen() {
                 <GrillComposer
                   repo={repo}
                   session={session}
-                  preset={selectedPreset}
-                  customDocumentPaths={customActive ? appliedCustomPaths : null}
-                  coverageMode={coverageMode}
+                  guidance={{
+                    preset: selectedPreset,
+                    customDocumentPaths: customActive ? appliedCustomPaths : null,
+                    coverageMode,
+                    pending: !session && customActive && appliedCustomPaths === null,
+                  }}
                   onStartPendingChange={setStartPending}
                   turnActive={!!activeTurn}
                   sendPending={sendMessageMutation.isPending}
                   onSendMessage={(input) => sendMessage(input)}
-                  guidancePending={!session && customActive && appliedCustomPaths === null}
                   onSessionCreated={(created) => {
                     setNewSession(false)
                     setCreatedView(created)
@@ -684,13 +702,13 @@ function insertOptimisticMessages(
   const result: ConversationItem[] = [...entries]
   for (const message of messages) {
     const index = result.findIndex((entry) => {
-      const firstSeq =
+      const latestSeq =
         entry.kind === 'activity-group'
-          ? entry.group.firstSeq
+          ? entry.group.latestSeq
           : entry.kind === 'event'
             ? entry.event.seq
             : entry.message.afterSeq
-      return firstSeq > message.afterSeq
+      return latestSeq > message.afterSeq
     })
     result.splice(
       index < 0 ? result.length : index,
@@ -802,9 +820,9 @@ function EventItem({
   }
   if (event.kind === 'error') {
     return (
-      <p role="alert" className="rounded-sm bg-critical-surface px-3 py-2 text-sm text-critical-ink">
+      <ErrorNote>
         {typeof payload.error === 'string' ? payload.error : 'The Grill turn failed.'}
-      </p>
+      </ErrorNote>
     )
   }
   if (event.kind === 'status' && payload.state === 'failed') {
