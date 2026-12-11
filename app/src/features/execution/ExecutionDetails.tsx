@@ -76,9 +76,9 @@ export function ExecutionDetails({
   loading: boolean
   error: unknown
 }) {
-  const entries = (step ? [step] : cards).flatMap((card) =>
-    card.execs.map((execution) => ({ card, execution })),
-  )
+  const entries = step
+    ? step.execs.map((execution) => ({ card: step, execution }))
+    : []
   const executions = entries.map(({ execution }) => execution)
   const tokens = step ? sumTokens(executions) : (run?.totals.tokens ?? EMPTY_TOKENS)
   const cost = step ? executions.reduce((total, execution) => total + execution.cost_usd, 0) : run?.totals.cost_usd ?? 0
@@ -128,11 +128,9 @@ export function ExecutionDetails({
               <Metric label="Cache write tokens" value={tokens.cache_write.toLocaleString()} />
             </dl>
           </div>
-          {entries.length > 0 && (
+          {step && entries.length > 0 && (
             <div className="flex flex-col gap-2">
-              <h3 className="font-mono text-xs font-semibold text-ink">
-                {step ? 'Step executions' : 'Run executions'}
-              </h3>
+              <h3 className="font-mono text-xs font-semibold text-ink">Step executions</h3>
               {entries.map(({ card, execution }) => (
                 <ExecutionRow key={execution.exec_id} card={card} execution={execution} />
               ))}
