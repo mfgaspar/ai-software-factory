@@ -16,6 +16,7 @@ import { Activity } from './Activity'
 import { BranchChip, DiffValue, Metric, ReasonCallout } from './parts'
 import { ChangeAssessment } from './ChangeAssessment'
 import { Evidence } from './Evidence'
+import { ExecutionDetails } from './ExecutionDetails'
 import { GateBanner, gateContext, useGateDecision } from './GateBanner'
 import { ItemActions } from './ItemActions'
 import { gatePassed } from './logLines'
@@ -235,15 +236,25 @@ function Desktop({ repo, x }: { repo: string; x: Execution }) {
                 <Evidence scores={item.scores} />
               </aside>
             )}
-            <ChangedFiles
-              repo={repo}
-              itemKey={item.key}
-              live={x.live}
-              step={
-                shown
-                  ? { id: shown.id, executions: stepChanges ?? [], loading: x.changes.isPending, error: x.changes.error }
-                  : undefined
-              }
+            {shown && (
+              <ChangedFiles
+                repo={repo}
+                itemKey={item.key}
+                live={x.live}
+                step={{
+                  id: shown.id,
+                  executions: stepChanges ?? [],
+                  loading: x.changes.isPending,
+                  error: x.changes.error,
+                }}
+              />
+            )}
+            <ExecutionDetails
+              run={x.run.data}
+              cards={cards}
+              step={shown}
+              loading={!!x.runId && x.run.isPending}
+              error={x.run.isError ? x.run.error : undefined}
             />
           </Pane>
         }
@@ -259,6 +270,7 @@ function Desktop({ repo, x }: { repo: string; x: Execution }) {
                 error={x.assessment.error}
               />
             )}
+            <ChangedFiles repo={repo} itemKey={item.key} live={x.live} />
             <Activity audit={item.audit ?? []} />
           </aside>
         }

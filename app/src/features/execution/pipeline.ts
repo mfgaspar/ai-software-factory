@@ -12,6 +12,8 @@ export type CardStatus = ExecStatus | 'pending'
 export interface StepCard {
   /** The step's id in the workflow (unique within it). */
   id: string
+  name: string
+  description: string | null
   type: string
   /** `compose-specify` for command steps; null otherwise. */
   command: string | null
@@ -108,6 +110,8 @@ function cardFrom(
   const iterations = loop ? new Set(execs.map((e) => e.iteration ?? 1)).size : null
   return {
     id,
+    name: def?.name || id,
+    description: def?.description || null,
     type,
     command: def?.type === 'command' ? def.command : null,
     status,

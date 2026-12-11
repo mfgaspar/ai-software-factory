@@ -57,6 +57,27 @@ describe('buildPipeline', () => {
     expect(groups[4].cards.map((c) => c.id)).toEqual(['converge', 'open-tasks', 'implement-remaining', 'remaining-tasks', 'converged-check'])
   })
 
+  it('carries workflow names and descriptions and falls back to id and command context', () => {
+    const namedDefinition = {
+      ...def,
+      steps: def.steps.map((step) =>
+        step.id === 'specify'
+          ? { ...step, name: 'Write specification', description: 'Turn the request into a clear spec.' }
+          : step,
+      ),
+    }
+    const cards = allCards(buildPipeline(namedDefinition, fixtures.runCompleted.steps))
+    expect(cards.find((card) => card.id === 'specify')).toMatchObject({
+      name: 'Write specification',
+      description: 'Turn the request into a clear spec.',
+    })
+    expect(cards.find((card) => card.id === 'clarify-run')).toMatchObject({
+      name: 'clarify-run',
+      description: null,
+      command: 'compose-clarify',
+    })
+  })
+
   it('shows the steps not run yet as pending and the waiting gate as paused', () => {
     const groups = buildPipeline(def, fixtures.runGate.steps)
     const byId = Object.fromEntries(allCards(groups).map((c) => [c.id, c]))
@@ -71,6 +92,11 @@ describe('buildPipeline', () => {
     const groups = buildPipeline(null, fixtures.runGate.steps)
     expect(groups.map((g) => g.label)).toEqual(['1. specify & clarify'])
     expect(groups[0].cards.map((c) => c.id)).toEqual(['constitution', 'specify', 'clarify-run', 'clarify-gate'])
+    expect(groups[0].cards.find((card) => card.id === 'clarify-run')).toMatchObject({
+      name: 'clarify-run',
+      description: null,
+      command: null,
+    })
   })
 
   it('follows the running step', () => {
