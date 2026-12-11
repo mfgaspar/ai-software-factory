@@ -9,7 +9,7 @@ import { MarkdownContent } from '@/ui/MarkdownContent'
 type FileView = 'markdown' | 'raw'
 
 function isMarkdownFile(path: string | null): boolean {
-  return /\.(?:md|markdown)$/i.test(path ?? '')
+  return /\.md$/i.test(path ?? '')
 }
 
 /** `12345` → `12.1 KB`. */
@@ -97,30 +97,40 @@ export function FileViewer({
                   Showing the first 512 KB of {formatSize(data.size)}.
                 </p>
               )}
-              <Tabs
-                value={view}
-                onValueChange={(value) => setSelectedView({ path, view: value as FileView })}
-                className="flex min-h-0 flex-1 flex-col"
-              >
-                <TabsList aria-label="File display" className="mx-5 mt-4 w-fit shrink-0">
-                  <TabsTrigger value="markdown">Markdown</TabsTrigger>
-                  <TabsTrigger value="raw">Raw content</TabsTrigger>
-                </TabsList>
-                <TabsContent value="markdown" className="min-h-0 flex-1 overflow-auto px-5 pt-4">
-                  {data.text.trim() ? (
-                    <MarkdownContent text={data.text} />
-                  ) : (
-                    <p className="text-sm text-muted">The file is empty.</p>
-                  )}
-                </TabsContent>
-                <TabsContent value="raw" className="min-h-0 flex-1 overflow-auto bg-canvas py-3">
+              {isMarkdownFile(path) ? (
+                <Tabs
+                  value={view}
+                  onValueChange={(value) => setSelectedView({ path, view: value as FileView })}
+                  className="flex min-h-0 flex-1 flex-col"
+                >
+                  <TabsList aria-label="File display" className="mx-5 mt-4 w-fit shrink-0">
+                    <TabsTrigger value="markdown">Markdown</TabsTrigger>
+                    <TabsTrigger value="raw">Raw content</TabsTrigger>
+                  </TabsList>
+                  <TabsContent value="markdown" className="min-h-0 flex-1 overflow-auto px-5 pt-4">
+                    {data.text.trim() ? (
+                      <MarkdownContent text={data.text} />
+                    ) : (
+                      <p className="text-sm text-muted">The file is empty.</p>
+                    )}
+                  </TabsContent>
+                  <TabsContent value="raw" className="min-h-0 flex-1 overflow-auto bg-canvas py-3">
+                    {data.text === '' ? (
+                      <p className="px-4 font-mono text-xs text-term-system">The file is empty.</p>
+                    ) : (
+                      <Lines text={data.text} />
+                    )}
+                  </TabsContent>
+                </Tabs>
+              ) : (
+                <div className="min-h-0 flex-1 overflow-auto bg-canvas py-3">
                   {data.text === '' ? (
                     <p className="px-4 font-mono text-xs text-term-system">The file is empty.</p>
                   ) : (
                     <Lines text={data.text} />
                   )}
-                </TabsContent>
-              </Tabs>
+                </div>
+              )}
             </>
           )}
         </div>

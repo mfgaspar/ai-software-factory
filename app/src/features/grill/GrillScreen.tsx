@@ -424,8 +424,8 @@ export default function GrillScreen() {
     >
       <header className={`flex flex-wrap items-start justify-between ${mobile ? 'gap-2' : 'gap-4'}`}>
         <div className="flex min-w-0 flex-col gap-1">
-          <Breadcrumb repo={repo} trail={[{ label: 'Intention Foundation' }]} />
-          <h1 className={`${mobile ? 'text-heading' : 'text-display'} font-semibold`}>Intention Foundation</h1>
+          <Breadcrumb repo={repo} trail={[{ label: 'Intention & Foundation' }]} />
+          <h1 className={`${mobile ? 'text-heading' : 'text-display'} font-semibold`}>Intention &amp; Foundation</h1>
           <p className={`${mobile ? 'text-xs' : 'text-sm'} max-w-3xl text-muted`}>
             Grill on the project with your configured coding agent. Relevant Foundation documents are drafted as decisions emerge.
           </p>
@@ -510,10 +510,10 @@ export default function GrillScreen() {
 
       {active.isError ? (
         <ErrorNote>
-          Couldn&apos;t load Intention Foundation: {errorMessage(active.error)}
+          Couldn&apos;t load Intention &amp; Foundation: {errorMessage(active.error)}
         </ErrorNote>
       ) : active.isPending && !view ? (
-        <div role="status" aria-label="Loading Intention Foundation" className="flex flex-col gap-3">
+        <div role="status" aria-label="Loading Intention & Foundation" className="flex flex-col gap-3">
           <Skeleton className="h-48 w-full" />
           <Skeleton className="h-24 w-full" />
         </div>
@@ -561,7 +561,7 @@ export default function GrillScreen() {
                   )}
                 </span>
               }
-              aria-label="Intention Foundation conversation"
+              aria-label="Intention & Foundation conversation"
               actions={session && (
                 <Button
                   size="sm"

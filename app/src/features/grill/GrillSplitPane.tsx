@@ -210,7 +210,7 @@ export function GrillSplitPane({
             className="rounded-sm border border-line bg-paper"
           >
             <summary className="cursor-pointer p-3 font-mono text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-ink">
-              Intention Foundation documents
+              Intention &amp; Foundation documents
             </summary>
             <div className="max-h-[50dvh] overflow-y-auto p-2">{documents}</div>
           </details>

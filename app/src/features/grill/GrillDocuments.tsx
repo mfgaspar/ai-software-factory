@@ -190,8 +190,8 @@ export function GrillDocuments({
   return (
     <>
       <Panel
-        title="Intention Foundation documents"
-        aria-label="Intention Foundation documents"
+        title="Intention & Foundation documents"
+        aria-label="Intention & Foundation documents"
         className="flex min-h-[360px] min-w-0 flex-col desk:min-h-0 desk:flex-1"
         bodyClassName="flex min-h-0 flex-1 flex-col p-0"
         actions={

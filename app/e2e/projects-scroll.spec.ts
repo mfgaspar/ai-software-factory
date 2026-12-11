@@ -150,21 +150,21 @@ test('server settings can scroll when the desktop window is short', async ({ pag
   expect((await roles.boundingBox())!.y + (await roles.boundingBox())!.height).toBeLessThanOrEqual(640)
 })
 
-test('Intention Foundation shows the conversation and document panel on desktop', async ({ page }) => {
+test('Intention & Foundation shows the conversation and document panel on desktop', async ({ page }) => {
   await installGrillLayoutTestServer(page)
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/p/billing-engine-v2/foundation')
 
-  await expect(page.getByRole('heading', { level: 1, name: 'Intention Foundation' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Intention & Foundation' })).toBeVisible()
   await expect(page.getByRole('textbox', { name: 'Project intention' })).toBeVisible()
-  const conversation = page.getByRole('region', { name: 'Intention Foundation conversation' })
-  const documents = page.getByRole('region', { name: 'Intention Foundation documents' })
+  const conversation = page.getByRole('region', { name: 'Intention & Foundation conversation' })
+  const documents = page.getByRole('region', { name: 'Intention & Foundation documents' })
   await expect(conversation).toBeVisible()
   await expect(documents).toBeVisible()
   expect((await documents.boundingBox())!.x).toBeGreaterThan((await conversation.boundingBox())!.x)
 })
 
-test('Intention Foundation keeps a long conversation, documents, and composer usable at narrow desktop width', async ({ page }) => {
+test('Intention & Foundation keeps a long conversation, documents, and composer usable at narrow desktop width', async ({ page }) => {
   await installGrillLayoutTestServer(page)
   await page.setViewportSize({ width: 1440, height: 900 })
 
@@ -221,8 +221,8 @@ test('Intention Foundation keeps a long conversation, documents, and composer us
   )
 
   await page.goto('/p/billing-engine-v2/foundation')
-  const conversation = page.getByRole('region', { name: 'Intention Foundation conversation' })
-  const documents = page.getByRole('region', { name: 'Intention Foundation documents' })
+  const conversation = page.getByRole('region', { name: 'Intention & Foundation conversation' })
+  const documents = page.getByRole('region', { name: 'Intention & Foundation documents' })
   const log = page.getByRole('log', { name: 'Grill conversation' })
   const composer = page.getByRole('textbox', { name: 'Message the Grill' })
   const send = page.getByRole('button', { name: 'Send' })
@@ -255,7 +255,7 @@ test('Intention Foundation keeps a long conversation, documents, and composer us
   }
 })
 
-test('Intention Foundation can start a session and receive an SDK response', async ({ page }) => {
+test('Intention & Foundation can start a session and receive an SDK response', async ({ page }) => {
   await installGrillLayoutTestServer(page)
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/p/billing-engine-v2/foundation')
@@ -275,7 +275,7 @@ test('Intention Foundation can start a session and receive an SDK response', asy
   expect(body.session.branch).toMatch(/^intention-foundation\/grill-/)
 })
 
-test('mobile Intention Foundation prioritizes chat, keeps the composer reachable, and tucks documents away', async ({ page }) => {
+test('mobile Intention & Foundation prioritizes chat, keeps the composer reachable, and tucks documents away', async ({ page }) => {
   await installGrillLayoutTestServer(page)
   await page.setViewportSize({ width: 390, height: 800 })
   const sessionId = 'grill-layout-mobile'
@@ -335,16 +335,16 @@ test('mobile Intention Foundation prioritizes chat, keeps the composer reachable
 
   await page.goto('/p/billing-engine-v2/foundation')
 
-  await expect(page.getByRole('heading', { level: 1, name: 'Intention Foundation' })).toBeVisible()
-  const conversation = page.getByRole('region', { name: 'Intention Foundation conversation' })
+  await expect(page.getByRole('heading', { level: 1, name: 'Intention & Foundation' })).toBeVisible()
+  const conversation = page.getByRole('region', { name: 'Intention & Foundation conversation' })
   const log = page.getByRole('log', { name: 'Grill conversation' })
   const composer = page.getByRole('textbox', { name: 'Message the Grill' })
   await expect(conversation).toBeVisible()
   await expect(log.getByRole('article', { name: 'Agent message' })).toHaveCount(16)
   await expect(composer).toBeVisible()
   await expect(page.getByRole('button', { name: 'Send' })).toBeVisible()
-  await expect(page.getByRole('region', { name: 'Intention Foundation documents' })).toHaveCount(0)
-  await expect(page.getByText('Intention Foundation documents', { exact: true })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Intention & Foundation documents' })).toHaveCount(0)
+  await expect(page.getByText('Intention & Foundation documents', { exact: true })).toBeVisible()
 
   const logSize = await log.evaluate((element) => ({
     clientHeight: element.clientHeight,
@@ -355,8 +355,8 @@ test('mobile Intention Foundation prioritizes chat, keeps the composer reachable
   expect(await log.evaluate((element) => element.scrollTop)).toBeGreaterThan(0)
   expect((await composer.boundingBox())!.y + (await composer.boundingBox())!.height).toBeLessThanOrEqual(800)
 
-  await page.locator('summary').filter({ hasText: 'Intention Foundation documents' }).click()
-  await expect(page.getByRole('region', { name: 'Intention Foundation documents' })).toBeVisible()
+  await page.locator('summary').filter({ hasText: 'Intention & Foundation documents' }).click()
+  await expect(page.getByRole('region', { name: 'Intention & Foundation documents' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'goal/problem.md' })).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
 })

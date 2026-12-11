@@ -7,7 +7,7 @@ describe('routeTitle', () => {
     expect(routeTitle('/')).toBe('Projects')
     expect(routeTitle('/audit')).toBe('Audit')
     expect(routeTitle('/p/billing')).toBe('billing')
-    expect(routeTitle('/p/billing/foundation')).toBe('Intention Foundation · billing')
+    expect(routeTitle('/p/billing/foundation')).toBe('Intention & Foundation · billing')
     expect(routeTitle('/p/billing/items/CB-7')).toBe('CB-7 · billing')
     expect(routeTitle('/nowhere')).toBe('Not found')
   })

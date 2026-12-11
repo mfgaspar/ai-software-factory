@@ -39,7 +39,7 @@ describe('AppShell (desktop)', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Documentation' })).toBeInTheDocument()
     const topics = screen.getByRole('navigation', { name: 'Documentation topics' })
     expect(within(topics).getByRole('link', { name: /Getting started/ })).toHaveAttribute('aria-current', 'page')
-    expect(within(topics).getByRole('link', { name: /Intention Foundation/ })).toBeInTheDocument()
+    expect(within(topics).getByRole('link', { name: /Intention & Foundation/ })).toBeInTheDocument()
     expect(within(topics).getByRole('link', { name: /Troubleshooting and current limits/ })).toBeInTheDocument()
   })
 

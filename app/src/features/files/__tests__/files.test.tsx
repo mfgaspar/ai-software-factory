@@ -32,6 +32,8 @@ describe('Changed files on a work item', () => {
 
     await user.click(rows[1])
     const sheet = await screen.findByRole('dialog', { name: 'src/export.py' })
+    expect(within(sheet).queryByRole('tab', { name: 'Markdown' })).not.toBeInTheDocument()
+    expect(within(sheet).queryByRole('tab', { name: 'Raw content' })).not.toBeInTheDocument()
     expect(await within(sheet).findByLabelText('File content')).toHaveTextContent('def export():')
     await user.keyboard('{Escape}')
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())

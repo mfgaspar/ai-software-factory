@@ -9,7 +9,7 @@ import { formatUsd } from '@/shell/format'
 import { IconButton } from '@/ui'
 
 const categories: { label: string; key: keyof Omit<ProjectSpend, 'spend_usd'> }[] = [
-  { label: 'Intention Foundation', key: 'intention_foundation_usd' },
+  { label: 'Intention & Foundation', key: 'intention_foundation_usd' },
   { label: 'Work items', key: 'work_items_usd' },
   { label: 'Other project activity', key: 'other_usd' },
 ]

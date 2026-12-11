@@ -20,7 +20,7 @@ export const ROLES = [
   {
     role: 'Member',
     scope: 'One project',
-    can: 'Start, resume, and abort runs; use Intention Foundation and start builds.',
+    can: 'Start, resume, and abort runs; use Intention & Foundation and start builds.',
   },
 ]
 

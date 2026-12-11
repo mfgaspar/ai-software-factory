@@ -11,7 +11,7 @@ export function routeTitle(pathname: string): string {
   if (head === 'p' && repo) {
     if (!section) return repo
     const names: Record<string, string> = {
-      foundation: 'Intention Foundation',
+      foundation: 'Intention & Foundation',
       setup: 'Project setup',
       new: 'New work item',
       settings: 'Project settings',

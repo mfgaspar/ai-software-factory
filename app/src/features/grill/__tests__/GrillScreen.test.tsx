@@ -109,8 +109,8 @@ it('lists Foundation documents and opens their live content in a sheet', async (
   const user = userEvent.setup()
   renderApp(null, { route: ROUTE })
 
-  expect(await screen.findByRole('heading', { name: 'Intention Foundation' })).toBeVisible()
-  await user.click(await screen.findByText('Intention Foundation documents', { selector: 'summary' }))
+  expect(await screen.findByRole('heading', { name: 'Intention & Foundation' })).toBeVisible()
+  await user.click(await screen.findByText('Intention & Foundation documents', { selector: 'summary' }))
   expect(await screen.findByRole('button', { name: 'Preview .intention/goal/problem.md' })).toBeVisible()
   expect(screen.getByRole('button', { name: 'Preview .intention/solution/solution.md' })).toBeVisible()
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
@@ -149,7 +149,7 @@ it('lists Foundation documents and opens their live content in a sheet', async (
   expect(within(controls).queryByRole('button', { name: /Included \(/ })).not.toBeInTheDocument()
   expect(within(controls).queryByRole('button', { name: /Not included \(/ })).not.toBeInTheDocument()
 
-  const documentsPanel = screen.getByRole('region', { name: 'Intention Foundation documents' })
+  const documentsPanel = screen.getByRole('region', { name: 'Intention & Foundation documents' })
   await user.click(reviewButton)
   const guidanceSheet = await screen.findByRole('dialog')
   expect(within(guidanceSheet).getByRole('heading', { name: 'Included (1)' })).toBeVisible()
@@ -211,12 +211,12 @@ it('lists Foundation documents and opens their live content in a sheet', async (
     }),
   )
   await waitFor(() => expect(sent).toMatchObject({ text: 'Build a billing engine', attachments: [] }))
-  const conversation = screen.getByRole('region', { name: 'Intention Foundation conversation' })
+  const conversation = screen.getByRole('region', { name: 'Intention & Foundation conversation' })
   const conversationLog = within(conversation).getByRole('log', { name: 'Grill conversation' })
   expect(within(conversation).getByRole('button', { name: 'New Grill session' })).toBeVisible()
   expect(within(conversationLog).queryByRole('button', { name: 'New Grill session' })).not.toBeInTheDocument()
-  expect(within(conversation).queryByText(/Intention Foundation spend/)).not.toBeInTheDocument()
-  expect(conversationLog).not.toHaveTextContent('Intention Foundation spend')
+  expect(within(conversation).queryByText(/Intention & Foundation spend/)).not.toBeInTheDocument()
+  expect(conversationLog).not.toHaveTextContent('Intention & Foundation spend')
 })
 
 it('reconciles a server message event that omits its role', async () => {
@@ -522,7 +522,7 @@ it('opens the guidance sheet without expanding the mobile workspace disclosure',
   const user = userEvent.setup()
   renderApp(null, { route: ROUTE })
 
-  const disclosure = await screen.findByText('Intention Foundation documents', { selector: 'summary' })
+  const disclosure = await screen.findByText('Intention & Foundation documents', { selector: 'summary' })
   expect(disclosure.closest('details')).not.toHaveAttribute('open')
   await user.click(screen.getByRole('button', { name: 'Review documents' }))
 
@@ -539,9 +539,9 @@ it('opens guidance in the sheet and previews documents without hiding workspace'
   const user = userEvent.setup()
   renderApp(null, { route: ROUTE })
 
-  expect(await screen.findByRole('heading', { name: 'Intention Foundation' })).toBeVisible()
+  expect(await screen.findByRole('heading', { name: 'Intention & Foundation' })).toBeVisible()
   await screen.findByRole('button', { name: 'Preview .intention/goal/problem.md' })
-  const documentsPanel = screen.getByRole('region', { name: 'Intention Foundation documents' })
+  const documentsPanel = screen.getByRole('region', { name: 'Intention & Foundation documents' })
   expect(await within(documentsPanel).findByRole('button', {
     name: 'Preview .intention/goal/problem.md',
   })).toBeVisible()
@@ -676,8 +676,8 @@ it('stages custom document selection, previews paths, and sends it when starting
 
   const user = userEvent.setup()
   renderApp(null, { route: ROUTE })
-  expect(await screen.findByRole('heading', { name: 'Intention Foundation' })).toBeVisible()
-  await user.click(await screen.findByText('Intention Foundation documents', { selector: 'summary' }))
+  expect(await screen.findByRole('heading', { name: 'Intention & Foundation' })).toBeVisible()
+  await user.click(await screen.findByText('Intention & Foundation documents', { selector: 'summary' }))
   expect(await screen.findByRole('button', { name: 'Preview .intention/solution/solution.md' })).toBeVisible()
   await user.click(screen.getByText(/Document guidance · Shipped defaults/, { selector: 'summary' }))
   await user.click(screen.getByRole('combobox', { name: 'Document guidance' }))
