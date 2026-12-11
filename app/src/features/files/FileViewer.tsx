@@ -1,8 +1,16 @@
 import { FileIcon } from '@radix-ui/react-icons'
 import type { UseQueryResult } from '@tanstack/react-query'
+import { useState } from 'react'
 import { errorMessage } from '@/api/client'
 import type { FileContent } from '@/api/types'
-import { Sheet, SheetContent, Skeleton } from '@/ui'
+import { Sheet, SheetContent, Skeleton, Tabs, TabsContent, TabsList, TabsTrigger } from '@/ui'
+import { MarkdownContent } from '@/ui/MarkdownContent'
+
+type FileView = 'markdown' | 'raw'
+
+function isMarkdownFile(path: string | null): boolean {
+  return /\.(?:md|markdown)$/i.test(path ?? '')
+}
 
 /** `12345` → `12.1 KB`. */
 export function formatSize(bytes: number): string {
@@ -53,7 +61,11 @@ export function FileViewer({
   content: UseQueryResult<FileContent>
   onClose: () => void
 }) {
+  const [selectedView, setSelectedView] = useState<{ path: string | null; view: FileView } | null>(null)
   const data = content.data
+  const view = selectedView?.path === path
+    ? selectedView.view
+    : isMarkdownFile(path) ? 'markdown' : 'raw'
   const description = data
     ? `${formatSize(data.size)} · ${SOURCE[data.source] ?? data.source}`
     : content.isError
@@ -85,13 +97,30 @@ export function FileViewer({
                   Showing the first 512 KB of {formatSize(data.size)}.
                 </p>
               )}
-              <div className="min-h-0 flex-1 overflow-auto bg-canvas py-3">
-                {data.text === '' ? (
-                  <p className="px-4 font-mono text-xs text-term-system">The file is empty.</p>
-                ) : (
-                  <Lines text={data.text} />
-                )}
-              </div>
+              <Tabs
+                value={view}
+                onValueChange={(value) => setSelectedView({ path, view: value as FileView })}
+                className="flex min-h-0 flex-1 flex-col"
+              >
+                <TabsList aria-label="File display" className="mx-5 mt-4 w-fit shrink-0">
+                  <TabsTrigger value="markdown">Markdown</TabsTrigger>
+                  <TabsTrigger value="raw">Raw content</TabsTrigger>
+                </TabsList>
+                <TabsContent value="markdown" className="min-h-0 flex-1 overflow-auto px-5 pt-4">
+                  {data.text.trim() ? (
+                    <MarkdownContent text={data.text} />
+                  ) : (
+                    <p className="text-sm text-muted">The file is empty.</p>
+                  )}
+                </TabsContent>
+                <TabsContent value="raw" className="min-h-0 flex-1 overflow-auto bg-canvas py-3">
+                  {data.text === '' ? (
+                    <p className="px-4 font-mono text-xs text-term-system">The file is empty.</p>
+                  ) : (
+                    <Lines text={data.text} />
+                  )}
+                </TabsContent>
+              </Tabs>
             </>
           )}
         </div>

@@ -588,7 +588,7 @@ describe('DashboardScreen (desktop)', () => {
     expect(within(dialog).getByText('Approver: Finance lead')).toBeInTheDocument()
     await user.click(await within(dialog).findByRole('button', { name: `Open ${path}` }))
     const sheet = await screen.findByRole('dialog', { name: path })
-    expect(await within(sheet).findByLabelText('File content')).toHaveTextContent('# Review evidence')
+    expect(await within(sheet).findByRole('heading', { name: 'Review evidence' })).toBeVisible()
   })
 
   it('opens the full review instead of approving all skills from the dashboard', async () => {

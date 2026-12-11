@@ -1087,7 +1087,7 @@ describe('ExecutionScreen: gate (4b)', () => {
     await user.click(await within(banner).findByRole('button', { name: `Open ${path}` }))
 
     const sheet = await screen.findByRole('dialog', { name: path })
-    expect(await within(sheet).findByLabelText('File content')).toHaveTextContent('# Proposed clarifications')
+    expect(await within(sheet).findByRole('heading', { name: 'Proposed clarifications' })).toBeVisible()
   })
 
   it('shows the shared summary, decision effects, changed files, and explicit handoffs', async () => {
@@ -1095,7 +1095,7 @@ describe('ExecutionScreen: gate (4b)', () => {
     const clarifyRun = fixtures.runGate.steps.find((step) => step.step_id === 'clarify-run')!
     const clarifyChanges = fixtures.changes.steps.find((step) => step.step_id === 'clarify-run')!
     const path = clarifyChanges.files[0].path
-    const summary = 'Resolved the invoice treatment and documented the decision.'
+    const summary = 'Resolved the invoice treatment.\n\n- **Confirmed** the ECB rate'
     const event = {
       seq: 100,
       ts: '2026-12-03T09:07:26Z',
@@ -1154,7 +1154,11 @@ describe('ExecutionScreen: gate (4b)', () => {
     const user = userEvent.setup()
     open('CB-6')
     const banner = await screen.findByRole('region', { name: 'Gate review' })
-    expect(await within(banner).findByText(summary)).toBeInTheDocument()
+    const confirmed = await within(banner).findByText('Confirmed', { exact: true })
+    expect(confirmed.tagName).toBe('STRONG')
+    expect(confirmed.closest('li')?.parentElement?.tagName).toBe('UL')
+    const headings = within(banner).getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent)
+    expect(headings.indexOf('Changed files')).toBeLessThan(headings.indexOf('Decision effects'))
     expect(within(banner).getByText('Approving continues the run.')).toBeInTheDocument()
     expect(within(banner).getByText('Rejecting aborts the run.')).toBeInTheDocument()
     expect(within(banner).getByText('Confirm reverse-charge wording with Finance.')).toBeInTheDocument()
@@ -1164,7 +1168,7 @@ describe('ExecutionScreen: gate (4b)', () => {
     expect(within(banner).queryByText('Do not show this as a handoff.')).not.toBeInTheDocument()
     await user.click(await within(banner).findByRole('button', { name: `Open ${path}` }))
     const sheet = await screen.findByRole('dialog', { name: path })
-    expect(await within(sheet).findByLabelText('File content')).toHaveTextContent('# Review evidence')
+    expect(await within(sheet).findByRole('heading', { name: 'Review evidence' })).toBeVisible()
   })
 
   it('keeps absent workflow, changed files, and handoffs explicit without inventing effects', async () => {

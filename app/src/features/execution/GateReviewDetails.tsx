@@ -5,6 +5,7 @@ import { useItemFileContent } from '@/api/queries'
 import { DEFAULT_GATE_OPTIONS } from '@/api/workItemActions'
 import { FileViewer } from '@/features/files/FileViewer'
 import { tourTarget } from '@/features/advisory/tour/target'
+import { MarkdownContent } from '@/ui/MarkdownContent'
 import { Button, ErrorNote } from '@/ui'
 import { messagesFor } from './logLines'
 import { directUnconditionalSuccessor, gateDocPath, gateKind, gateReviewEffects } from './gateKind'
@@ -147,14 +148,18 @@ export function Resolutions({ ctx }: { ctx: GateContext }) {
     return <p className="text-sm text-muted">The step left no summary.</p>
   }
   if (!ctx.kind.clarify) {
-    return <p className="rounded-sm border border-line bg-card p-3 text-sm whitespace-pre-wrap">{ctx.messages[ctx.messages.length - 1]}</p>
+    return (
+      <div className="rounded-sm border border-line bg-card p-3">
+        <MarkdownContent text={ctx.messages[ctx.messages.length - 1]} />
+      </div>
+    )
   }
   return (
     <ol className="flex flex-col gap-2">
       {ctx.messages.map((message, index) => (
         <li key={index} className="flex gap-3 rounded-sm border border-line bg-card p-3">
           <span className="font-mono text-xs font-bold text-muted">Q{index + 1}</span>
-          <p className="min-w-0 flex-1 text-sm whitespace-pre-wrap">{message}</p>
+          <MarkdownContent text={message} className="min-w-0 flex-1" />
         </li>
       ))}
     </ol>
@@ -182,22 +187,22 @@ function Handoffs({ questions }: { questions: Pick<WorkflowQuestion, 'id' | 'que
 export function GateReviewDetails({ ctx, repo, itemKey }: { ctx: GateContext; repo: string; itemKey: string }) {
   const effects = gateReviewEffects(ctx.onReject, ctx.nextStep)
   return (
-    <div className="mt-4 grid gap-4 lg:grid-cols-2" {...tourTarget('gate-review')}>
-      <div className="flex min-w-0 flex-col gap-3">
+    <div className="mt-4 flex flex-col gap-4" {...tourTarget('gate-review')}>
+      <section className="flex min-w-0 flex-col gap-3">
         <h3 className="font-mono text-xs font-semibold uppercase">Step summary</h3>
         <Resolutions ctx={ctx} />
         <ReviewDocLink ctx={ctx} repo={repo} itemKey={itemKey} />
-        <section className="flex flex-col gap-2">
-          <h3 className="font-mono text-xs font-semibold uppercase">Decision effects</h3>
-          <p className="text-sm">{effects.approve}</p>
-          {effects.reject && <p className="text-sm">{effects.reject}</p>}
-        </section>
-        <Handoffs questions={ctx.handoffs} />
-      </div>
-      <div className="flex min-w-0 flex-col gap-2 self-start">
+      </section>
+      <section className="flex flex-col gap-2">
         <h3 className="font-mono text-xs font-semibold uppercase">Changed files</h3>
         <QaDiff ctx={ctx} repo={repo} itemKey={itemKey} />
-      </div>
+      </section>
+      <section className="flex flex-col gap-2">
+        <h3 className="font-mono text-xs font-semibold uppercase">Decision effects</h3>
+        <p className="text-sm">{effects.approve}</p>
+        {effects.reject && <p className="text-sm">{effects.reject}</p>}
+      </section>
+      <Handoffs questions={ctx.handoffs} />
     </div>
   )
 }

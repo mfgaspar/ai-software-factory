@@ -184,7 +184,7 @@ export function GateBanner({
           <GateReviewDetails ctx={ctx} repo={repo} itemKey={itemKey} />
         </>
       )}
-      <div className="mt-4 flex flex-col gap-4 lg:flex-row lg:items-end">
+      <div className="mt-4 flex flex-col gap-4">
         <div className="flex flex-1 flex-col" {...tourTarget('gate-note')}>
           <Field label={ctx.stepId === 'skills-gate' ? 'Decision note' : ctx.kind.noteLabel} hint="Optional. Goes in the audit trail.">
             <Textarea
@@ -196,7 +196,9 @@ export function GateBanner({
             />
           </Field>
         </div>
-        <GateButtons decision={decision} options={ctx.options} skills={ctx.skills} skillsGate={ctx.stepId === 'skills-gate'} />
+        <div className="self-end">
+          <GateButtons decision={decision} options={ctx.options} skills={ctx.skills} skillsGate={ctx.stepId === 'skills-gate'} />
+        </div>
       </div>
     </section>
   )

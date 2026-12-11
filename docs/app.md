@@ -94,6 +94,9 @@ server status (once per change); permission denials, turn or cost limits, API er
 stay visible even when the activity group is collapsed. At the end of a turn that wrote documents, a
 "Files changed" list names each created or edited file; selecting one opens it in the document
 panel. Skill content and command text are not displayed.
+Work-item file previews offer rendered Markdown and Raw content tabs. Markdown files open in the
+rendered view; other files open in Raw content.
+
 The work item's step log (live and in run history) uses the shared human-readable activity
 presentation for run engine events. It shows operation outcomes and durations, relevant paths,
 file-change counts, search hit counts without search text, and concise command result summaries
@@ -300,6 +303,6 @@ numbers, one primary button per row, red only for destructive actions and errors
 
 ## Gate review
 
-The gate review follows the gate being answered. `clarify-gate` shows "Clarifications & proposed resolutions" (the step's Q&A) beside its diff; `review-spec`, `review-plan` and `review-assessment` lead with a button that opens the reviewed document (`spec.md`, `plan.md`, `assessment.md`) when available, the step's closing summary, and its changed files. Changed-file links and the reviewed-document button open the existing in-app file viewer. Other gates fall back to a neutral "Step output" review. Both the execution review and dashboard quick review describe approval as continuing the run, naming a next step only when it is a direct, unconditional successor. Rejection describes only a configured abort, skip, or retry effect. Explicit unanswered handoff questions appear only when configured; an approver is named only when supplied. Missing evidence and unconfigured handoffs are omitted rather than inferred. See `app/src/features/execution/gateKind.ts`.
+The gate review follows the gate being answered. `clarify-gate` shows "Clarifications & proposed resolutions" (the step's Q&A) beside its diff; `review-spec`, `review-plan` and `review-assessment` lead with a button that opens the reviewed document (`spec.md`, `plan.md`, `assessment.md`) when available, the step's closing summary, and its changed files. Step summaries render Markdown. The review stacks Step summary, Changed files, and Decision effects in that order. Changed-file links and the reviewed-document button open the existing in-app file viewer. Other gates fall back to a neutral "Step output" review. Both the execution review and dashboard quick review describe approval as continuing the run, naming a next step only when it is a direct, unconditional successor. Rejection describes only a configured abort, skip, or retry effect. Explicit unanswered handoff questions appear only when configured; an approver is named only when supplied. Missing evidence and unconfigured handoffs are omitted rather than inferred. See `app/src/features/execution/gateKind.ts`.
 
 **Diagrams.** A ` ```mermaid ` block in any rendered markdown (Foundation documents, the Grill chat) is drawn as a diagram in the app's colours, in light and dark. The library loads only when a diagram is present, runs in strict mode, and a diagram that does not parse shows its source with a note.
