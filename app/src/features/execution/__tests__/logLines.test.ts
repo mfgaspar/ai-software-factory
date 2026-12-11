@@ -60,7 +60,7 @@ describe('rich activity lines', () => {
     expect(linesFor([t(1), t(2)], ['e']).map((l) => l.text)).toEqual(['Same thought'])
   })
 
-  it('adds status and duration to a call and a result line for commands, searches and writes', () => {
+  it('pairs tool outcomes into concise shared activity rows without exposing raw inputs', () => {
     const lines = linesFor(
       [
         call(1, 'a', 'Bash', { command: 'ls' }),
@@ -75,15 +75,14 @@ describe('rich activity lines', () => {
       ['e'],
     )
     expect(lines.map((l) => [l.kind, l.text])).toEqual([
-      ['tool', 'Ran ls · 1.2s'],
-      ['result', 'exit 0\nx\ny\nz'],
-      ['tool', 'Searched for TODO · 40ms'],
-      ['result', 'TODO → 2 hits'],
-      ['tool', 'Edited a.md · 1.2s'],
-      ['result', '+2 −1'],
-      ['tool', 'Ran false · failed · 1.2s'],
-      ['error', 'That did not work: Exit code 2\nboom'],
+      ['tool', 'Completed: Run command · 1.2s'],
+      ['tool', 'Completed: Search files · 2 hits · 40ms'],
+      ['tool', 'Completed: Edit file · a.md · +2 −1 · 1.2s'],
+      ['tool', 'Failed: Run command · Exit status: 2 · 1.2s'],
     ])
+    expect(lines.map((line) => line.text).join(' ')).not.toContain('TODO')
+    expect(lines.map((line) => line.text).join(' ')).not.toContain('false')
+    expect(lines.map((line) => line.text).join(' ')).not.toMatch(/(?:^|\D)exit 2(?:\D|$)/)
   })
 
   it('shows reasoning, plans, notices and background tasks once', () => {

@@ -1,4 +1,5 @@
 import type { AuditEntry, EngineEventBody, RunEvent } from '@/api/types'
+import { normalizeRunActivities } from '@/features/activity/activityModel'
 import { PROVIDERS } from '@/features/work-item-new/meta'
 import type { TerminalLine } from '@/ui'
 
@@ -270,14 +271,50 @@ export function linesFor(events: RunEvent[], execIds: string[]): TerminalLine[] 
   const ids = new Set(execIds)
   const out: TerminalLine[] = []
   const ctx: LogContext = { calls: new Map(), results: new Map(), tasks: new Set() }
+  const activities = new Map(
+    normalizeRunActivities(events, execIds).map((entry) => [entry.id, entry]),
+  )
+  const toolCallKeys = new Set<string>()
   for (const e of events) {
     if (e.type !== 'engine_event' || typeof e.exec_id !== 'string' || !ids.has(e.exec_id)) continue
-    if (e.event.kind === 'tool_call') ctx.calls.set(e.event.call_id, e.event)
+    if (e.event.kind === 'tool_call') {
+      ctx.calls.set(e.event.call_id, e.event)
+      toolCallKeys.add(`${e.exec_id}\u0000${e.event.call_id}`)
+    }
     if (e.event.kind === 'tool_result') ctx.results.set(e.event.call_id, e.event)
   }
   for (const e of events) {
     const exec = (e as { exec_id?: unknown }).exec_id
     if (typeof exec !== 'string' || !ids.has(exec)) continue
+    if (e.type === 'engine_event' && e.event.kind === 'tool_call') {
+      const entry = activities.get(`run-${e.seq}`)
+      if (entry) {
+        const status = {
+          running: 'Working',
+          done: 'Completed',
+          failed: 'Failed',
+          stopped: 'Stopped',
+        }[entry.state]
+        const duration = entry.durationMs === undefined ? '' : ` · ${seconds(entry.durationMs)}`
+        const details = [
+          entry.path,
+          entry.description,
+          entry.result?.summary,
+          entry.change ? `+${entry.change.added} −${entry.change.removed}` : null,
+        ].filter(Boolean).map((part) => ` · ${part}`).join('')
+        out.push({
+          id: entry.id,
+          time: clock(e.ts),
+          kind: 'tool',
+          text: `${status}: ${entry.label}${details}${duration}`,
+        })
+      }
+      continue
+    }
+    if (e.type === 'engine_event' && e.event.kind === 'tool_result') {
+      const paired = typeof e.exec_id === 'string' && toolCallKeys.has(`${e.exec_id}\u0000${e.event.call_id}`)
+      if (paired) continue
+    }
     const line = eventToLine(e, ctx)
     if (!line) continue
     // Copilot reports the same reasoning twice in a row: show it once.

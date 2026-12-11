@@ -1,6 +1,8 @@
 import { ChevronDownIcon, ChevronUpIcon, Cross2Icon, PauseIcon, PlayIcon } from '@radix-ui/react-icons'
 import { useMemo, useState } from 'react'
 import type { RunEvent } from '@/api/types'
+import { ActivityItem } from '@/features/activity/ActivityItem'
+import { normalizeRunActivities } from '@/features/activity/activityModel'
 import { Button, IconButton, Panel, Terminal, Toggle, type TerminalLine } from '@/ui'
 import { linesFor } from './logLines'
 import type { StepCard } from './pipeline'
@@ -22,6 +24,10 @@ export function StepLog({
 }) {
   const execIds = useMemo(() => card.execs.map((e) => e.exec_id), [card.execs])
   const lines = useMemo(() => linesFor(events, execIds), [events, execIds])
+  const activities = useMemo(
+    () => new Map(normalizeRunActivities(events, execIds).map((entry) => [entry.id, entry])),
+    [events, execIds],
+  )
   const [frozen, setFrozen] = useState<TerminalLine[] | null>(null)
   const [collapsed, setCollapsed] = useState(false)
   const shown = frozen ?? lines
@@ -76,6 +82,16 @@ export function StepLog({
           live={streaming && !frozen}
           label={`Log of ${card.id}`}
           emptyText={loading ? 'Loading the log…' : card.status === 'pending' ? 'Not run yet.' : 'No output for this step.'}
+          renderLine={(line) => {
+            const entry = activities.get(String(line.id))
+            return entry ? (
+              <div className="grid grid-cols-[1rem_1fr_auto] gap-x-2">
+                <span aria-hidden className="select-none text-term-tool">›</span>
+                <ActivityItem entry={entry} surface="step-log" />
+                <span className="text-term-system/70 tabular-nums">{line.time ?? ''}</span>
+              </div>
+            ) : undefined
+          }}
           header={
             <div className="flex min-w-0 items-center gap-3 font-semibold">
               <span className="truncate text-term-text">{title}</span>

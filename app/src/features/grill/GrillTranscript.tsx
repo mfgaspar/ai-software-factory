@@ -4,6 +4,8 @@
  */
 import { useEffect, useState } from 'react'
 import type { GrillEvent, GrillSendBody } from '@/api/types'
+import { ActivityItem as SharedActivityItem } from '@/features/activity/ActivityItem'
+import { normalizeGrillActivity, summarizeActivityEntries } from '@/features/activity/activityModel'
 import { GrillQuestionCard, parseGrillMessage } from './GrillQuestions'
 import { Button, ErrorNote } from '@/ui'
 import { MarkdownContent } from '@/ui/MarkdownContent'
@@ -114,7 +116,7 @@ export function EventItem({
     )
   }
   if (event.kind === 'activity') {
-    return <ActivityItem event={event} />
+    return <GrillActivityItem event={event} />
   }
   if (event.kind === 'error') {
     return (
@@ -171,15 +173,6 @@ export function OptimisticMessageItem({
     </div>
   )
 }
-
-type ActivityCategory =
-  | 'read'
-  | 'search'
-  | 'command'
-  | 'file_change'
-  | 'subagent'
-  | 'web'
-  | 'other'
 
 interface GrillActivityGroup {
   turnId: string
@@ -328,7 +321,7 @@ export function ActivityGroup({
           .map((event) =>
             event.kind === 'progress'
               ? <ProgressItem key={event.id} event={event} />
-              : <ActivityItem key={event.id} event={event} />,
+              : <GrillActivityItem key={event.id} event={event} />,
           )}
       </div>
     </details>
@@ -588,171 +581,19 @@ function progressLabel(event: GrillEvent): string | null {
 }
 
 function summarizeActivity(events: GrillEvent[]): string {
-  const counts: Record<ActivityCategory, number> = {
-    read: 0,
-    search: 0,
-    command: 0,
-    file_change: 0,
-    subagent: 0,
-    web: 0,
-    other: 0,
-  }
-  let failures = 0
-  let durationMs = 0
-  for (const event of events) {
-    const category = activityCategory(event)
-    const rawCount = event.payload.count
-    counts[category] +=
-      typeof rawCount === 'number' && Number.isFinite(rawCount) && rawCount > 0
-        ? Math.floor(rawCount)
-        : 1
-    if (event.payload.state === 'failed') failures += 1
-    const duration = event.payload.duration_ms
-    if (typeof duration === 'number' && Number.isFinite(duration) && duration >= 0) {
-      durationMs += duration
-    }
-  }
-  const parts: string[] = []
-  if (counts.read) parts.push(`Read ${pluralize(counts.read, 'file')}`)
-  if (counts.search) parts.push(`Searched for ${pluralize(counts.search, 'phrase')}`)
-  if (counts.command) parts.push(`Ran ${pluralize(counts.command, 'command')}`)
-  if (counts.file_change) parts.push(`Changed ${pluralize(counts.file_change, 'file')}`)
-  if (counts.subagent) parts.push(`Delegated ${pluralize(counts.subagent, 'task')}`)
-  if (counts.web) parts.push(`${pluralize(counts.web, 'web lookup')}`)
-  if (counts.other) parts.push(`${counts.other} ${counts.other === 1 ? 'other step' : 'other steps'}`)
-  if (failures) parts.push(`${failures} failed`)
-  if (durationMs) parts.push(formatActivityDuration(durationMs))
-  return parts.join(' · ') || 'Agent activity'
+  return summarizeActivityEntries(events.flatMap((event) => {
+    const entry = normalizeGrillActivity(event)
+    return entry ? [entry] : []
+  }))
+}
+
+function GrillActivityItem({ event }: { event: GrillEvent }) {
+  const entry = normalizeGrillActivity(event)
+  return entry ? <SharedActivityItem entry={entry} surface="conversation" /> : null
 }
 
 function pluralize(count: number, noun: string): string {
   return `${count} ${noun}${count === 1 ? '' : 's'}`
-}
-
-function activityCategory(event: GrillEvent): ActivityCategory {
-  const category = event.payload.category
-  if (
-    category === 'read' ||
-    category === 'search' ||
-    category === 'command' ||
-    category === 'file_change' ||
-    category === 'subagent' ||
-    category === 'web' ||
-    category === 'other'
-  ) {
-    return category
-  }
-  const label = typeof event.payload.label === 'string' ? event.payload.label.toLowerCase() : ''
-  if (label === 'read' || label === 'read file' || label === 'view') return 'read'
-  if (label === 'grep' || label === 'search files') return 'search'
-  if (label === 'bash' || label === 'run command') return 'command'
-  if (['edit', 'edit file', 'edit files', 'create', 'create file', 'write', 'write file']
-    .includes(label)) return 'file_change'
-  return 'other'
-}
-
-function ActivityItem({ event }: { event: GrillEvent }) {
-  const state = event.payload.state
-  const label = activityLabel(event)
-  const path = typeof event.payload.path === 'string' ? ` · ${event.payload.path}` : ''
-  const description =
-    typeof event.payload.description === 'string' && event.payload.description.trim()
-      ? ` · ${event.payload.description.replace(/\p{Cc}/gu, ' ').trim().slice(0, 120)}`
-      : ''
-  const nested = event.payload.subagent === true
-  const query = noticeText(event.payload.query, 120)
-  const url = noticeText(event.payload.url, 200)
-  const result = resultInfo(event.payload.result)
-  const outcome = [
-    query ? `“${query}”` : '',
-    url,
-    result.hits === undefined ? '' : pluralize(result.hits, 'hit'),
-    result.exitCode ? `exit ${result.exitCode}` : '',
-  ].filter(Boolean).map((part) => ` · ${part}`).join('')
-  const change = changeInfo(event.payload.change)
-  const duration =
-    typeof event.payload.duration_ms === 'number' &&
-    Number.isFinite(event.payload.duration_ms) &&
-    event.payload.duration_ms >= 0
-      ? ` · ${formatActivityDuration(event.payload.duration_ms)}`
-      : ''
-  return (
-    <div className={`font-mono text-xs text-muted${nested ? ' ml-4' : ''}`}>
-      <p role={state === 'running' ? 'status' : undefined}>
-        {state === 'done'
-          ? 'Completed'
-          : state === 'failed'
-            ? 'Failed'
-            : state === 'stopped'
-              ? 'Stopped'
-              : 'Working'}: {label}{path}{description}{outcome}{change ? ` · +${change.added} −${change.removed}` : ''}{duration}
-      </p>
-      {result.error && <p className="ml-4 text-critical-ink">{result.error}</p>}
-      {(result.output || change?.preview.length) ? (
-        <details className="ml-4">
-          <summary className="cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-ink">
-            {result.output ? 'Output' : 'Changes'}
-          </summary>
-          <pre className="mt-1 overflow-x-auto whitespace-pre-wrap border-l border-line pl-3">
-            {result.output ?? change?.preview.join('\n')}
-          </pre>
-        </details>
-      ) : null}
-    </div>
-  )
-}
-
-function resultInfo(value: unknown): {
-  hits?: number
-  exitCode?: number
-  output?: string
-  error?: string
-} {
-  if (!value || typeof value !== 'object') return {}
-  const { hits, exit_code: exitCode, output, error } = value as Record<string, unknown>
-  return {
-    ...(typeof hits === 'number' && hits >= 0 ? { hits: Math.floor(hits) } : {}),
-    ...(typeof exitCode === 'number' ? { exitCode } : {}),
-    ...(typeof output === 'string' && output.trim() ? { output: output.slice(0, 500) } : {}),
-    ...(typeof error === 'string' && error.trim() ? { error: noticeText(error, 300) } : {}),
-  }
-}
-
-function changeInfo(value: unknown): { added: number; removed: number; preview: string[] } | null {
-  if (!value || typeof value !== 'object') return null
-  const { added, removed, preview } = value as Record<string, unknown>
-  if (typeof added !== 'number' || typeof removed !== 'number') return null
-  return {
-    added,
-    removed,
-    preview: Array.isArray(preview)
-      ? preview.filter((line): line is string => typeof line === 'string').slice(0, 6)
-      : [],
-  }
-}
-
-function activityLabel(event: GrillEvent): string {
-  const category = activityCategory(event)
-  if (category === 'read') return 'Read file'
-  if (category === 'search') return 'Search files'
-  if (category === 'command') return 'Run command'
-  if (category === 'subagent') return 'Delegate to subagent'
-  if (category === 'web') return event.payload.label === 'Fetch web page' ? 'Fetch web page' : 'Search the web'
-  const label = event.payload.label
-  if (category === 'other') {
-    if (label === 'glob' || label === 'Find files') return 'Find files'
-    if (label === 'ls' || label === 'List files') return 'List files'
-    return 'Agent action'
-  }
-  if (
-    label === 'Create file' ||
-    label === 'Edit file' ||
-    label === 'Edit files' ||
-    label === 'Write file'
-  ) {
-    return label
-  }
-  return 'Change file'
 }
 
 export function mergeActivityEvents(events: GrillEvent[]): GrillEvent[] {

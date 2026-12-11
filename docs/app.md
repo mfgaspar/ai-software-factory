@@ -78,7 +78,7 @@ show safe operation counts, relative paths, statuses, and durations where availa
 are collapsed to concise summaries. Running entries
 update in place and completed details remain available. A generic elapsed Working timer is shown
 during active turns. Finished steps show what they returned: a command's exit code and last lines
-of output (up to 6 lines, 500 characters), a search's first phrase and hit count, a fetched URL, a
+of output (up to 6 lines, 500 characters), a search's hit count (without its search text), a fetched URL, a
 file edit's added and removed line counts with a short preview, and the error text of a failed
 step. Command text itself is never shown.
 Native progress events add one current status per turn to that activity group; each newer progress

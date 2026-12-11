@@ -1,6 +1,6 @@
 import { ArrowDownIcon } from '@radix-ui/react-icons'
 import { motion, useReducedMotion } from 'motion/react'
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { cn } from '@/lib/cn'
 
 export type TerminalLineKind =
@@ -33,6 +33,8 @@ export interface TerminalProps {
   emptyText?: ReactNode
   /** Header slot (title, buttons) on the dark canvas. */
   header?: ReactNode
+  /** Optional feature-owned row renderer. Without it, rows use the default Terminal presentation. */
+  renderLine?: (line: TerminalLine) => ReactNode
   className?: string
 }
 
@@ -59,7 +61,15 @@ const STICK_THRESHOLD = 24
  * Dark-canvas feed of what the agent says and does. Follows the bottom as lines arrive unless the
  * person scrolled up; then a "Jump to latest" button brings them back.
  */
-export function Terminal({ lines, label = 'Step log', live = false, emptyText = 'No output yet.', header, className }: TerminalProps) {
+export function Terminal({
+  lines,
+  label = 'Step log',
+  live = false,
+  emptyText = 'No output yet.',
+  header,
+  renderLine,
+  className,
+}: TerminalProps) {
   const scroller = useRef<HTMLDivElement>(null)
   const [stuck, setStuck] = useState(true)
   const reduce = useReducedMotion()
@@ -107,6 +117,10 @@ export function Terminal({ lines, label = 'Step log', live = false, emptyText = 
           <p className="text-term-system">{emptyText}</p>
         ) : (
           lines.map((line, i) => {
+            const custom = renderLine?.(line)
+            if (custom !== undefined) {
+              return <Fragment key={line.id ?? i}>{custom}</Fragment>
+            }
             const kind = KIND[line.kind]
             return (
               <div key={line.id ?? i} className={cn('grid grid-cols-[1rem_1fr_auto] gap-x-2', kind.row)} data-kind={line.kind}>
