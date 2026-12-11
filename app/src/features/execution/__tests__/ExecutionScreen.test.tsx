@@ -3,10 +3,12 @@ import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { qk } from '@/api/queries'
+import type { AuditEntry, RunDetail } from '@/api/types'
 import { formatUsd } from '@/shell/format'
 import { DEMO_URL, fixtures } from '@/test/msw/handlers'
 import { server } from '@/test/msw/server'
 import { renderApp } from '@/test/render'
+import { absoluteTime } from '@/features/audit/meta'
 import ExecutionScreen from '../ExecutionScreen'
 
 vi.mock('@monaco-editor/react', () => ({
@@ -68,6 +70,67 @@ function serveGateRun() {
   )
 }
 
+function serveNamedWorkflow() {
+  const workflow = fixtures.workflowAutomated
+  server.use(http.get(`${DEMO_URL}/repos/:repo/workflows/:id`, () =>
+    HttpResponse.json({
+      ...workflow,
+      definition: {
+        ...workflow.definition,
+        steps: workflow.definition.steps.map((step) =>
+          step.id === 'specify'
+            ? { ...step, name: 'Write specification', description: 'Turn the request into a clear spec.' }
+            : step,
+        ),
+      },
+    }),
+  ))
+}
+
+function serveMetricsRun(): RunDetail {
+  const source = fixtures.runCompleted.steps.find((step) => step.step_id === 'specify')!
+  const first = {
+    ...source,
+    exec_id: 'exec_specify_priced',
+    attempt: 1,
+    engine: 'claude',
+    model: 'claude-sonnet-5-5',
+    duration_ms: 1250,
+    cost_usd: 0.01,
+    tokens: { input: 100, output: 20, cache_read: 5, cache_write: 4 },
+    pricing: {
+      input_per_million_usd: 2,
+      output_per_million_usd: 10,
+      cache_read_per_million_usd: 0.1,
+      cache_write_per_million_usd: 2.5,
+    },
+  }
+  const second = {
+    ...source,
+    exec_id: 'exec_specify_unknown',
+    attempt: 2,
+    engine: 'copilot',
+    model: 'unpriced-model',
+    duration_ms: 2000,
+    cost_usd: 0.02,
+    tokens: { input: 50, output: 15, cache_read: 3, cache_write: 3 },
+    pricing: null,
+  }
+  return {
+    ...fixtures.runCompleted,
+    steps: [first, second],
+    totals: {
+      ...fixtures.runCompleted.totals,
+      cost_usd: 0.03,
+      tokens: { input: 150, output: 35, cache_read: 8, cache_write: 7 },
+    },
+  }
+}
+
+function serveRun(run: RunDetail) {
+  server.use(http.get(`${DEMO_URL}/runs/${run.id}`, () => HttpResponse.json(run)))
+}
+
 function captureGate() {
   const bodies: unknown[] = []
   server.use(
@@ -77,6 +140,12 @@ function captureGate() {
     }),
   )
   return bodies
+}
+
+function serveAudit(entries: AuditEntry[]) {
+  server.use(http.get(`${DEMO_URL}/repos/:repo/work-items/:key`, () =>
+    HttpResponse.json({ ...fixtures.items.completed, audit: entries }),
+  ))
 }
 
 function asMember() {
@@ -133,6 +202,191 @@ function serveRetryHistory() {
 afterEach(() => vi.restoreAllMocks())
 
 describe('ExecutionScreen: completed', () => {
+  it('places branch assessment, item-wide Changed files, and Activity in the context rail', async () => {
+    open('CB-1')
+
+    const rail = await screen.findByRole('complementary', { name: 'Work item context' })
+    const assessment = await within(rail).findByRole('region', { name: 'Current branch assessment' })
+    const files = await within(rail).findByRole('region', { name: 'Changed files' })
+    expect(files).toHaveTextContent(/3 files · \+42 −3/)
+    for (const path of ['assets/logo.png', 'src/export.py', 'tests/test_export.py']) {
+      expect(within(files).getByRole('button', { name: new RegExp(path.replaceAll('.', '\\.')) })).toBeInTheDocument()
+    }
+    const activity = within(rail).getByRole('region', { name: 'Activity' })
+    expect(assessment.compareDocumentPosition(files) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(files.compareDocumentPosition(activity) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(screen.getAllByRole('region', { name: 'Changed files' })).toHaveLength(1)
+    expect(screen.getByRole('separator', { name: 'Resize Pipeline panel' })).toHaveAttribute('aria-valuenow', '420')
+    expect(screen.getByRole('separator', { name: 'Resize Work item context panel' })).toHaveAttribute('aria-valuenow', '360')
+    expect(rail.className).toContain('overflow-y-auto')
+  })
+
+  it('keeps item-wide file errors visible in the rail', async () => {
+    server.use(http.get(`${DEMO_URL}/repos/:repo/work-items/:key/files`, () =>
+      HttpResponse.json({ detail: 'Item file listing unavailable' }, { status: 503 }),
+    ))
+    open('CB-1')
+    const rail = await screen.findByRole('complementary', { name: 'Work item context' })
+    expect(await within(rail).findByRole('alert')).toHaveTextContent('Item file listing unavailable')
+  })
+
+  it('keeps the item-wide file empty state visible in the rail', async () => {
+    server.use(http.get(`${DEMO_URL}/repos/:repo/work-items/:key/files`, () =>
+      HttpResponse.json({
+        ...fixtures.itemFiles,
+        source: null,
+        files: [],
+        totals: { files: 0, added: 0, removed: 0 },
+      }),
+    ))
+    open('CB-1')
+    const nextRail = await screen.findByRole('complementary', { name: 'Work item context' })
+    expect(await within(nextRail).findByText('No changes yet: files appear once the item runs.')).toBeInTheDocument()
+  })
+
+  it('lets the below-wide context rail grow and scroll with page content', async () => {
+    open('CB-1')
+
+    const rail = await screen.findByRole('complementary', { name: 'Work item context' })
+    const layout = rail.parentElement!
+    const page = layout.parentElement!
+
+    expect(page).toHaveClass('desk:overflow-y-auto')
+    expect(page).toHaveClass('2xl:desk:overflow-hidden')
+    expect(layout).not.toHaveClass('desk:flex-1')
+    expect(layout).not.toHaveClass('lg:desk:grid-rows-[minmax(0,1fr)]')
+    expect(layout).toHaveClass('2xl:desk:flex-1')
+    expect(layout).toHaveClass('2xl:desk:grid-rows-[minmax(0,1fr)]')
+    expect(rail).toHaveClass('lg:col-span-2')
+  })
+
+  it('expands a gate audit entry into labeled recorded details and exact context', async () => {
+    const ts = '2026-12-10T12:34:56.000Z'
+    const runId = fixtures.runCompleted.id
+    serveAudit([{
+      id: 'audit-gate',
+      ts,
+      actor_id: 'user_123',
+      actor_name: 'Ada Lovelace',
+      action: 'decide_gate',
+      repo_id: 'repo_123',
+      work_item_id: 'CB-1',
+      run_id: runId,
+      detail: { choice: 'approve', step_id: 'clarify-gate', note: 'Clarifications are complete.' },
+      result: 'ok',
+    }])
+    const user = userEvent.setup()
+    open('CB-1')
+
+    const rail = await screen.findByRole('complementary', { name: 'Work item context' })
+    const activity = within(rail).getByRole('region', { name: 'Activity' })
+    expect(within(activity).getByText('Ada Lovelace')).toBeInTheDocument()
+    expect(within(activity).getByText('Decided a gate')).toBeInTheDocument()
+    expect(within(activity).getByText('ok')).toBeInTheDocument()
+    expect(within(activity).getByText('Work item').parentElement).toHaveTextContent('CB-1')
+    expect(within(activity).getByText(/run_…/)).toBeInTheDocument()
+    await user.click(within(activity).getByRole('button', { name: /Details of Decided a gate/ }))
+
+    expect(within(activity).getByText('Choice')).toBeInTheDocument()
+    expect(within(activity).getByText('Approve')).toBeInTheDocument()
+    expect(within(activity).getByText('Step')).toBeInTheDocument()
+    expect(within(activity).getByText('clarify-gate')).toBeInTheDocument()
+    expect(within(activity).getByText('Note')).toBeInTheDocument()
+    expect(within(activity).getByText('Clarifications are complete.')).toBeInTheDocument()
+    expect(within(activity).getByText('Who')).toBeInTheDocument()
+    expect(within(activity).getAllByText('Ada Lovelace')).toHaveLength(2)
+    expect(within(activity).getByText('Result').parentElement).toHaveTextContent('ok')
+    expect(within(activity).getByText('When')).toBeInTheDocument()
+    expect(within(activity).getByText(absoluteTime(ts))).toBeInTheDocument()
+    expect(within(activity).getAllByText('Run').length).toBeGreaterThan(0)
+    expect(within(activity).getByText(runId)).toBeInTheDocument()
+  })
+
+  it('keeps sparse, unknown, denied, and long audit values readable without inventing fields', async () => {
+    serveAudit([
+      {
+        id: 'sparse',
+        ts: '2026-12-10T12:34:56.000Z',
+        actor_id: 'user_1',
+        actor_name: 'Morgan',
+        action: 'sign_in',
+        repo_id: null,
+        work_item_id: null,
+        run_id: null,
+        detail: {},
+        result: 'ok',
+      },
+      {
+        id: 'unknown',
+        ts: '2026-12-10T12:34:56.000Z',
+        actor_id: 'user_2',
+        actor_name: 'Riley',
+        action: 'future_action',
+        repo_id: null,
+        work_item_id: null,
+        run_id: null,
+        detail: { unfamiliar_field: 'still readable' },
+        result: 'denied',
+      },
+      {
+        id: 'long',
+        ts: '2026-12-10T12:34:56.000Z',
+        actor_id: 'user_3',
+        actor_name: 'Casey',
+        action: 'work_item_abort',
+        repo_id: null,
+        work_item_id: null,
+        run_id: null,
+        detail: { reason: 'A very long recorded reason '.repeat(15) },
+        result: 'ok',
+      },
+    ])
+    const user = userEvent.setup()
+    open('CB-1')
+
+    const activity = await screen.findByRole('region', { name: 'Activity' })
+    const sparse = within(activity).getByText('Morgan').closest('li')!
+    await user.click(within(sparse).getByRole('button', { name: /Details of Signed in/ }))
+    expect(within(sparse).queryByRole('region', { name: 'What was recorded' })).not.toBeInTheDocument()
+    expect(within(sparse).queryByText('Choice')).not.toBeInTheDocument()
+    expect(within(sparse).queryByText('Note')).not.toBeInTheDocument()
+
+    const unknown = within(activity).getByText('Riley').closest('li')!
+    expect(within(unknown).getByText('Denied')).toBeInTheDocument()
+    await user.click(within(unknown).getByRole('button', { name: /Details of Future action/ }))
+    expect(within(unknown).getByText('Unfamiliar field')).toBeInTheDocument()
+    expect(within(unknown).getByText('still readable')).toBeInTheDocument()
+
+    const long = within(activity).getByText('Casey').closest('li')!
+    await user.click(within(long).getByRole('button', { name: /Details of Aborted a work item/ }))
+    const values = within(long).getAllByText(/A very long recorded reason/)
+    expect(values.some((value) => value.classList.contains('break-words'))).toBe(true)
+  })
+
+  it('keeps assessment errors announced and the long Activity list in the scrollable rail', async () => {
+    server.use(http.get(`${DEMO_URL}/repos/:repo/work-items/:key/change-assessment`, () =>
+      HttpResponse.json({ detail: 'Git assessment unavailable' }, { status: 503 }),
+    ))
+    serveAudit(Array.from({ length: 60 }, (_, i) => ({
+      id: `audit-${i}`,
+      ts: '2026-12-10T12:34:56.000Z',
+      actor_id: 'user_1',
+      actor_name: `Actor ${i}`,
+      action: 'sign_in',
+      repo_id: null,
+      work_item_id: null,
+      run_id: null,
+      detail: {},
+      result: 'ok',
+    })))
+    open('CB-1')
+
+    const rail = await screen.findByRole('complementary', { name: 'Work item context' })
+    expect(await within(rail).findByRole('alert')).toHaveTextContent('Git assessment unavailable')
+    expect(within(rail).getByText('Actor 0')).toBeInTheDocument()
+    expect(within(rail).getByText('Actor 59')).toBeInTheDocument()
+  })
+
   it.each([
     ['buggy', false, 'Buggy'],
     ['blocked', true, 'Blocked'],
@@ -239,16 +493,29 @@ describe('ExecutionScreen: completed', () => {
     const total = (await screen.findByText('Total diff')).parentElement!
     await waitFor(() => expect(total).toHaveTextContent(/\+114\s+−6\s+9 files/))
 
-    const files = await screen.findByRole('region', { name: 'Changed files' })
-    expect(files).toHaveTextContent(/3 files · \+42 −3/)
+    const rail = await screen.findByRole('complementary', { name: 'Work item context' })
+    const itemFiles = await within(rail).findByRole('region', { name: 'Changed files' })
+    expect(itemFiles).toHaveTextContent(/3 files · \+42 −3/)
+    expect(screen.getAllByRole('region', { name: 'Changed files' })).toHaveLength(1)
+    await user.click(within(itemFiles).getByRole('button', { name: 'src/export.py, modified' }))
+    const preview = await screen.findByRole('dialog', { name: 'src/export.py' })
+    expect(await within(preview).findByLabelText('File content')).toHaveTextContent('return "csv"')
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'src/export.py' })).not.toBeInTheDocument())
+
     await user.click(await screen.findByRole('button', { name: /1\. specify & clarify/ }))
     await user.click(await screen.findByRole('button', { name: 'specify, completed' }))
+    const files = await screen.findAllByRole('region', { name: 'Changed files' }).then((regions) =>
+      regions.find((region) => !rail.contains(region))!,
+    )
     expect(
       await within(files).findByRole('button', {
         name: 'specs/001-when-customer-upgrades-plan/spec.md, added',
       }),
     ).toBeInTheDocument()
     expect(within(files).queryByRole('button', { name: 'src/export.py, modified' })).not.toBeInTheDocument()
+    expect(within(itemFiles).getByRole('button', { name: 'src/export.py, modified' })).toBeInTheDocument()
+    expect(screen.getAllByRole('region', { name: 'Changed files' })).toHaveLength(2)
 
     await user.click(await screen.findByRole('button', { name: /4\. implement/ }))
     await user.click(await screen.findByRole('button', { name: 'implement, completed' }))
@@ -256,6 +523,129 @@ describe('ExecutionScreen: completed', () => {
       await within(files).findByRole('button', { name: 'billing/invoice.py, modified' }),
     ).toBeInTheDocument()
     expect(within(files).queryByRole('button', { name: 'specs/001-when-customer-upgrades-plan/spec.md, added' })).not.toBeInTheDocument()
+  })
+
+  it('shows concise workflow-aware cards and keeps run and selected-step metrics below the log', async () => {
+    const user = userEvent.setup()
+    serveNamedWorkflow()
+    const run = serveMetricsRun()
+    serveRun(run)
+    open('CB-1')
+
+    const details = await screen.findByRole('region', { name: 'Execution details' })
+    await within(details).findByText('Selected run')
+    expect(details).toHaveTextContent('Selected run')
+    expect(details).toHaveTextContent('Reported cost')
+    expect(details).toHaveTextContent('$0.03')
+    expect(details).toHaveTextContent('Total step time')
+    expect(details).toHaveTextContent('3.3s')
+    expect(details).toHaveTextContent('Input tokens')
+    expect(details).toHaveTextContent('150')
+    expect(details).toHaveTextContent('Output tokens')
+    expect(details).toHaveTextContent('35')
+    expect(details).toHaveTextContent('Cache read tokens')
+    expect(details).toHaveTextContent('8')
+    expect(details).toHaveTextContent('Cache write tokens')
+    expect(details).toHaveTextContent('7')
+    expect(within(details).queryByRole('group', { name: /^Execution / })).not.toBeInTheDocument()
+    expect(within(details).queryByRole('heading', { name: 'Run executions' })).not.toBeInTheDocument()
+    expect(details).not.toHaveTextContent('USD / million tokens')
+
+    const pipeline = await screen.findByRole('navigation', { name: 'Pipeline' })
+    const firstStage = within(pipeline).getByRole('button', { name: /1\. specify & clarify/ })
+    await user.click(firstStage)
+    const specify = await screen.findByRole('button', { name: 'Write specification (specify), completed' })
+    expect(specify).toHaveTextContent('Write specification')
+    expect(specify).toHaveTextContent('Turn the request into a clear spec.')
+    expect(specify).not.toHaveTextContent(/model|agent|time|cost/i)
+    expect(firstStage).toHaveTextContent('$')
+
+    await user.click(specify)
+    expect(details).toHaveTextContent('Selected step: Write specification')
+    expect(within(details).getByRole('group', { name: 'Execution specify, attempt 1' })).toBeInTheDocument()
+    expect(within(details).getByRole('group', { name: 'Execution specify, attempt 2' })).toBeInTheDocument()
+    expect(within(details).getAllByRole('group', { name: /^Execution / })).toHaveLength(2)
+    expect(details).toHaveTextContent('claude-sonnet-5-5')
+    expect(details).toHaveTextContent('unpriced-model')
+    expect(details).toHaveTextContent('claude')
+    expect(details).toHaveTextContent('copilot')
+    expect(details).toHaveTextContent('$2.00 / 1M tokens')
+    expect(details).toHaveTextContent('$10.00 / 1M tokens')
+    expect(details).toHaveTextContent('$0.10 / 1M tokens')
+    expect(details).toHaveTextContent('$2.50 / 1M tokens')
+    expect(details).toHaveTextContent('Input tokens')
+    expect(details).toHaveTextContent('100')
+    expect(details).toHaveTextContent('50')
+    expect(details).toHaveTextContent('Unavailable')
+    const stepLog = screen.getByRole('region', { name: 'Step log: specify' })
+    expect(stepLog.compareDocumentPosition(details) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('shows a loading state while the selected run is pending', async () => {
+    let release!: () => void
+    const pending = new Promise<void>((resolve) => { release = resolve })
+    server.use(http.get(`${DEMO_URL}/runs/${fixtures.runCompleted.id}`, async () => {
+      await pending
+      return HttpResponse.json(fixtures.runCompleted)
+    }))
+    open('CB-1')
+    const details = await screen.findByRole('region', { name: 'Execution details' })
+    try {
+      expect(await within(details).findByText('Loading execution details')).toBeInTheDocument()
+    } finally {
+      release()
+    }
+    expect(await within(details).findByText('Selected run')).toBeInTheDocument()
+  })
+
+  it('shows run-query errors inside execution details', async () => {
+    server.use(http.get(`${DEMO_URL}/runs/${fixtures.runCompleted.id}`, () =>
+      HttpResponse.json({ detail: 'Run details unavailable' }, { status: 503 }),
+    ))
+    open('CB-1')
+    const erroredDetails = await screen.findByRole('region', { name: 'Execution details' })
+    expect(await within(erroredDetails).findByRole('alert')).toHaveTextContent('Run details unavailable')
+  })
+
+  it('shows an explicit state when a work item has no run', async () => {
+    open(fixtures.items.pending.key)
+    const noRunDetails = await screen.findByRole('region', { name: 'Execution details' })
+    expect(within(noRunDetails).getByText('No run is available for this work item yet.')).toBeInTheDocument()
+  })
+
+  it('shows run duration when cost and token counts are zero', async () => {
+    const source = fixtures.runCompleted.steps.find((step) => step.step_id === 'specify')!
+    serveRun({
+      ...fixtures.runCompleted,
+      steps: [{ ...source, duration_ms: 1250, cost_usd: 0, tokens: { input: 0, output: 0, cache_read: 0, cache_write: 0 } }],
+      totals: {
+        ...fixtures.runCompleted.totals,
+        cost_usd: 0,
+        tokens: { input: 0, output: 0, cache_read: 0, cache_write: 0 },
+      },
+    })
+    open('CB-1')
+    const details = await screen.findByRole('region', { name: 'Execution details' })
+    expect(await within(details).findByText('Selected run')).toBeInTheDocument()
+    expect(details).toHaveTextContent('Total step time')
+    expect(details).toHaveTextContent('1.3s')
+    expect(within(details).queryByText('No usage metrics recorded for this run.')).not.toBeInTheDocument()
+  })
+
+  it.each([null, 0])('shows an explicit empty state with duration %s and no other metrics', async (duration) => {
+    const source = fixtures.runCompleted.steps.find((step) => step.step_id === 'specify')!
+    serveRun({
+      ...fixtures.runCompleted,
+      steps: duration === null ? [] : [{ ...source, duration_ms: duration, cost_usd: 0, tokens: { input: 0, output: 0, cache_read: 0, cache_write: 0 } }],
+      totals: {
+        ...fixtures.runCompleted.totals,
+        cost_usd: 0,
+        tokens: { input: 0, output: 0, cache_read: 0, cache_write: 0 },
+      },
+    })
+    open('CB-1')
+    const emptyDetails = await screen.findByRole('region', { name: 'Execution details' })
+    expect(await within(emptyDetails).findByText('No usage metrics recorded for this run.')).toBeInTheDocument()
   })
 
   it('starts with the step log collapsed when navigating to another item', async () => {
@@ -395,6 +785,8 @@ describe('ExecutionScreen: completed', () => {
     open('CB-1')
     await user.click(await screen.findByRole('button', { name: /1\. specify & clarify/ }))
     const specify = await screen.findByRole('button', { name: 'specify, completed' })
+    expect(specify).toHaveTextContent('specify')
+    expect(specify).toHaveTextContent('compose-specify')
     await user.click(specify)
     expect(specify).toHaveAttribute('aria-current', 'step')
     const panel = screen.getByRole('region', { name: 'Step log: specify' })
@@ -425,8 +817,8 @@ describe('ExecutionScreen: completed', () => {
 
   it('shows the audit trail', async () => {
     open('CB-1')
-    expect(await screen.findByText('Answered the gate: approve')).toBeInTheDocument()
-    expect(screen.getByText('“Clarifications match what finance asked for.”')).toBeInTheDocument()
+    expect(await screen.findByText('Decided a work item gate')).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Activity' })).toHaveTextContent('Clarifications match what finance asked for.')
   })
 })
 
@@ -842,6 +1234,21 @@ describe('ExecutionScreen: gate (4b)', () => {
 })
 
 describe('ExecutionScreen: mobile', () => {
+  it('keeps assessment and Activity in the single-column companion without a desktop rail', async () => {
+    mockViewport(true)
+    open('CB-1')
+
+    const assessment = await screen.findByRole('region', { name: 'Current branch assessment' })
+    const timeline = await screen.findByRole('heading', { name: 'Timeline' })
+    const activity = await screen.findByRole('region', { name: 'Activity' })
+    expect(screen.queryByRole('complementary', { name: 'Work item context' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('separator', { name: 'Resize Pipeline panel' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('separator', { name: 'Resize Work item context panel' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Execution details' })).not.toBeInTheDocument()
+    expect(assessment.compareDocumentPosition(timeline) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(timeline.compareDocumentPosition(activity) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
   it('selects individual skills in the sticky review and installs only the selected one', async () => {
     mockViewport(true)
     serveSkillsRun()

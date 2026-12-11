@@ -16,11 +16,13 @@ import { Activity } from './Activity'
 import { BranchChip, DiffValue, Metric, ReasonCallout } from './parts'
 import { ChangeAssessment } from './ChangeAssessment'
 import { Evidence } from './Evidence'
+import { ExecutionDetails } from './ExecutionDetails'
 import { GateBanner, gateContext, useGateDecision } from './GateBanner'
 import { ItemActions } from './ItemActions'
 import { gatePassed } from './logLines'
 import { MobileExecution } from './MobileExecution'
 import { RunHistory } from './RunHistory'
+import { ExecutionSplitPane } from './ExecutionSplitPane'
 import { activeCard, allCards } from './pipeline'
 import { StepLog } from './StepLog'
 import { Stepper } from './Stepper'
@@ -153,7 +155,7 @@ function Desktop({ repo, x }: { repo: string; x: Execution }) {
   const completed = item.status === 'completed' && !!item.scores
   const passed = gatePassed(x.events, item.audit)
   return (
-    <Page fill className="flex flex-col gap-5">
+    <Page fill className="flex flex-col gap-5 desk:overflow-y-auto 2xl:desk:overflow-hidden">
       <Header
         repo={repo}
         item={item}
@@ -163,99 +165,124 @@ function Desktop({ repo, x }: { repo: string; x: Execution }) {
       />
       <RunHistory x={x} />
 
-      <div className="grid gap-5 desk:min-h-0 desk:flex-1 desk:grid-rows-[auto_minmax(0,1fr)] lg:grid-cols-[minmax(300px,380px)_minmax(0,1fr)] lg:desk:grid-rows-[minmax(0,1fr)] 2xl:grid-cols-[420px_minmax(0,1fr)]">
-        <Panel
-          title="Pipeline"
-          className="flex min-w-0 flex-col desk:max-h-[40vh] desk:min-h-0 lg:desk:max-h-none"
-          bodyClassName="desk:min-h-0 desk:flex-1 desk:overflow-y-auto p-3"
-          actions={
-            item.progress ? (
-              <span className="font-mono text-xs text-muted tabular-nums">
-                step {item.progress.step} of {item.progress.of}
-              </span>
-            ) : undefined
-          }
-        >
-          {x.run.isPending && item.run_id ? (
-            <p className="font-mono text-xs text-muted">Loading the run…</p>
-          ) : cards.length === 0 ? (
-            <p className="font-mono text-xs text-muted">Not started: the pipeline appears once the run starts.</p>
-          ) : (
-            <Stepper
-              groups={x.groups}
-              selectedId={shown?.id ?? null}
-              waitingStep={waitingStep}
-              onSelect={(c) => {
-                setSelectedId(c.id)
-                setClosed(false)
-              }}
-            />
-          )}
-        </Panel>
-
-        <Pane className="flex flex-col gap-5 desk:pr-1">
-          {!atGate && <ReasonCallout item={item} />}
-          {atGate && (
-            <div ref={gateReviewRef} className="scroll-mt-4">
-              <GateBanner ctx={ctx} decision={decision} repo={repo} itemKey={item.key} />
-            </div>
-          )}
-          {item.waiting_for && item.waiting_for.kind !== 'gate' && <WaitingElsewhere item={item} />}
-          <div ref={logRef} className="scroll-mt-4">
-          <AnimatePresence initial={false} mode="popLayout">
-            {shown && shown.status !== 'paused' ? (
-              <motion.div
-                key={shown.id}
-                initial={reduce ? false : { opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={reduce ? undefined : { opacity: 0, y: 8 }}
-                transition={medium}
-              >
-                <StepLog
-                  card={shown}
-                  events={x.events}
-                  live={x.live && x.stream.live}
-                  loading={x.eventsLoading}
-                  onClose={() => {
-                    setSelectedId(null)
-                    setClosed(true)
-                  }}
-                />
-              </motion.div>
-            ) : !shown ? (
-              cards.length > 0 && (
-                <p key="hint" className="rounded-sm border border-dashed border-line px-4 py-6 text-center font-mono text-xs text-muted">
-                  Select a step in the pipeline to see its log.
-                </p>
-              )
-            ) : null}
-          </AnimatePresence>
-          </div>
-          {completed && item.scores && (
-            <aside aria-label="Verification evidence">
-              <Evidence scores={item.scores} />
-            </aside>
-          )}
-          {item.branch && (
-            <ChangeAssessment
-              assessment={x.assessment.data}
-              loading={x.assessment.isPending}
-              error={x.assessment.error}
-            />
-          )}
-          <ChangedFiles
-            repo={repo}
-            itemKey={item.key}
-            live={x.live}
-            step={
-              shown
-                ? { id: shown.id, executions: stepChanges ?? [], loading: x.changes.isPending, error: x.changes.error }
-                : undefined
+      <ExecutionSplitPane
+        repo={repo}
+        pipeline={
+          <Panel
+            title="Pipeline"
+            className="flex min-w-0 flex-col desk:max-h-[40vh] desk:min-h-0 lg:desk:max-h-none"
+            bodyClassName="desk:min-h-0 desk:flex-1 desk:overflow-y-auto p-3"
+            actions={
+              item.progress ? (
+                <span className="font-mono text-xs text-muted tabular-nums">
+                  step {item.progress.step} of {item.progress.of}
+                </span>
+              ) : undefined
             }
-          />
-          <Activity audit={item.audit ?? []} />
-        </Pane>
-      </div>
+          >
+            {x.run.isPending && item.run_id ? (
+              <p className="font-mono text-xs text-muted">Loading the run…</p>
+            ) : cards.length === 0 ? (
+              <p className="font-mono text-xs text-muted">Not started: the pipeline appears once the run starts.</p>
+            ) : (
+              <Stepper
+                groups={x.groups}
+                selectedId={shown?.id ?? null}
+                waitingStep={waitingStep}
+                onSelect={(c) => {
+                  setSelectedId(c.id)
+                  setClosed(false)
+                }}
+              />
+            )}
+          </Panel>
+        }
+        content={
+          <Pane className="flex flex-col gap-5 desk:pr-1">
+            {!atGate && <ReasonCallout item={item} />}
+            {atGate && (
+              <div ref={gateReviewRef} className="scroll-mt-4">
+                <GateBanner ctx={ctx} decision={decision} repo={repo} itemKey={item.key} />
+              </div>
+            )}
+            {item.waiting_for && item.waiting_for.kind !== 'gate' && <WaitingElsewhere item={item} />}
+            <div ref={logRef} className="scroll-mt-4">
+              <AnimatePresence initial={false} mode="popLayout">
+                {shown && shown.status !== 'paused' ? (
+                  <motion.div
+                    key={shown.id}
+                    initial={reduce ? false : { opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={reduce ? undefined : { opacity: 0, y: 8 }}
+                    transition={medium}
+                  >
+                    <StepLog
+                      card={shown}
+                      events={x.events}
+                      live={x.live && x.stream.live}
+                      loading={x.eventsLoading}
+                      onClose={() => {
+                        setSelectedId(null)
+                        setClosed(true)
+                      }}
+                    />
+                  </motion.div>
+                ) : !shown ? (
+                  cards.length > 0 && (
+                    <p
+                      key="hint"
+                      className="rounded-sm border border-dashed border-line px-4 py-6 text-center font-mono text-xs text-muted"
+                    >
+                      Select a step in the pipeline to see its log.
+                    </p>
+                  )
+                ) : null}
+              </AnimatePresence>
+            </div>
+            {completed && item.scores && (
+              <aside aria-label="Verification evidence">
+                <Evidence scores={item.scores} />
+              </aside>
+            )}
+            {shown && (
+              <ChangedFiles
+                repo={repo}
+                itemKey={item.key}
+                live={x.live}
+                step={{
+                  id: shown.id,
+                  executions: stepChanges ?? [],
+                  loading: x.changes.isPending,
+                  error: x.changes.error,
+                }}
+              />
+            )}
+            <ExecutionDetails
+              run={x.run.data}
+              cards={cards}
+              step={shown}
+              loading={!!x.runId && x.run.isPending}
+              error={x.run.isError ? x.run.error : undefined}
+            />
+          </Pane>
+        }
+        context={
+          <aside
+            aria-label="Work item context"
+            className="flex min-w-0 flex-col gap-5 lg:col-span-2 2xl:col-span-1 2xl:desk:min-h-0 2xl:desk:overflow-y-auto 2xl:desk:pr-1"
+          >
+            {item.branch && (
+              <ChangeAssessment
+                assessment={x.assessment.data}
+                loading={x.assessment.isPending}
+                error={x.assessment.error}
+              />
+            )}
+            <ChangedFiles repo={repo} itemKey={item.key} live={x.live} />
+            <Activity audit={item.audit ?? []} />
+          </aside>
+        }
+      />
 
       {x.runId && (
         <TraceabilitySheet open={traceOpen} onOpenChange={setTraceOpen} runId={x.runId} events={x.events} />

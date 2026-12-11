@@ -209,6 +209,32 @@ def test_run_lifecycle_and_reports(client: TestClient, repo: str, git_repo: Path
     assert client.get(f"/repos/{repo}/features/bad").status_code == 400
 
 
+def test_run_step_pricing(client: TestClient, repo: str, db: Any) -> None:
+    run_id = start(client, repo, "demo", inputs={"spec": "pricing"})
+    wait(client, run_id, "completed")
+
+    db.execute(
+        "UPDATE step_execs SET model = ? WHERE run_id = ? AND step_id = ?",
+        ("claude-sonnet-5-5", run_id, "build"),
+    )
+    detail = ok(client.get(f"/runs/{run_id}"))
+    build = next(step for step in detail["steps"] if step["step_id"] == "build")
+    assert build["pricing"] == {
+        "input_per_million_usd": 2.00,
+        "output_per_million_usd": 10.00,
+        "cache_read_per_million_usd": 0.10,
+        "cache_write_per_million_usd": 2.50,
+    }
+
+    db.execute(
+        "UPDATE step_execs SET model = ? WHERE run_id = ? AND step_id = ?",
+        ("unknown-model", run_id, "build"),
+    )
+    detail = ok(client.get(f"/runs/{run_id}"))
+    build = next(step for step in detail["steps"] if step["step_id"] == "build")
+    assert build["pricing"] is None
+
+
 def test_start_errors(client: TestClient, repo: str) -> None:
     missing = client.post(f"/repos/{repo}/runs", json={"workflow": "demo"})
     assert missing.status_code == 422 and "Missing required input" in missing.json()["detail"]

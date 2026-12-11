@@ -18,15 +18,6 @@ import {
   type StepGroup,
 } from './pipeline'
 
-function Meta({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="flex min-w-0 items-baseline justify-between gap-2">
-      <dt className="text-muted">{label}</dt>
-      <dd className="truncate text-ink tabular-nums">{value}</dd>
-    </div>
-  )
-}
-
 export function StepCardButton({
   card,
   selected,
@@ -46,14 +37,17 @@ export function StepCardButton({
 }) {
   const reduce = useReducedMotion()
   const running = card.status === 'running'
-  const label = card.command ?? card.type
+  const context = card.description || card.command || card.type
+  const cardLabel = card.name === card.id ? `${card.id}, ${card.status}` : `${card.name} (${card.id}), ${card.status}`
+  const contextId = `step-context-${card.id}`
   return (
     <button
       type="button"
       onClick={() => onSelect?.(card)}
       disabled={disabled}
       aria-current={selected ? 'step' : undefined}
-      aria-label={`${card.id}, ${card.status}`}
+      aria-label={cardLabel}
+      aria-describedby={contextId}
       data-step={card.id}
       data-status={card.status}
       {...(tourFailed ? tourTarget('failed-step') : {})}
@@ -75,8 +69,8 @@ export function StepCardButton({
       )}
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <p className="truncate text-sm font-bold text-ink">{card.id}</p>
-          <p className="truncate text-muted">{label}</p>
+          <p className="truncate text-sm font-bold text-ink">{card.name || card.id}</p>
+          <p id={contextId} className="line-clamp-2 break-words text-muted">{context}</p>
         </div>
         <StatusBadge status={card.status} />
       </div>
@@ -91,14 +85,6 @@ export function StepCardButton({
           iteration {card.iterations}
           {card.maxIterations ? ` / ${card.maxIterations}` : ''}
         </Badge>
-      )}
-      {card.execs.length > 0 && card.status !== 'skipped' && (
-        <dl className="grid gap-0.5">
-          {card.type === 'command' && <Meta label="model" value={card.model ?? 'default'} />}
-          {card.type === 'command' && <Meta label="agent" value={card.engine ?? '—'} />}
-          <Meta label="time" value={formatDuration(card.durationMs)} />
-          {card.costUsd > 0 && <Meta label="cost" value={formatUsd(card.costUsd)} />}
-        </dl>
       )}
     </button>
   )
