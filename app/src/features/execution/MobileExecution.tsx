@@ -24,8 +24,16 @@ export function MobileExecution({ repo, x }: { repo: string; x: Execution }) {
   const reduce = useReducedMotion()
   const atGate = item.waiting_for?.kind === 'gate' && x.runId === x.latestRunId
   const ctx = useMemo(
-    () => gateContext(item, run?.waiting, x.groups, x.events, x.changesByExec),
-    [item, run?.waiting, x.groups, x.events, x.changesByExec],
+    () => gateContext(item, run?.waiting, x.groups, x.events, x.changesByExec, x.workflow.data?.definition, {
+      eventsLoading: x.eventsLoading,
+      eventsError: x.eventsError,
+      changesLoading: x.changes.isPending,
+      changesError: x.changes.error,
+    }),
+    [
+      item, run?.waiting, x.groups, x.events, x.changesByExec, x.workflow.data?.definition,
+      x.eventsLoading, x.eventsError, x.changes.isPending, x.changes.error,
+    ],
   )
   const decision = useGateDecision(repo, item.key, x.stream.reconnect, x.runId)
   const completed = item.status === 'completed' && !!item.scores

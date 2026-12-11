@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { gateDocPath, gateKind, gateReviewEffects } from '../gateKind'
+import type { WorkflowDefinition } from '@/api/types'
+import { gateDocPath, gateKind, gateReviewEffects, directUnconditionalSuccessor } from '../gateKind'
 
 describe('gateKind', () => {
   it('treats only the clarify gate as Q&A', () => {
@@ -36,5 +37,21 @@ describe('gateKind', () => {
       approve: 'Approving continues the run.',
       reject: null,
     })
+  })
+
+  it('names only a direct unconditional workflow successor', () => {
+    const gate = { id: 'review-gate', name: 'Review', type: 'gate' }
+    const plan = { id: 'plan', name: 'Planning', type: 'command' }
+    const definition = (steps: unknown[]) => ({ steps }) as unknown as WorkflowDefinition
+    expect(directUnconditionalSuccessor(definition([gate, plan]), 'review-gate')).toBe('Planning')
+    expect(directUnconditionalSuccessor(definition([
+      gate,
+      { id: 'conditional', name: 'Conditional step', type: 'if', then: [plan] },
+      plan,
+    ]), 'review-gate')).toBeNull()
+    expect(directUnconditionalSuccessor(definition([
+      { id: 'branch', type: 'if', then: [gate] },
+      plan,
+    ]), 'review-gate')).toBeNull()
   })
 })

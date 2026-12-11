@@ -67,14 +67,14 @@ function GateBody({
   const events = useMemo(() => eventLog.data ?? [], [eventLog.data])
   const ctx = useMemo(
     () => gateContext(item, waiting, groups, events, changesByExec, workflow.data?.definition, {
-      eventsLoading: eventLog.isPending,
-      eventsError: eventLog.error,
+      eventsLoading: eventLog.isPending && !run.error,
+      eventsError: run.error ?? eventLog.error,
       changesLoading: changes.isPending,
       changesError: changes.error,
     }),
     [
       item, waiting, groups, events, changesByExec, workflow.data?.definition,
-      eventLog.isPending, eventLog.error, changes.isPending, changes.error,
+      eventLog.isPending, eventLog.error, run.error, changes.isPending, changes.error,
     ],
   )
   const message = ctx.message ?? (run.isPending ? null : item.reason)

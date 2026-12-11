@@ -758,6 +758,46 @@ describe('ExecutionScreen: gate (4b)', () => {
     expect(within(banner).queryByText('Handoffs')).not.toBeInTheDocument()
   })
 
+  it('shows loading states while gate event and change evidence is pending', async () => {
+    serveGateRun()
+    server.use(
+      http.get(`${DEMO_URL}/runs/${gateItem.run_id}/events`, async ({ request }) => {
+        await new Promise((resolve) => setTimeout(resolve, 150))
+        const after = Number(new URL(request.url).searchParams.get('after') ?? 0)
+        return HttpResponse.json({ run_id: gateItem.run_id, events: [], next: after })
+      }),
+      http.get(`${DEMO_URL}/runs/${gateItem.run_id}/changes`, async () => {
+        await new Promise((resolve) => setTimeout(resolve, 150))
+        return HttpResponse.json({ run_id: gateItem.run_id, steps: [], totals: { files: 0, added: 0, removed: 0 } })
+      }),
+    )
+    open('CB-6')
+    const banner = await screen.findByRole('region', { name: 'Gate review' })
+    expect(await within(banner).findByText('Loading step summary…')).toBeInTheDocument()
+    expect(await within(banner).findByText('Loading changed files…')).toBeInTheDocument()
+    expect(within(banner).queryByText('The step left no summary.')).not.toBeInTheDocument()
+    expect(within(banner).queryByText('No changed files are available for this review.')).not.toBeInTheDocument()
+    expect(await within(banner).findByText('No changed files are available for this review.')).toBeInTheDocument()
+  })
+
+  it('shows gate evidence query failures instead of empty summary or file fallbacks', async () => {
+    serveGateRun()
+    server.use(
+      http.get(`${DEMO_URL}/runs/${gateItem.run_id}/events`, () =>
+        HttpResponse.json({ detail: 'event service unavailable' }, { status: 503 }),
+      ),
+      http.get(`${DEMO_URL}/runs/${gateItem.run_id}/changes`, () =>
+        HttpResponse.json({ detail: 'changes service unavailable' }, { status: 503 }),
+      ),
+    )
+    open('CB-6')
+    const banner = await screen.findByRole('region', { name: 'Gate review' })
+    expect(await within(banner).findByText('Step summary unavailable: event service unavailable')).toBeInTheDocument()
+    expect(await within(banner).findByText('Changed files unavailable: changes service unavailable')).toBeInTheDocument()
+    expect(within(banner).queryByText('The step left no summary.')).not.toBeInTheDocument()
+    expect(within(banner).queryByText('No changed files are available for this review.')).not.toBeInTheDocument()
+  })
+
   it('approve posts the choice and the note', async () => {
     serveGateRun()
     const bodies = captureGate()

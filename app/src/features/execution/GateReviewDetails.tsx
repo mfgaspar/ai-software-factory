@@ -7,14 +7,14 @@ import { FileViewer } from '@/features/files/FileViewer'
 import { tourTarget } from '@/features/advisory/tour/target'
 import { Button, ErrorNote } from '@/ui'
 import { messagesFor } from './logLines'
-import { gateDocPath, gateKind, gateReviewEffects } from './gateKind'
+import { directUnconditionalSuccessor, gateDocPath, gateKind, gateReviewEffects } from './gateKind'
 import { allCards, previousCommand, type StepGroup } from './pipeline'
 
 interface GateReviewState {
   eventsLoading?: boolean
-  eventsError?: Error | null
+  eventsError?: unknown
   changesLoading?: boolean
-  changesError?: Error | null
+  changesError?: unknown
 }
 
 export function gateContext(
@@ -48,19 +48,7 @@ export function gateContext(
       question: question.question.trim(),
       approver: question.approver?.trim() || null,
     }))
-  const stepIndex = definition?.steps.findIndex((step) => step.id === stepId) ?? -1
-  const nextDefinitionStep = stepIndex >= 0 ? definition?.steps[stepIndex + 1] : undefined
-  const topLevelIds = groups.flatMap((group) => group.ids)
-  const topLevelIndex = topLevelIds.indexOf(stepId ?? '')
-  const nextTopLevelId = topLevelIds[topLevelIndex + 1]
-  const nextTopLevelCard = nextTopLevelId
-    ? allCards(groups).find((candidate) => candidate.id === nextTopLevelId)
-    : undefined
-  const nextStep = definition
-    ? nextDefinitionStep?.name?.trim() || nextDefinitionStep?.id || null
-    : topLevelIndex >= 0 && nextTopLevelCard
-      ? nextTopLevelCard.id
-      : null
+  const nextStep = directUnconditionalSuccessor(definition, stepId)
   return {
     stepId,
     kind,
@@ -149,6 +137,12 @@ export function ReviewDocLink({ ctx, repo, itemKey }: { ctx: GateContext; repo: 
 }
 
 export function Resolutions({ ctx }: { ctx: GateContext }) {
+  if (ctx.eventsLoading) {
+    return <p role="status" className="text-sm text-muted">Loading step summary…</p>
+  }
+  if (ctx.eventsError) {
+    return <ErrorNote>Step summary unavailable: {errorMessage(ctx.eventsError)}</ErrorNote>
+  }
   if (!ctx.messages.length) {
     return <p className="text-sm text-muted">The step left no summary.</p>
   }
@@ -191,13 +185,7 @@ export function GateReviewDetails({ ctx, repo, itemKey }: { ctx: GateContext; re
     <div className="mt-4 grid gap-4 lg:grid-cols-2" {...tourTarget('gate-review')}>
       <div className="flex min-w-0 flex-col gap-3">
         <h3 className="font-mono text-xs font-semibold uppercase">Step summary</h3>
-        {ctx.eventsLoading ? (
-          <p role="status" className="text-sm text-muted">Loading step summary…</p>
-        ) : ctx.eventsError ? (
-          <ErrorNote>Step summary unavailable: {errorMessage(ctx.eventsError)}</ErrorNote>
-        ) : (
-          <Resolutions ctx={ctx} />
-        )}
+        <Resolutions ctx={ctx} />
         <ReviewDocLink ctx={ctx} repo={repo} itemKey={itemKey} />
         <section className="flex flex-col gap-2">
           <h3 className="font-mono text-xs font-semibold uppercase">Decision effects</h3>

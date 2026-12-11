@@ -1,3 +1,5 @@
+import type { WorkflowDefinition } from '@/api/types'
+
 /** What a review gate asks the human to look at, so the UI says it in the step's own terms. */
 export interface GateKind {
   /** Heading for the reviewed document, e.g. "Plan". */
@@ -40,6 +42,18 @@ export function gateReviewEffects(onReject: string | null, nextStep: string | nu
     approve: `Approving continues the run${nextStep ? ` to ${nextStep}` : ''}.`,
     reject,
   }
+}
+
+/** A successor is safe to name only when both steps are direct workflow entries. */
+export function directUnconditionalSuccessor(
+  definition: WorkflowDefinition | null | undefined,
+  stepId: string | null,
+): string | null {
+  if (!definition || !stepId) return null
+  const index = definition.steps.findIndex((step) => step.id === stepId)
+  const next = index >= 0 ? definition.steps[index + 1] : undefined
+  if (!next || next.type === 'if' || next.type === 'do-while') return null
+  return next.name?.trim() || next.id
 }
 
 /** The path of the reviewed document: a changed file of the subject step, else one the message names. */
