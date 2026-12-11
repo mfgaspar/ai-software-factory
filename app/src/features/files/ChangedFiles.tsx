@@ -100,14 +100,14 @@ export function ChangedFiles({
         </div>
       ) : step ? (
         <>
-          {where && <p className="border-b border-line px-4 py-2 font-mono text-caption text-muted">{where}</p>}
+          {where && <p className="border-b border-line px-4 py-2 font-mono text-xs text-muted">{where}</p>}
           {step.executions.map((execution, index) => {
             const executionFiles = stepFiles.filter(({ execution: owner }) => owner.exec_id === execution.exec_id)
             if (executionFiles.length === 0) return null
             return (
               <div key={execution.exec_id}>
                 {step.executions.length > 1 && (
-                  <p className="border-b border-line bg-paper px-4 py-2 font-mono text-caption text-muted">
+                  <p className="border-b border-line bg-paper px-4 py-2 font-mono text-xs text-muted">
                     Attempt {execution.attempt}
                     {execution.iteration !== null ? ` · iteration ${execution.iteration}` : ''}
                   </p>
@@ -126,7 +126,7 @@ export function ChangedFiles({
         </p>
       ) : (
         <>
-          {where && <p className="border-b border-line px-4 py-2 font-mono text-caption text-muted">{where}</p>}
+          {where && <p className="border-b border-line px-4 py-2 font-mono text-xs text-muted">{where}</p>}
           <ul className="max-h-80 overflow-y-auto">
             {data?.files.map((file) => <FileRow key={file.path} file={file} open={open} onOpen={setOpen} />)}
           </ul>

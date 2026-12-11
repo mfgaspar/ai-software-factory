@@ -13,7 +13,7 @@ export const iconButtonVariants = cva(
     variants: {
       variant: {
         ghost: 'border-transparent bg-transparent text-ink hover:bg-paper-2',
-        secondary: 'border-line-strong bg-paper text-ink hover:bg-paper-2',
+        secondary: 'border-control-edge bg-paper text-ink hover:bg-paper-2',
         tertiary: 'border-line bg-card text-ink hover:bg-paper',
         danger: 'border-transparent bg-transparent text-critical hover:bg-critical-surface',
       },

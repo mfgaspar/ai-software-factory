@@ -6,6 +6,7 @@ import { Button, Eyebrow, Panel } from '@/ui'
 import { MobileHeader } from './MobileHeader'
 import { Page, ScreenSkeleton } from './Page'
 import { TopBar } from './TopBar'
+import { useRouteAnnouncer } from './routeTitle'
 import { useIsMobile } from './useIsMobile'
 
 function SignInPrompt() {
@@ -34,6 +35,7 @@ function SignInPrompt() {
 export function AppShell() {
   const { ready, active, session } = useServers()
   const mobile = useIsMobile()
+  useRouteAnnouncer()
   if (!ready) return <ScreenSkeleton />
   if (!active) return <Navigate to="/connect" replace />
   const signedOut = session(active.id) === 'signed_out'
@@ -47,7 +49,7 @@ export function AppShell() {
           Skip to content
         </a>
         {mobile ? <MobileHeader /> : <TopBar />}
-        <main id="main" className="min-w-0 flex-1 desk:min-h-0 desk:overflow-hidden">
+        <main id="main" tabIndex={-1} className="min-w-0 flex-1 desk:min-h-0 desk:overflow-hidden">
           {signedOut ? (
             <SignInPrompt />
           ) : (

@@ -2057,7 +2057,7 @@
         },
         "summary": "Active Grill",
         "tags": [
-          "Fidelity Foundation Grill"
+          "Intention Foundation Grill"
         ]
       }
     },
@@ -2117,7 +2117,7 @@
         },
         "summary": "List Active Documents",
         "tags": [
-          "Fidelity Foundation Grill"
+          "Intention Foundation Grill"
         ]
       }
     },
@@ -2187,7 +2187,7 @@
         },
         "summary": "Read Active Document",
         "tags": [
-          "Fidelity Foundation Grill"
+          "Intention Foundation Grill"
         ]
       }
     },
@@ -2250,7 +2250,7 @@
         },
         "summary": "List Presets",
         "tags": [
-          "Fidelity Foundation Grill"
+          "Intention Foundation Grill"
         ]
       }
     },
@@ -2313,7 +2313,7 @@
         },
         "summary": "List Grills",
         "tags": [
-          "Fidelity Foundation Grill"
+          "Intention Foundation Grill"
         ]
       },
       "post": {
@@ -2381,7 +2381,7 @@
         },
         "summary": "Start Grill",
         "tags": [
-          "Fidelity Foundation Grill"
+          "Intention Foundation Grill"
         ]
       }
     },
@@ -2450,7 +2450,7 @@
         },
         "summary": "Get Grill",
         "tags": [
-          "Fidelity Foundation Grill"
+          "Intention Foundation Grill"
         ]
       },
       "patch": {
@@ -2527,7 +2527,7 @@
         },
         "summary": "Change Preset",
         "tags": [
-          "Fidelity Foundation Grill"
+          "Intention Foundation Grill"
         ]
       }
     },
@@ -2609,7 +2609,7 @@
         },
         "summary": "Upload Attachments",
         "tags": [
-          "Fidelity Foundation Grill"
+          "Intention Foundation Grill"
         ]
       }
     },
@@ -2678,7 +2678,7 @@
         },
         "summary": "List Session Documents",
         "tags": [
-          "Fidelity Foundation Grill"
+          "Intention Foundation Grill"
         ]
       }
     },
@@ -2757,7 +2757,7 @@
         },
         "summary": "Read Session Document",
         "tags": [
-          "Fidelity Foundation Grill"
+          "Intention Foundation Grill"
         ]
       }
     },
@@ -2833,7 +2833,7 @@
         },
         "summary": "Grill Events",
         "tags": [
-          "Fidelity Foundation Grill"
+          "Intention Foundation Grill"
         ]
       }
     },
@@ -2928,7 +2928,77 @@
         },
         "summary": "Send Message",
         "tags": [
-          "Fidelity Foundation Grill"
+          "Intention Foundation Grill"
+        ]
+      }
+    },
+    "/repos/{repo}/grill/sessions/{session_id}/publish": {
+      "post": {
+        "description": "Commit the session's `.intention/` documents and merge them into the default branch\n(local only; nothing is pushed).",
+        "operationId": "publish_grill_repos__repo__grill_sessions__session_id__publish_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "repo",
+            "required": true,
+            "schema": {
+              "title": "Repo",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Publish Grill Repos  Repo  Grill Sessions  Session Id  Publish Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Publish Grill",
+        "tags": [
+          "Intention Foundation Grill"
         ]
       }
     },
@@ -2997,7 +3067,7 @@
         },
         "summary": "Stop Grill",
         "tags": [
-          "Fidelity Foundation Grill"
+          "Intention Foundation Grill"
         ]
       }
     },

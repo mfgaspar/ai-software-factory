@@ -101,9 +101,9 @@ def test_build_needs_a_required_text_input(
 def test_build_does_not_require_a_fidelity_validation(
     cli: Callable[..., Result], fake: Path, repo: Path
 ) -> None:
-    (repo / ".fidelity" / "goal").mkdir(parents=True)
-    (repo / ".fidelity" / "goal" / "problem.md").write_text("# Incomplete\n")
-    git.git(repo, "add", ".fidelity")
+    (repo / ".intention" / "goal").mkdir(parents=True)
+    (repo / ".intention" / "goal" / "problem.md").write_text("# Incomplete\n")
+    git.git(repo, "add", ".intention")
     git.git(repo, "commit", "-m", "Add incomplete Foundation draft")
     result = cli("build", "a todo app", "--json")
     assert result.exit_code == 0, result.output

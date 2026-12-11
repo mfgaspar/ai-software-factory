@@ -1,5 +1,5 @@
 import { HamburgerMenuIcon } from '@radix-ui/react-icons'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -9,7 +9,7 @@ import {
   IconButton,
 } from '@/ui'
 import { DateRangeSelect } from './DateRangeSelect'
-import { useDateRange } from './dateRange'
+import { useDateRange, usesDateRange } from './dateRange'
 import { PersonSummary, SignOutItem } from './PersonMenu'
 import { ProjectSwitcher } from './ProjectSwitcher'
 import { ServerMenuItems } from './ServerSwitcher'
@@ -22,10 +22,11 @@ import { ThemeMenuItems } from './ThemeMenuItems'
 export function MobileHeader() {
   const navigate = useNavigate()
   const range = useDateRange()
+  const { pathname } = useLocation()
   return (
     <header className="sticky top-0 z-30 flex h-header shrink-0 items-center gap-2 border-b border-line bg-paper px-4">
       <ProjectSwitcher allowNew={false} className="max-w-none flex-1" />
-      <DateRangeSelect compact />
+      {usesDateRange(pathname) && <DateRangeSelect compact />}
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <IconButton aria-label="Menu" variant="ghost">

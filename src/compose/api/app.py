@@ -292,7 +292,7 @@ def create_app(
         grill_interrupted = server.grill.recover()
         if grill_interrupted:
             log.warning(
-                "%d interrupted Fidelity Foundation Grill turn(s) need reconciliation",
+                "%d interrupted Intention Foundation Grill turn(s) need reconciliation",
                 grill_interrupted,
             )
         app.state.server = server

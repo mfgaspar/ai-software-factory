@@ -90,7 +90,7 @@ export const DOC_TOPICS: DocumentationTopic[] = [
             </li>
             <li>
               On Projects, open an existing project. If there are none, ask an Admin to register
-              a               repository with New project, start Fidelity Foundation, and finish setup
+              a               repository with New project, start Intention Foundation, and finish setup
               before continuing. See <TopicLink id="projects">Projects</TopicLink>.
             </li>
             <li>
@@ -137,16 +137,17 @@ export const DOC_TOPICS: DocumentationTopic[] = [
         </Section>
         <Section title="From project setup to completed work">
           <Steps>
-            <li>Register a repository and use Fidelity Foundation to shape its project documents.</li>
+            <li>Register a repository and use Intention Foundation to shape its project documents.</li>
             <li>Continue with backlog sync and project setup when ready.</li>
             <li>Create or import work, then choose when and how it should run.</li>
             <li>Follow run history, respond to requested decisions, and inspect the audit trail.</li>
           </Steps>
         </Section>
         <Note title="Find your way around">
-          On desktop, use the server and project switchers in the header. Advisory Tour and Documentation
-          are in the main menu; Audit and configuration options are grouped under Advanced. On
-          narrower desktop windows, Documentation and Advanced destinations move into More. The
+          On desktop, use the server and project switchers in the header. Needs you, Documentation and
+          Audit are in the main menu; Workflows and settings are under Manage. On narrower desktop
+          windows, Documentation, Audit and Manage move into More. The date range appears on the
+          Projects and dashboard screens it filters. The
           mobile Menu lists Audit, Documentation, and Settings. Workflows are left out on mobile
           because the workflow viewer needs a wider screen.
         </Note>
@@ -219,7 +220,7 @@ export const DOC_TOPICS: DocumentationTopic[] = [
             <li>On Projects, choose New project. Registering a repository requires the Admin role; other members can use projects that already exist.</li>
             <li>Enter Project Name. Choose Existing path for a Git repository already on the server, or Git URL to have the server clone it. A path on your laptop is not a path on the server.</li>
             <li>Optionally enter Stack Tags and Project Description. These are stored on this device only. Choose Create project to register the repository.</li>
-            <li>Start a shared Fidelity Foundation session with the project's intention. Choose a document preset as guidance, then discuss the project and inspect documents as the agent updates them.</li>
+            <li>Start a shared Intention Foundation session with the project's intention. Choose a document preset as guidance, then discuss the project and inspect documents as the agent updates them.</li>
             <li>Continue with backlog sync and project setup before starting feature or bug work. Grill sessions do not merge or publish documents automatically.</li>
           </Steps>
         </Section>
@@ -227,20 +228,20 @@ export const DOC_TOPICS: DocumentationTopic[] = [
           An existing path is on the server machine, not on your own computer. If the repository
           is not already available there, use a Git URL.
         </Note>
-        <p>For the document review and merge, see <TopicLink id="foundation">Fidelity Foundation</TopicLink>.</p>
+        <p>For the document review and merge, see <TopicLink id="foundation">Intention Foundation</TopicLink>.</p>
       </>
     ),
   },
   {
     id: 'foundation',
     category: 'Project setup',
-    title: 'Fidelity Foundation',
+    title: 'Intention Foundation',
     summary: 'Create or update the project guidance used by future work.',
     content: (
       <>
-        <Section title="Create the Fidelity Foundation">
+        <Section title="Create the Intention Foundation">
           <p>
-            Fidelity Foundation is a shared, resumable coding-agent SDK conversation
+            Intention Foundation is a shared, resumable coding-agent SDK conversation
             for the project, not a workflow run or a private thread. Start with the project's
             intention and choose Lean, Minimum, Shipped defaults, or All as document guidance.
             The preset is a reference rather than a checklist: the agent decides which documents
@@ -249,15 +250,15 @@ export const DOC_TOPICS: DocumentationTopic[] = [
           </p>
           <p>
             The agent uses the configured Claude or Copilot SDK engine, runs in an isolated
-            session worktree, and writes relevant `.fidelity/` documents incrementally. The
+            session worktree, and writes relevant `.intention/` documents incrementally. The
             conversation and document preview appear side by side on desktop and web. Starting
             a new session archives the previous idle session; documents are not automatically
             merged or published.
           </p>
         </Section>
-        <Section title="Review or update Fidelity Foundation">
+        <Section title="Review or update Intention Foundation">
           <p>
-            Choose Fidelity Foundation on the project dashboard to open the active session and
+            Choose Intention Foundation on the project dashboard to open the active session and
             its document panel. Documents are previewed from the session worktree while a Grill
             is active and from the project repository otherwise. A new session starts a separate
             isolated worktree; it does not overwrite documents from an earlier session.
@@ -266,7 +267,7 @@ export const DOC_TOPICS: DocumentationTopic[] = [
         <Note title="Document presets">
           Lean, Minimum, Shipped defaults, and All list included and omitted document paths in
           the screen. They guide the conversation only; selecting another preset does not remove
-          existing documents. See <TopicLink id="foundation">the Fidelity Foundation guide</TopicLink>
+          existing documents. See <TopicLink id="foundation">the Intention Foundation guide</TopicLink>
           for the exact paths.
         </Note>
       </>
@@ -290,7 +291,7 @@ export const DOC_TOPICS: DocumentationTopic[] = [
           </p>
           <p>
             The date range in the header changes time-based activity and spend, not the active
-            project.             Expand the spend summary to see how much came from Fidelity Foundation,
+            project.             Expand the spend summary to see how much came from Intention Foundation,
             work items, and other activity. A project with no work items shows
             New / Import on desktop.
           </p>
@@ -309,19 +310,19 @@ export const DOC_TOPICS: DocumentationTopic[] = [
         </Section>
         <Section title="Get notified when work needs you">
           <p>
-            Advisory Tour in the header lists work that needs you. The desktop app sends an operating
+            Needs you in the header lists work that needs you. The desktop app sends an operating
             system notification when new actionable work appears while its window is not focused;
             while it is focused, it shows an in-app toast instead. Existing items are not announced
-            at startup or when you switch servers. The web app keeps the Advisory Tour list but does not
+            at startup or when you switch servers. The web app keeps the Needs you list but does not
             send operating system notifications.
           </p>
           <p>
-            Open Advisory Tour to begin with the first actionable item; use Next item to continue.
+            Open Needs you to begin with the first actionable item; use Next item to continue.
             The tour highlights controls and explains the action, but it never approves, starts,
             or changes work on your behalf.
           </p>
           <Note title="Operating system settings">
-            Your operating system's notification settings can suppress desktop alerts. Advisory Tour
+            Your operating system's notification settings can suppress desktop alerts. Needs you
             remains available in the app either way.
           </Note>
         </Section>
@@ -427,7 +428,7 @@ export const DOC_TOPICS: DocumentationTopic[] = [
         </Section>
         <Section title="Continue when a run needs Foundation input">
           <p>
-            Fidelity Foundation conversations are separate from work-item runs. Use the
+            Intention Foundation conversations are separate from work-item runs. Use the
             project navigation to open the Grill; its turn status does not change a work item's
             run state.
           </p>
@@ -451,7 +452,7 @@ export const DOC_TOPICS: DocumentationTopic[] = [
           <Steps>
             <li>Open an item and select the run you want to inspect. Choose a pipeline step to see the changes and output for that step.</li>
             <li>In Changed files, select a path to inspect the file's current content; use the branch diff and change summary to understand the run's overall change. A step's file view and the overall diff answer different questions.</li>
-            <li>At a gate, inspect the files or QA diff linked from its review before approving. To read project guidance instead, open the document rail in <TopicLink id="foundation">Fidelity Foundation</TopicLink>.</li>
+            <li>At a gate, inspect the files or QA diff linked from its review before approving. To read project guidance instead, open the document rail in <TopicLink id="foundation">Intention Foundation</TopicLink>.</li>
           </Steps>
         </Section>
         <Section title="Follow the item’s history">
@@ -540,7 +541,7 @@ export const DOC_TOPICS: DocumentationTopic[] = [
       <>
         <Section title="Project roles">
           <Bullets>
-            <li><strong>Member:</strong> create work, start, resume, and abort runs; start builds; and use Fidelity Foundation.</li>
+            <li><strong>Member:</strong> create work, start, resume, and abort runs; start builds; and use Intention Foundation.</li>
             <li><strong>Tech lead:</strong> Member actions plus approvals, including work-item gate decisions.</li>
             <li><strong>Superuser:</strong> Tech lead permissions plus project settings, member management, and project audit visibility.</li>
             <li><strong>Admin:</strong> server-wide access, including registering projects and assigning Superusers.</li>
@@ -618,7 +619,7 @@ export const DOC_TOPICS: DocumentationTopic[] = [
             <li><strong>Can't take an action?</strong> Focus or hover the disabled control for the role required. On a phone, authoring controls are intentionally absent; use a wider window instead.</li>
             <li><strong>An item was created but will not start?</strong> Read its start error or reason callout. A workflow that runs tests needs a Test command in Project settings; a Superuser can add one. A queued item may also be waiting for capacity.</li>
             <li><strong>No backlog issues appear?</strong> Check the Connected/Not connected and Sample data badges, change the provider, clear Search issues, or ask your administrator about the integration. Sample data is made up on the server, not fetched from Jira, Azure DevOps, or GitHub.</li>
-            <li><strong>A run is waiting for input?</strong> Check the latest work-item run for a gate or another waiting state. Fidelity Foundation turns are separate from work-item runs.</li>
+            <li><strong>A run is waiting for input?</strong> Check the latest work-item run for a gate or another waiting state. Intention Foundation turns are separate from work-item runs.</li>
             <li><strong>A screen failed to load?</strong> Read the displayed error and use Try again when available. If the server is unreachable or sign-in has expired, reconnect or sign in before retrying.</li>
           </Bullets>
         </Section>

@@ -12,7 +12,7 @@ export const Checkbox = forwardRef<HTMLButtonElement, ComponentPropsWithoutRef<t
       <CheckboxPrimitive.Root
         ref={ref}
         className={cn(
-          'inline-flex size-[1.125rem] shrink-0 items-center justify-center rounded-control border border-line-strong bg-card text-inverse transition-tone',
+          'inline-flex size-[1.125rem] shrink-0 items-center justify-center rounded-control border border-control-edge bg-card text-inverse transition-tone',
           'hover:border-ink data-[state=checked]:border-ink data-[state=checked]:bg-ink',
           'data-[state=indeterminate]:border-ink data-[state=indeterminate]:bg-ink',
           'aria-invalid:border-critical disabled:cursor-not-allowed disabled:bg-paper-2 disabled:opacity-60',

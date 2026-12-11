@@ -58,6 +58,7 @@ ENGINE_OPTIONS = {
     "setting_sources": "Claude Code settings to load (default: project)",
     "add_dirs": "extra directories Claude Code may access (list)",
     "cli_path": "path to a specific claude executable",
+    "stream_text": "stream the reply as it is written (sdk transport; true or false)",
 }
 
 
@@ -121,6 +122,7 @@ def build_options(cwd: Path, options: EngineOptions) -> ClaudeAgentOptions:
         add_dirs=list(_list(extra.get("add_dirs", []), "add_dirs")),
         cli_path=extra.get("cli_path"),
         effort=cast(EffortLevel | None, effort),
+        include_partial_messages=bool(extra.get("stream_text")),
         # Opus 4.7+ omits reasoning text by default; ask for summaries so chat can show them
         thinking={"type": "adaptive", "display": "summarized"},
         env=dict(options.env),

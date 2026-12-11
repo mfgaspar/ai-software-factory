@@ -67,11 +67,19 @@ def context_(
     context: str = typer.Option(
         "", "--context", help="Feature or bug description for conditional documents."
     ),
+    document: list[str] = typer.Option(
+        [], "--document", help="A document path from the index to read too, e.g. goal/problem.md."
+    ),
+    everything: bool = typer.Option(
+        False, "--all", help="Skip the index: return every document relevant to the purpose."
+    ),
     as_json: bool = typer.Option(False, "--json", help="Print JSON."),
 ) -> None:
-    """Read relevant Foundation documents from the committed default branch."""
+    """Read the Foundation index (or relevant documents) from the committed default branch."""
     root = git.toplevel(Path.cwd())
-    documents = read_foundation_context(root, purpose, context)
+    documents = read_foundation_context(
+        root, purpose, context, documents_wanted=document, everything=everything
+    )
     data = {
         "purpose": purpose,
         "source": "default_branch",

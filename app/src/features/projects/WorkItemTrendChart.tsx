@@ -33,29 +33,29 @@ export function WorkItemTrendChart({
     <div className="min-w-0 xl:px-4 xl:first:pl-0 xl:last:pr-0">
       <dt className="font-mono text-caption font-semibold tracking-wider text-muted uppercase">Activity</dt>
       <dd>
-        <p className="mt-1 truncate font-mono text-caption text-muted">
+        <p className="mt-1 truncate font-mono text-xs text-muted">
           Features / bugs · {intervalLabel.toLowerCase()}
         </p>
         {loading ? (
-          <p role="status" className="py-3 text-center font-mono text-caption text-muted">
+          <p role="status" className="py-3 text-center font-mono text-xs text-muted">
             Loading…
           </p>
         ) : error ? (
-          <p role="alert" className="py-3 font-mono text-caption text-critical-ink">
+          <p role="alert" className="py-3 font-mono text-xs text-critical-ink">
             Could not load activity.
           </p>
         ) : trend.buckets.length === 0 ? (
-          <p className="py-3 font-mono text-caption text-muted">No activity for this range.</p>
+          <p className="py-3 font-mono text-xs text-muted">No activity for this range.</p>
         ) : (
           <>
             <div className="mt-2 flex items-center justify-between gap-2">
-              <span className="font-mono text-caption text-muted">Less</span>
+              <span className="font-mono text-xs text-muted">Less</span>
               <div aria-hidden className="flex items-center gap-1">
                 {INTENSITY.map(([tone], index) => (
                   <span key={index} className={`size-2 rounded-[2px] ${tone}`} />
                 ))}
               </div>
-              <span className="font-mono text-caption text-muted">More</span>
+              <span className="font-mono text-xs text-muted">More</span>
             </div>
             <div
               role="img"

@@ -23,10 +23,12 @@ test('project queue uses full width and guides an eligible row without an Action
   await expect(page.getByRole('region', { name: 'Action needed' })).toHaveCount(0)
   expect((await page.getByRole('region', { name: 'Queue' }).boundingBox())!.width).toBeGreaterThan(1200)
   await expect(page.getByRole('switch', { name: /^Action needed \(\d+\)$/ })).toBeVisible()
-  const guide = queue.getByRole('button', { name: /^Guide me CB-/ }).first()
-  await expect(guide).toBeVisible()
-  const key = (await guide.getAttribute('aria-label'))!.replace('Guide me ', '')
-  await guide.click()
+  // Rows that need action sort first; Guide me is in the first such row's menu.
+  const row = queue.locator('tr[data-key]', { has: page.getByRole('button', { name: /^(Review|Answer|Approve)/ }) }).first()
+  await expect(row).toBeVisible()
+  const key = (await row.getAttribute('data-key'))!
+  await row.getByRole('button', { name: `More actions for ${key}` }).click()
+  await page.getByRole('menuitem', { name: 'Guide me' }).click()
   await expect(page).toHaveURL(new RegExp(`/p/billing-engine-v2/items/${key}$`))
   await expect(page.getByRole('dialog')).toBeVisible()
 })
@@ -148,21 +150,21 @@ test('server settings can scroll when the desktop window is short', async ({ pag
   expect((await roles.boundingBox())!.y + (await roles.boundingBox())!.height).toBeLessThanOrEqual(640)
 })
 
-test('Fidelity Foundation shows the conversation and document panel on desktop', async ({ page }) => {
+test('Intention Foundation shows the conversation and document panel on desktop', async ({ page }) => {
   await installGrillLayoutTestServer(page)
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/p/billing-engine-v2/foundation')
 
-  await expect(page.getByRole('heading', { level: 1, name: 'Fidelity Foundation' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Intention Foundation' })).toBeVisible()
   await expect(page.getByRole('textbox', { name: 'Project intention' })).toBeVisible()
-  const conversation = page.getByRole('region', { name: 'Fidelity Foundation conversation' })
-  const documents = page.getByRole('region', { name: 'Fidelity Foundation documents' })
+  const conversation = page.getByRole('region', { name: 'Intention Foundation conversation' })
+  const documents = page.getByRole('region', { name: 'Intention Foundation documents' })
   await expect(conversation).toBeVisible()
   await expect(documents).toBeVisible()
   expect((await documents.boundingBox())!.x).toBeGreaterThan((await conversation.boundingBox())!.x)
 })
 
-test('Fidelity Foundation keeps a long conversation, documents, and composer usable at narrow desktop width', async ({ page }) => {
+test('Intention Foundation keeps a long conversation, documents, and composer usable at narrow desktop width', async ({ page }) => {
   await installGrillLayoutTestServer(page)
   await page.setViewportSize({ width: 1440, height: 900 })
 
@@ -180,7 +182,7 @@ test('Fidelity Foundation keeps a long conversation, documents, and composer usa
           document_paths: ['goal/problem.md'],
           engine: 'copilot',
           model: 'test-model',
-          branch: 'fidelity-foundation/grill-layout-narrow',
+          branch: 'intention-foundation/grill-layout-narrow',
           created_at: '2026-12-08T10:00:00Z',
           archived_at: null,
         },
@@ -206,7 +208,7 @@ test('Fidelity Foundation keeps a long conversation, documents, and composer usa
       json: {
         source: 'worktree',
         version: 'v1',
-        documents: [{ path: '.fidelity/goal/problem.md', size: 20, modified: null }],
+        documents: [{ path: '.intention/goal/problem.md', size: 20, modified: null }],
       },
     }),
   )
@@ -219,8 +221,8 @@ test('Fidelity Foundation keeps a long conversation, documents, and composer usa
   )
 
   await page.goto('/p/billing-engine-v2/foundation')
-  const conversation = page.getByRole('region', { name: 'Fidelity Foundation conversation' })
-  const documents = page.getByRole('region', { name: 'Fidelity Foundation documents' })
+  const conversation = page.getByRole('region', { name: 'Intention Foundation conversation' })
+  const documents = page.getByRole('region', { name: 'Intention Foundation documents' })
   const log = page.getByRole('log', { name: 'Grill conversation' })
   const composer = page.getByRole('textbox', { name: 'Message the Grill' })
   const send = page.getByRole('button', { name: 'Send' })
@@ -253,18 +255,27 @@ test('Fidelity Foundation keeps a long conversation, documents, and composer usa
   }
 })
 
-test('Fidelity Foundation can start a session and receive an SDK response', async ({ page }) => {
+test('Intention Foundation can start a session and receive an SDK response', async ({ page }) => {
   await installGrillLayoutTestServer(page)
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/p/billing-engine-v2/foundation')
 
   await page.getByRole('textbox', { name: 'Project intention' }).fill('Help finance teams manage invoices')
+  const createdSession = page.waitForResponse(
+    (response) =>
+      response.request().method() === 'POST' &&
+      new URL(response.url()).pathname.endsWith('/repos/billing-engine-v2/grill/sessions'),
+  )
   await page.getByRole('button', { name: 'Start Grill' }).click()
   await expect(page.getByText('I’ll help shape the project guidance as we go.')).toBeVisible()
-  await expect(page.getByText(/fidelity-foundation\/grill-/)).toBeVisible()
+  const body = (await (await createdSession).json()) as {
+    session: { branch: string } | null
+  }
+  if (!body.session) throw new Error('The server did not create an active Grill session.')
+  expect(body.session.branch).toMatch(/^intention-foundation\/grill-/)
 })
 
-test('mobile Fidelity Foundation prioritizes chat, keeps the composer reachable, and tucks documents away', async ({ page }) => {
+test('mobile Intention Foundation prioritizes chat, keeps the composer reachable, and tucks documents away', async ({ page }) => {
   await installGrillLayoutTestServer(page)
   await page.setViewportSize({ width: 390, height: 800 })
   const sessionId = 'grill-layout-mobile'
@@ -282,7 +293,7 @@ test('mobile Fidelity Foundation prioritizes chat, keeps the composer reachable,
           coverage_mode: 'optional',
           engine: 'copilot',
           model: 'test-model',
-          branch: `fidelity-foundation/${sessionId}`,
+          branch: `intention-foundation/${sessionId}`,
           created_at: '2026-12-08T10:00:00Z',
           archived_at: null,
         },
@@ -306,7 +317,7 @@ test('mobile Fidelity Foundation prioritizes chat, keeps the composer reachable,
   const documents = {
     source: 'worktree',
     version: 'v1',
-    documents: [{ path: '.fidelity/goal/problem.md', size: 20, modified: null }],
+    documents: [{ path: '.intention/goal/problem.md', size: 20, modified: null }],
   }
   await page.route(`**/repos/billing-engine-v2/grill/sessions/${sessionId}/documents`, (route) =>
     route.fulfill({ json: documents }),
@@ -324,16 +335,16 @@ test('mobile Fidelity Foundation prioritizes chat, keeps the composer reachable,
 
   await page.goto('/p/billing-engine-v2/foundation')
 
-  await expect(page.getByRole('heading', { level: 1, name: 'Fidelity Foundation' })).toBeVisible()
-  const conversation = page.getByRole('region', { name: 'Fidelity Foundation conversation' })
+  await expect(page.getByRole('heading', { level: 1, name: 'Intention Foundation' })).toBeVisible()
+  const conversation = page.getByRole('region', { name: 'Intention Foundation conversation' })
   const log = page.getByRole('log', { name: 'Grill conversation' })
   const composer = page.getByRole('textbox', { name: 'Message the Grill' })
   await expect(conversation).toBeVisible()
   await expect(log.getByRole('article', { name: 'Agent message' })).toHaveCount(16)
   await expect(composer).toBeVisible()
   await expect(page.getByRole('button', { name: 'Send' })).toBeVisible()
-  await expect(page.getByRole('region', { name: 'Fidelity Foundation documents' })).toHaveCount(0)
-  await expect(page.getByText('Fidelity Foundation documents', { exact: true })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Intention Foundation documents' })).toHaveCount(0)
+  await expect(page.getByText('Intention Foundation documents', { exact: true })).toBeVisible()
 
   const logSize = await log.evaluate((element) => ({
     clientHeight: element.clientHeight,
@@ -344,8 +355,8 @@ test('mobile Fidelity Foundation prioritizes chat, keeps the composer reachable,
   expect(await log.evaluate((element) => element.scrollTop)).toBeGreaterThan(0)
   expect((await composer.boundingBox())!.y + (await composer.boundingBox())!.height).toBeLessThanOrEqual(800)
 
-  await page.locator('summary').filter({ hasText: 'Fidelity Foundation documents' }).click()
-  await expect(page.getByRole('region', { name: 'Fidelity Foundation documents' })).toBeVisible()
+  await page.locator('summary').filter({ hasText: 'Intention Foundation documents' }).click()
+  await expect(page.getByRole('region', { name: 'Intention Foundation documents' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'goal/problem.md' })).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
 })

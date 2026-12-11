@@ -12,6 +12,16 @@ Optional focus from the user:
 $ARGUMENTS
 ```
 
+## Project guidance
+
+The project's requirements, constraints, standards and decisions are the Intention
+Foundation documents in `.intention/` on the default branch. Get them only through
+`compose feature context`; never look for them under `.compose/`. The command returns the Foundation's `index.md`: a
+summary of every document and when to read it. Read further documents only when the index and
+the task say they matter, with `compose feature context --purpose <purpose> --document <path>`
+(a path from the index, e.g. `goal/problem.md`). `.compose/templates/` holds
+only output formats (spec, plan and tasks layouts), never project guidance.
+
 ## Steps
 
 1. Run `compose feature paths --json` and read `spec_file`. If the spec doesn't exist, stop
@@ -46,5 +56,4 @@ $ARGUMENTS
 ## Report
 
 How many questions were asked and answered, the sections changed, a table of each area's
-status (resolved, deferred, clear, still open), and the suggested next step
-(`/compose-plan`, or `/compose-clarify` again if important gaps remain).
+status (resolved, deferred, clear, still open).

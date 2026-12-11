@@ -13,7 +13,7 @@ from typing import Any
 from compose.repos import git
 
 MAX_TEXT_BYTES = 512 * 1024  # longer files are cut here (``truncated``)
-DOCUMENT_FOLDERS = ("docs/", "specs/", ".fidelity/", ".clarity/", ".compose/memory/")
+DOCUMENT_FOLDERS = ("docs/", "specs/", ".intention/", ".clarity/", ".compose/memory/")
 DOCUMENT_EXTENSIONS = (
     ".md", ".markdown", ".txt", ".rst", ".adoc", ".pdf", ".docx", ".csv", ".json", ".yaml",
     ".yml", ".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp",

@@ -34,7 +34,7 @@ export function ServerMenuItems() {
           <DropdownMenuRadioItem key={s.id} value={s.id}>
             <StatusDot session={session(s.id)} />
             <span className="min-w-0 truncate">{s.name}</span>
-            <span className="ml-auto pl-3 text-caption font-normal text-muted">{new URL(s.url).host}</span>
+            <span className="ml-auto pl-3 text-xs font-normal text-muted">{new URL(s.url).host}</span>
           </DropdownMenuRadioItem>
         ))}
       </DropdownMenuRadioGroup>

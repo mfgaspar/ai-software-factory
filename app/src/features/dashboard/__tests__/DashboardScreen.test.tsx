@@ -93,7 +93,7 @@ describe('DashboardScreen (desktop)', () => {
       http.get(`${DEMO_URL}/repos/:repo/spend`, ({ request }) => {
         requested.push(new URL(request.url).searchParams.get('since') ?? '')
         return HttpResponse.json({
-          spend_usd: 0.913862695, fidelity_foundation_usd: 0.63126,
+          spend_usd: 0.913862695, intention_foundation_usd: 0.63126,
           work_items_usd: 0.282602695, other_usd: 0,
         })
       }),
@@ -104,16 +104,16 @@ describe('DashboardScreen (desktop)', () => {
     const expand = within(breakdown).getByRole('button', { name: 'Expand spend breakdown' })
     expect(expand).toHaveAttribute('aria-expanded', 'false')
     expect(requested).toHaveLength(0)
-    expect(within(breakdown).queryByText('Fidelity Foundation')).not.toBeInTheDocument()
+    expect(within(breakdown).queryByText('Intention Foundation')).not.toBeInTheDocument()
     await user.click(expand)
     expect(within(breakdown).getByRole('button', { name: 'Collapse spend breakdown' })).toHaveAttribute('aria-expanded', 'true')
-    expect((await within(breakdown).findByText('Fidelity Foundation')).nextElementSibling).toHaveTextContent('$0.63')
+    expect((await within(breakdown).findByText('Intention Foundation')).nextElementSibling).toHaveTextContent('$0.63')
     expect(within(breakdown).getByText('Work items').nextElementSibling).toHaveTextContent('$0.28')
     expect(within(breakdown).queryByText('Other project activity')).not.toBeInTheDocument()
     expect(requested).toHaveLength(1)
     await user.click(within(breakdown).getByRole('button', { name: 'Collapse spend breakdown' }))
     expect(within(breakdown).getByRole('button', { name: 'Expand spend breakdown' })).toHaveAttribute('aria-expanded', 'false')
-    expect(within(breakdown).getByText('Fidelity Foundation')).not.toBeVisible()
+    expect(within(breakdown).getByText('Intention Foundation')).not.toBeVisible()
     expect(within(breakdown).getByTestId('repo-spend')).toHaveTextContent('$0.91')
 
     await act(async () => { await router.navigate(`${ROUTE}?since=30d`) })
@@ -128,7 +128,7 @@ describe('DashboardScreen (desktop)', () => {
     const user = userEvent.setup()
     server.use(
       http.get(`${DEMO_URL}/repos/:repo/spend`, () => HttpResponse.json({
-        spend_usd: 0.95, fidelity_foundation_usd: 0.63,
+        spend_usd: 0.95, intention_foundation_usd: 0.63,
         work_items_usd: 0.28, other_usd: 0.04,
       })),
     )
@@ -163,12 +163,13 @@ describe('DashboardScreen (desktop)', () => {
     const user = userEvent.setup()
     const { router } = render()
     const queue = await table()
-    expect(await within(queue).findByRole('button', { name: 'Guide me CB-7' })).toBeInTheDocument()
-    expect(within(queue).queryByRole('button', { name: 'Guide me CB-6' })).not.toBeInTheDocument()
-    expect(within(queue).queryByRole('button', { name: 'Guide me CB-22' })).not.toBeInTheDocument()
-    expect(within(queue).getByRole('button', { name: 'Review Plan CB-7' })).toBeInTheDocument()
-
-    await user.click(within(queue).getByRole('button', { name: 'Guide me CB-7' }))
+    expect(await within(queue).findByRole('button', { name: 'Review Plan CB-7' })).toBeInTheDocument()
+    // Guide me lives in the row menu, and only on rows that have a tour.
+    await user.click(within(queue).getByRole('button', { name: 'More actions for CB-6' }))
+    expect(screen.queryByRole('menuitem', { name: 'Guide me' })).not.toBeInTheDocument()
+    await user.keyboard('{Escape}')
+    await user.click(within(queue).getByRole('button', { name: 'More actions for CB-7' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Guide me' }))
     await waitFor(() => expect(router.state.location.pathname).toBe(`${ROUTE}/items/CB-7`))
   })
 
@@ -347,7 +348,7 @@ describe('DashboardScreen (desktop)', () => {
     expect(within(t).getByRole('button', { name: 'Review Plan CB-7' })).toBeInTheDocument()
     expect(within(t).getByRole('button', { name: 'Retry CB-9' })).toBeInTheDocument()
     expect(within(t).getByRole('button', { name: 'Resume CB-10' })).toBeInTheDocument()
-    expect(within(t).getByRole('link', { name: 'View CB-11' })).toHaveAttribute('href', '/p/billing-engine-v2/items/CB-11')
+    expect(within(t).getByRole('button', { name: 'Restart CB-11' })).toBeInTheDocument() // aborted
     expect(within(t).getByRole('button', { name: 'Relaunch CB-13' })).toBeInTheDocument()
     expect(within(t).getByRole('link', { name: 'View CB-1' })).toBeInTheDocument()
     expect(within(t).getByText('paused by local')).toBeInTheDocument()
@@ -401,24 +402,20 @@ describe('DashboardScreen (desktop)', () => {
     await user.click(statusButton('Completed'))
     const rowKeys = () => within(t).getAllByRole('row').slice(1).map((row) => row.getAttribute('data-key'))
     const column = (name: string) => within(t).getByRole('columnheader', { name, hidden: true })
-    const typeHeader = column('Type')
-    const typeSortButton = within(typeHeader).getByRole('button', { name: 'Type', hidden: true })
-    expect(typeHeader).toHaveClass('p-0')
-    expect(typeSortButton).toHaveClass('w-full', 'px-3', 'py-2.5')
+    const titleHeader = column('Work Item')
+    const titleSortButton = within(titleHeader).getByRole('button', { name: 'Work Item', hidden: true })
+    expect(titleHeader).toHaveClass('p-0')
+    expect(titleSortButton).toHaveClass('w-full', 'px-3', 'py-2.5')
     const sortBy = async (name: string) => user.click(within(column(name)).getByRole('button', { name, hidden: true }))
 
     expect(rowKeys()).toEqual(['CB-22', 'CB-21', 'CB-20', 'CB-19'])
     expect(column('Work Item')).not.toHaveAttribute('aria-sort')
     expect(column('Action').querySelector('button')).toBeNull()
 
-    await sortBy('Type')
-    expect(rowKeys()).toEqual(['CB-22', 'CB-20', 'CB-21', 'CB-19'])
-    expect(column('Type')).toHaveAttribute('aria-sort', 'ascending')
-
     await sortBy('Status')
     expect(rowKeys()).toEqual(['CB-19', 'CB-22', 'CB-21', 'CB-20'])
     expect(column('Status')).toHaveAttribute('aria-sort', 'ascending')
-    expect(column('Type')).not.toHaveAttribute('aria-sort')
+    expect(column('Priority')).not.toHaveAttribute('aria-sort')
 
     await sortBy('Workflow Stage')
     expect(rowKeys()).toEqual(['CB-22', 'CB-20', 'CB-19', 'CB-21'])
@@ -465,7 +462,7 @@ describe('DashboardScreen (desktop)', () => {
     expect(column).toHaveAttribute('aria-sort', 'ascending')
     expect(rowKeys()).toEqual([p0.key, p1a.key, p1b.key, p2.key])
     const p0Row = within(t).getAllByRole('row').find((row) => row.getAttribute('data-key') === p0.key)!
-    expect(within(p0Row).getAllByText('P0')).toHaveLength(2)
+    expect(within(p0Row).getAllByText('P0')).toHaveLength(1)
 
     await user.click(sortButton)
     expect(column).toHaveAttribute('aria-sort', 'descending')

@@ -62,13 +62,13 @@ function serveCreate() {
 }
 
 describe('New project', () => {
-  it('describes the Fidelity Foundation as the next project activity', async () => {
+  it('describes the Intention Foundation as the next project activity', async () => {
     renderApp(null, { route: '/new-project' })
     expect(await screen.findByText(/shape the project documents through a conversation/)).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Fidelity Foundation' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Intention Foundation' })).toBeInTheDocument()
   })
 
-  it('creates a project and opens Fidelity Foundation', async () => {
+  it('creates a project and opens Intention Foundation', async () => {
     const bodies = serveCreate()
     const user = userEvent.setup()
     const { router } = renderApp(null, { route: '/new-project' })
@@ -80,7 +80,7 @@ describe('New project', () => {
     await waitFor(() => expect(bodies).toEqual([{ path: '/srv/shop', name: 'shop' }]))
     await waitFor(() => expect(router.state.location.pathname).toBe('/p/shop/foundation'))
     expect(loadMeta('srv_demo', 'shop').tags).toEqual(['go'])
-    expect(await screen.findByRole('heading', { name: 'Fidelity Foundation' })).toBeVisible()
+    expect(await screen.findByRole('heading', { name: 'Intention Foundation' })).toBeVisible()
   })
 
   it('creates a project from a git URL', async () => {
@@ -97,7 +97,7 @@ describe('New project', () => {
   it('opens the Grill from an existing project registration page', async () => {
     renderApp(null, { route: `/new-project?repo=${REPO}` })
     await waitFor(() =>
-      expect(screen.getByRole('button', { name: /Open Fidelity Foundation/ })).toBeEnabled(),
+      expect(screen.getByRole('button', { name: /Open Intention Foundation/ })).toBeEnabled(),
     )
   })
 

@@ -17,7 +17,7 @@ EXCLUDE_BEGIN = "# >>> compose: installed files (managed by compose)"
 EXCLUDE_END = "# <<< compose"
 
 
-SKILL_PREFIXES = ("compose", "fidelity-foundation-grill")
+SKILL_PREFIXES = ("compose", "intention-foundation-grill")
 
 
 def _planned(assets: Path, skills_dir: Path = SKILLS_DIR) -> list[tuple[Path, Path, bool]]:

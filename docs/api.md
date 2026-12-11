@@ -51,7 +51,7 @@ messages and audit events. Workflow runs they start carry their name in `started
 | **Admin** | Whole server | Everything in every repo, plus: register and remove repos, name Superusers, read the whole audit trail |
 | **Superuser** | One repo | Everything a Tech lead can, plus: assign Tech leads and Members in that repo, change that repo's settings, read that repo's audit |
 | **Tech lead** | One repo | Everything a Member can, plus work-item gate decisions (also `resume` with a `choice`) |
-| **Member** | One repo | Start, resume and abort workflow runs; use the Fidelity Foundation Grill; start builds |
+| **Member** | One repo | Start, resume and abort workflow runs; use the Intention Foundation Grill; start builds |
 
 Each role includes the ones below it. Everyone signed in can read every repo. Grill session
 reads require `view`; creating or changing a session requires the project work role.
@@ -251,11 +251,11 @@ member of the repo. An admin sees all of them.
 dashboard and breaks that project's spend down by root run:
 
 ```json
-{"spend_usd": 0.95, "fidelity_foundation_usd": 0.34,
+{"spend_usd": 0.95, "intention_foundation_usd": 0.34,
  "work_items_usd": 0.57, "other_usd": 0.04}
 ```
 
-Work items include all their runs and retries, even when archived. Fidelity Foundation spend
+Work items include all their runs and retries, even when archived. Intention Foundation spend
 comes only from Grill SDK turns. Other is project run spend not owned by a work item; all
 amounts use the dashboard's step-cost accounting and date window.
 
@@ -372,7 +372,7 @@ Audited actions: `sign_in` (first sign-in each UTC day), `add_repo`, `remove_rep
 `work_item_import`, and `denied:<action>` (`view`, `work`, `approve`, `manage_members`,
 `repo_settings`, `admin`) with `result: "denied"` for each refusal.
 
-## Fidelity Foundation Grill
+## Intention Foundation Grill
 
 The Grill is one shared, resumable SDK conversation per project. It is separate from workflow
 runs; only feature and bug work starts workflows. All paths below are under `/repos/{repo}`.
@@ -383,6 +383,7 @@ Reads require `view`; writes require the project's work role. Grill actions are 
 | `GET /grill/presets` | — | presets with `id`, `label`, `included_documents`, and `omitted_documents` |
 | `GET /grill` | — | active `{session, turns, events, attachments, spend_usd}`, or `{session: null, spend_usd: 0}` |
 | `GET /grill/sessions` | — | session history and per-session spend |
+| `POST /grill/sessions/{id}/publish` | — | commits the session's `.intention/` and `.compose/memory/` changes and merges its branch into the default branch (local, nothing pushed); `{branch, committed, merged}`. 409 while a turn runs, when the project folder is not on the default branch, or on a merge conflict |
 | `POST /grill/sessions` | `{intention, preset?, coverage_mode?, custom_document_paths?}` | 201 session view; creates an isolated session worktree. `preset` defaults to `shipped-defaults`; `coverage_mode` is `optional` or `mandatory`, defaults to `optional`, and is fixed for the session |
 | `GET /grill/sessions/{session_id}` | — | one session view, including turns, events, attachments, and spend |
 | `PATCH /grill/sessions/{session_id}` | `{preset, custom_document_paths?}` | updated session metadata; changing guidance does not delete documents |
@@ -395,7 +396,7 @@ Reads require `view`; writes require the project's work role. Grill actions are 
 | `GET /grill/sessions/{session_id}/documents` | — | documents in that session's worktree |
 | `GET /grill/sessions/{session_id}/documents/content?path=` | — | one document from that session's worktree |
 
-`custom_document_paths` is an optional list of unique paths relative to `.fidelity/`; every path
+`custom_document_paths` is an optional list of unique paths relative to `.intention/`; every path
 must be in the shipped template catalog. Omitted or `null` uses the named preset's included paths;
 `[]` is an explicit empty Custom selection. Session responses return `custom_document_paths`
 (`null` for a named preset) and effective `document_paths`. On PATCH, omit this field to clear a

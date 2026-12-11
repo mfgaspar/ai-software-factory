@@ -101,13 +101,14 @@ command for each selected package in that feature's worktree, so it needs Node.j
 access; the demo fake engine does not simulate the install. Existing `--home` data is not
 reseeded on ordinary restart; use a fresh demo home to see the new examples.
 
-## Demo the Fidelity Foundation Grill
+## Demo the Intention Foundation Grill
 
-Open **Fidelity Foundation** from the `billing-engine-v2` project and start with an intention.
-The fake engine returns a short scripted response so the screen, session, and event stream can
-be exercised without external SDK credentials. It does not create Foundation documents. To
-author documents, run the demo server with `--real-engines` and use a repo other than the two
-scripted demo repos, with a configured Claude or Copilot SDK.
+Open **Intention Foundation** from the `billing-engine-v2` project and start with an intention.
+The fake engine runs a short scripted Grill (`demo/grill.py`): each turn settles one thing, writes
+a Foundation document under `.intention/` and asks the next question as a card. Compose then
+regenerates `.intention/index.md`, the panel shows the "not on main yet" warning, and **Publish
+to main** merges them. With `--real-engines` the Grill on any repo runs the real Claude or
+Copilot SDK (the skill and templates are installed into its worktree).
 
 The same session can be started and queried through the API (replace `PORT` with the printed
 port):

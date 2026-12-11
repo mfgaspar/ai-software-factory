@@ -118,7 +118,7 @@ def test_spend_breakdown_reconciles_project_runs(
     now = utcnow()
     empty = ok(client.get(f"/repos/{repo}/spend", headers=admin))
     assert empty == {
-        "spend_usd": 0.0, "fidelity_foundation_usd": 0.0,
+        "spend_usd": 0.0, "intention_foundation_usd": 0.0,
         "work_items_usd": 0.0, "other_usd": 0.0,
     }
 
@@ -158,7 +158,7 @@ def test_spend_breakdown_reconciles_project_runs(
         preset="minimum",
         engine="copilot",
         model="test-model",
-        branch="fidelity-foundation/grill-spend-test",
+        branch="intention-foundation/grill-spend-test",
         worktree_path="/tmp/grill-spend-test",
     )
     turn = grill_store.enqueue_turn(
@@ -176,7 +176,7 @@ def test_spend_breakdown_reconciles_project_runs(
     }
     breakdown = ok(client.get(f"/repos/{repo}/spend", params=window, headers=admin))
     assert breakdown == pytest.approx({
-        "spend_usd": 1.0, "fidelity_foundation_usd": 0.05,
+        "spend_usd": 1.0, "intention_foundation_usd": 0.05,
         "work_items_usd": 0.28, "other_usd": 0.67,
     })
     assert breakdown["spend_usd"] == pytest.approx(

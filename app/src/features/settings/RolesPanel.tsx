@@ -20,7 +20,7 @@ export const ROLES = [
   {
     role: 'Member',
     scope: 'One project',
-    can: 'Start, resume, and abort runs; use Fidelity Foundation and start builds.',
+    can: 'Start, resume, and abort runs; use Intention Foundation and start builds.',
   },
 ]
 
@@ -32,7 +32,7 @@ export function RolesPanel({ className }: { className?: string }) {
           <div key={r.role} className="flex flex-col gap-0.5 px-4 py-2.5">
             <dt className="flex items-baseline justify-between gap-2">
               <span className="font-mono text-xs font-bold text-ink">{r.role}</span>
-              <span className="font-mono text-caption text-muted">{r.scope}</span>
+              <span className="font-mono text-xs text-muted">{r.scope}</span>
             </dt>
             <dd className="text-xs text-muted">{r.can}</dd>
           </div>

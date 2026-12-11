@@ -30,7 +30,7 @@
 
 ### Fidelity check
 
-<!-- Only when the repo has .fidelity/. One row per applicable NFR, constraint, standard,
+<!-- Only when the repo has .intention/. One row per applicable NFR, constraint, standard,
      accepted ADR and convention document (API, data, UX). Delete this section otherwise. -->
 
 | Rule | How this plan complies | Status |

@@ -49,7 +49,7 @@ export function KpiStrip({ counts, active, onSelect, compact = false }: KpiStrip
               {/* Compact cards wrap the label ("Needs / Attention") rather than shorten it. */}
               <span
                 className={cn(
-                  'font-mono text-caption font-semibold tracking-wider text-muted uppercase sm:text-xs',
+                  'font-mono text-xs font-semibold tracking-wider text-muted uppercase',
                   compact ? 'leading-tight break-words' : 'truncate',
                   emphasize && 'font-bold text-attention-ink',
                 )}
@@ -69,7 +69,7 @@ export function KpiStrip({ counts, active, onSelect, compact = false }: KpiStrip
                 >
                   {c.total}
                 </span>
-                <span className="truncate font-mono text-caption text-muted tabular-nums sm:text-xs">
+                <span className="truncate font-mono text-xs text-muted tabular-nums">
                   {compact ? (
                     <>
                       <span aria-hidden>{`${c.features}F · ${c.bugs}B`}</span>

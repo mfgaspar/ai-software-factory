@@ -257,12 +257,13 @@ Any other choice completes the gate with `output.choice` set and the run continu
 ```yaml
 - id: questions
   type: questions
-  file: .fidelity/questions.yml   # relative to the run's working directory; may use {{ }}
+  file: .intention/questions.yml   # relative to the run's working directory; may use {{ }}
   ask: true                      # default; false only counts
   holding_kinds: [setup, gap, conflict, review]   # default: every kind but approval
 ```
 
-The file has the format of [the fidelity questions file](fidelity.md#the-questions-file). The step
+The file has the format of [the Intention Foundation questions file](intention.md#the-questions-file).
+The step
 looks at its pending questions:
 
 - None pending, or `ask: false`: it completes and reports the counts.
@@ -369,7 +370,7 @@ The child runs in the same feature and worktree as a linked child run. Its decla
 itself directly or through others.
 
 `type: conversation` is a reserved internal step type, not available to custom workflows.
-The Fidelity Foundation Grill is a separate SDK session and does not create workflow runs.
+The Intention Foundation Grill is a separate SDK session and does not create workflow runs.
 
 ### Step outputs
 
@@ -660,7 +661,7 @@ Run states: `created → running → completed | paused | failed | aborted`.
 | `bugfix-retry` | the fix loop again on an existing feature (3 fresh tries) → bug test (verify, when the tests pass) → convergence check. Started with `feature=<existing name>` after a `bugfix` run failed at `converged-check` | `test_command`, `allowed_tools` |
 | `bugfix` | bug assess → assessment review gate → (bug fix → test) until the tests pass, at most 3 times and only while the fix changes files → bug test (verify, when the tests pass) → convergence check (fails the run, step `converged-check`, when the tests still fail or the bug test says `RESULT: failed`) | `report`, `test_command`, `feature_name`, `review_assessment_verdict`, `allowed_tools` |
 
-The Fidelity Foundation Grill runs in the app's direct SDK session and is not a workflow.
+The Intention Foundation Grill runs in the app's direct SDK session and is not a workflow.
 `compose build` starts `defaults.workflow` with the description as its first
 required string input.
 
@@ -791,7 +792,7 @@ resumable through it, and the other way round.
 | `GET /repos/{repo}/features[/{feature}]` | features, or one with its files, runs and totals |
 | `POST /repos/{repo}/runs` | `{workflow, feature?, inputs}`: start a run (202 with `warnings`; 409 if the feature or repo is busy, or the request is invalid) |
 | `POST /repos/{repo}/builds` | `{spec, workflow?, feature?, inputs?}`: as `compose build` |
-| `GET/POST /repos/{repo}/grill`, `…/grill/sessions`, `…/grill/documents` | Fidelity Foundation Grill sessions and document preview; see [api.md](api.md#fidelity-foundation-grill) |
+| `GET/POST /repos/{repo}/grill`, `…/grill/sessions`, `…/grill/documents` | Intention Foundation Grill sessions and document preview; see [api.md](api.md#intention-foundation-grill) |
 | `GET /runs?repo=&feature=&status=&since=&limit=` | root runs, newest first |
 | `GET /runs/{run}` | status, waiting gate (with `waiting.questions` at a questions step), every step, totals |
 | `GET /runs/{run}/steps/{exec_id}` | one step execution with hooks, files and actions |

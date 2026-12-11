@@ -159,7 +159,7 @@ export function createHandlers(base = DEMO_URL): HttpHandler[] {
         : fixtures.dashboard.spend_usd - fixtures.repoDashboard.spend_usd
       return HttpResponse.json({
         spend_usd: spend,
-        fidelity_foundation_usd: 0,
+        intention_foundation_usd: 0,
         work_items_usd: spend,
         other_usd: 0,
       })

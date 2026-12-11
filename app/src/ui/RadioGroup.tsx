@@ -42,7 +42,7 @@ const DefaultRadioItem = forwardRef<HTMLButtonElement, RadioItemBaseProps>(funct
         id={itemId}
         aria-describedby={description ? `${itemId}-desc` : undefined}
         className={cn(
-          'mt-0.5 inline-flex size-[1.125rem] shrink-0 items-center justify-center rounded-control border border-line-strong bg-card transition-tone',
+          'mt-0.5 inline-flex size-[1.125rem] shrink-0 items-center justify-center rounded-control border border-control-edge bg-card transition-tone',
           'hover:border-ink data-[state=checked]:border-ink disabled:cursor-not-allowed disabled:opacity-60',
           className,
         )}

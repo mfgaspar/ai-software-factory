@@ -120,7 +120,8 @@ function parseQuestion(value: unknown): GrillQuestion | null {
   if (value.type === 'confirm') return { type: 'confirm', question }
 
   if (value.type === 'single_select' || value.type === 'multi_select' || value.type === 'rank') {
-    const options = readOptions(value.options, value.type === 'rank' ? 6 : 4)
+    // The skill asks for 2–4 (rank 2–6); a few more is still a usable card, so don't drop it.
+    const options = readOptions(value.options, value.type === 'rank' ? 8 : 6)
     if (!options || options.filter((option) => option.recommended).length > 1) return null
     if (value.type === 'single_select') return { type: value.type, question, options }
     if (value.type === 'rank') return { type: value.type, question, options }
@@ -210,8 +211,8 @@ function parseQuestion(value: unknown): GrillQuestion | null {
     }
   }
 
-  if (value.type === 'text' && (value.format === 'text' || value.format === 'code')) {
-    return { type: value.type, question, format: value.format }
+  if (value.type === 'text' && (value.format === undefined || value.format === 'text' || value.format === 'code')) {
+    return { type: value.type, question, format: value.format ?? 'text' }
   }
 
   return null

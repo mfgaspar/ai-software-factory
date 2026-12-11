@@ -1,4 +1,4 @@
-"""Serialized, resumable coding-agent turns for a Fidelity Foundation Grill."""
+"""Serialized, resumable coding-agent turns for an Intention Foundation Grill."""
 
 from __future__ import annotations
 
@@ -6,6 +6,7 @@ import asyncio
 import logging
 import re
 import shutil
+import time
 from contextlib import suppress
 from dataclasses import asdict
 from pathlib import Path, PureWindowsPath
@@ -24,11 +25,13 @@ from compose.engines.base import (
     PlanEvent,
     ProgressEvent,
     TaskEvent,
+    TextDeltaEvent,
     ToolCallEvent,
     ToolResultEvent,
     UsageEvent,
+    with_stall_notices,
 )
-from compose.grill import presets, store
+from compose.grill import documents, index, presets, store
 from compose.grill.attachments import list_attachments
 from compose.grill.details import (
     call_details,
@@ -56,6 +59,9 @@ if TYPE_CHECKING:
 
 log = logging.getLogger(__name__)
 _RETRY_SECONDS = 1.0
+_STREAM_CHUNK_CHARS = 120  # a streamed reply is stored in pieces about this long
+_STREAM_INTERVAL_SECONDS = 0.3
+_STREAM_MAX_CHUNKS = 300  # per reply; the full text is in the transcript and the final message
 _ACTIVITY_LABELS = {
     "apply_patch": "Edit files",
     "bash": "Run command",
@@ -93,6 +99,7 @@ _ACTIVITY_CATEGORIES = {
 }
 _ACTIVITY_PATH_KEYS = ("file_path", "notebook_path", "path")
 _DETAIL_LIMIT = 600
+_THOUGHT_LIMIT = 2000  # reasoning is read, not just glanced at
 _SKILL_NAME = re.compile(r"[A-Za-z0-9._-]{1,64}\Z")
 
 
@@ -108,7 +115,7 @@ def _plan_payload(event: PlanEvent) -> dict[str, object] | None:
 def _progress_payload(event: ProgressEvent) -> dict[str, str] | None:
     if event.stage == "thinking":
         payload = {"stage": "thinking", "label": "Thinking"}
-        detail = _clean_text(event.detail, _DETAIL_LIMIT)
+        detail = _clean_text(event.detail, _THOUGHT_LIMIT)
         if detail:
             payload["detail"] = detail
         return payload
@@ -178,6 +185,31 @@ def _activity_summary(
     return summary
 
 
+class _Stream:
+    """Reply text waiting to be stored: sent in pieces so a long reply is not one event per
+    token."""
+
+    def __init__(self) -> None:
+        self.pending = ""
+        self.chunks = 0
+        self.flushed = time.monotonic()
+
+    def add(self, text: str) -> None:
+        self.pending += text
+
+    def due(self) -> bool:
+        return len(self.pending) >= _STREAM_CHUNK_CHARS or (
+            bool(self.pending) and time.monotonic() - self.flushed >= _STREAM_INTERVAL_SECONDS
+        )
+
+    def take(self) -> str:
+        text, self.pending = self.pending, ""
+        text = "".join(c for c in text if unicode_category(c) != "Cc" or c in "\n\t")
+        self.flushed = time.monotonic()
+        self.chunks += 1
+        return text
+
+
 def _normalize_call_id(call_id: str) -> str:
     return call_id.split("#", 1)[0]
 
@@ -202,7 +234,7 @@ class GrillCoordinator:
         """Create an isolated branch/worktree and persist a new active session."""
         selected = presets.parse_preset(preset)
         if not intention.strip():
-            raise ValueError("A Fidelity Foundation Grill session needs an intention")
+            raise ValueError("An Intention Foundation Grill session needs an intention")
         previous = store.active_session(self.server.db, repo.id)
         if previous is not None and self._has_unfinished_turn(previous.id):
             raise ValueError("Stop or finish the active Grill turn before starting a new session")
@@ -220,13 +252,14 @@ class GrillCoordinator:
         repo_root = Path(repo.path).resolve()
         base = repo.default_branch or git.default_branch(repo_root)
         session_id = new_id("grill")
-        branch = f"fidelity-foundation/grill-{session_id}"
+        branch = f"intention-foundation/grill-{session_id}"
         worktree = self.server.home.worktrees / repo.name / "grill" / session_id
         git.create_branch(repo_root, branch, base)
         try:
             git.worktree_add(repo_root, worktree, branch)
+            documents.migrate_foundation_documents(worktree)
             if document_source is not None:
-                self._copy_fidelity_documents(repo_root, repo, document_source, worktree)
+                self._copy_intention_documents(repo_root, repo, document_source, worktree)
             session = store.create_session(
                 self.server.db,
                 repo,
@@ -246,7 +279,7 @@ class GrillCoordinator:
             raise
         return session
 
-    def _copy_fidelity_documents(
+    def _copy_intention_documents(
         self, repo_root: Path, repo: Repo, source: GrillSession, target: Path
     ) -> None:
         candidate = Path(source.worktree_path)
@@ -264,17 +297,14 @@ class GrillCoordinator:
         ):
             raise ValueError("The previous Grill worktree is not registered with Git")
 
-        source_fidelity = source_root / ".fidelity"
-        if source_fidelity.is_symlink():
-            raise ValueError("The previous Grill .fidelity directory must not be a symbolic link")
-        if not source_fidelity.exists():
+        documents.migrate_foundation_documents(source_root)
+        source_intention = source_root / ".intention"
+        if not source_intention.exists():
             return
-        if not source_fidelity.is_dir():
-            raise ValueError("The previous Grill .fidelity path must be a directory")
-        for item in source_fidelity.rglob("*"):
+        for item in source_intention.rglob("*"):
             if item.is_symlink():
                 raise ValueError(
-                    "Fidelity documents in the previous Grill worktree must not be symbolic links"
+                    "Intention documents in the previous Grill worktree must not be symbolic links"
                 )
             relative = item.relative_to(source_root)
             destination = target / relative
@@ -284,7 +314,7 @@ class GrillCoordinator:
                 destination.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(item, destination)
             else:
-                raise ValueError(f"Cannot carry forward non-file Fidelity entry {relative}")
+                raise ValueError(f"Cannot carry forward non-file Intention entry {relative}")
 
     def enqueue(
         self,
@@ -376,7 +406,7 @@ class GrillCoordinator:
                 )
                 raise
             except Exception as exc:
-                log.exception("Fidelity Foundation Grill turn %s failed", turn.id)
+                log.exception("Intention Foundation Grill turn %s failed", turn.id)
                 failed = store.update_turn(
                     db,
                     turn,
@@ -418,7 +448,11 @@ class GrillCoordinator:
 
     def recover(self) -> int:
         """Mark in-flight turns ambiguous rather than replaying a possibly applied prompt."""
-        return store.mark_interrupted(self.server.db)
+        interrupted = store.mark_interrupted(self.server.db)
+        for repo in records.select(self.server.db, Repo):
+            for session in store.sessions(self.server.db, repo.id):
+                documents.migrate_session_documents(self.server.home, repo, session)
+        return interrupted
 
     async def _execute(self, repo: Repo, session: GrillSession, turn: GrillTurn) -> GrillTurnStatus:
         db = self.server.db
@@ -445,20 +479,40 @@ class GrillCoordinator:
             engine_options={
                 **self.server.config.engines.get(session.engine, {}),
                 "transport": "sdk",
+                "stream_text": True,
             },
             resume_session=session.engine_session_id,
             transcript=self.server.home.run_dir(turn.id) / "transcript.jsonl",
         )
-        run = engine.start(EngineTask.skill("fidelity-foundation-grill", prompt), cwd, options)
+        run = engine.start(EngineTask.skill("intention-foundation-grill", prompt), cwd, options)
         self.running[session.id] = run
         message_events = 0
+        streams: dict[str, _Stream] = {}
+        last_thought = ""
         activity_ids: dict[str, list[int]] = {}
         calls: dict[str, dict[str, object]] = {}
         changed_files: dict[str, str] = {}
         task_states: dict[str, str] = {}
         try:
-            async for event in run.events():
-                if isinstance(event, MessageEvent):
+            async for event in with_stall_notices(run.events()):
+                if isinstance(event, TextDeltaEvent):
+                    stream = streams.setdefault(event.message_id, _Stream())
+                    stream.add(event.text)
+                    if stream.due() and stream.chunks < _STREAM_MAX_CHUNKS:
+                        store.append_event(
+                            db,
+                            session,
+                            GrillEventKind.PROGRESS,
+                            {
+                                "turn_id": turn.id,
+                                "stage": "stream",
+                                "message_id": _clean_text(event.message_id, 80),
+                                "index": stream.chunks,
+                                "text": stream.take(),
+                            },
+                        )
+                elif isinstance(event, MessageEvent):
+                    streams.clear()
                     message_events += 1
                     store.append_event(
                         db,
@@ -468,6 +522,11 @@ class GrillCoordinator:
                     )
                 elif isinstance(event, ProgressEvent):
                     payload = _progress_payload(event)
+                    if payload is not None and payload.get("detail"):
+                        if payload["detail"] == last_thought:
+                            payload = None  # Copilot reports one reasoning twice
+                        else:
+                            last_thought = payload["detail"]
                     if payload is not None:
                         store.append_event(
                             db,
@@ -572,6 +631,10 @@ class GrillCoordinator:
                 },
             )
         if changed_files:
+            try:  # the index follows the documents; a failure must not fail the turn
+                index.refresh_index(Path(session.worktree_path))
+            except (OSError, ValueError):
+                log.warning("Could not refresh the Intention index", exc_info=True)
             store.append_event(
                 db,
                 session,
@@ -681,6 +744,10 @@ class GrillCoordinator:
             f"{document_guidance}\n"
             "Uploaded source material, read-only context outside the Foundation review diff:\n"
             f"{attachment_paths or '(none)'}\n\n"
+            "Documents:\n"
+            "When the user's message settles something, write it into the matching `.intention/` "
+            "documents in this same turn, before your next question, and say which files "
+            "changed. Do not leave settled decisions only in the conversation.\n\n"
             "Question cards:\n"
             "For decisions with multiple alternatives, provide clickable options in a "
             "`grill-question` JSON fence, not only in prose. For `single_select` and "

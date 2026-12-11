@@ -15,7 +15,7 @@ from compose.tracking import views
 from compose.workflows import loader
 from tests.unit.runner_helpers import Env, interaction
 
-QFILE = ".fidelity/questions.yml"
+QFILE = ".intention/questions.yml"
 
 
 def _questions(*items: dict[str, object]) -> str:
@@ -149,4 +149,4 @@ async def test_other_repo_runs_dont_commit(env: Env) -> None:
     _script(env, GAP)
     run = await env.runner().start(env.repo, _workflow(env))
     assert run.status is RunStatus.PAUSED
-    assert git.changed_paths(env.worktree(run), ".fidelity") != []
+    assert git.changed_paths(env.worktree(run), ".intention") != []

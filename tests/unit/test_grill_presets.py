@@ -14,14 +14,12 @@ def test_preset_paths_match_the_foundation_document_contract(preset: Preset) -> 
             "goal/requirements.md",
             "goal/open-questions.md",
             "solution/solution.md",
-            "failures/failures.md",
-            "solution/architecture.md",
+                "solution/architecture.md",
             "product/prd.md",
             "product/ux-standards.md",
             "data/data-model.md",
             "ops/setup-guide.md",
-            "solution/solution-summary.md",
-            "summary.md",
+                "summary.md",
         },
         Preset.MINIMUM: {"goal/problem.md", "goal/requirements.md"},
         Preset.SHIPPED_DEFAULTS: {
@@ -30,10 +28,8 @@ def test_preset_paths_match_the_foundation_document_contract(preset: Preset) -> 
             "goal/requirements.md",
             "goal/open-questions.md",
             "solution/solution.md",
-            "failures/failures.md",
-            "solution/architecture.md",
-            "decisions/index.md",
-            "product/prd.md",
+                "solution/architecture.md",
+                "product/prd.md",
             "product/ux-standards.md",
             "contracts/api.md",
             "data/data-model.md",
@@ -41,8 +37,7 @@ def test_preset_paths_match_the_foundation_document_contract(preset: Preset) -> 
             "engineering/conventions.md",
             "quality/test-strategy.md",
             "engineering/agent-guardrails.md",
-            "solution/solution-summary.md",
-            "summary.md",
+                "summary.md",
         },
         Preset.ALL: {
             "goal/problem.md",
@@ -51,11 +46,9 @@ def test_preset_paths_match_the_foundation_document_contract(preset: Preset) -> 
             "goal/open-questions.md",
             "goal/glossary.md",
             "solution/solution.md",
-            "failures/failures.md",
-            "failures/fmea.md",
+                "failures/fmea.md",
             "solution/architecture.md",
-            "decisions/index.md",
-            "product/prd.md",
+                "product/prd.md",
             "product/ux-standards.md",
             "product/ai-behaviour.md",
             "contracts/api.md",
@@ -67,8 +60,7 @@ def test_preset_paths_match_the_foundation_document_contract(preset: Preset) -> 
             "engineering/security-standards.md",
             "ops/delivery.md",
             "engineering/agent-guardrails.md",
-            "solution/solution-summary.md",
-            "summary.md",
+                "summary.md",
         },
     }
 
@@ -83,4 +75,4 @@ def test_preset_parser_rejects_unknown_values() -> None:
 
 def test_minimum_and_all_have_expected_boundaries() -> None:
     assert paths(Preset.MINIMUM) == ("goal/problem.md", "goal/requirements.md")
-    assert len(paths(Preset.ALL)) == 24
+    assert len(paths(Preset.ALL)) == 21

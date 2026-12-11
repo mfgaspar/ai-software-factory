@@ -140,7 +140,7 @@ export function MembersPanel({ repo }: { repo: string }) {
                               </Tip>
                             )}
                           </span>
-                          {m.name && m.email && <span className="truncate font-mono text-caption text-muted">{m.email}</span>}
+                          {m.name && m.email && <span className="truncate font-mono text-xs text-muted">{m.email}</span>}
                         </span>
                       </span>
                     </Td>

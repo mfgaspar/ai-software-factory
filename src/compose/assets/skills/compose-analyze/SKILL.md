@@ -14,6 +14,16 @@ $ARGUMENTS
 
 **Do not modify any file.** This skill only reports.
 
+## Project guidance
+
+The project's requirements, constraints, standards and decisions are the Intention
+Foundation documents in `.intention/` on the default branch. Get them only through
+`compose feature context`; never look for them under `.compose/`. The command returns the Foundation's `index.md`: a
+summary of every document and when to read it. Read further documents only when the index and
+the task say they matter, with `compose feature context --purpose <purpose> --document <path>`
+(a path from the index, e.g. `goal/problem.md`). `.compose/templates/` holds
+only output formats (spec, plan and tasks layouts), never project guidance.
+
 ## Steps
 
 1. Run `compose feature paths --json`. Read `spec_file`, `plan_file` and `tasks_file` (all

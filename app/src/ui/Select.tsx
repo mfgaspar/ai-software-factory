@@ -60,7 +60,7 @@ export const SelectContent = forwardRef<
         sideOffset={sideOffset}
         className={cn(
           'z-50 max-h-[min(var(--radix-select-content-available-height),20rem)] min-w-[var(--radix-select-trigger-width)]',
-          'overflow-hidden rounded-control border border-line-strong bg-card text-ink',
+          'overflow-hidden rounded-control border border-control-edge bg-card text-ink',
           className,
         )}
         {...props}

@@ -5,6 +5,7 @@ import { useGateWorkItem, useRun, useWorkflow } from '@/api/queries'
 import type { WorkItem } from '@/api/types'
 import { gateChoiceLabel, gateChoices, gateOnReject } from '@/api/workItemActions'
 import { Badge, Button, Dialog, DialogContent, DialogFooter, Field, Textarea, Tip, toast } from '@/ui'
+import { gateKind } from '@/features/execution/gateKind'
 import { useLatest } from '@/features/work-items/useLatest'
 
 /** Quick clarify-gate review (screen 3's "Review Plan"): gate message, optional note, decide. */
@@ -57,6 +58,7 @@ function GateBody({
   // The step's real on_reject, from the workflow definition (no badge until it is known).
   const onReject = gateOnReject(workflow.data?.definition, stepId)
   const blocked = !approve.allowed
+  const kind = gateKind(stepId)
 
   const decide = (which: 'approve' | 'reject') => {
     const choice = choices[which]
@@ -86,6 +88,7 @@ function GateBody({
         <p className="text-sm font-medium text-ink">{item.title}</p>
         <div className="flex flex-wrap items-center gap-2">
           <Badge variant="outline">{stepId}</Badge>
+          <Badge variant="neutral">{kind.title}</Badge>
           {onReject && <Badge variant="neutral">on_reject: {onReject}</Badge>}
           <Link
             to={itemHref(item.key)}
@@ -100,7 +103,7 @@ function GateBody({
             rows={3}
             value={note}
             onChange={(e) => setNote(e.target.value)}
-            placeholder="Clarification override or abort reason"
+            placeholder={kind.noteLabel}
             disabled={blocked}
           />
         </Field>

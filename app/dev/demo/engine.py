@@ -26,6 +26,7 @@ from demo.features import (
     specify,
     tasks,
 )
+from demo.grill import grill
 
 
 class Steps:
@@ -47,13 +48,8 @@ class Steps:
             first = self.first_run.setdefault(feature, run_id)
         ctx = Ctx(task, cwd, feature, run_id, retry=first != run_id, steps=self)
         ctx.env = options.env
-        if task.text == "fidelity-foundation-grill":
-            return Script(
-                final_text=(
-                    "I’ll help shape the project guidance as we go. What problem should "
-                    "this project solve, and who needs it?"
-                )
-            )
+        if task.text == "intention-foundation-grill":
+            return grill(ctx, task.args or "")
         handler = HANDLERS.get(task.text)
         if handler is None:
             return Script([*ctx.think(f"Running {task.text}."), ctx.say("Done."), ctx.cost(0.03)])
@@ -100,7 +96,10 @@ class Routed:
         return (self.fake if scripted else self.real).start(task, cwd, options)
 
     def install(self, path: Path, *, worktree: bool = False) -> list[Path]:
-        if any(path.resolve().is_relative_to(p) for p in self.scripted_paths):
+        # A Grill turn on a demo repo runs the real engine (it sets no COMPOSE_REPO), so it
+        # needs its skill and templates like any other; only scripted workflow runs skip them.
+        grill = "grill" in path.resolve().parts
+        if not grill and any(path.resolve().is_relative_to(p) for p in self.scripted_paths):
             return []
         return self.real.install(path, worktree=worktree)
 

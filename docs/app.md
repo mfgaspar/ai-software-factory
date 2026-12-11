@@ -13,9 +13,9 @@ One React codebase in `app/` builds as a **web app** (static files) and runs ins
 |---|---|---|
 | Connect | `/connect` | the server list: add a server by URL, sign in, pick the active one |
 | Projects | `/` | the server's projects; a full-width overview above the project cards summarizes projects, action needed, running and completed work, and test failures for the selected date range, alongside a horizontal Features/Bugs activity heatmap with bucket counts (daily squares through 14 days, weekly totals through 84 days, then up to 7 longer-range periods; it does not show Git commits); each project card has its own **For you**, expanded by default to compact rows (the item, what to do, how long it has waited, Show me and the action), then how many are not started yet or waiting on others; spend remains on each project card; a **+** button opens that project's New work item screen |
-| New project | `/new-project`, then `/p/:repo/foundation` | register a repo and start Fidelity Foundation; continue to backlog sync and repo configuration when ready |
-| Dashboard | `/p/:repo` | Independent status toggles (All selects active statuses; Completed and Archived are off initially), the queue with a sortable Priority column and per-status actions (Start, Pause, Review Plan, Answer, Retry, Resume, Relaunch, View), **Mark Completed** in More actions for blocked items (requires a reason and preserves verification evidence), Archive/Unarchive for Pending or Stopped items, and per-row Guide me tours where available, an Action needed filter with a count, search, date range and project spend; the spend summary starts collapsed and expands to show Fidelity Foundation, work items, and other project activity; each row's Diff sums change activity across the item's runs and steps |
-| Fidelity Foundation | `/p/:repo/foundation` | start or continue a shared Claude or Copilot SDK Grill conversation; choose document guidance and Optional/Mandatory question coverage before starting, discuss the project, inspect Workspace documents in the side panel, and review guidance in the sliding sheet |
+| New project | `/new-project`, then `/p/:repo/foundation` | register a repo and start Intention Foundation; continue to backlog sync and repo configuration when ready |
+| Dashboard | `/p/:repo` | Independent status toggles (All selects active statuses; Completed and Archived are off initially), the queue (items that need you first by default; a sortable Priority column and per-status actions (Start, Pause, Review Plan, Answer, Retry, Resume, Relaunch, View), **Mark Completed** in More actions for blocked items (requires a reason and preserves verification evidence), Archive/Unarchive for Pending or Stopped items, and per-row Guide me tours in the row menu where available), an Action needed filter with a count, search, date range and project spend; the spend summary starts collapsed and expands to show Intention Foundation, work items, and other project activity; each row's Diff sums change activity across the item's runs and steps |
+| Intention Foundation | `/p/:repo/foundation` | start or continue a shared Claude or Copilot SDK Grill conversation; choose document guidance and Optional/Mandatory question coverage before starting, discuss the project, inspect Workspace documents in the side panel, and review guidance in the sliding sheet |
 | New work item | `/p/:repo/new` | create a feature or bug, or import from the backlog |
 | Work item | `/p/:repo/items/:key` | ordered run history for retries (latest selected by default; each run shows its verification result when available, otherwise execution status, and has its own workflow, pipeline, events, changes and traceability), stepper, streaming step log, gate review and actions for the latest run; selecting the paused step waiting at a gate brings its review into view; Total diff matches the dashboard's cumulative run/step change activity, while the Changed files panel shows the current net branch diff or the selected step's files (click one to read its current content); current-branch Git assessment and unknown impact evidence, audit, and a sample test matrix on completed items when sample data is on |
 | Workflows | `/workflows` | the server's workflows, shared by every project (Config → Workflows): a read-only viewer, Visual, Split and YAML. A project picks which one its features and bugs run in its settings |
@@ -23,7 +23,7 @@ One React codebase in `app/` builds as a **web app** (static files) and runs ins
 | Settings | `/settings`, `/p/:repo/settings` | server capacity; project members, roles and settings (test command, tools, engine, the feature and bug workflows) |
 | Documentation | `/documentation` | the in-app handbook: a first-work-item quickstart and detailed guides for connection, projects, Foundation, work items, runs, review, settings, and troubleshooting; topics use `?section=` links and a compact selector on mobile |
 
-The Fidelity Foundation screen is one shared, resumable SDK conversation per project, not a
+The Intention Foundation screen is one shared, resumable SDK conversation per project, not a
 workflow run. In the **Document guidance** section, choose **Lean**, **Minimum**, **Shipped
 defaults**, or **All**, and choose **Optional** or **Mandatory** question coverage before
 starting. The section summary shows the selected coverage mode. Optional
@@ -33,21 +33,22 @@ The selection is session-scoped; Apply selection stages it before session creati
 future turns in an active session. Selecting a named preset clears the custom override. The
 coverage choice is fixed for that session and displayed read-only afterward. The internal coverage
 map is not a user-visible checklist. See
-[Fidelity Foundation](fidelity.md) for the exact document paths in each preset and how the
+[Intention Foundation](intention.md) for the exact document paths in each preset and how the
 coverage choice works. Use **Review documents** to open Guidance in the right-side sliding sheet.
 The Workspace document list stays in the side panel. Guidance shows Included first and Not
 included below in one scroll area. Named presets are read-only; Custom exposes path checkboxes
 and a pinned Apply selection action. Each catalog path has a short purpose description. Selecting
 a path switches the same sheet to its document preview; **Back to Guidance** returns to the list.
 
-The agent updates relevant `.fidelity/` documents as the conversation progresses. The
+The agent updates relevant `.intention/` documents as the conversation progresses. The
 conversation and document list appear side by side on desktop and web; selecting a document
 opens its read-only content in a right-side slide-over. Markdown view hides template
 front matter, while Raw content shows the complete file. Conversation messages scroll
 independently of the composer. When the transcript is scrolled away from the latest content, a
 bottom-centered **Jump to latest** button returns it to the bottom. New agent messages received
 while scrolled away add a **New messages** badge to the button; it clears when the user returns to
-the latest content. The button uses the theme-aware primary colors. Agent questions can appear as typed
+the latest content. The compact badge uses the theme-aware attention colors for contrast with the
+primary button. Agent questions can appear as typed
 cards for confirmation, single- or multi-select, numbers, dates, ratings, rankings, and open
 text/code; single- and
 multi-select options are clickable, and structured choices can visibly identify the agent's
@@ -93,24 +94,27 @@ server status (once per change); permission denials, turn or cost limits, API er
 stay visible even when the activity group is collapsed. At the end of a turn that wrote documents, a
 "Files changed" list names each created or edited file; selecting one opens it in the document
 panel. Skill content and command text are not displayed.
+The work item's step log (live and in run history) shows the same activity from the run's engine
+events: each tool call with its outcome and duration (`failed`, `1.2s`), a quiet result line under
+commands (exit code and last lines), searches (hit count) and writes (+/− lines), reasoning text, the
+agent's plan, notices (model, MCP, permission denials, limits), and background tasks (started once,
+then finished or failed). Reasoning text appears only when the engine reports it; Claude Code run
+through the `cli` transport does not report it, the `sdk` transport does. The traceability JSON
+is unchanged.
+While an agent is writing a reply, the text appears in a provisional "Agent message (writing)" card
+in pieces of roughly 120 characters; the finished message replaces it. The run transcript
+(`transcript.jsonl`) keeps every raw event, including each text delta, as complete JSON.
 On mobile, the conversation is
 the primary scroll area, the composer stays reachable, and Foundation documents are behind a
 collapsed disclosure with a bounded scroll area when opened. Send or Stop sits on the same row
 as Add files and Add folder.
 A new session can be started when no turn is queued or running; it archives the previous idle
 session. Each session runs on an
-isolated `fidelity-foundation/grill-…` branch and does not merge or publish documents
-automatically. User messages appear on the right and agent replies on the left; either message
-can use up to 80% of the conversation area. Tool activity remains separate from message bubbles
-and is grouped by turn in a chronological timeline. The newest activity group opens automatically
-and collapses the previously open group. When the agent replies, its activity group collapses;
-later activity opens the newest group again. Running operations update in place and completed
-details remain available. Activity summaries show safe counts, relative paths, statuses, and
-durations where available, plus generic elapsed Working time only. Commands, tool output, search text, and
-internal reasoning are not shown. While a turn is queued or running, Send becomes a
-progress-indicating Stop action.
+isolated `intention-foundation/grill-…` branch and does not merge or publish documents
+automatically. Message alignment, activity grouping and what activity may show are defined once in
+[Grill patterns](../design/patterns/grill.md).
 Uploaded files are read-only context for the agent. A new session starts from the default branch
-and carries forward the latest prior Grill worktree's `.fidelity/` documents only; unrelated
+and carries forward the latest prior Grill worktree's `.intention/` documents only; unrelated
 workspace changes remain in the previous session.
 
 The mobile companion can read Foundation documents and author Grill sessions: users can start a
@@ -122,9 +126,11 @@ On short desktop windows, long setup, Foundation, settings, and work-item edit s
 scroll within the app so their lower controls remain reachable. On narrower windows,
 pages scroll normally; wide desktop panes scroll only when their content overflows.
 
-The top bar on every screen has the server and project switchers, the date range, total spend
-(from 1280 px wide), Workflows / Audit / Settings (in a **More** menu under 1200 px), **Advisory Tour**, **New
-Feature / Bug** and the person menu. **Advisory Tour** shows how many items need you (the For you list, not manual items still to start); clicking it starts a guided tour of the first one, which points at what to do and never clicks for you, with **Next item** at the end. **Show me** on a project card row and **Guide me** on an eligible dashboard table row start that row's tour. Neither row button is on mobile. Under 768 px (web only) the app is a mobile companion: a
+The top bar on every screen has the server and project switchers, **Needs you**, Documentation,
+Audit, a **Manage** menu (Workflows, Project settings, Server settings; Documentation, Audit and Manage fold into
+**More** under 1200 px), **New Feature / Bug** and the person menu. The date range appears only on
+the Projects overview and a project's dashboard, the screens it filters. Every route sets the page
+title and moves focus to the main region after navigation. **Needs you** shows how many items need you (the For you list, not manual items still to start); clicking it starts a guided tour of the first one, which points at what to do and never clicks for you, with **Next item** at the end. **Show me** on a project card row and **Guide me** in an eligible dashboard row's menu start that row's tour. Neither is on mobile. Under 768 px (web only) the app is a mobile companion: a
 2 × 3 status grid, work item cards, a vertical timeline and a sticky Reject / Approve bar at a
 gate. Authoring (the project wizard, new work items, workflows) is left out on mobile.
 The desktop person menu and mobile menu both offer **Light** and **Dark** appearance choices.
@@ -289,3 +295,9 @@ numbers, one primary button per row, red only for destructive actions and errors
   `Tip` explains disabled controls.
 - **Gallery:** `/dev/ui` shows every component and state (`http://localhost:5173/dev/ui`). It exists
   only in the dev server (`npm run dev`), not in production builds.
+
+## Gate review
+
+The gate review follows the gate being answered. `clarify-gate` shows "Clarifications & proposed resolutions" (the step's Q&A) beside its diff; `review-spec`, `review-plan` and `review-assessment` lead with a button that opens the reviewed document (`spec.md`, `plan.md`, `assessment.md`), the step's closing summary, and its changed files. The note label names the gate. Other gates fall back to a neutral "Step output" review. See `app/src/features/execution/gateKind.ts`.
+
+**Diagrams.** A ` ```mermaid ` block in any rendered markdown (Foundation documents, the Grill chat) is drawn as a diagram in the app's colours, in light and dark. The library loads only when a diagram is present, runs in strict mode, and a diagram that does not parse shows its source with a note.

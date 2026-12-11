@@ -15,6 +15,7 @@ from typing import Any
 from claude_agent_sdk import (
     AssistantMessage,
     ResultMessage,
+    StreamEvent,
     SystemMessage,
     TextBlock,
     ThinkingBlock,
@@ -32,6 +33,7 @@ from compose.engines.base import (
     PlanItem,
     ProgressEvent,
     TaskEvent,
+    TextDeltaEvent,
     ToolCallEvent,
     ToolResultEvent,
     Usage,
@@ -99,6 +101,8 @@ def as_stream_json(message: object) -> dict[str, Any]:
         return {"type": "system", "subtype": message.subtype, **message.data}
     if isinstance(message, ResultMessage):
         return {"type": "result", **_plain(message)}
+    if isinstance(message, StreamEvent):
+        return {"type": "stream_event", **_plain(message)}
     if dataclasses.is_dataclass(message) and not isinstance(message, type):
         return {"type": type(message).__name__, **_plain(message)}
     return {"type": type(message).__name__, "repr": repr(message)}
@@ -198,6 +202,7 @@ class EventMapper:
     last_text: str = ""
     result: EngineResult | None = None
     _written: int = 0  # characters of text and tool input the model wrote
+    _stream_id: str = ""  # the message whose text is streaming
 
     CHARS_PER_TOKEN = 4  # mid-stream output counts are placeholders; text length is closer
 
@@ -272,6 +277,8 @@ class EventMapper:
                     "api_error_status": message.api_error_status,
                 }
             )
+        if isinstance(message, StreamEvent):
+            return self._stream(message.event, message.parent_tool_use_id, message.uuid)
         if isinstance(message, SystemMessage):
             return self._system({**message.data, "subtype": message.subtype})
         return []  # stream messages carry nothing compose records
@@ -281,6 +288,13 @@ class EventMapper:
         kind = line.get("type")
         if kind == "system":
             return self._system(line)
+        if kind == "stream_event":
+            event = line.get("event")
+            return self._stream(
+                event if isinstance(event, dict) else {},
+                line.get("parent_tool_use_id"),
+                str(line.get("uuid") or ""),
+            )
         message = line.get("message")
         if not isinstance(message, dict):
             return self._result(line) if kind == "result" else []
@@ -298,6 +312,24 @@ class EventMapper:
             return self._tool_results(
                 [b for b in content if isinstance(b, dict) and b.get("type") == "tool_result"]
             )
+        return []
+
+    def _stream(
+        self, event: dict[str, Any], parent_call_id: str | None, uuid: str
+    ) -> list[EngineEvent]:
+        """Text the main agent is writing, piece by piece (a subagent's is not shown)."""
+        if parent_call_id:
+            return []
+        kind = event.get("type")
+        if kind == "message_start":
+            message = event.get("message")
+            self._stream_id = str(message.get("id") or "") if isinstance(message, dict) else ""
+        elif kind == "content_block_delta":
+            delta = event.get("delta")
+            if isinstance(delta, dict) and delta.get("type") == "text_delta":
+                text = delta.get("text")
+                if isinstance(text, str) and text:
+                    return [TextDeltaEvent(self._stream_id or uuid, text)]
         return []
 
     def _system(self, data: dict[str, Any]) -> list[EngineEvent]:

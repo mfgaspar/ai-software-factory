@@ -33,13 +33,13 @@ def assets(tmp_path: Path) -> Path:
 
 @pytest.fixture
 def grill_assets(assets: Path) -> Path:
-    skill = assets / "skills" / "fidelity-foundation-grill"
+    skill = assets / "skills" / "intention-foundation-grill"
     skill.mkdir()
-    (skill / "SKILL.md").write_text("---\nname: fidelity-foundation-grill\n---\nv1\n")
-    fidelity = assets / "templates" / "fidelity"
-    (fidelity / "goal").mkdir(parents=True)
-    (fidelity / "manifest.yml").write_text("version: 1\n")
-    (fidelity / "goal" / "problem.md").write_text("# Problem\n")
+    (skill / "SKILL.md").write_text("---\nname: intention-foundation-grill\n---\nv1\n")
+    intention = assets / "templates" / "intention"
+    (intention / "goal").mkdir(parents=True)
+    (intention / "manifest.yml").write_text("version: 1\n")
+    (intention / "goal" / "problem.md").write_text("# Problem\n")
     return assets
 
 
@@ -47,19 +47,19 @@ def test_grill_skill_and_templates_install_with_compose(
     git_repo: Path, grill_assets: Path
 ) -> None:
     written = rel(installer.install(git_repo, assets=grill_assets), git_repo)
-    assert ".claude/skills/fidelity-foundation-grill/SKILL.md" in written
+    assert ".claude/skills/intention-foundation-grill/SKILL.md" in written
     assert ".claude/skills/compose-plan/SKILL.md" in written
     assert ".claude/skills/other-skill/SKILL.md" not in written
-    assert ".compose/templates/fidelity/manifest.yml" in written
-    assert ".compose/templates/fidelity/goal/problem.md" in written
+    assert ".compose/templates/intention/manifest.yml" in written
+    assert ".compose/templates/intention/goal/problem.md" in written
 
     # Templates are added when missing and local edits are preserved.
-    (git_repo / ".compose/templates/fidelity/goal/problem.md").write_text("# Ours\n")
-    (grill_assets / "templates/fidelity/manifest.yml").write_text("version: 2\n")
-    (grill_assets / "templates/fidelity/goal/problem.md").write_text("# Problem v2\n")
+    (git_repo / ".compose/templates/intention/goal/problem.md").write_text("# Ours\n")
+    (grill_assets / "templates/intention/manifest.yml").write_text("version: 2\n")
+    (grill_assets / "templates/intention/goal/problem.md").write_text("# Problem v2\n")
     again = rel(installer.install(git_repo, assets=grill_assets), git_repo)
     assert again == []
-    assert (git_repo / ".compose/templates/fidelity/goal/problem.md").read_text() == "# Ours\n"
+    assert (git_repo / ".compose/templates/intention/goal/problem.md").read_text() == "# Ours\n"
 
 
 def test_grill_skill_installs_into_a_run_worktree(
@@ -68,12 +68,12 @@ def test_grill_skill_installs_into_a_run_worktree(
     worktree = tmp_path / "wt"
     git(git_repo, "worktree", "add", "-q", "-b", "002-x", str(worktree))
     written = rel(installer.install(worktree, worktree=True, assets=grill_assets), worktree)
-    assert ".claude/skills/fidelity-foundation-grill/SKILL.md" in written
-    assert ".compose/templates/fidelity/manifest.yml" in written
+    assert ".claude/skills/intention-foundation-grill/SKILL.md" in written
+    assert ".compose/templates/intention/manifest.yml" in written
     assert git(worktree, "status", "--porcelain") == ""
     exclude = Path(git(worktree, "rev-parse", "--git-path", "info/exclude").strip())
     exclude = exclude if exclude.is_absolute() else worktree / exclude
-    assert "/.claude/skills/fidelity-foundation-grill/" in exclude.read_text()
+    assert "/.claude/skills/intention-foundation-grill/" in exclude.read_text()
 
 
 def rel(paths: list[Path], base: Path) -> list[str]:

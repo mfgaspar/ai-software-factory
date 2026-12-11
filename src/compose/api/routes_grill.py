@@ -1,10 +1,11 @@
-"""HTTP API for Fidelity Foundation Grill sessions."""
+"""HTTP API for Intention Foundation Grill sessions."""
 
 from __future__ import annotations
 
 import asyncio
 import json
 from collections.abc import AsyncIterator
+from pathlib import Path
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Header, HTTPException, Query, Request, UploadFile
@@ -16,7 +17,7 @@ from compose.access.principal import Action, require
 from compose.api.deps import P, S, speaker
 from compose.core.db import Database
 from compose.core.models import Repo
-from compose.grill import attachments, documents, presets, store
+from compose.grill import attachments, documents, presets, publish, store
 from compose.grill.attachments import (
     AttachmentInput,
     GrillAttachmentError,
@@ -27,12 +28,13 @@ from compose.grill.models import (
     GrillCoverageMode,
     GrillEvent,
     GrillSession,
+    GrillSessionStatus,
     GrillTurn,
 )
 from compose.repos import files as repo_files
-from compose.repos import registry
+from compose.repos import git, registry
 
-router = APIRouter(prefix="/repos/{repo}/grill", tags=["Fidelity Foundation Grill"])
+router = APIRouter(prefix="/repos/{repo}/grill", tags=["Intention Foundation Grill"])
 POLL_SECONDS = 0.25
 HEARTBEAT_SECONDS = 15.0
 
@@ -162,11 +164,24 @@ def _attachment_json(attachment: GrillAttachment) -> dict[str, Any]:
     }
 
 
-def _session_view(server: S, session: GrillSession) -> dict[str, Any]:
+def _unpublished(server: S, repo: Repo, session: GrillSession) -> bool:
+    """Whether the session's documents are not all on the default branch yet."""
+    if session.status is not GrillSessionStatus.ACTIVE:
+        return False
+    try:
+        worktree = documents.session_worktree(server.home, repo, session)
+        if worktree is None:
+            return False
+        default = repo.default_branch or git.default_branch(Path(repo.path))
+        return publish.is_unpublished(worktree, session.branch, default)
+    except (documents.GrillDocumentError, git.GitError, OSError):
+        return False
+
+
+def _session_view(server: S, session: GrillSession, repo: Repo | None = None) -> dict[str, Any]:
     turns = store.turns(server.db, session.id)
     total_cost = sum(
-        float((turn.result or {}).get("usage", {}).get("cost_usd", 0.0))
-        for turn in turns
+        float((turn.result or {}).get("usage", {}).get("cost_usd", 0.0)) for turn in turns
     )
     return {
         "session": _session_json(session),
@@ -176,6 +191,7 @@ def _session_view(server: S, session: GrillSession) -> dict[str, Any]:
             _attachment_json(item) for item in attachments.list_attachments(server.db, session.id)
         ],
         "spend_usd": round(total_cost, 10),
+        "unpublished": _unpublished(server, repo, session) if repo else False,
     }
 
 
@@ -188,9 +204,7 @@ def list_presets(server: S, p: P, repo: str) -> list[dict[str, Any]]:
             "id": preset.value,
             "label": presets.LABELS[preset],
             "included_documents": list(presets.paths(preset)),
-            "omitted_documents": [
-                path for path in all_paths if path not in presets.paths(preset)
-            ],
+            "omitted_documents": [path for path in all_paths if path not in presets.paths(preset)],
         }
         for preset in presets.Preset
     ]
@@ -200,7 +214,7 @@ def list_presets(server: S, p: P, repo: str) -> list[dict[str, Any]]:
 def active_grill(server: S, p: P, repo: str) -> dict[str, Any]:
     found = _repo(server, p, repo, Action.VIEW)
     session = store.active_session(server.db, found.id)
-    return _session_view(server, session) if session else {"session": None, "spend_usd": 0.0}
+    return _session_view(server, session, found) if session else {"session": None, "spend_usd": 0.0}
 
 
 @router.get("/sessions")
@@ -245,7 +259,7 @@ async def start_grill(server: S, p: P, repo: str, body: StartGrill) -> dict[str,
 @router.get("/sessions/{session_id}")
 def get_grill(server: S, p: P, repo: str, session_id: str) -> dict[str, Any]:
     found = _repo(server, p, repo, Action.VIEW)
-    return _session_view(server, _session(server, found, session_id))
+    return _session_view(server, _session(server, found, session_id), found)
 
 
 @router.post("/sessions/{session_id}/messages", status_code=202)
@@ -365,9 +379,7 @@ def read_active_document(
 
 
 @router.get("/sessions/{session_id}/documents")
-def list_session_documents(
-    server: S, p: P, repo: str, session_id: str
-) -> dict[str, Any]:
+def list_session_documents(server: S, p: P, repo: str, session_id: str) -> dict[str, Any]:
     found = _repo(server, p, repo, Action.VIEW)
     session = _session(server, found, session_id)
     return _document_response(server, found, session)
@@ -394,8 +406,29 @@ def _read_document(
     except (repo_files.FileError, documents.GrillDocumentError) as exc:
         raise HTTPException(422, str(exc)) from exc
     if content is None:
-        raise HTTPException(404, f"No Fidelity Foundation document {path!r}")
+        raise HTTPException(404, f"No Intention Foundation document {path!r}")
     return content.json()
+
+
+@router.post("/sessions/{session_id}/publish")
+async def publish_grill(server: S, p: P, repo: str, session_id: str) -> dict[str, Any]:
+    """Commit the session's `.intention/` documents and merge them into the default branch
+    (local only; nothing is pushed)."""
+    found = _repo(server, p, repo, Action.WORK)
+    session = _session(server, found, session_id)
+    if store.running_turn(server.db, session.id) is not None:
+        raise HTTPException(409, "The agent is still working; publish when its turn ends")
+    try:
+        worktree = documents.session_worktree(server.home, found, session)
+        if worktree is None:
+            raise documents.GrillDocumentError("This session has no worktree")
+        default = found.default_branch or git.default_branch(Path(found.path))
+        done = await asyncio.to_thread(
+            publish.publish, Path(found.path), worktree, session.branch, default
+        )
+    except (documents.GrillDocumentError, publish.PublishError, git.GitError) as exc:
+        raise HTTPException(409, str(exc)) from exc
+    return {"branch": done.branch, "committed": done.committed, "merged": done.merged}
 
 
 @router.post("/sessions/{session_id}/stop")

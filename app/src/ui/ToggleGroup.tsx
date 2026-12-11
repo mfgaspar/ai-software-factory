@@ -33,7 +33,7 @@ export const ToggleGroup = forwardRef<HTMLDivElement, SegmentedProps>(function T
       onValueChange={(v: string) => {
         if (v || allowEmpty) onValueChange?.(v)
       }}
-      className={cn('inline-flex rounded-control border border-line-strong bg-card p-0.5', className)}
+      className={cn('inline-flex rounded-control border border-control-edge bg-card p-0.5', className)}
       {...props}
     />
   )

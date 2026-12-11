@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { errorMessage } from '@/api/client'
+import { cn } from '@/lib/cn'
 import type { GrillCoverageMode, GrillSessionInfo } from '@/api/types'
 import { MarkdownContent } from '@/ui/MarkdownContent'
 import {
@@ -15,8 +16,9 @@ import {
   TabsList,
   TabsTrigger,
   ErrorNote,
+  toast,
 } from '@/ui'
-import { useGrillDocumentContent, useGrillDocuments } from './api'
+import { useGrillDocumentContent, useGrillDocuments, usePublishGrill } from './api'
 
 const FRONTMATTER = /^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/
 
@@ -27,10 +29,8 @@ const DOCUMENT_DESCRIPTIONS: Record<string, string> = {
   'goal/open-questions.md': 'Tracks unresolved questions, why they matter, and how to investigate them.',
   'goal/glossary.md': 'Defines shared project terminology.',
   'solution/solution.md': 'Explains the proposed approach, alternatives, rationale, and risks.',
-  'failures/failures.md': 'Captures key failure modes and how they can be managed.',
   'failures/fmea.md': 'Prioritizes failure risks by impact and likelihood, with mitigation actions.',
   'solution/architecture.md': 'Describes system components, data flows, deployment, and security.',
-  'decisions/index.md': 'Indexes important project decisions and links to their records.',
   'product/prd.md': 'Summarizes the product, its users, goals, scope, and principles.',
   'product/ux-standards.md': 'Defines interaction, accessibility, localization, and design conventions.',
   'product/ai-behaviour.md': 'Documents AI use, model behavior, evaluation, and limitations.',
@@ -43,8 +43,7 @@ const DOCUMENT_DESCRIPTIONS: Record<string, string> = {
   'engineering/security-standards.md': 'Sets secure coding, access, dependency, and security testing rules.',
   'ops/delivery.md': 'Covers branching, releases, rollback, observability, and operational response.',
   'engineering/agent-guardrails.md': 'Defines what agents may do, approval boundaries, and protected paths.',
-  'solution/solution-summary.md': 'Provides a concise overview of the chosen solution.',
-  'summary.md': 'Summarizes the project purpose, key decisions, and current direction.',
+  'summary.md': 'Summarizes the project, the solution, its key decisions, and its failure modes.',
 }
 
 export interface GrillGuidance {
@@ -66,6 +65,9 @@ export function GrillDocuments({
   guidanceError,
   requestedPath = null,
   onRequestHandled,
+  publishNudge = null,
+  unpublished = false,
+  documentActions = {},
 }: {
   repo: string
   session: GrillSessionInfo | null
@@ -78,8 +80,24 @@ export function GrillDocuments({
   /** A document the chat asked to open (a changed-file link). */
   requestedPath?: string | null
   onRequestHandled?: () => void
+  /** Changes when the agent has just written documents: the Publish button blinks for 5s. */
+  publishNudge?: string | null
+  /** Documents here are not on the default branch yet: shown as a standing warning. */
+  unpublished?: boolean
+  /** The agent's latest action per file path: a created document it later edited is not "new". */
+  documentActions?: Record<string, 'created' | 'edited'>
 }) {
   const documents = useGrillDocuments(repo, session?.id ?? null)
+  const publish = usePublishGrill(repo)
+  const [nudging, setNudging] = useState(false)
+  const seenNudge = useRef(publishNudge) // what was already there when the screen opened
+  useEffect(() => {
+    if (!publishNudge || publishNudge === seenNudge.current) return
+    seenNudge.current = publishNudge
+    setNudging(true)
+    const timer = window.setTimeout(() => setNudging(false), 5000)
+    return () => window.clearTimeout(timer)
+  }, [publishNudge])
   const [selected, setSelected] = useState<string | null>(null)
   const [guidancePreview, setGuidancePreview] = useState<string | null>(null)
   const [view, setView] = useState<'markdown' | 'raw'>('markdown')
@@ -106,7 +124,7 @@ export function GrillDocuments({
 
   const contentPath = guidance ? guidancePreview : selected
   const content = useGrillDocumentContent(repo, session?.id ?? null, contentPath)
-  const selectedLabel = contentPath?.replace(/^\.fidelity\//, '') ?? ''
+  const selectedLabel = contentPath?.replace(/^\.intention\//, '') ?? ''
   const showingGuidance = guidance !== null && guidancePreview === null
   const markdownText = content.data?.text?.replace(FRONTMATTER, '') ?? ''
   const selectedPaths = new Set(guidance?.selectedPaths ?? [])
@@ -117,7 +135,7 @@ export function GrillDocuments({
   const renderGuidancePath = (path: string) => {
     const included = selectedPaths.has(path)
     const covered = existingDocumentPaths.has(path)
-    const description = DOCUMENT_DESCRIPTIONS[path.replace(/^\.fidelity\//, '')]
+    const description = DOCUMENT_DESCRIPTIONS[path.replace(/^\.intention\//, '')]
     return (
       <li key={path} className="flex min-w-0 items-start gap-2">
         {guidance?.editable && (
@@ -172,18 +190,55 @@ export function GrillDocuments({
   return (
     <>
       <Panel
-        title="Fidelity Foundation documents"
-        aria-label="Fidelity Foundation documents"
+        title="Intention Foundation documents"
+        aria-label="Intention Foundation documents"
         className="flex min-h-[360px] min-w-0 flex-col desk:min-h-0 desk:flex-1"
         bodyClassName="flex min-h-0 flex-1 flex-col p-0"
         actions={
           documents.data && (
-            <span className="font-mono text-xs text-muted">
-              {documents.data.source === 'worktree' ? 'Live workspace' : 'Default branch'}
+            <span className="flex items-center gap-2">
+              <span className="font-mono text-xs text-muted">
+                {documents.data.source === 'worktree' ? 'Live workspace' : 'Default branch'}
+              </span>
+              {session && documents.data.source === 'worktree' && paths.length > 0 && (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  className={cn(
+                    unpublished && 'border-attention-ink bg-attention-tint text-attention-ink hover:bg-attention-tint',
+                    nudging && 'animate-nudge',
+                  )}
+                  loading={publish.isPending}
+                  onClick={() => {
+                    setNudging(false)
+                    publish.mutate(session.id, {
+                      onSuccess: (done) =>
+                        toast({
+                          title: done.merged
+                            ? `Documents merged into ${done.branch}`
+                            : `${done.branch} already has these documents`,
+                          variant: 'success',
+                          duration: 4000,
+                        }),
+                    })
+                  }}
+                >
+                  Publish to main
+                </Button>
+              )}
             </span>
           )
         }
       >
+        {unpublished && !documents.isPending && paths.length > 0 && (
+          <p
+            role="status"
+            className="border-b border-line bg-attention-tint px-3 py-2 text-xs text-attention-ink"
+          >
+            These documents are not on main yet. Workflows only see what is published: click{' '}
+            <strong>Publish to main</strong> when you are done.
+          </p>
+        )}
         {documents.isError ? (
           <ErrorNote className="m-3">
             Couldn&apos;t load Foundation documents: {errorMessage(documents.error)}
@@ -201,7 +256,7 @@ export function GrillDocuments({
         ) : (
           <ul aria-label="Foundation document list" className="min-h-0 flex-1 space-y-1 overflow-y-auto p-2">
             {documents.data.documents.map((document) => {
-              const path = document.path.replace(/^\.fidelity\//, '')
+              const path = document.path.replace(/^\.intention\//, '')
               return (
                 <li key={document.path}>
                   <Button
@@ -210,14 +265,28 @@ export function GrillDocuments({
                     fullWidth
                     aria-haspopup="dialog"
                     aria-current={selected === document.path ? 'true' : undefined}
-                    aria-label={`Preview .fidelity/${path}`}
+                    aria-label={`Preview .intention/${path}`}
                     className="justify-start whitespace-normal break-all py-2 text-left font-mono text-xs"
                     onClick={() => {
                       setSelected(document.path)
                       setView('markdown')
                     }}
                   >
-                    {path}
+                    <span className="flex w-full items-baseline justify-between gap-3">
+                      <span>{path}</span>
+                      {document.change && (
+                        <span
+                          className="shrink-0 whitespace-nowrap text-muted"
+                          aria-label={`${document.change.new && documentActions[document.path] !== 'edited' ? 'New, ' : ''}${document.change.added} lines added, ${document.change.removed} removed`}
+                        >
+                          {document.change.new && documentActions[document.path] !== 'edited' && (
+                            <Badge variant="info" className="mr-1.5">New</Badge>
+                          )}
+                          <span className="text-positive-ink">+{document.change.added}</span>{' '}
+                          <span className="text-critical-ink">−{document.change.removed}</span>
+                        </span>
+                      )}
+                    </span>
                   </Button>
                 </li>
               )

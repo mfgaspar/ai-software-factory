@@ -8,6 +8,7 @@ import { cn } from '@/lib/cn'
 import { tourTarget } from '@/features/advisory/tour/target'
 import { Badge, Button, Checkbox, Eyebrow, Field, Textarea, Tip, toast } from '@/ui'
 import { messagesFor } from './logLines'
+import { gateDocPath, gateKind } from './gateKind'
 import { allCards, previousCommand, type StepGroup } from './pipeline'
 
 /** What the gate review shows: the gate, its subject step's messages and changed files. */
@@ -31,8 +32,12 @@ export function gateContext(
   const known =
     waiting?.options ?? (lastGateEvent?.type === 'gate_waiting' ? lastGateEvent.options : null) ?? card?.gate?.options
   const options = known?.length ? known : DEFAULT_GATE_OPTIONS
+  const kind = gateKind(stepId)
+  const changes = execIds.map((id) => changesByExec.get(id)).filter((c): c is StepChanges => !!c)
   return {
     stepId,
+    kind,
+    docPath: gateDocPath(kind, changes.flatMap((c) => c.files), message),
     message,
     options,
     skills: waiting?.skills,
@@ -41,7 +46,7 @@ export function gateContext(
     onReject: card?.gate?.onReject ?? null,
     subject,
     messages: messagesFor(events, execIds),
-    changes: execIds.map((id) => changesByExec.get(id)).filter((c): c is StepChanges => !!c),
+    changes,
   }
 }
 
@@ -65,7 +70,7 @@ export function QaDiff({
   const name = ctx.subject?.command ?? ctx.subject?.id ?? 'step'
   return (
     <div className={cn('rounded-sm bg-canvas p-3 font-mono text-xs leading-relaxed', className)}>
-      <p className="text-term-system"># {name} Q&amp;A Diff</p>
+      <p className="text-term-system"># {name} {ctx.kind.clarify ? 'Q&A Diff' : 'changes'}</p>
       {files.length === 0 ? (
         <p className="text-term-system">No files changed.</p>
       ) : (
@@ -93,9 +98,29 @@ export function QaDiff({
   )
 }
 
+/** The document under review as a link that opens it in the viewer. */
+export function ReviewDocLink({ ctx, repo, itemKey }: { ctx: GateContext; repo: string; itemKey: string }) {
+  const [open, setOpen] = useState<string | null>(null)
+  const content = useItemFileContent(repo, itemKey, open)
+  if (!ctx.docPath) return null
+  return (
+    <div>
+      <Button variant="secondary" size="sm" onClick={() => setOpen(ctx.docPath)}>
+        Open {ctx.docPath.split('/').pop()} to review the {ctx.kind.title.toLowerCase()}
+      </Button>
+      <FileViewer path={open} content={content} onClose={() => setOpen(null)} />
+    </div>
+  )
+}
+
+/** The step's messages: Q&A for clarify gates, the step's summary for the others. */
 export function Resolutions({ ctx }: { ctx: GateContext }) {
   if (!ctx.messages.length) {
     return <p className="text-sm text-muted">The step left no summary. Read the changed files before you decide.</p>
+  }
+  if (!ctx.kind.clarify) {
+    // Only the step's closing message summarises the result; earlier ones are working chatter.
+    return <p className="rounded-sm border border-line bg-card p-3 text-sm whitespace-pre-wrap">{ctx.messages[ctx.messages.length - 1]}</p>
   }
   return (
     <ol className="flex flex-col gap-2">
@@ -283,7 +308,10 @@ export function GateBanner({
           {ctx.message && <p className="mt-3 text-base">{ctx.message}</p>}
           <div className="mt-4 grid gap-4 lg:grid-cols-2" {...tourTarget('gate-review')}>
             <div className="flex flex-col gap-2">
-              <p className="font-mono text-xs font-semibold uppercase">Clarifications &amp; proposed resolutions</p>
+              <p className="font-mono text-xs font-semibold uppercase">
+                {ctx.kind.clarify ? 'Clarifications & proposed resolutions' : `${ctx.kind.title} summary`}
+              </p>
+              <ReviewDocLink ctx={ctx} repo={repo} itemKey={itemKey} />
               <Resolutions ctx={ctx} />
             </div>
             <QaDiff ctx={ctx} repo={repo} itemKey={itemKey} className="self-start" />
@@ -292,7 +320,7 @@ export function GateBanner({
       )}
       <div className="mt-4 flex flex-col gap-4 lg:flex-row lg:items-end">
         <div className="flex flex-1 flex-col" {...tourTarget('gate-note')}>
-          <Field label={ctx.stepId === 'skills-gate' ? 'Decision note' : 'Clarification override or abort reason'} hint="Optional. Goes in the audit trail.">
+          <Field label={ctx.stepId === 'skills-gate' ? 'Decision note' : ctx.kind.noteLabel} hint="Optional. Goes in the audit trail.">
             <Textarea
               rows={2}
               value={decision.note}

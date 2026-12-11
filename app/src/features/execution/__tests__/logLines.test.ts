@@ -47,6 +47,71 @@ describe('eventToLine', () => {
   })
 })
 
+describe('rich activity lines', () => {
+  const ev = (seq: number, event: unknown): RunEvent =>
+    ({ ...base, seq, type: 'engine_event', event }) as RunEvent
+  const call = (seq: number, id: string, name: string, input: unknown) =>
+    ev(seq, { kind: 'tool_call', call_id: id, name, input })
+  const result = (seq: number, id: string, output: string, is_error = false, duration_ms: number | null = 1200) =>
+    ev(seq, { kind: 'tool_result', call_id: id, output, is_error, duration_ms })
+
+  it('shows repeated reasoning once', () => {
+    const t = (seq: number) => ev(seq, { kind: 'progress', stage: 'thinking', label: null, detail: 'Same thought' })
+    expect(linesFor([t(1), t(2)], ['e']).map((l) => l.text)).toEqual(['Same thought'])
+  })
+
+  it('adds status and duration to a call and a result line for commands, searches and writes', () => {
+    const lines = linesFor(
+      [
+        call(1, 'a', 'Bash', { command: 'ls' }),
+        result(2, 'a', 'x\ny\nz'),
+        call(3, 'b', 'Grep', { pattern: 'TODO' }),
+        result(4, 'b', 'a.md\nb.md', false, 40),
+        call(5, 'c', 'Edit', { file_path: 'a.md', old_string: 'a', new_string: 'b\nc' }),
+        result(6, 'c', 'ok'),
+        call(7, 'd', 'Bash', { command: 'false' }),
+        result(8, 'd', 'Exit code 2\nboom', true),
+      ],
+      ['e'],
+    )
+    expect(lines.map((l) => [l.kind, l.text])).toEqual([
+      ['tool', 'Ran ls · 1.2s'],
+      ['result', 'exit 0\nx\ny\nz'],
+      ['tool', 'Searched for TODO · 40ms'],
+      ['result', 'TODO → 2 hits'],
+      ['tool', 'Edited a.md · 1.2s'],
+      ['result', '+2 −1'],
+      ['tool', 'Ran false · failed · 1.2s'],
+      ['error', 'That did not work: Exit code 2\nboom'],
+    ])
+  })
+
+  it('shows reasoning, plans, notices and background tasks once', () => {
+    const lines = linesFor(
+      [
+        ev(1, { kind: 'progress', stage: 'thinking', label: null, detail: 'Weighing  two\npresets' }),
+        ev(2, { kind: 'progress', stage: 'thinking', label: null, detail: null }),
+        ev(3, { kind: 'plan', items: [{ text: 'Read', status: 'completed' }, { text: 'Draft', status: 'in_progress' }] }),
+        ev(4, { kind: 'notice', category: 'denied', label: 'Permission denied: Bash', detail: 'rm x', severity: 'warning' }),
+        ev(5, { kind: 'notice', category: 'model', label: 'Model: m1', detail: null, severity: 'info' }),
+        ev(6, { kind: 'task', task_id: 't', description: 'Survey', state: 'running', summary: null, tool_uses: null, duration_ms: null }),
+        ev(7, { kind: 'task', task_id: 't', description: 'Survey', state: 'running', summary: 'Read', tool_uses: 2, duration_ms: 10 }),
+        ev(8, { kind: 'task', task_id: 't', description: 'Survey', state: 'completed', summary: 'Found 3', tool_uses: 4, duration_ms: 2500 }),
+        ev(9, { kind: 'text_delta', message_id: 'm', text: 'x' }),
+      ],
+      ['e'],
+    )
+    expect(lines.map((l) => [l.kind, l.text])).toEqual([
+      ['thinking', 'Weighing two presets'],
+      ['plan', 'Plan · 1/2 done\n✓ Read\n› Draft'],
+      ['notice', 'Permission denied: Bash · rm x'],
+      ['system', 'Model: m1'],
+      ['task', 'Survey started'],
+      ['task', 'Survey finished · 4 tool calls · 2.5s · Found 3'],
+    ])
+  })
+})
+
 describe('linesFor / messagesFor', () => {
   it("keeps only the step's executions", () => {
     const specify = fixtures.runCompleted.steps.find((s) => s.step_id === 'specify')!.exec_id

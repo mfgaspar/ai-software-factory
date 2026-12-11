@@ -98,12 +98,15 @@ test('new project wizard scrolls its content instead of clipping the bottom', as
   expect(finalBox!.y + finalBox!.height).toBeLessThanOrEqual(768)
 })
 
-test('new project screen opens Fidelity Foundation', async ({ page }) => {
+test('new project screen opens Intention Foundation', async ({ page }) => {
+  await page.route(`**/repos/${REPO}/grill`, (route) =>
+    route.fulfill({ json: { session: null, spend_usd: 0 } }),
+  )
   await page.goto(`/new-project?repo=${REPO}`)
-  await page.getByRole('button', { name: 'Open Fidelity Foundation' }).click()
-  await expect(page.getByRole('heading', { level: 1, name: 'Fidelity Foundation' })).toBeVisible()
+  await page.getByRole('button', { name: 'Open Intention Foundation' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Intention Foundation' })).toBeVisible()
   await expect(page.getByRole('textbox', { name: 'Project intention' })).toBeVisible()
-  await expect(page.getByRole('region', { name: 'Fidelity Foundation documents' })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Intention Foundation documents' })).toBeVisible()
   await noHorizontalScroll(page)
 })
 

@@ -375,7 +375,7 @@ function ProjectSetup() {
 
           <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-5">
             <Button variant="secondary" onClick={() => navigate(projectPath(repo, 'foundation'))}>
-              <ArrowLeftIcon /> Back to Fidelity Foundation
+              <ArrowLeftIcon /> Back to Intention Foundation
             </Button>
             <Tip content={launchReason}>
               <Button variant="primary" loading={launching} disabled={!!launchReason || backlog.isPending} onClick={() => void launch()}>

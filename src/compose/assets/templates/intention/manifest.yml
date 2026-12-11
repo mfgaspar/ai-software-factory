@@ -1,17 +1,17 @@
-# Fidelity manifest: the single source of truth for the fidelity-* skills.
+# Intention Foundation manifest: the single source of truth for its guidance.
 #
-# Fidelity holds the application-level why, rules and how. It never holds functional
+# Intention Foundation holds the application-level why, rules and how. It never holds functional
 # requirements, feature lists, screens or feature endpoints: those are "what", defined per
 # feature by compose (compose-specify, then compose-plan), which follows these documents.
 #
 # Shipped with compose and refreshed on every install. Do not edit it in a project:
-# customise through .fidelity/config.yml, which is applied on top (the "effective manifest").
-# Paths under `documents` are relative to .fidelity/; templates are relative to this folder.
+# customise through .intention/config.yml, which is applied on top (the "effective manifest").
+# Paths under `documents` are relative to .intention/; templates are relative to this folder.
 
 version: 1
-protocol_dir: .fidelity
-templates_dir: .compose/templates/fidelity
-config: .fidelity/config.yml
+protocol_dir: .intention
+templates_dir: .compose/templates/intention
+config: .intention/config.yml
 config_template: config.yml
 
 # Body hash: the fingerprint of everything after a document's front matter. Every skill
@@ -28,7 +28,7 @@ placeholder_markers:
   - "No decisions have been recorded yet"
 
 # A document with `mandatory: false` is optional: it is in the effective manifest only when
-# .fidelity/config.yml names it under `mandatory.add`. Otherwise it is not created, drafted
+# .intention/config.yml names it under `mandatory.add`. Otherwise it is not created, drafted
 # or checked.
 
 # Documents that can never be marked not applicable or removed from the mandatory set.
@@ -36,8 +36,8 @@ never_na:
   - goal/problem.md
   - goal/requirements.md
 
-# Order in which documents are worked on and reported. Failures come before architecture,
-# which breaks the failures <-> architecture dependency cycle (as in fidelity-agent).
+# Order in which documents are worked on and reported. summary.md lists the ADRs and failure
+# documents, so it comes last.
 walk_order:
   - goal/problem.md
   - goal/stakeholders.md
@@ -45,10 +45,8 @@ walk_order:
   - goal/open-questions.md
   - goal/glossary.md
   - solution/solution.md
-  - failures/failures.md
-  - failures/fmea.md
   - solution/architecture.md
-  - decisions/index.md
+  - failures/fmea.md
   - product/prd.md
   - product/ux-standards.md
   - product/ai-behaviour.md
@@ -61,7 +59,6 @@ walk_order:
   - engineering/security-standards.md
   - ops/delivery.md
   - engineering/agent-guardrails.md
-  - solution/solution-summary.md
   - summary.md
 
 # Confirmation batches used by /fidelity, in order. Each validated document is in exactly one.
@@ -71,9 +68,9 @@ stages:
   - name: solution
     documents: [solution/solution.md]
   - name: failures
-    documents: [failures/failures.md, failures/fmea.md]
+    documents: [failures/fmea.md]
   - name: architecture
-    documents: [solution/architecture.md, decisions/index.md]
+    documents: [solution/architecture.md]
   - name: product
     documents: [product/prd.md, product/ux-standards.md, product/ai-behaviour.md]
   - name: technical
@@ -81,7 +78,7 @@ stages:
   - name: engineering
     documents: [engineering/conventions.md, quality/test-strategy.md, engineering/security-standards.md, ops/delivery.md, engineering/agent-guardrails.md]
   - name: summaries
-    documents: [solution/solution-summary.md, summary.md]
+    documents: [summary.md]
 
 # How to route an unresolved, blocking open question by its Strategy field.
 question_strategies:
@@ -90,7 +87,7 @@ question_strategies:
   thinking: fidelity-problem
 
 # Areas: the points each document must settle. In the unattended phases (/fidelity draft and
-# apply) every area is rated in .fidelity/coverage.yml as settled, inferred, needs-person or
+# apply) every area is rated in .intention/coverage.yml as settled, inferred, needs-person or
 # not-applicable, and a gap or conflict question can only come from an area that needs a
 # person. `ask` is the rule that decides, the same on every run:
 #   person   only a person can supply it. Settled when a source, the code or an earlier
@@ -102,7 +99,7 @@ question_strategies:
 # that test is met, and needs a person otherwise.
 # `multiple: true` marks an area that holds several items, each with its own question.
 # The order here is the priority order: walk_order, then the order within a document.
-# A project changes a rule in .fidelity/config.yml (`areas`). A document with no `areas` (a
+# A project changes a rule in .intention/config.yml (`areas`). A document with no `areas` (a
 # custom one) gets one `default` area per required section.
 
 # The most gap and conflict questions raised in one round. Areas over the cap keep waiting
@@ -218,24 +215,7 @@ documents:
       read_at: [plan, analyze]
       read_when: ""
 
-  failures/failures.md:
-    template: failures/failures.md
-    mandatory: true
-    allow_na: true
-    required_sections: [Failure modes, Cross-cutting patterns, Management plans]
-    depends_on: [solution/solution.md, solution/architecture.md]
-    produced_by: fidelity-failure-analysis
-    areas:
-      - {id: failure-modes, ask: default, what: "What can go wrong, with cause, effect and severity."}
-      - {id: cross-cutting-patterns, ask: default, what: "The patterns that recur across the failure modes."}
-      - {id: management-plans, ask: default, what: "How each failure is prevented, detected or recovered from."}
-    stage_skills: [fidelity-failure-brainstorming, fidelity-failure-analysis, fidelity-failure-management]
-    memory:
-      summary: "Failure modes, the patterns across them, and the mitigations features must implement."
-      read_at: [plan, tasks, analyze]
-      read_when: ""
-
-  # Optional: not part of a project unless .fidelity/config.yml lists it under
+  # Optional: not part of a project unless .intention/config.yml lists it under
   # `mandatory.add`. A worksheet generated from the failure documents, for projects that
   # must show an FMEA (regulated or safety-related work, audits).
   failures/fmea.md:
@@ -243,7 +223,7 @@ documents:
     mandatory: false
     allow_na: true
     required_sections: [Scope, Scales, Worksheet, Actions]
-    depends_on: [failures/failures.md]
+    depends_on: [summary.md]
     produced_by: fidelity-fmea
     areas:
       - {id: scope, ask: default, what: "The functions the worksheet covers."}
@@ -260,7 +240,7 @@ documents:
     mandatory: true
     allow_na: true
     required_sections: [Context, Components, Data flows, Deployment, Cross-cutting concerns, Threat model]
-    depends_on: [solution/solution.md, failures/failures.md]
+    depends_on: [solution/solution.md]
     produced_by: fidelity-architecture
     areas:
       - {id: context, ask: default, what: "The systems and people the application talks to."}
@@ -273,23 +253,6 @@ documents:
     memory:
       summary: "Components, data flows, deployment, cross-cutting concerns and the threat model."
       read_at: [plan, implement, analyze]
-      read_when: ""
-
-  decisions/index.md:
-    template: decisions/index.md
-    kind: decisions          # complete needs at least one ADR; proposed/reconsider ADRs block
-    adr_template: decisions/adr.md
-    adr_pattern: decisions/ADR-*.md
-    mandatory: true
-    allow_na: true
-    required_sections: [Decisions]
-    depends_on: []
-    produced_by: fidelity-decision
-    areas:
-      - {id: decisions, ask: person, multiple: true, what: "Each architecture decision that is proposed or under reconsideration."}
-    memory:
-      summary: "The list of architecture decisions (ADRs) and the status of each."
-      read_at: [plan, analyze]
       read_when: ""
 
   product/prd.md:
@@ -512,41 +475,28 @@ documents:
       read_at: [tasks, implement, analyze]
       read_when: ""
 
-  solution/solution-summary.md:
-    template: solution/solution-summary.md
-    mandatory: true
-    allow_na: true
-    required_sections: [Summary]
-    depends_on: [solution/solution.md, solution/architecture.md]
-    produced_by: fidelity-architecture
-    areas:
-      - {id: summary, ask: default, what: "The solution and its architecture on one page."}
-    memory:
-      summary: "A one-page summary of the solution and its architecture."
-      read_at: [analyze]
-      read_when: "you need a quick overview before opening the full documents"
-
   summary.md:
     template: summary.md
     mandatory: true
     allow_na: true
-    required_sections: []
-    depends_on: [goal/problem.md, goal/stakeholders.md, solution/solution.md]
+    required_sections: [Overview, The solution in brief, Decisions, Failure modes]
+    depends_on: [goal/problem.md, goal/stakeholders.md, solution/solution.md, solution/architecture.md]
     produced_by: fidelity-message
     areas:
-      - {id: summary, ask: default, what: "The project in a few sentences, for someone new."}
+      - {id: overview, ask: default, what: "The project in a few sentences, for someone new."}
+      - {id: solution-brief, ask: default, what: "The approach and architecture on one page, with the main risks."}
+      - {id: decisions, ask: person, multiple: true, what: "Each architecture decision that is proposed or under reconsideration; list the ADRs in decisions/."}
+      - {id: failure-modes, ask: default, what: "What can go wrong, with severity and how each failure is prevented, detected or recovered from; list the failure documents in failures/, then the patterns across them."}
     memory:
-      summary: "The project in a few sentences, as told to someone new."
-      read_at: [analyze]
-      read_when: "you need the project's purpose in brief"
+      summary: "The project in brief: the solution, the architecture decisions (ADRs) and their status, and the failure modes with how each is managed."
+      read_at: [plan, analyze]
+      read_when: "you need the project's purpose, decisions or failure modes in brief"
 
-# Publishing to .compose/memory/. After a fidelity run, compose copies each document there
-# (the body, unchanged) and writes .compose/memory/constitution.md: an index with one row
-# per file saying what it holds and when a feature step reads it. Each document's `memory`
-# block above feeds its row: `read_at` lists the steps that always open the file
-# (specify, clarify, plan, tasks, implement, analyze) and `read_when` is a condition, in
-# plain words, for the other steps. The entries below are the rows for files that aren't
-# documents.
+# Feature work reads these through `compose feature context`, from the committed default
+# branch only; nothing is copied elsewhere. Each document's `memory` block above says what
+# it holds: `read_at` lists the steps that always open the file (specify, clarify, plan,
+# tasks, implement, analyze) and `read_when` is a condition, in plain words, for the other
+# steps. The entries below are for files that aren't documents.
 memory:
   adr:
     read_at: [analyze]

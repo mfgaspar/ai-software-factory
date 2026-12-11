@@ -1,5 +1,5 @@
-# Fidelity questions: raised by its skills, answered with `compose fidelity answer`.
-# See docs/fidelity.md ("The questions file") for every field and rule.
+# Intention Foundation questions: raised by its skills, answered with `compose fidelity answer`.
+# See docs/intention.md ("The questions file") for every field and rule.
 #
 # Skills write questions. compose writes only `answer`, `answered_by` and `answered_at`.
 # A question is pending while its `answer` is null (and it isn't `obsolete`).

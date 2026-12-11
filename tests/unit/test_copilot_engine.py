@@ -28,6 +28,7 @@ from compose.engines.base import (
     NoticeEvent,
     ProgressEvent,
     TaskEvent,
+    TextDeltaEvent,
     ToolCallEvent,
     ToolResultEvent,
     UsageEvent,
@@ -598,7 +599,7 @@ def test_maps_copilot_intent_and_skill_events_without_sensitive_payloads(
 def test_copilot_installs_skills_in_github_skills(tmp_path: Path) -> None:
     written = CopilotEngine().install(tmp_path)
     rel = {str(p.relative_to(tmp_path)) for p in written}
-    assert ".github/skills/fidelity-foundation-grill/SKILL.md" in rel
+    assert ".github/skills/intention-foundation-grill/SKILL.md" in rel
     assert not (tmp_path / ".claude").exists()
 
 
@@ -634,3 +635,18 @@ def test_maps_subagents_mcp_and_warnings() -> None:
     assert mcp == NoticeEvent("mcp", "MCP server git: failed", "nope", "error")
     [warning] = mapper.map_json({"type": "session.warning", "data": {"message": "slow  down"}})
     assert warning == NoticeEvent("warning", "slow down", None, "warning")
+
+
+def test_maps_message_deltas() -> None:
+    mapper = CopilotMapper()
+    line = {"type": "assistant.message_delta", "data": {"messageId": "m", "deltaContent": "ab"}}
+    assert mapper.map_json(line) == [TextDeltaEvent("m", "ab")]
+
+
+def test_reasoning_deltas_show_one_live_thinking_status() -> None:
+    mapper = CopilotMapper()
+    delta = {"type": "assistant.reasoning_delta", "data": {}}
+    assert mapper.map_json(delta) == [ProgressEvent(stage="thinking")]
+    assert mapper.map_json(delta) == []  # not once per fragment
+    mapper.map_json({"type": "assistant.reasoning", "data": {"content": "Thought."}})
+    assert mapper.map_json(delta) == [ProgressEvent(stage="thinking")]  # the next block

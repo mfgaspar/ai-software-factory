@@ -26,6 +26,7 @@ from compose.engines.base import (
     NoticeEvent,
     ProgressEvent,
     TaskEvent,
+    TextDeltaEvent,
     ToolCallEvent,
     ToolResultEvent,
     Usage,
@@ -91,6 +92,7 @@ class CopilotMapper:
     model: str | None = None
     session_id: str | None = None
     last_text: str = ""
+    _reasoning_shown: bool = False
     turns: int = 0
     credits: float = 0.0
     errors: list[str] = field(default_factory=list)
@@ -197,6 +199,7 @@ class CopilotMapper:
         elif kind == "session.error":
             self.errors.append(str(data.get("message") or data.get("errorType") or "error"))
         elif kind == "assistant.message":
+            self._reasoning_shown = False
             self.model = data.get("model") or self.model
             events: list[EngineEvent] = []
             thought = data.get("reasoningText")
@@ -207,7 +210,16 @@ class CopilotMapper:
                 self.last_text = text
                 events.append(MessageEvent(text))
             return events
+        elif kind == "assistant.message_delta":
+            text = data.get("deltaContent")
+            if isinstance(text, str) and text:
+                return [TextDeltaEvent(str(data.get("messageId") or ""), text)]
+        elif kind == "assistant.reasoning_delta":
+            if not self._reasoning_shown:  # one live "Thinking" status per reasoning block
+                self._reasoning_shown = True
+                return [ProgressEvent(stage="thinking")]
         elif kind == "assistant.reasoning":
+            self._reasoning_shown = False
             thought = data.get("content")
             if isinstance(thought, str) and thought.strip():
                 return [ProgressEvent(stage="thinking", detail=thought)]

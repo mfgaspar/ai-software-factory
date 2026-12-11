@@ -1,4 +1,4 @@
-"""Durable records for the shared Fidelity Foundation Grill."""
+"""Durable records for the shared Intention Foundation Grill."""
 
 from __future__ import annotations
 

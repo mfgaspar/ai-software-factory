@@ -4,6 +4,7 @@ import ReactMarkdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { cn } from '@/lib/cn'
 import { Button } from './Button'
+import { MermaidDiagram } from './MermaidDiagram'
 import { toast } from './Toast'
 
 interface MarkdownContentProps {
@@ -12,8 +13,9 @@ interface MarkdownContentProps {
 }
 
 function CodeBlock({ children }: { children?: ReactNode }) {
-  const codeElement = children as ReactElement<{ children?: ReactNode }> | undefined
+  const codeElement = children as ReactElement<{ children?: ReactNode; className?: string }> | undefined
   const code = String(codeElement?.props?.children ?? '').replace(/\n$/, '')
+  const isMermaid = /\blanguage-mermaid\b/.test(codeElement?.props?.className ?? '')
 
   async function copyCode() {
     try {
@@ -27,7 +29,7 @@ function CodeBlock({ children }: { children?: ReactNode }) {
     }
   }
 
-  return (
+  const block = (
     <div className="relative">
       <pre className="overflow-x-auto rounded-sm bg-ink px-4 py-3 text-inverse">
         {children}
@@ -43,6 +45,7 @@ function CodeBlock({ children }: { children?: ReactNode }) {
       </Button>
     </div>
   )
+  return isMermaid ? <MermaidDiagram source={code} fallback={block} /> : block
 }
 
 const components: Components = {

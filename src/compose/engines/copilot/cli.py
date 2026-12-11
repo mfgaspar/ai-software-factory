@@ -53,6 +53,7 @@ class CopilotOptions:
     cli_path: str | None = None
     env: dict[str, str] = field(default_factory=dict)
     resume_session: str | None = None
+    stream_text: bool = False  # sdk transport: send the reply's text as it is written
 
 
 def build_command(options: CopilotOptions) -> list[str]:

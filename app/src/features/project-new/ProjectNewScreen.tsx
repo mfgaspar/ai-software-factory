@@ -25,7 +25,7 @@ import { StepTransition, WizardOnMobile, WizardSteps } from './WizardSteps'
 
 type Target = 'path' | 'url'
 
-/** Screen 1: new project, metadata and Fidelity Foundation (/new-project, `?repo=` resumes one). */
+/** Screen 1: new project, metadata and Intention Foundation (/new-project, `?repo=` resumes one). */
 export function ProjectNewScreen() {
   const mobile = useIsMobile()
   if (mobile) return <WizardOnMobile />
@@ -87,7 +87,7 @@ function ProjectNew() {
                 {exists ? repo.data?.name : 'Set up a project.'}
               </h1>
               <p className="max-w-2xl text-muted">
-                A project is a repo on the compose server. Register it, then use Fidelity Foundation
+                A project is a repo on the compose server. Register it, then use Intention Foundation
                 to shape the project documents through a conversation with your coding agent.
               </p>
             </div>
@@ -174,8 +174,8 @@ function ProjectNew() {
             </form>
 
             <Placeholder
-              title="Fidelity Foundation"
-              text={exists ? 'Continue the project conversation in Fidelity Foundation.' : 'Create the project to start Fidelity Foundation.'}
+              title="Intention Foundation"
+              text={exists ? 'Continue the project conversation in Intention Foundation.' : 'Create the project to start Intention Foundation.'}
             />
           </div>
 
@@ -189,7 +189,7 @@ function ProjectNew() {
                 disabled={!exists}
                 onClick={() => repoName && navigate(projectPath(repoName, 'foundation'))}
               >
-                Open Fidelity Foundation <ArrowRightIcon />
+                Open Intention Foundation <ArrowRightIcon />
               </Button>
             </Tip>
           </footer>

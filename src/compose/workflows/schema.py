@@ -264,7 +264,7 @@ QUESTION_KINDS = ("setup", "gap", "conflict", "review", "approval")
 
 
 class QuestionsStep(BaseStep):
-    """Ask the pending questions in a questions file (``.fidelity/questions.yml`` format).
+    """Ask the pending questions in a questions file (``.intention/questions.yml`` format).
 
     On a terminal they're asked and answered; otherwise the run pauses while a question
     of a holding kind is pending (by default every kind but ``approval``).

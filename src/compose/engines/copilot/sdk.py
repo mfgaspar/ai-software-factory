@@ -13,7 +13,9 @@ from copilot.session import CopilotSession, PermissionHandler
 from copilot.session_events import (
     AssistantIntentData,
     AssistantMessageData,
+    AssistantMessageDeltaData,
     AssistantReasoningData,
+    AssistantReasoningDeltaData,
     AssistantTurnEndData,
     PermissionCompletedData,
     SessionAutopilotStoppedData,
@@ -76,6 +78,8 @@ class CopilotSdkRun:
                 "working_directory": str(self.options.cwd),
                 "permissions": {"on_request": PermissionHandler.approve_all},
             }
+            if self.options.stream_text:
+                settings["events"] = {"streaming": True}
             if self.options.reasoning_effort:
                 settings["inference"] = {"reasoning_effort": self.options.reasoning_effort}
             if self.options.resume_session:
@@ -158,6 +162,13 @@ class CopilotSdkRun:
                     "model": data.model,
                 },
             }
+        elif isinstance(data, AssistantMessageDeltaData):
+            line = {
+                "type": "assistant.message_delta",
+                "data": {"messageId": data.message_id, "deltaContent": data.delta_content},
+            }
+        elif isinstance(data, AssistantReasoningDeltaData):
+            line = {"type": "assistant.reasoning_delta", "data": {}}  # only "it is reasoning"
         elif isinstance(data, AssistantReasoningData):
             line = {"type": "assistant.reasoning", "data": {"content": data.content}}
         elif isinstance(data, ToolExecutionStartData):

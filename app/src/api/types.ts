@@ -296,7 +296,7 @@ export interface Dashboard {
 
 export interface ProjectSpend {
   spend_usd: number
-  fidelity_foundation_usd: number
+  intention_foundation_usd: number
   work_items_usd: number
   other_usd: number
 }
@@ -455,6 +455,25 @@ export type EngineEventBody =
   | { kind: 'message'; text: string }
   | { kind: 'tool_call'; call_id: string; name: string; input: unknown }
   | { kind: 'tool_result'; call_id: string; output: string; is_error: boolean; duration_ms: number | null }
+  | { kind: 'progress'; stage: 'thinking' | 'intent' | 'skill'; label: string | null; detail: string | null }
+  | { kind: 'plan'; items: { text: string; status: 'pending' | 'in_progress' | 'completed' }[] }
+  | {
+      kind: 'notice'
+      category: 'model' | 'mcp' | 'denied' | 'limit' | 'warning'
+      label: string
+      detail: string | null
+      severity: 'info' | 'warning' | 'error'
+    }
+  | {
+      kind: 'task'
+      task_id: string
+      description: string
+      state: 'running' | 'completed' | 'failed' | 'stopped'
+      summary: string | null
+      tool_uses: number | null
+      duration_ms: number | null
+    }
+  | { kind: 'text_delta'; message_id: string; text: string }
   | {
       kind: 'usage_update'
       usage: {
@@ -834,7 +853,7 @@ export interface FileContent {
   text: string | null
 }
 
-// ------------------------------------------------------------------ Fidelity Foundation Grill
+// ------------------------------------------------------------------ Intention Foundation Grill
 
 export type GrillPreset = 'lean' | 'minimum' | 'shipped-defaults' | 'all'
 export type GrillCoverageMode = 'optional' | 'mandatory'
@@ -897,12 +916,20 @@ export interface GrillSessionView {
   events?: GrillEvent[]
   attachments?: GrillAttachment[]
   spend_usd: number
+  /** Documents written in this session that the default branch does not have yet. */
+  unpublished?: boolean
 }
 
 export interface GrillDocuments {
   source: 'worktree' | 'default_branch'
   version: string
-  documents: { path: string; size: number; modified: number | null }[]
+  documents: {
+    path: string
+    size: number
+    modified: number | null
+    /** Lines against the default branch; absent when the document is unchanged there. */
+    change?: { added: number; removed: number; new: boolean }
+  }[]
 }
 
 export interface GrillCreateBody {

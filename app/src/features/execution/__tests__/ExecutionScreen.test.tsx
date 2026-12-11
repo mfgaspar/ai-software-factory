@@ -400,7 +400,7 @@ describe('ExecutionScreen: completed', () => {
     const panel = screen.getByRole('region', { name: 'Step log: specify' })
     const log = await within(panel).findByRole('log', { name: 'Log of specify' })
     expect(await within(log).findByText('Reading the request and the codebase to scope the feature.')).toBeInTheDocument()
-    expect(within(log).getByText('Read README.md')).toBeInTheDocument()
+    expect(within(log).getByText(/^Read README\.md/)).toBeInTheDocument()
     expect(within(panel).queryByText('Changed files')).not.toBeInTheDocument()
     expect(within(panel).getByText('Click to collapse log')).toBeInTheDocument()
 

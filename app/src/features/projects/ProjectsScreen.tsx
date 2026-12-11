@@ -178,9 +178,9 @@ export function ProjectsScreen() {
             <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2 border-b border-line pb-3">
               <div className="flex items-baseline gap-3">
                 <Eyebrow as="h2">All projects</Eyebrow>
-                <span className="font-mono text-caption text-muted">Server overview</span>
+                <span className="font-mono text-xs text-muted">Server overview</span>
               </div>
-              <span className="font-mono text-caption text-muted">{range.label}</span>
+              <span className="font-mono text-xs text-muted">{range.label}</span>
             </div>
             {overview.isError && (
               <p role="alert" className="mb-3 font-mono text-xs text-critical-ink">
@@ -275,7 +275,7 @@ function OverviewMetric({
       <dd className={cn('mt-1 truncate font-sans text-2xl font-semibold tabular-nums', toneClass)}>
         {value === undefined ? <Skeleton className="h-6 w-20" /> : value}
       </dd>
-      <p className="mt-1 truncate font-mono text-caption text-muted">{detail}</p>
+      <p className="mt-1 truncate font-mono text-xs text-muted">{detail}</p>
     </div>
   )
 }

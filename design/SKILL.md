@@ -18,6 +18,7 @@ that do not affect a user-facing surface.
 ## Source of truth
 
 - `design/DESIGN.md` defines shared appearance, interaction conventions, and client adaptation.
+- `design/patterns/grill.md` holds the Intention Foundation and agent-conversation rules.
 - `docs/app.md` describes current product surfaces and what each client supports.
 - `app/src/styles/tokens.css` and `app/src/styles/globals.css` define implemented tokens and
   their Tailwind v4 mappings.
@@ -42,6 +43,7 @@ that do not affect a user-facing surface.
 - [ ] Colors, typography, radii, and motion use existing tokens and named scales.
 - [ ] Shared controls use `@/ui`; variants and state treatments follow existing components.
 - [ ] Primary, secondary, and destructive actions are ranked and colored by their role.
+- [ ] Control borders use `--control-edge`; informational text is `xs` or larger; focus is ink, not red.
 - [ ] Keyboard focus, accessible names, form descriptions, and error announcements are present.
 - [ ] Touch controls remain reachable; no action depends on hover alone.
 - [ ] Loading, disabled, empty, and error states are explicit and not success-shaped fallbacks.

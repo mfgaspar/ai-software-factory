@@ -60,7 +60,7 @@ inputs:
   spec: {type: string, required: true}
 steps:
   - {id: draft, prompt: draft}
-  - {id: ask, type: questions, file: .fidelity/questions.yml}
+  - {id: ask, type: questions, file: .intention/questions.yml}
 """
 
 SLOW = """
@@ -200,12 +200,12 @@ def test_status_pending_before_start(env: Env) -> None:
 
 def test_status_needs_attention_after_refused_auto_start(env: Env) -> None:
     item = _item(env, start_mode="auto")
-    item.start_error = "The fidelity foundation doesn't pass"
+    item.start_error = "The Intention Foundation doesn't pass"
     store.update(env.db, item)
     got = _status(env, item)
     assert (got.status, got.reason) == (
         "needs_attention",
-        "The fidelity foundation doesn't pass",
+        "The Intention Foundation doesn't pass",
     )
 
 
@@ -228,7 +228,7 @@ async def test_status_needs_attention_at_gate(env: Env, server: Server) -> None:
 
 async def test_status_needs_attention_at_question(env: Env, server: Server) -> None:
     _install(env, ASKS)
-    env.fake.scripts = {"draft": Script(edit(".fidelity/questions.yml", _questions(GAP)))}
+    env.fake.scripts = {"draft": Script(edit(".intention/questions.yml", _questions(GAP)))}
     item = await _started(server, env)
     got = _status(env, item)
     assert got.status == "needs_attention", got.run and got.run.error
@@ -267,8 +267,11 @@ async def test_status_stopped_after_abort_with_reason(env: Env, server: Server) 
     assert (got.status, got.reason) == ("stopped", "not needed any more")
     stored = _fresh(env, item)
     assert (stored.aborted_by, stored.abort_reason) == ("Bea", "not needed any more")
-    with pytest.raises(WorkItemError):
-        await service.retry(server, stored, "Bea")
+    restarted = await service.retry(server, stored, "Bea")  # an abort can be started again
+    assert len(restarted.run_ids) == 2
+    assert (restarted.aborted_by, restarted.abort_reason) == (None, None)
+    assert _fresh(env, item).abort_reason is None
+    service.abort(server, _fresh(env, item), "Bea", "again")  # leave nothing running
 
 
 async def test_status_completed(env: Env, server: Server) -> None:

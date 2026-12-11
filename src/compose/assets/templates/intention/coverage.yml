@@ -1,6 +1,6 @@
-# Fidelity coverage: how each area of the foundation stands. Written by /fidelity in its
+# Intention Foundation coverage: how each area of the foundation stands. Written by /fidelity in its
 # unattended phases (draft and apply); compose only reads it (`compose fidelity check`).
-# See docs/fidelity.md ("Areas and the coverage record") for every field and rule.
+# See docs/intention.md ("Areas and the coverage record") for every field and rule.
 #
 # One entry per area of every document, in manifest order:
 #   - area: "goal/requirements.md#stack"
@@ -13,7 +13,7 @@
 # means a person edited the document, and its areas are rated again.
 areas: []
 documents: {}
-# When .fidelity/design-summary.md is approved, `design` accounts for every item in it
+# When .intention/design-summary.md is approved, `design` accounts for every item in it
 # (withdrawn ones excepted); fidelity can't pass while one is unaccounted for:
 # design:
 #   revision: 1              # the summary revision this accounts for

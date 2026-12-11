@@ -6,7 +6,13 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from compose.core.models import Metrics, StepExec
-from compose.engines.base import EngineOptions, EngineTask, Usage, UsageEvent
+from compose.engines.base import (
+    EngineOptions,
+    EngineTask,
+    Usage,
+    UsageEvent,
+    with_stall_notices,
+)
 from compose.runner.context import Scope
 from compose.runner.errors import LimitExceeded
 from compose.runner.steps.base import Outcome
@@ -69,7 +75,7 @@ async def run_engine(
     usage = Usage()
     limit_error: str | None = None
     try:
-        async for event in run.events():
+        async for event in with_stall_notices(run.events()):
             rc.record_engine_event(step_exec_id, hook_exec_id, event)
             if isinstance(event, UsageEvent):
                 usage = event.usage

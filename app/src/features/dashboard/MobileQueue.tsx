@@ -1,6 +1,8 @@
 import { AnimatePresence, motion } from 'motion/react'
+import { useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import type { WorkItem } from '@/api/types'
+import type { AdvisoryRow } from '@/features/advisory/lists'
 import { fast } from '@/lib/motion'
 import { useDateRange } from '@/shell/dateRange'
 import { projectPath } from '@/shell/format'
@@ -9,9 +11,23 @@ import { PrimaryActionButton, RowMenu } from './ItemActions'
 import { CostText, DiffText, ReasonLine, StageCell, typeLabel } from './ItemBits'
 
 /** Mobile companion (FR-09.1): one card per work item with its primary action. No table. */
-export function MobileQueue({ repo, items }: { repo: string; items: WorkItem[] | undefined }) {
+export function MobileQueue({
+  repo,
+  items,
+  actionableRows = [],
+}: {
+  repo: string
+  items: WorkItem[] | undefined
+  actionableRows?: AdvisoryRow[]
+}) {
   const range = useDateRange()
-  if (!items)
+  // What needs you comes first; the rest keep their order.
+  const ordered = useMemo(() => {
+    if (!items) return items
+    const needs = new Set(actionableRows.map((row) => row.item.key))
+    return [...items.filter((i) => needs.has(i.key)), ...items.filter((i) => !needs.has(i.key))]
+  }, [items, actionableRows])
+  if (!ordered)
     return (
       <div className="flex flex-col gap-3" aria-hidden>
         {[0, 1, 2].map((i) => (
@@ -22,7 +38,7 @@ export function MobileQueue({ repo, items }: { repo: string; items: WorkItem[] |
   return (
     <ul aria-label="Work items" className="flex flex-col gap-3">
       <AnimatePresence initial={false}>
-        {items.map((item) => (
+        {ordered.map((item) => (
           <motion.li
             key={item.key}
             layout="position"

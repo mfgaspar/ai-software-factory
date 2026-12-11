@@ -147,6 +147,24 @@ export function useStopGrill(repo: string) {
   )
 }
 
+export interface GrillPublishResult {
+  branch: string
+  committed: string[]
+  merged: boolean
+}
+
+/** Commit the session's documents and merge them into the default branch (local only). */
+export function usePublishGrill(repo: string) {
+  return useApiMutation(
+    (api, sessionId: string) =>
+      api.post<GrillPublishResult>(`${repoPath(repo)}/grill/sessions/${encode(sessionId)}/publish`),
+    {
+      errorTitle: "Couldn't publish the documents",
+      invalidate: (server, sessionId) => [activeKey(server, repo), sessionKey(server, repo, sessionId)],
+    },
+  )
+}
+
 export interface GrillEventsState {
   events: GrillEvent[]
   live: boolean

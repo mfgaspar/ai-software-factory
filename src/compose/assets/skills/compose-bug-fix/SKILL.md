@@ -12,6 +12,16 @@ Notes from the user or the workflow (for example, the last test run's output):
 $ARGUMENTS
 ```
 
+## Project guidance
+
+The project's requirements, constraints, standards and decisions are the Intention
+Foundation documents in `.intention/` on the default branch. Get them only through
+`compose feature context`; never look for them under `.compose/`. The command returns the Foundation's `index.md`: a
+summary of every document and when to read it. Read further documents only when the index and
+the task say they matter, with `compose feature context --purpose <purpose> --document <path>`
+(a path from the index, e.g. `goal/problem.md`). `.compose/templates/` holds
+only output formats (spec, plan and tasks layouts), never project guidance.
+
 ## Steps
 
 1. Run `compose feature paths --json` and read `<feature_dir>/assessment.md` in full. If
@@ -56,5 +66,4 @@ open pull requests unless the user asks.
 
 ## Report
 
-The status, the files changed, the tests and their result, and the next step:
-`/compose-bug-test`.
+The status, the files changed, and the tests and their result.

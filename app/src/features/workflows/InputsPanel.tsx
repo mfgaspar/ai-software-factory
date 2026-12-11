@@ -20,7 +20,7 @@ export function InputsPanel({ inputs }: { inputs: Record<string, WorkflowInput> 
                 {input.required && <Badge className="font-bold">required</Badge>}
                 {input.enum?.length ? <Badge>{input.enum.join(' | ')}</Badge> : null}
               </span>
-              {!input.required && <span className="font-mono text-caption text-muted">default: {show(input.default)}</span>}
+              {!input.required && <span className="font-mono text-xs text-muted">default: {show(input.default)}</span>}
               {(input.description || input.prompt) && (
                 <span className="line-clamp-3 text-xs text-muted">{input.description ?? input.prompt}</span>
               )}

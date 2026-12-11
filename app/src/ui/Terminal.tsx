@@ -3,7 +3,16 @@ import { motion, useReducedMotion } from 'motion/react'
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { cn } from '@/lib/cn'
 
-export type TerminalLineKind = 'message' | 'tool' | 'result' | 'error' | 'system'
+export type TerminalLineKind =
+  | 'message'
+  | 'tool'
+  | 'result'
+  | 'error'
+  | 'system'
+  | 'thinking'
+  | 'plan'
+  | 'notice'
+  | 'task'
 
 export interface TerminalLine {
   /** Stable key (event id). Falls back to the index. */
@@ -38,6 +47,10 @@ const KIND: Record<TerminalLineKind, { mark: string; word: string; row: string; 
   result: { mark: '↳', word: 'Result: ', row: '', text: 'text-term-result' },
   error: { mark: '!', word: 'Problem: ', row: 'py-1', text: 'font-sans text-sm font-semibold text-term-error' },
   system: { mark: '·', word: 'Step: ', row: 'pt-2', text: 'font-sans text-xs tracking-wide text-term-system' },
+  thinking: { mark: '…', word: 'Reasoning: ', row: '', text: 'text-term-system italic' },
+  plan: { mark: '☰', word: 'Plan: ', row: 'py-1', text: 'text-term-text' },
+  notice: { mark: '!', word: 'Notice: ', row: '', text: 'text-term-tool' },
+  task: { mark: '◆', word: 'Background task: ', row: '', text: 'text-term-tool' },
 }
 
 const STICK_THRESHOLD = 24

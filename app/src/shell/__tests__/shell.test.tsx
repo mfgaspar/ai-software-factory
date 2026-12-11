@@ -39,11 +39,11 @@ describe('AppShell (desktop)', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Documentation' })).toBeInTheDocument()
     const topics = screen.getByRole('navigation', { name: 'Documentation topics' })
     expect(within(topics).getByRole('link', { name: /Getting started/ })).toHaveAttribute('aria-current', 'page')
-    expect(within(topics).getByRole('link', { name: /Fidelity Foundation/ })).toBeInTheDocument()
+    expect(within(topics).getByRole('link', { name: /Intention Foundation/ })).toBeInTheDocument()
     expect(within(topics).getByRole('link', { name: /Troubleshooting and current limits/ })).toBeInTheDocument()
   })
 
-  it('shows Advisory Tour, Documentation and Advanced in order, and no total spend', async () => {
+  it('shows Needs you, Documentation, Audit and Manage in order, and no total spend', async () => {
     const user = userEvent.setup()
     const { router } = renderApp(null, { route: '/p/billing-engine-v2' })
     expect(await screen.findByRole('button', { name: 'Server: compose demo' })).toBeInTheDocument()
@@ -51,13 +51,14 @@ describe('AppShell (desktop)', () => {
     expect(screen.queryByTestId('total-spend')).not.toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Compose Build' })).toHaveAttribute('href', '/')
     const main = screen.getByRole('navigation', { name: 'Main' })
-    const advisory = within(main).getByRole('button', { name: /^Advisory Tour/ })
+    const advisory = within(main).getByRole('button', { name: /^Needs you/ })
     const documentation = within(main).getByRole('link', { name: 'Documentation' })
-    const advanced = within(main).getByRole('button', { name: 'Advanced' })
+    const audit = within(main).getByRole('link', { name: 'Audit' })
+    const advanced = within(main).getByRole('button', { name: 'Manage' })
     expect(advisory.compareDocumentPosition(documentation) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(documentation.compareDocumentPosition(advanced) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(documentation.compareDocumentPosition(audit) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(audit.compareDocumentPosition(advanced) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(documentation).toHaveAttribute('href', '/documentation')
-    expect(screen.queryByRole('link', { name: 'Audit' })).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Workflows' })).not.toBeInTheDocument()
     expect(await screen.findByRole('link', { name: /New Feature \/ Bug/ })).toHaveAttribute('href', '/p/billing-engine-v2/new')
     expect(advisory).toBeInTheDocument()
@@ -66,7 +67,6 @@ describe('AppShell (desktop)', () => {
     await user.click(advanced)
     const menu = await screen.findByRole('menu')
     expect(within(menu).getAllByRole('menuitem').map((i) => i.textContent)).toEqual([
-      'Audit',
       'Workflows',
       'Project settings',
       'Server settings',
@@ -76,13 +76,12 @@ describe('AppShell (desktop)', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/workflows'))
   })
 
-  it('keeps Audit and the configuration options in Advanced on the Projects list', async () => {
+  it('keeps the configuration options in Manage on the Projects list', async () => {
     const user = userEvent.setup()
     const { router } = renderApp(null, { route: '/' })
-    await user.click(await screen.findByRole('button', { name: 'Advanced' }))
+    await user.click(await screen.findByRole('button', { name: 'Manage' }))
     const menu = await screen.findByRole('menu')
     expect(within(menu).getAllByRole('menuitem').map((i) => i.textContent)).toEqual([
-      'Audit',
       'Workflows',
       'Project settings',
       'Server settings',
@@ -222,7 +221,7 @@ describe('AppShell (desktop)', () => {
 })
 
 describe('AppShell (narrow desktop, under 1200 px)', () => {
-  it('folds Documentation into More after Advisory Tour and shortens the New button', async () => {
+  it('folds Documentation into More after Needs you and shortens the New button', async () => {
     mockViewport(false, 1024)
     const user = userEvent.setup()
     const { router } = renderApp(null, { route: '/p/billing-engine-v2?since=30d' })
@@ -233,7 +232,7 @@ describe('AppShell (narrow desktop, under 1200 px)', () => {
     expect(screen.queryByRole('link', { name: 'Workflows' })).not.toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Compose Build' })).toBeInTheDocument()
 
-    const advisory = screen.getByRole('button', { name: /^Advisory Tour/ })
+    const advisory = screen.getByRole('button', { name: /^Needs you/ })
     const more = screen.getByRole('button', { name: 'More' })
     expect(advisory.compareDocumentPosition(more) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     await user.click(more)
@@ -281,7 +280,7 @@ describe('AppShell (mobile)', () => {
     expect(screen.queryByRole('link', { name: 'Workflows' })).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: /New Feature \/ Bug/ })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /New Feature \/ Bug/ })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /^Advisory Tour/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Needs you/ })).not.toBeInTheDocument()
 
     await user.click(project)
     const projects = await screen.findByRole('menu')

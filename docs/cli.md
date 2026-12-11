@@ -95,16 +95,16 @@ compose abort <run>
   3 paused at a gate.
 - A run whose process died is marked failed the next time compose looks, and can be
   resumed. Only one run at a time per feature.
-- Feature runs use relevant committed `.fidelity/` documents as context when available.
-  Fidelity Foundation Grill conversations run in the Compose Build app or through the Grill API;
+- Feature runs use relevant committed `.intention/` documents as context when available.
+  Intention Foundation Grill conversations run in the Compose Build app or through the Grill API;
   they do not create workflow runs.
 
-## Fidelity and build
+## Intention Foundation and build
 
-Fidelity Foundation documents are created and updated in the app's Grill session, not through
+Intention Foundation documents are created and updated in the app's Grill session, not through
 CLI commands. The CLI starts and manages feature workflows; `compose build` is the shortcut
-for creating a feature with the default workflow. See [Fidelity Foundation](fidelity.md) and
-the [Grill API](api.md#fidelity-foundation-grill).
+for creating a feature with the default workflow. See [Intention Foundation](intention.md) and
+the [Grill API](api.md#intention-foundation-grill).
 
 | command | what it does |
 |---|---|

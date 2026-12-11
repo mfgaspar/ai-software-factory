@@ -115,7 +115,7 @@ export function DashboardScreen() {
                 <Button asChild variant="secondary">
                   <Link to={projectPath(repo, 'foundation') + range.search}>
                     <LightningBoltIcon aria-hidden />
-                    Fidelity Foundation
+                    Intention Foundation
                   </Link>
                 </Button>
                 <Button asChild variant="primary">
@@ -151,7 +151,7 @@ export function DashboardScreen() {
                   </Field>
                 </div>
               </div>
-              {empty ?? <MobileQueue repo={repo} items={visibleRows} />}
+              {empty ?? <MobileQueue repo={repo} items={visibleRows} actionableRows={advisory.lists.forYou} />}
             </section>
           </>
         ) : (

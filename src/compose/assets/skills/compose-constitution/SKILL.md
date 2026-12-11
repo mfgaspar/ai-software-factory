@@ -1,6 +1,6 @@
 ---
 name: compose-constitution
-description: Create or amend the independent project constitution (.compose/memory/constitution.md), the principles compose feature work follows. Use when setting up or changing a project's principles. Fidelity Foundation documents are separate and do not generate or overwrite the constitution.
+description: Create or amend the independent project constitution (.compose/memory/constitution.md), the principles compose feature work follows. Use when setting up or changing a project's principles. Intention Foundation documents are separate and do not generate or overwrite the constitution.
 argument-hint: "[principles or changes to make]"
 ---
 
@@ -17,8 +17,8 @@ $ARGUMENTS
 1. The constitution lives at `.compose/memory/constitution.md` in the repository root
    (`compose feature paths --json` also reports it as `constitution_file` when a feature
    is active).
-2. Load it. A constitution is independent from the `.fidelity/` documents maintained in the
-   Fidelity Foundation Grill; never generate or overwrite it from those documents. If the file
+2. Load it. A constitution is independent from the `.intention/` documents maintained in the
+   Intention Foundation Grill; never generate or overwrite it from those documents. If the file
    begins with a generated marker, preserve it and its generated content unless the user
    explicitly asks to take ownership. If it doesn't exist yet, start from
    `.compose/templates/compose/constitution.md`; if that is missing too, create the file with

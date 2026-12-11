@@ -14,7 +14,7 @@ token and component implementations are in `app/src/styles/` and `app/src/ui/`.
 | --- | --- | --- |
 | Electron desktop | The React application runs in an Electron window; its minimum width is 1024 px. | Keep the shared shell and components. At wide, tall window sizes, panes may scroll independently; short windows and overflowing content must keep their controls reachable. |
 | Web app | The same React application runs in a browser and connects to one or more Compose servers. | Preserve browser navigation, page scrolling, responsive layouts, and browser-compatible interactions. Do not assume Electron-only capabilities are available. |
-| Mobile companion | The web app adapts below 768 px. It provides mobile status, work-item cards, a vertical timeline, sticky gate actions, and a chat-first Fidelity Foundation Grill with question cards and a collapsed document disclosure. | Treat it as a focused read-and-act companion, not a squeezed desktop layout. Keep the Grill transcript as the main scroll area, its composer reachable, and secondary documents available without competing with chat. |
+| Mobile companion | The web app adapts below 768 px. It provides mobile status, work-item cards, a vertical timeline, sticky gate actions, and a chat-first Intention Foundation Grill with question cards and a collapsed document disclosure. | Treat it as a focused read-and-act companion, not a squeezed desktop layout. Keep the Grill transcript as the main scroll area, its composer reachable, and secondary documents available without competing with chat. |
 | Native mobile | No native client is currently implemented. | Future native work should reuse the product's semantic color, type, status, and interaction roles while adapting navigation and controls to platform conventions. Treat this as a direction, not a shipped specification; do not invent frameworks, screens, or token values here. |
 
 The mobile web breakpoint and current feature coverage come from `docs/app.md` and the
@@ -32,7 +32,8 @@ one-off colors, radii, shadows, or type values when an existing role applies.
 | --- | --- | --- |
 | Page and raised surfaces | `--paper`, `--paper-2`, `--card` | Page canvas, subtle hover/disabled surface, and cards or controls |
 | Primary and secondary text | `--ink`, `--muted`, `--inverse` | Main content, metadata or disabled labels, and text on dark fills |
-| Structural edges | `--line`, `--line-strong` | Hairline separation and stronger control edges |
+| Structural edges | `--line`, `--line-strong` | Hairline separation and decorative stronger edges (tables, menus, panels) |
+| Control edge | `--control-edge` | Border of interactive controls (inputs, selects, checkboxes, radios, switches, secondary buttons); at least 3:1 against its surface (WCAG 1.4.11). Never use `--line-strong` for a control boundary |
 | Semantic feedback | `--critical`, `--critical-surface`, `--critical-ink`; `--info-tint`, `--info-ink`; `--positive-tint`, `--positive-ink`; `--attention-tint`, `--attention-ink`; `--neutral-tint` | Errors/destructive actions, information, success, attention, and neutral status |
 | Activity visualization | `--activity-green-soft`, `--activity-green`, `--activity-yellow`, `--activity-red` | The activity heatmap only; preserve its semantic progression |
 | Terminal surfaces | `--canvas`, `--term-text`, `--term-tool`, `--term-result`, `--term-error`, `--term-system`, `--term-line` | Terminal and code surfaces; `--canvas` is not the page background |
@@ -51,9 +52,11 @@ using a new recurring visual value; do not silently substitute raw values.
 
 - Use `--font-archivo` for prose and headings, and `--font-jetbrains` for controls, labels,
   compact metadata, code, and tabular data.
-- Use the named Tailwind type steps defined in `globals.css`: caption (10 px), xs (12 px), sm
+- Use the named Tailwind type steps defined in `globals.css`: caption (10 px, only for uppercase section labels, badges, avatars and keycaps), xs (12 px), sm
   (14 px), base (16 px), heading (24 px), and display (36 px). Keep the established roles;
   do not introduce arbitrary sizes to solve a local spacing issue.
+- Informational text (timestamps, hints, paths, counts, metadata) is `xs` or larger; `caption` is
+  not for sentences or values people need to read.
 - Use tabular numerals for costs, metrics, and counts where alignment aids comparison.
 
 ### Shape, borders, and motion
@@ -62,6 +65,8 @@ using a new recurring visual value; do not silently substitute raw values.
   `rounded-md`, or `rounded-lg` roles only where the component pattern calls for them.
 - Create structure with `--line` and `--line-strong`. The system does not define elevation
   shadows; do not add shadows or decorative gradients as a substitute for hierarchy.
+- The focus ring is a 2 px `--ink` outline with a paper halo, set globally on `:focus-visible`.
+  Red is reserved for errors and destructive actions, so it is never the focus or active-nav color.
 - Use `transition-tone` for color changes. Honor `prefers-reduced-motion`; motion used for
   dialogs or sheets must preserve their focus and dismissal behavior.
 
@@ -98,45 +103,24 @@ using a new recurring visual value; do not silently substitute raw values.
   not make a failed action look successful.
 - Preserve loading, empty, error, disabled, and success states. Follow existing feature
   patterns and server state names rather than inventing new status semantics.
-- In agent conversations, align user messages right and agent messages left, constrain bubbles
-  to readable line lengths, and keep speaker labels visible. Render tool activity and errors as
-  separate status/alert items rather than message bubbles; group activity chronologically by
-  turn, automatically expand the newest group and collapse the previously open group. Collapse
-  the open group when the agent replies; later activity opens its group again. Keep earlier groups
-  to concise summaries. Update each running operation in place and retain
-  completed details. Show relative paths and durations where available, plus only generic
-  elapsed Working time; never expose raw commands, search text, tool output, or internal
-  reasoning. Coalesce native progress events to the latest plain-text status per turn, separate
-  from operation counts; newer progress reopens its group and an assistant reply collapses it.
-  Provider coverage differs: Claude can report generic thinking and skill-tool use, while Copilot
-  can also report bounded intent and named skill events. Show only fixed Thinking, bounded intent,
-  or validated skill names; never show reasoning text, skill content or paths, commands, tool
-  output, or search text. While an agent turn is queued or running, the Send action becomes a
-  progress-indicating Stop action. Keep the conversation log accessible and keyboard-scrollable.
-- In Fidelity Foundation, keep the conversation and document list available together on desktop
-  and web; open a selected document in the shared right-side Sheet. On mobile, prioritize the
-  conversation and shared Grill composer, and put the document list behind a collapsed,
-  bounded disclosure. Render structured agent questions as accessible typed cards, but keep the
-  composer available as a free-text answer path; surface a trailing plain-text question as a
-  card if the agent omits the structured format, converting clear “A, or B?” alternatives into
-  clickable choices. Render Markdown in card questions and explanations and inline formatting
-  in choice labels. Structured single- and multi-select cards visibly identify the recommended
-  option and rationale; do not infer recommendations from unstructured prose. Keep question
-  coverage with the preset in the Document guidance disclosure; show the selected mode in its
-  summary and make it read-only after session start. Let users review Included and Not included
-  documents in the guidance Sheet and edit a session-scoped Custom selection. In Optional coverage,
-  Included paths are priorities and do not forbid other relevant documents; in Mandatory coverage,
-  Included paths are required while Not included paths remain optional. The agent updates
-  documents incrementally. Reflect submitted card answers and composer messages immediately as
-  right-aligned local messages with an accessible sending or failed status. Replace a local echo
-  when a newer server event matches its turn ID, or matches its text and attachments if the event
-  arrives before the send response; do not confuse it with an older identical message. Keep failed
-  sends visible with a shared Retry button that reuses the original key and payload. Do not show a
-  message until its attachment uploads succeed, preserve the draft on upload failure, and do not
-  persist pending local messages across navigation or reload.
-- In Fidelity Foundation, use the existing primary-action palette (`--ink` and `--inverse`)
-  for primary actions and selected question coverage. Do not introduce feature-specific colors;
-  keep secondary actions neutral and status tags on their existing semantic colors.
+- Agent conversations and the Intention Foundation Grill follow
+  [patterns/grill.md](patterns/grill.md): speaker alignment, per-turn activity groups, safe
+  activity detail, typed question cards, local echoes with Retry, and the document guidance
+  Sheet. Keep those rules there; do not copy them into other guides.
+- Intention Foundation uses the existing primary-action palette (`--ink` and `--inverse`); do not
+  introduce feature-specific colors.
+
+## Navigation and lists
+
+- Top bar, left to right: server and project switchers, the date range (only on screens it
+  filters: Projects and a project's dashboard), **Needs you**, Documentation, Audit, **Manage**
+  (Workflows, Project settings, Server settings) and New Feature / Bug. Under 1200 px Documentation,
+  Audit and Manage fold into **More**. The active destination is underlined in ink.
+- Every route sets `document.title` (`<page> · Compose Build`) and, after navigation, moves focus
+  to `main` so keyboard and screen-reader users land on the new content (`shell/routeTitle.ts`).
+- Queues list what needs the person first (stable otherwise); an explicit sort overrides this.
+  A row shows each fact once: priority has its own column, type sits beside the key. Rows keep one
+  primary action plus a row menu; secondary affordances such as **Guide me** live in the menu.
 
 ## Platform adaptation rules
 
@@ -162,7 +146,7 @@ using a new recurring visual value; do not silently substitute raw values.
 ### Responsive mobile companion (web)
 
 - Use the existing under-768 px companion layout and its reduced information architecture.
-- Keep the Fidelity Foundation Grill's shared composer available for starting sessions,
+- Keep the Intention Foundation Grill's shared composer available for starting sessions,
   messaging, stopping turns, and attachments; keep coverage mode read-only after session start.
 - Prioritize status overview, work-item cards, timeline context, and gate decisions. Keep gate
   actions reachable in the sticky action bar without obscuring content.

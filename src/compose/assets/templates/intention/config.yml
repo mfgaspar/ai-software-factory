@@ -1,23 +1,21 @@
-# Fidelity project config. This file belongs to the project: commit it, edit it, and it is
+# Intention Foundation project config. This file belongs to the project: commit it, edit it, and it is
 # never overwritten by an install. It is applied on top of the shipped manifest
-# (.compose/templates/fidelity/manifest.yml). /fidelity-configure writes and updates it, and
+# (.compose/templates/intention/manifest.yml). /fidelity-configure writes and updates it, and
 # keeps these comments in place.
 #
 # Every key is optional; an empty file means "use the shipped defaults": ask which
 # documents to include, and require every shipped document except the optional ones
 # unless told otherwise.
 #
-# The shipped documents, by path under .fidelity/:
+# The shipped documents, by path under .intention/:
 #   goal/problem.md                 the problem, who has it, scope and success criteria
 #   goal/stakeholders.md            who is affected and who decides
 #   goal/requirements.md            non-functional requirements, constraints and standards
 #   goal/open-questions.md          questions still to settle
 #   goal/glossary.md                optional: the domain terms, one name for each
 #   solution/solution.md            the chosen solution and the alternatives considered
-#   failures/failures.md            what can go wrong and how each failure is handled
 #   failures/fmea.md                optional: an FMEA worksheet built from the failures
 #   solution/architecture.md        components, stack and structural rules
-#   decisions/index.md              the list of decision records (ADRs)
 #   product/prd.md                  product requirements
 #   product/ux-standards.md         UI conventions
 #   product/ai-behaviour.md         optional: rules for the application's own model calls
@@ -30,8 +28,7 @@
 #   engineering/security-standards.md optional: secure coding, dependency and licence rules
 #   ops/delivery.md                 optional: release, rollback, observability and alerts
 #   engineering/agent-guardrails.md what an AI agent may do alone and what needs a person
-#   solution/solution-summary.md    a short summary of the solution
-#   summary.md                      a one-page summary of the whole foundation
+#   summary.md                      the project in brief: solution, decisions (ADRs) and failure modes
 # goal/problem.md and goal/requirements.md are always required.
 
 # ---------------------------------------------------------------------------------------
@@ -69,9 +66,7 @@
 #     - goal/stakeholders.md
 #     - goal/open-questions.md
 #     - solution/solution.md
-#     - failures/failures.md
 #     - solution/architecture.md
-#     - decisions/index.md
 #     - product/prd.md
 #     - product/ux-standards.md
 #     - contracts/api.md
@@ -80,7 +75,6 @@
 #     - engineering/conventions.md
 #     - quality/test-strategy.md
 #     - engineering/agent-guardrails.md
-#     - solution/solution-summary.md
 #     - summary.md
 #
 # Example: a regulated product that must show a Failure Mode and Effects Analysis.
@@ -99,7 +93,7 @@
 # ---------------------------------------------------------------------------------------
 # not_applicable: documents that don't apply to this project, each with its reason.
 # Unlike `mandatory.remove`, the decision is recorded: the reason is shown in the summary
-# and listed for feature work under "Not applicable" in .compose/memory/constitution.md.
+# and recorded in the summary.
 # Use it when someone may later ask "why is there no data model?".
 #
 # not_applicable:
@@ -108,7 +102,7 @@
 
 # ---------------------------------------------------------------------------------------
 # documents: project-specific documents. Each needs:
-#   template           a Markdown template, kept under .fidelity/templates/
+#   template           a Markdown template, kept under .intention/templates/
 #   required_sections  the headings the document must have to count as complete
 #   depends_on         documents it builds on (a change there marks this one stale)
 #   produced_by        the skill that writes it; `fidelity` means /fidelity drafts it itself
@@ -116,9 +110,8 @@
 #   areas              optional: the points the document must settle, as in the shipped
 #                      manifest (see `areas` below). Without it, each required section
 #                      is one area that is never asked about.
-#   memory             what feature work is told about it. compose publishes the document
-#                      to .compose/memory/ and lists it in the index
-#                      (.compose/memory/constitution.md) with this summary. read_at names
+#   memory             what feature work is told about it. Feature work reads the committed
+#                      document with `compose feature context`, with this summary. read_at names
 #                      the steps that always open it (specify, clarify, plan, tasks,
 #                      implement, analyze); read_when is a condition, in plain words, for
 #                      the other steps.
@@ -126,7 +119,7 @@
 #
 # documents:
 #   ops/runbook.md:
-#     template: .fidelity/templates/runbook.md
+#     template: .intention/templates/runbook.md
 #     required_sections: [Alerts, Rollback]
 #     depends_on: [solution/architecture.md]
 #     produced_by: fidelity

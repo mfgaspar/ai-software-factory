@@ -18,6 +18,7 @@ from compose.engines.base import (
     PlanItem,
     ProgressEvent,
     TaskEvent,
+    TextDeltaEvent,
 )
 from compose.engines.fake import Act, FakeEngine, Script, Usage
 from compose.engines.registry import EngineRegistry
@@ -52,7 +53,7 @@ def _session(
         coverage_mode=coverage_mode,
         engine="copilot",
         model="gpt-test",
-        branch="fidelity-foundation/grill-test",
+        branch="intention-foundation/grill-test",
         worktree_path="/tmp/grill-test",
     )
     return repo, session
@@ -88,7 +89,7 @@ def test_create_session_archives_prior_session_and_keeps_history(
         preset="lean",
         engine="claude",
         model="sonnet",
-        branch="fidelity-foundation/grill-next",
+        branch="intention-foundation/grill-next",
         worktree_path="/tmp/grill-next",
     )
 
@@ -243,7 +244,7 @@ def test_coordinator_runs_serialized_sdk_turns_in_a_grill_worktree(
     )
     assert not (git_repo / "goal/requirements.md").exists()
     assert engine.calls[0][0].kind == "skill"
-    assert engine.calls[0][0].text == "fidelity-foundation-grill"
+    assert engine.calls[0][0].text == "intention-foundation-grill"
     assert "Build an issue tracker" in (engine.calls[0][0].args or "")
     assert "Document coverage mode: optional" in (engine.calls[0][0].args or "")
     assert "- goal/problem.md" in (engine.calls[0][0].args or "")
@@ -349,7 +350,7 @@ def test_coordinator_persists_reasoning_plan_and_subagent_activity(
     progress = [e.payload for e in events if e.kind is GrillEventKind.PROGRESS]
     thinking, plan = progress
     assert thinking["stage"] == "thinking" and thinking["detail"].startswith("Checking the brief y")
-    assert len(thinking["detail"]) == 600 and "\x00" not in thinking["detail"]
+    assert len(thinking["detail"]) <= 2000 and "\x00" not in thinking["detail"]
     assert plan["stage"] == "plan"
     assert plan["items"] == [
         {"text": "Read docs", "status": "completed"},
@@ -443,6 +444,45 @@ def test_coordinator_persists_results_files_notices_and_tasks(
     assert running[3]["change"]["removed"] == 1 and running[3]["change"]["added"] == 2
 
 
+def test_coordinator_stores_streamed_reply_text_in_pieces(
+    db: Database, home: Home, git_repo: Path
+) -> None:
+    repo = registry.add_repo(db, home, str(git_repo))
+    piece = "word " * 30  # 150 characters
+    engine = FakeEngine(
+        default=Script(
+            actions=[
+                Act(event=TextDeltaEvent("m1", piece)),
+                Act(event=TextDeltaEvent("m1", "tail\x00")),  # too short to store on its own
+                Act(event=TextDeltaEvent("m1", piece)),
+                Act(say="Final reply"),
+            ],
+            final_text="Final reply",
+        )
+    )
+    from compose.api.app import Server
+
+    server = Server(
+        home, db, EngineRegistry({"fake": engine}), Config(defaults=DefaultsConfig(engine="fake"))
+    )
+    coordinator = GrillCoordinator(server)
+    session = coordinator.create_session(repo, intention="Build it", preset="minimum", by="Root")
+    coordinator.enqueue(session, "Start", key="stream-test", by="Root")
+
+    asyncio.run(coordinator.run_next(repo, session))
+
+    events = grill_store.events(db, session.id)
+    chunks = [e.payload for e in events if e.payload.get("stage") == "stream"]
+    assert [c["index"] for c in chunks] == [0, 1]
+    assert chunks[0]["text"] == piece and chunks[1]["text"] == "tail" + piece
+    assert engine.calls[0][2].engine_options["stream_text"] is True
+    final = [
+        e for e in events if e.kind is GrillEventKind.MESSAGE and e.payload["role"] == "assistant"
+    ]
+    assert final[-1].payload["text"] == "Final reply"
+    assert final[-1].seq > max(e.seq for e in events if e.payload.get("stage") == "stream")
+
+
 def test_coordinator_persists_only_safe_progress_event_payloads(
     db: Database, home: Home, git_repo: Path
 ) -> None:
@@ -464,7 +504,7 @@ def test_coordinator_persists_only_safe_progress_event_payloads(
                     )
                 ),
                 Act(progress=ProgressEvent(stage="intent", label="\x00\t")),
-                Act(progress=ProgressEvent(stage="skill", label="fidelity-foundation")),
+                Act(progress=ProgressEvent(stage="skill", label="intention-foundation")),
                 Act(
                     progress=ProgressEvent(
                         stage="skill",
@@ -516,7 +556,7 @@ def test_coordinator_persists_only_safe_progress_event_payloads(
         "Thinking",
         "Investigating docs",
         "Review" + "x" * 114,
-        "Using fidelity-foundation",
+        "Using intention-foundation",
         "Using skill",
         "Using skill",
     ]
@@ -571,7 +611,7 @@ def test_coordinator_persists_only_safe_progress_event_payloads(
     )
 
 
-def test_new_grill_session_carries_only_fidelity_documents_from_latest_archived_session(
+def test_new_grill_session_carries_only_intention_documents_from_latest_archived_session(
     db: Database, home: Home, git_repo: Path
 ) -> None:
     repo = registry.add_repo(db, home, str(git_repo))
@@ -595,12 +635,12 @@ def test_new_grill_session_carries_only_fidelity_documents_from_latest_archived_
         repo, intention="Continue foundation", preset="minimum", by="Root"
     )
     latest_worktree = Path(latest.worktree_path)
-    tracked_doc = latest_worktree / ".fidelity/goal/tracked.md"
+    tracked_doc = latest_worktree / ".intention/goal/tracked.md"
     tracked_doc.parent.mkdir(parents=True, exist_ok=True)
     tracked_doc.write_text("# Tracked document\n")
-    git.git(latest_worktree, "add", ".fidelity/goal/tracked.md")
+    git.git(latest_worktree, "add", ".intention/goal/tracked.md")
     git.git(latest_worktree, "commit", "-m", "add tracked Fidelity document")
-    untracked_doc = latest_worktree / ".fidelity/product/untracked.md"
+    untracked_doc = latest_worktree / ".intention/product/untracked.md"
     untracked_doc.parent.mkdir(parents=True)
     untracked_doc.write_text("# Untracked document\n")
     unrelated = latest_worktree / "project-notes.txt"
@@ -616,21 +656,28 @@ def test_new_grill_session_carries_only_fidelity_documents_from_latest_archived_
     )
     current_worktree = Path(current.worktree_path)
 
-    assert (current_worktree / ".fidelity/goal/tracked.md").read_text() == ("# Tracked document\n")
-    assert (current_worktree / ".fidelity/product/untracked.md").read_text() == (
+    assert (current_worktree / ".intention/goal/tracked.md").read_text() == ("# Tracked document\n")
+    assert (current_worktree / ".intention/product/untracked.md").read_text() == (
         "# Untracked document\n"
     )
-    assert (current_worktree / ".fidelity/goal/earlier.md").read_text() == ("# Earlier session\n")
+    assert (current_worktree / ".intention/goal/earlier.md").read_text() == ("# Earlier session\n")
     assert not (current_worktree / "project-notes.txt").exists()
     assert tracked_doc.read_text() == "# Tracked document\n"
     assert untracked_doc.read_text() == "# Untracked document\n"
+    assert not (Path(earlier.worktree_path) / ".fidelity").exists()
+    assert (Path(earlier.worktree_path) / ".intention/goal/earlier.md").exists()
     assert git.rev_parse(git_repo, current.branch) == default_sha
 
 
-def test_new_grill_session_without_previous_session_uses_default_branch(
+def test_new_grill_session_migrates_default_branch_documents_without_mutating_it(
     db: Database, home: Home, git_repo: Path
 ) -> None:
     repo = registry.add_repo(db, home, str(git_repo))
+    legacy_file = git_repo / ".fidelity/goal/problem.md"
+    legacy_file.parent.mkdir(parents=True)
+    legacy_file.write_text("# Existing default-branch document\n")
+    git.git(git_repo, "add", ".fidelity/goal/problem.md")
+    git.git(git_repo, "commit", "-m", "add legacy Foundation document")
     from compose.api.app import Server
 
     server = Server(
@@ -647,7 +694,12 @@ def test_new_grill_session_without_previous_session_uses_default_branch(
     assert git.rev_parse(git_repo, session.branch) == git.rev_parse(
         git_repo, repo.default_branch or "main"
     )
-    assert not (Path(session.worktree_path) / ".fidelity").exists()
+    worktree = Path(session.worktree_path)
+    assert not (worktree / ".fidelity").exists()
+    assert (worktree / ".intention/goal/problem.md").read_text() == (
+        "# Existing default-branch document\n"
+    )
+    assert legacy_file.read_text() == "# Existing default-branch document\n"
 
 
 def test_new_grill_session_fails_cleanly_when_latest_worktree_is_missing(

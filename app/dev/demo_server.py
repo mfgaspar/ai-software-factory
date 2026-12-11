@@ -23,7 +23,7 @@ in the home (say the demo kit's todo-lite) runs the real Claude / Copilot engine
 other repos are kept), leaves no run going and no ``auto`` item, sends no desktop
 notifications, and exits: serving that home later starts nothing on its own.
 
-The demo engine provides a short scripted response for Fidelity Foundation Grill turns, so the
+The demo engine provides a short scripted response for Intention Foundation Grill turns, so the
 screen and session lifecycle can be exercised without external SDK credentials. Document
 authoring requires a real engine; see the README.
 """

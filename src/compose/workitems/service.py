@@ -87,10 +87,7 @@ def items(db: Database, repo_id: str) -> list[WorkItem]:
 def is_work_item_workflow(definition: Workflow) -> bool:
     """Whether a work item can run ``definition``: a feature workflow that takes the item's
     spec (a required string input, as ``compose build`` gives it), not a ``-retry`` one."""
-    if (
-        definition.id.endswith(RETRY_SUFFIX)
-        or definition.workflow.scope != "feature"
-    ):
+    if definition.id.endswith(RETRY_SUFFIX) or definition.workflow.scope != "feature":
         return False
     return any(spec.required and spec.type.value == "string" for spec in definition.inputs.values())
 
@@ -470,8 +467,10 @@ async def retry(server: Host, item: WorkItem, by: str) -> WorkItem:
         return await _retry_run(server, item, run, by)
     if found.status == "needs_attention" and run is not None and run.status is RunStatus.FAILED:
         return await _continue(server, item, run.id, by)
+    if found.status == "stopped" and run is not None and run.status is RunStatus.ABORTED:
+        return await _retry_run(server, item, run, by)  # a person aborted it: start it again
     raise WorkItemError(
-        f"{item.id} is {found.status}; only buggy, blocked, or failed items can be retried"
+        f"{item.id} is {found.status}; only buggy, blocked, aborted, or failed items can be retried"
     )
 
 
@@ -482,11 +481,17 @@ async def _retry_run(server: Host, item: WorkItem, failed: Run, by: str) -> Work
     if feature is None:
         raise WorkItemError(f"{item.id}'s feature is gone")
     repo_settings = settings.repo_settings(db, repo.id)
-    loaded, inputs = _retry_workflow(item, Path(repo.path), repo_settings)
+    aborted = failed.status is RunStatus.ABORTED
+    if aborted:  # start the item's own workflow again, not a bug-retry one
+        loaded = loader.resolve(item.workflow, Path(repo.path))
+        inputs = _spec_inputs(item, loaded.definition, repo_settings)
+    else:
+        loaded, inputs = _retry_workflow(item, Path(repo.path), repo_settings)
     await server.settle(failed.id)  # its task may still hold the feature lock
     item = _reread(db, item)  # a person may have acted meanwhile (an abort, a retry)
     now = status.derive(db, server.home, item)
-    if now.status not in ("buggy", "blocked") or item.latest_run_id != failed.id:
+    allowed = ("stopped",) if aborted else ("buggy", "blocked")
+    if now.status not in allowed or item.latest_run_id != failed.id:
         raise WorkItemError(f"{item.id} is {now.status} now; nothing was retried")
     runner = server.runner()
     # no await from the read of ``item`` until the new run is recorded on it
@@ -499,6 +504,9 @@ async def _retry_run(server: Host, item: WorkItem, failed: Run, by: str) -> Work
         engine=_engine(item, repo_settings),
     )
     _add_run(db, runner, item, run)
+    if aborted:  # the abort is over: the item no longer shows who stopped it
+        item.abort_reason = item.aborted_by = None
+        _write(db, item.id, {"abort_reason": None, "aborted_by": None})
     await server.launch(runner, run.id)
     return item
 

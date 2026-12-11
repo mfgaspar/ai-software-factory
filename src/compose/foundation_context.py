@@ -11,15 +11,37 @@ import yaml
 
 from compose.repos import files, git
 
-MANIFEST = Path(__file__).parent / "assets" / "templates" / "fidelity" / "manifest.yml"
+MANIFEST = Path(__file__).parent / "assets" / "templates" / "intention" / "manifest.yml"
 PURPOSES = frozenset({"specify", "clarify", "plan", "tasks", "implement", "analyze"})
 MAX_DOCUMENT_CHARS = 16_000
 _TOKEN = re.compile(r"[a-z0-9]+")
 _GENERIC = frozenset(
     {
-        "a", "an", "and", "are", "as", "at", "be", "by", "change", "changes", "for",
-        "feature", "has", "in", "is", "it", "of", "on", "or", "project", "the", "this",
-        "to", "when", "you",
+        "a",
+        "an",
+        "and",
+        "are",
+        "as",
+        "at",
+        "be",
+        "by",
+        "change",
+        "changes",
+        "for",
+        "feature",
+        "has",
+        "in",
+        "is",
+        "it",
+        "of",
+        "on",
+        "or",
+        "project",
+        "the",
+        "this",
+        "to",
+        "when",
+        "you",
     }
 )
 _ADR_PATH = re.compile(r"^decisions/ADR-\d+[^/]*\.md$")
@@ -61,9 +83,7 @@ def _include(metadata: dict[str, Any], purpose: str, context: str) -> bool:
 def _read_document(
     root: Path, ref: str, relative: str, metadata: dict[str, Any]
 ) -> FoundationDocument | None:
-    content = files.read_commit(
-        root, ref, f".fidelity/{relative}", source="default_branch"
-    )
+    content = files.read_commit(root, ref, f".intention/{relative}", source="default_branch")
     if content is None or content.binary or content.text is None:
         return None
     text = content.text
@@ -81,14 +101,46 @@ def _read_document(
     )
 
 
+INDEX = "index.md"
+_INDEX_METADATA = {
+    "summary": "Every Foundation document with a summary and when to read it.",
+    "read_when": "always",
+}
+
+
 def read_foundation_context(
-    repo_root: Path, purpose: str, context: str = ""
+    repo_root: Path,
+    purpose: str,
+    context: str = "",
+    *,
+    documents_wanted: list[str] | None = None,
+    everything: bool = False,
 ) -> list[FoundationDocument]:
-    """Read relevant Foundation documents from the committed default branch only."""
+    """Read Foundation documents from the committed default branch only.
+
+    When the Foundation has an ``index.md`` (the default), return just that index plus any
+    ``documents_wanted``: the agent picks what else to read from the index. Without an index,
+    or with ``everything``, return the documents the manifest selects for the purpose.
+    """
     if purpose not in PURPOSES:
         raise ValueError(f"Unknown Foundation context purpose {purpose!r}")
     root = git.toplevel(repo_root)
     ref = git.default_branch(root)
+    if not everything:
+        index = _read_document(root, ref, INDEX, _INDEX_METADATA)
+        if index is not None:
+            found = [index]
+            for wanted in dict.fromkeys(documents_wanted or []):
+                try:
+                    clean = files.clean_path(f".intention/{wanted}").removeprefix(".intention/")
+                except files.FileError:
+                    continue
+                extra = _read_document(root, ref, clean, {}) if clean != INDEX else None
+                if extra is not None:
+                    found.append(extra)
+            return found
+    elif documents_wanted:
+        raise ValueError("--document cannot be combined with --all")
     manifest = _manifest()
     documents: dict[str, dict[str, Any]] = manifest["documents"]
     selected: dict[str, dict[str, Any]] = {}
@@ -107,17 +159,17 @@ def read_foundation_context(
         adr = memory.get("adr")
         if isinstance(adr, dict) and _include(adr, purpose, context):
             tree = git.run_git(
-                root, "ls-tree", "-r", "--name-only", ref, "--", ".fidelity/decisions"
+                root, "ls-tree", "-r", "--name-only", ref, "--", ".intention/decisions"
             )
             for path in tree.stdout.splitlines():
-                relative = path.removeprefix(".fidelity/")
+                relative = path.removeprefix(".intention/")
                 if _ADR_PATH.fullmatch(relative):
                     selected[relative] = adr
 
     found = []
     for relative, metadata in selected.items():
         try:
-            clean = files.clean_path(f".fidelity/{relative}").removeprefix(".fidelity/")
+            clean = files.clean_path(f".intention/{relative}").removeprefix(".intention/")
         except files.FileError:
             continue
         document = _read_document(root, ref, clean, metadata)

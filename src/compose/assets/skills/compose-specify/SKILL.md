@@ -14,6 +14,16 @@ $ARGUMENTS
 
 If the description is empty, stop and ask the user what the feature should do.
 
+## Project guidance
+
+The project's requirements, constraints, standards and decisions are the Intention
+Foundation documents in `.intention/` on the default branch. Get them only through
+`compose feature context`; never look for them under `.compose/`. The command returns the Foundation's `index.md`: a
+summary of every document and when to read it. Read further documents only when the index and
+the task say they matter, with `compose feature context --purpose <purpose> --document <path>`
+(a path from the index, e.g. `goal/problem.md`). `.compose/templates/` holds
+only output formats (spec, plan and tasks layouts), never project guidance.
+
 ## Steps
 
 1. **Create or locate the feature.** Run:
@@ -61,5 +71,4 @@ If the description is empty, stop and ask the user what the feature should do.
 
 ## Report
 
-The feature name and branch, the spec path, the checklist result, open questions, and the
-suggested next step (`/compose-clarify` if questions remain, otherwise `/compose-plan`).
+The feature name and branch, the spec path, the checklist result, and open questions.

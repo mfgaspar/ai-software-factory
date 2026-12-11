@@ -24,8 +24,8 @@ def client(
                 Act(
                     say="I'll capture that in the foundation.",
                     tool="Write",
-                    tool_input={"file_path": ".fidelity/goal/problem.md"},
-                    write={".fidelity/goal/problem.md": "# Problem\n"},
+                    tool_input={"file_path": ".intention/goal/problem.md"},
+                    write={".intention/goal/problem.md": "# Problem\n"},
                     usage=Usage(input_tokens=10, output_tokens=5, cost_usd=0.03, turns=1),
                 )
             ],
@@ -92,20 +92,20 @@ def test_grill_api_creates_sdk_session_and_reports_only_its_usage(
     assert any(event["payload"].get("role") == "user" for event in result["events"])
     assert any(event["payload"].get("role") == "assistant" for event in result["events"])
     assert engine.calls[0][2].engine_options["transport"] == "sdk"
-    assert engine.calls[0][0].text == "fidelity-foundation-grill"
+    assert engine.calls[0][0].text == "intention-foundation-grill"
     assert "research/notes.md" in (engine.calls[0][0].args or "")
-    assert not (git_repo / ".fidelity/goal/problem.md").exists()
-    assert http.get(
-        f"/repos/sample/grill/sessions/{session_id}/documents"
-    ).json()["documents"] == [
-        {
-            "path": ".fidelity/goal/problem.md",
-            "size": len("# Problem\n"),
-            "modified": engine.calls[0][1].joinpath(
-                ".fidelity/goal/problem.md"
-            ).stat().st_mtime_ns,
-        }
-    ]
+    assert not (git_repo / ".intention/goal/problem.md").exists()
+    listed = http.get(f"/repos/sample/grill/sessions/{session_id}/documents").json()["documents"]
+    # the generated index follows the turn's documents
+    assert [d["path"] for d in listed] == [".intention/goal/problem.md", ".intention/index.md"]
+    assert listed[0] == {
+        "path": ".intention/goal/problem.md",
+        "size": len("# Problem\n"),
+        "modified": engine.calls[0][1].joinpath(".intention/goal/problem.md").stat().st_mtime_ns,
+        "change": {"added": 1, "removed": 0, "new": True},  # against main
+    }
+    view = http.get(f"/repos/sample/grill/sessions/{session_id}").json()
+    assert view["unpublished"] is True
 
 
 def test_grill_api_persists_mandatory_coverage_mode(
@@ -124,9 +124,10 @@ def test_grill_api_persists_mandatory_coverage_mode(
     assert response.status_code == 201
     session_id = response.json()["session"]["id"]
     assert response.json()["session"]["coverage_mode"] == "mandatory"
-    assert http.get(f"/repos/sample/grill/sessions/{session_id}").json()["session"][
-        "coverage_mode"
-    ] == "mandatory"
+    assert (
+        http.get(f"/repos/sample/grill/sessions/{session_id}").json()["session"]["coverage_mode"]
+        == "mandatory"
+    )
 
 
 def test_grill_api_persists_custom_document_paths_and_resets_to_preset(

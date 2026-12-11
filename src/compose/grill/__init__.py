@@ -1,1 +1,1 @@
-"""Fidelity Foundation Grill sessions."""
+"""Intention Foundation Grill sessions."""

@@ -47,7 +47,7 @@ export interface ItemActionSet {
   resume: boolean
   retry: boolean
   /** A blocked item reruns verification; buggy relaunches, failed resumes. */
-  retryLabel: 'Retry' | 'Relaunch' | 'Retry verification'
+  retryLabel: 'Retry' | 'Relaunch' | 'Retry verification' | 'Restart'
   abort: boolean
   edit: boolean
   delete: boolean
@@ -90,6 +90,11 @@ export function isPausedByPerson(item: ActionItem, run?: ActionRun | null): bool
 export function isFailedRun(item: ActionItem, run?: ActionRun | null): boolean {
   if (item.status !== 'needs_attention' || !item.run_id || item.waiting_for) return false
   return latestStatus(item, run) === 'failed'
+}
+
+/** A person aborted the item's latest run: it can only be started again as a new run. */
+export function isAbortedRun(item: ActionItem, run?: ActionRun | null): boolean {
+  return item.status === 'stopped' && !!item.run_id && latestStatus(item, run) === 'aborted'
 }
 
 /** service.abort accepts: a run exists and is neither completed nor aborted. */
@@ -135,8 +140,9 @@ export function primaryAction(
       return { kind: 'view', label: 'View', needs: null }
     }
     case 'stopped':
-      return isPausedByPerson(item, run)
-        ? { kind: 'resume', label: 'Resume', needs: 'work' }
+      if (isPausedByPerson(item, run)) return { kind: 'resume', label: 'Resume', needs: 'work' }
+      return isAbortedRun(item, run)
+        ? { kind: 'retry', label: 'Restart', needs: 'work' }
         : { kind: 'view', label: 'View', needs: null }
     case 'buggy':
       return { kind: 'retry', label: 'Relaunch', needs: 'work' }
@@ -165,8 +171,9 @@ export function itemActions(
     start: fresh,
     pause: item.status === 'started',
     resume: isPausedByPerson(item, run),
-    retry: item.status === 'buggy' || item.status === 'blocked' || isFailedRun(item, run),
-    retryLabel: item.status === 'buggy' ? 'Relaunch' : item.status === 'blocked' ? 'Retry verification' : 'Retry',
+    retry: item.status === 'buggy' || item.status === 'blocked' || isFailedRun(item, run) || isAbortedRun(item, run),
+    retryLabel:
+      item.status === 'buggy' ? 'Relaunch' : item.status === 'blocked' ? 'Retry verification' : item.status === 'stopped' ? 'Restart' : 'Retry',
     abort: canAbort(item, run),
     edit: fresh,
     delete: fresh,

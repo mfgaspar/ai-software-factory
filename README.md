@@ -3,11 +3,11 @@
 # compose
 
 A spec-driven software factory for coding engines: Claude Code and GitHub Copilot. Use the
-Fidelity Foundation in the Compose Build app to create project guidance in `.fidelity/`,
+Intention Foundation in the Compose Build app to create project guidance in `.intention/`,
 then use `compose build` to deliver work. The session is a shared SDK conversation; it creates
 and updates relevant documents incrementally rather than requiring a fixed document set.
 
-1. **Fidelity Foundation.** Start with a project intention, choose document guidance,
+1. **Intention Foundation.** Start with a project intention, choose document guidance,
    discuss the project with the configured coding agent, and inspect documents in the side panel.
 2. **`compose build`: delivery.** You describe a feature in a sentence; compose has the
    engine specify, plan, break down and implement it on its own branch and worktree, inside
@@ -19,7 +19,7 @@ compose build "Add a CSV export to the reports page"
 
 Each workflow step's actions, cost, tokens and changed files are recorded. Use the app or HTTP
 API for Foundation conversations, and the CLI or API for feature workflows. See
-[Fidelity Foundation](docs/fidelity.md).
+[Intention Foundation](docs/intention.md).
 
 - **Skills** for Claude Code: `/compose-specify`, `/compose-clarify`, `/compose-plan`,
   `/compose-tasks`, `/compose-analyze`, `/compose-checklist`, `/compose-implement`,
@@ -27,9 +27,9 @@ API for Foundation conversations, and the CLI or API for feature workflows. See
   `/compose-find-skills` (search and install other agent skills, with
   `npx skills`; adapted from vercel-labs/skills, MIT),
   `/compose-constitution`, and `/compose`, which operates compose itself.
-- **Fidelity Foundation skill**: guides the configured SDK agent to ask focused questions
-  and incrementally create or update relevant project documents in `.fidelity/`. See
-  [Fidelity Foundation](docs/fidelity.md).
+- **Intention Foundation skill**: guides the configured SDK agent to ask focused questions
+  and incrementally create or update relevant project documents in `.intention/`. See
+  [Intention Foundation](docs/intention.md).
 - **Workflows**, the engine underneath, chain skills with shell steps, review gates, question
   steps, loops, branches and hooks. `automated` (what `compose build` runs), `quick`,
   `full-cycle` and `bugfix` are built in, and you can write your own.
@@ -116,17 +116,17 @@ compose init
 
 This installs skills for the configured engine: `.claude/skills/` for Claude Code or
 `.github/skills/` for Copilot. It also installs the templates into
-`.compose/templates/compose/` and `.compose/templates/fidelity/`, a starter constitution into
+`.compose/templates/compose/` and `.compose/templates/intention/`, a starter constitution into
 `.compose/memory/constitution.md`, adds compose's local folders to `.gitignore` and registers
 the repo. Commit those files so your team gets the skills.
 
-### 1. Fidelity Foundation
+### 1. Intention Foundation
 
-Open **Fidelity Foundation** from the project dashboard. Start with the project's intention,
+Open **Intention Foundation** from the project dashboard. Start with the project's intention,
 choose Lean, Minimum, Shipped defaults, or All as document guidance, and discuss what the
 project needs with the configured Claude or Copilot SDK agent. The conversation and live
 document preview are shown together. Presets are references, not checklists; the agent selects
-the documents that fit the project. See [Fidelity Foundation](docs/fidelity.md).
+the documents that fit the project. See [Intention Foundation](docs/intention.md).
 
 ### 3. Delivery: compose build
 
@@ -134,8 +134,8 @@ the documents that fit the project. See [Fidelity Foundation](docs/fidelity.md).
 compose build "Add a CSV export to the reports page" -i allowed_tools="Bash(npm test)"
 ```
 
-This runs the default `automated` workflow on a new feature. Relevant committed `.fidelity/`
-documents can be supplied as context to feature work. See [Fidelity Foundation](docs/fidelity.md).
+This runs the default `automated` workflow on a new feature. Relevant committed `.intention/`
+documents can be supplied as context to feature work. See [Intention Foundation](docs/intention.md).
 
 ### Workflows
 
@@ -235,7 +235,7 @@ Feature workflows started through the API and CLI share one store. Grill session
 - [Deploying the server](docs/deploy.md): Docker Compose, Kubernetes and Helm
 - [Writing workflows and hooks](docs/custom-workflows.md)
 - [Workflow reference](docs/workflow-reference.md): every field and behavior
-- [Fidelity Foundation](docs/fidelity.md): Grill sessions, document guidance, and the live document panel
+- [Intention Foundation](docs/intention.md): Grill sessions, document guidance, and the live document panel
 ## Where things are kept
 
 | what | where |
@@ -245,7 +245,7 @@ Feature workflows started through the API and CLI share one store. Grill session
 | everything Claude did in a step: prompt, thinking, messages, every tool call and result | `~/.compose/runs/<run>/steps/<exec id>.transcript.jsonl` (`compose trace <run> --full`) |
 | what each step did (`steps/<exec id>.actions.jsonl`) and which files it changed (`steps/<exec id>.changes.jsonl`) | `~/.compose/runs/<run>/steps/` (`compose trace`, `compose changes`) |
 | feature worktrees | `~/.compose/worktrees/<repo>/<feature>/` |
-| Fidelity Foundation worktrees | `~/.compose/worktrees/<repo>/grill/<session-id>/` |
+| Intention Foundation worktrees | `~/.compose/worktrees/<repo>/grill/<session-id>/` |
 | repos cloned from URLs | `~/.compose/repos/` |
 | settings | `~/.compose/config.yml` |
 

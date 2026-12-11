@@ -11,7 +11,7 @@ export const Switch = forwardRef<HTMLButtonElement, ComponentPropsWithoutRef<typ
       <SwitchPrimitive.Root
         ref={ref}
         className={cn(
-          'relative inline-flex h-6 w-10 shrink-0 items-center rounded-control border border-line-strong bg-paper-2 transition-tone',
+          'relative inline-flex h-6 w-10 shrink-0 items-center rounded-control border border-control-edge bg-paper-2 transition-tone',
           'data-[state=checked]:border-ink data-[state=checked]:bg-ink',
           'disabled:cursor-not-allowed disabled:opacity-60',
           className,
@@ -22,7 +22,7 @@ export const Switch = forwardRef<HTMLButtonElement, ComponentPropsWithoutRef<typ
         <SwitchPrimitive.Thumb
           className={cn(
             'block size-4 translate-x-0.5 rounded-sm bg-card transition-transform duration-150 ease-standard',
-            'border border-line-strong data-[state=checked]:translate-x-[1.125rem] data-[state=checked]:border-transparent',
+            'border border-control-edge data-[state=checked]:translate-x-[1.125rem] data-[state=checked]:border-transparent',
           )}
         />
       </SwitchPrimitive.Root>

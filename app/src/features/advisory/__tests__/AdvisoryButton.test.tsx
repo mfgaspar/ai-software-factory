@@ -18,11 +18,11 @@ const QUESTIONS: WorkItem = {
 }
 const GATE = base('CB-7')
 
-describe('Advisory Tour button', () => {
+describe('Needs you button', () => {
   it('shows how many actions are needed and starts the top one', async () => {
     const user = userEvent.setup()
     renderApp(null, { route: '/' })
-    const button = await screen.findByRole('button', { name: /^Advisory Tour, \d+ actions? needed$/ })
+    const button = await screen.findByRole('button', { name: /^Needs you, \d+ actions? needed$/ })
     await user.click(button)
     expect(await screen.findByRole('dialog', { name: 'This feature is waiting at a review gate' })).toBeInTheDocument()
   })
@@ -30,7 +30,7 @@ describe('Advisory Tour button', () => {
   it('Next item goes on to the next one', async () => {
     const user = userEvent.setup()
     const { router } = renderApp(null, { route: '/' })
-    await user.click(await screen.findByRole('button', { name: /^Advisory Tour, \d+ actions? needed$/ }))
+    await user.click(await screen.findByRole('button', { name: /^Needs you, \d+ actions? needed$/ }))
     await screen.findByRole('dialog', { name: 'This feature is waiting at a review gate' })
     const first = router.state.location.pathname
     // Walk the first tour's tour to its end card.
@@ -62,7 +62,7 @@ describe('Advisory Tour button', () => {
     )
     const user = userEvent.setup()
     const { router } = renderApp(null, { route: '/' })
-    await user.click(await screen.findByRole('button', { name: /^Advisory Tour, \d+ actions? needed$/ }))
+    await user.click(await screen.findByRole('button', { name: /^Needs you, \d+ actions? needed$/ }))
     expect(await screen.findByRole('dialog', { name: 'This feature is waiting at a review gate' })).toBeInTheDocument()
     expect(router.state.location.pathname).toMatch(/\/items\/CB-7$/)
   })
@@ -71,7 +71,7 @@ describe('Advisory Tour button', () => {
     server.use(http.get(`${DEMO_URL}/repos/:repo/work-items`, () => new Promise<never>(() => {})))
     const user = userEvent.setup()
     renderApp(null, { route: '/' })
-    await user.click(await screen.findByRole('button', { name: 'Advisory Tour' }))
+    await user.click(await screen.findByRole('button', { name: 'Needs you' }))
     const loading = await screen.findAllByText('Loading…')
     expect(loading.every((element) => element.closest('[role="status"]'))).toBe(true)
     expect(screen.queryByText('Nothing needs you right now.')).not.toBeInTheDocument()
@@ -81,7 +81,7 @@ describe('Advisory Tour button', () => {
     server.use(http.get(`${DEMO_URL}/repos/:repo/work-items`, () => HttpResponse.json({ error: 'boom' }, { status: 500 })))
     const user = userEvent.setup()
     renderApp(null, { route: '/' })
-    await user.click(await screen.findByRole('button', { name: 'Advisory Tour' }))
+    await user.click(await screen.findByRole('button', { name: 'Needs you' }))
     expect(await screen.findByText(/^Couldn't load \d+ projects?\.$/)).toBeInTheDocument()
     expect(screen.queryByText('Nothing needs you right now.')).not.toBeInTheDocument()
   })
@@ -90,7 +90,7 @@ describe('Advisory Tour button', () => {
     server.use(http.get(`${DEMO_URL}/repos/:repo/work-items`, () => HttpResponse.json([])))
     const user = userEvent.setup()
     renderApp(null, { route: '/' })
-    await user.click(await screen.findByRole('button', { name: 'Advisory Tour' }))
+    await user.click(await screen.findByRole('button', { name: 'Needs you' }))
     expect(await screen.findAllByText('Nothing needs you right now.')).not.toHaveLength(0)
   })
 
@@ -99,7 +99,7 @@ describe('Advisory Tour button', () => {
     server.use(http.get(`${DEMO_URL}/repos/:repo/work-items`, () => HttpResponse.json([manual])))
     const user = userEvent.setup()
     renderApp(null, { route: '/' })
-    await user.click(await screen.findByRole('button', { name: 'Advisory Tour' }))
+    await user.click(await screen.findByRole('button', { name: 'Needs you' }))
     // The home page lists the same lines behind it: look only inside the popover.
     const popover = await screen.findByRole('dialog')
     expect(within(popover).getByText('Nothing needs you right now.')).toBeInTheDocument()

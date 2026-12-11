@@ -3,30 +3,6 @@
  * Components use these through the Tailwind theme (globals.css) or var(--…).
  */
 :root {
-  /* --- Core palette and typography --- */
-  --color-accent: #b938190f;
-  --color-canvas: #06111f;
-  --color-critical-red: #c63224;
-  --color-surface: #f7e7e3;
-  --color-info-tint-blue: #4b7bbf24;
-  --color-text-muted: #0e0e149e;
-  --color-canvas-2: #fff;
-  --color-positive-tint-green: #2e8b5724;
-  --radius-avatar-circle: 50%;
-  --radius-markdown-code-radius: .45rem;
-  --radius-none: 0;
-  --radius-quarter-rem: .25rem;
-  --radius-xl-theme: .75rem;
-  --radius-rounded-20px: 20px;
-  --radius-pill: 3.40282e+38px;
-  --layout-header-height: 55px;
-  --font-body-sm: monospace, "JetBrains Mono", ui-monospace;
-  --font-display-md: Archivo, system-ui, sans-serif;
-  --font-heading-md: Archivo, system-ui, sans-serif;
-  --font-ui: "JetBrains Mono", ui-monospace, monospace;
-  --font-caption: Archivo, system-ui, sans-serif;
-  --font-body: Archivo, system-ui, sans-serif;
-
   /* --- Named in DESIGN.md prose. Literal values (not var(--color-…)) so the Tailwind
      theme, which re-emits --color-*, can never form a reference cycle. --- */
   --paper: #f7f6f1;                 /* page surface, secondary button fill */
@@ -36,7 +12,8 @@
   --muted: #0e0e149e; /* secondary text, disabled labels (5.3:1 on paper) */
   --inverse: #ffffff;               /* text on ink / critical fills */
   --line: rgba(14, 14, 20, 0.12);   /* hairline: panels, pills, segmented controls, topbar edge */
-  --line-strong: rgba(14, 14, 20, 0.22); /* inputs, secondary button edge */
+  --line-strong: rgba(14, 14, 20, 0.22); /* decorative stronger edge: tables, menus, panels */
+  --control-edge: rgba(14, 14, 20, 0.55);  /* edge of interactive controls: >= 3:1 on card and paper (WCAG 1.4.11) */
   --canvas: #06111f;    /* dark canvas: terminals and code only */
   --critical: #c63224;       /* destructive fill, errors, focus ring */
   --critical-surface: #f7e7e3;    /* error callouts */
@@ -72,6 +49,9 @@
   /* Shape */
   --control-radius: 4px;
 
+  /* Layout */
+  --layout-header-height: 55px;
+
   /* Motion: DESIGN.md, short colour transitions only. */
   --motion-ease: cubic-bezier(.4, 0, .2, 1);
   --motion-color: .15s;
@@ -86,6 +66,7 @@
   --inverse: #101820;
   --line: rgba(231, 237, 243, 0.12);
   --line-strong: rgba(231, 237, 243, 0.25);
+  --control-edge: rgba(231, 237, 243, 0.55);
   --critical: #ef6c60;
   --critical-surface: #40211f;
   --critical-ink: #ff9d92;

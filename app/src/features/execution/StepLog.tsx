@@ -52,7 +52,7 @@ export function StepLog({
               </Button>
             </Toggle>
           )}
-          <span aria-hidden="true" className="font-mono text-caption text-muted">
+          <span aria-hidden="true" className="font-mono text-xs text-muted">
             Click to {collapsed ? 'expand' : 'collapse'} log
           </span>
           <IconButton

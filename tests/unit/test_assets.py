@@ -70,7 +70,7 @@ def test_all_skills_are_shipped() -> None:
         *WORKFLOW_SKILLS,
         *OTHER_SKILLS,
         "compose",
-        "fidelity-foundation-grill",
+        "intention-foundation-grill",
     ]
     assert [p.name for p in SKILLS] == sorted(shipped)
 
@@ -140,8 +140,8 @@ def test_templates() -> None:
     assert "- [ ] T001" in tasks
 
 
-def test_fidelity_document_templates_are_shipped() -> None:
-    root = ASSETS / "templates" / "fidelity"
+def test_intention_document_templates_are_shipped() -> None:
+    root = ASSETS / "templates" / "intention"
     manifest = yaml.safe_load((root / "manifest.yml").read_text())
     paths = {
         entry["template"] for entry in manifest["documents"].values()
@@ -150,8 +150,8 @@ def test_fidelity_document_templates_are_shipped() -> None:
     assert all((root / path).is_file() for path in paths)
 
 
-def test_fidelity_grill_skill_defines_mandatory_coverage_protocol() -> None:
-    _, body = frontmatter(ASSETS / "skills" / "fidelity-foundation-grill" / "SKILL.md")
+def test_intention_grill_skill_defines_mandatory_coverage_protocol() -> None:
+    _, body = frontmatter(ASSETS / "skills" / "intention-foundation-grill" / "SKILL.md")
     normalized = " ".join(body.split()).lower()
     assert "mandatory" in normalized and "every supplied path" in normalized
     assert "material gaps" in normalized
@@ -161,6 +161,15 @@ def test_fidelity_grill_skill_defines_mandatory_coverage_protocol() -> None:
     assert "do not create a checklist or coverage file" in normalized
     assert "continue the conversation" in normalized and "implementing" in normalized
     assert "inviting corrections" in normalized
+
+
+def test_intention_grill_skill_recovers_from_patch_failures() -> None:
+    _, body = frontmatter(ASSETS / "skills" / "intention-foundation-grill" / "SKILL.md")
+    normalized = " ".join(body.split()).lower()
+    assert "one document at a time" in normalized
+    assert "failed or partial patch" in normalized
+    assert "reread every affected document" in normalized
+    assert "never retry the same patch unchanged" in normalized
 
 
 def test_assets_are_packaged() -> None:

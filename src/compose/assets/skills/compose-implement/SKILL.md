@@ -12,6 +12,16 @@ Optional scope from the user (e.g. "only user story 1"):
 $ARGUMENTS
 ```
 
+## Project guidance
+
+The project's requirements, constraints, standards and decisions are the Intention
+Foundation documents in `.intention/` on the default branch. Get them only through
+`compose feature context`; never look for them under `.compose/`. The command returns the Foundation's `index.md`: a
+summary of every document and when to read it. Read further documents only when the index and
+the task say they matter, with `compose feature context --purpose <purpose> --document <path>`
+(a path from the index, e.g. `goal/problem.md`). `.compose/templates/` holds
+only output formats (spec, plan and tasks layouts), never project guidance.
+
 ## Steps
 
 1. Run `compose feature paths --json`. Read `tasks_file` and `plan_file` (both required —
@@ -42,8 +52,7 @@ working tree.
 ## Report
 
 Tasks completed (and any left, with reasons), tests run and their result, files changed,
-and anything the user should check by hand. Suggest `/compose-converge` next, to check the
-code against the spec and list anything still missing.
+and anything the user should check by hand.
 
 If asked for the `COMPOSE_VERIFICATION:` report, add one plain-text line with that prefix
 followed by a JSON array, for example:

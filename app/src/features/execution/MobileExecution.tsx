@@ -11,7 +11,7 @@ import { Activity } from './Activity'
 import { ChangeAssessment } from './ChangeAssessment'
 import { Evidence } from './Evidence'
 import { DiffValue, ReasonCallout } from './parts'
-import { GateButtons, gateContext, QaDiff, Resolutions, SkillsReview, useGateDecision } from './GateBanner'
+import { GateButtons, gateContext, QaDiff, Resolutions, ReviewDocLink, SkillsReview, useGateDecision } from './GateBanner'
 import { ItemActions } from './ItemActions'
 import { RunHistory } from './RunHistory'
 import { formatDuration } from './pipeline'
@@ -81,11 +81,12 @@ export function MobileExecution({ repo, x }: { repo: string; x: Execution }) {
           ) : (
             <>
               {ctx.message && <p className="text-sm">{ctx.message}</p>}
+              <ReviewDocLink ctx={ctx} repo={repo} itemKey={item.key} />
               <Resolutions ctx={ctx} />
               <QaDiff ctx={ctx} repo={repo} itemKey={item.key} />
             </>
           )}
-          <Field label={ctx.stepId === 'skills-gate' ? 'Decision note' : 'Clarification override or abort reason'} hint="Optional.">
+          <Field label={ctx.stepId === 'skills-gate' ? 'Decision note' : ctx.kind.noteLabel} hint="Optional.">
             <Textarea
               rows={2}
               value={decision.note}

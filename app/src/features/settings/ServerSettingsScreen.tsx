@@ -155,7 +155,7 @@ function ProjectsPanel() {
                 >
                   <span className="flex min-w-0 flex-col">
                     <span className="truncate font-mono text-sm font-semibold text-ink">{r.name}</span>
-                    <span className="truncate font-mono text-caption text-muted">{r.origin_url ?? r.path}</span>
+                    <span className="truncate font-mono text-xs text-muted">{r.origin_url ?? r.path}</span>
                   </span>
                   <span className="flex shrink-0 items-center gap-2">
                     {me?.admin ? <Badge>Admin</Badge> : role ? <Badge variant="outline">{ROLE_LABEL[role]}</Badge> : null}

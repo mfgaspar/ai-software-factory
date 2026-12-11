@@ -93,11 +93,11 @@ def spend_breakdown(
     }
     work_item_runs = {run_id for item in service.items(db, repo.id) for run_id in item.run_ids}
     breakdown = {
-        "fidelity_foundation_usd": 0.0,
+        "intention_foundation_usd": 0.0,
         "work_items_usd": 0.0,
         "other_usd": 0.0,
     }
-    breakdown["fidelity_foundation_usd"] = _grill_spend(db, repo.id, since, until)
+    breakdown["intention_foundation_usd"] = _grill_spend(db, repo.id, since, until)
 
     for total in aggregate.totals(db, "run", repo_id=repo.id, since=since, until=until):
         if total.key is None:

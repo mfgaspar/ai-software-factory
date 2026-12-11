@@ -97,7 +97,7 @@ export function StepInspector({ step, workflow }: { step: WorkflowStepDef | null
       </dl>
       <details className="mt-3">
         <summary className="cursor-pointer font-mono text-xs font-semibold text-muted hover:text-ink">Raw JSON</summary>
-        <pre className="mt-2 max-h-56 overflow-auto rounded-sm bg-canvas p-3 font-mono text-caption text-term-text">
+        <pre className="mt-2 max-h-56 overflow-auto rounded-sm bg-canvas p-3 font-mono text-xs text-term-text">
           {JSON.stringify(step, null, 2)}
         </pre>
       </details>

@@ -3,7 +3,7 @@ import { useCallback, useSyncExternalStore } from 'react'
 /** The responsive mobile companion uses the documented 768 px breakpoint. */
 export const MOBILE_QUERY = '(max-width: 767px)'
 
-/** Under 1200 px the top bar folds Documentation and Advanced destinations into "More". */
+/** Under 1200 px the top bar folds Documentation and Audit into "More". */
 export const NARROW_TOP_BAR_QUERY = '(max-width: 1199px)'
 
 function matches(query: string) {

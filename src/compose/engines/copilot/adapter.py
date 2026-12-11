@@ -43,6 +43,7 @@ ENGINE_OPTIONS = {
     "allowed_urls": "URLs or domains Copilot may fetch without asking (list)",
     "add_dirs": "extra directories Copilot may access (list)",
     "cli_path": "path to a specific copilot executable",
+    "stream_text": "stream the reply as it is written (sdk transport; true or false)",
 }
 
 # where a skill may live, in the order Copilot looks: the project, then the person
@@ -159,6 +160,7 @@ def build_options(cwd: Path, options: EngineOptions) -> CopilotOptions:
         cli_path=extra.get("cli_path"),
         env=dict(options.env),
         resume_session=options.resume_session,
+        stream_text=bool(extra.get("stream_text")),
     )
 
 

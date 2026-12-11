@@ -4,7 +4,7 @@
 **Created**: [DATE]
 **Status**: Draft
 **Input**: "[the description as given]"
-**Serves**: [fidelity goals and rules that apply, e.g. G-002; NFR-001, STD-003 — or "no .fidelity/"]
+**Serves**: [fidelity goals and rules that apply, e.g. G-002; NFR-001, STD-003 — or "no .intention/"]
 
 <!--
   A specification says WHAT the feature does and WHY, for the people who will use and

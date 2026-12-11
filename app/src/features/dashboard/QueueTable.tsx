@@ -6,11 +6,11 @@ import type { AdvisoryRow } from '@/features/advisory/lists'
 import { fast } from '@/lib/motion'
 import { useDateRange } from '@/shell/dateRange'
 import { projectPath } from '@/shell/format'
-import { Button, Skeleton, STATUS_META, StatusBadge, Table, TBody, Td, Th, THead, Tr, statusLabel } from '@/ui'
+import { Skeleton, STATUS_META, StatusBadge, Table, TBody, Td, Th, THead, Tr, statusLabel } from '@/ui'
 import { PrimaryActionButton, RowMenu } from './ItemActions'
 import { CostText, DiffText, LabelChip, PriorityBadge, ReasonLine, StageCell, typeLabel } from './ItemBits'
 
-type SortKey = 'title' | 'priority' | 'type' | 'status' | 'stage' | 'cost' | 'diff'
+type SortKey = 'title' | 'priority' | 'status' | 'stage' | 'cost' | 'diff'
 type SortState = { key: SortKey; direction: 'asc' | 'desc' }
 const PRIORITY_ORDER: WorkItem['priority'][] = ['P0', 'P1', 'P2']
 
@@ -23,8 +23,6 @@ function compareItems(a: WorkItem, b: WorkItem, key: SortKey) {
       return a.title.localeCompare(b.title)
     case 'priority':
       return PRIORITY_ORDER.indexOf(a.priority) - PRIORITY_ORDER.indexOf(b.priority)
-    case 'type':
-      return typeLabel(a.type).localeCompare(typeLabel(b.type))
     case 'status':
       return STATUS_META[a.status].label.localeCompare(STATUS_META[b.status].label)
     case 'stage':
@@ -54,7 +52,12 @@ export function QueueTable({
   const range = useDateRange()
   const tourRows = new Map(actionableRows.filter((row) => row.suggestion.tour).map((row) => [row.item.key, row]))
   const sortedItems = useMemo(() => {
-    if (!items || !sort) return items
+    if (!items) return items
+    if (!sort) {
+      // Default: what needs you first (stable otherwise), since that is what the queue is for.
+      const needs = new Set(actionableRows.map((row) => row.item.key))
+      return [...items.filter((i) => needs.has(i.key)), ...items.filter((i) => !needs.has(i.key))]
+    }
     return items
       .map((item, index) => ({ item, index }))
       .sort((a, b) => {
@@ -64,7 +67,7 @@ export function QueueTable({
           : comparison * (sort.direction === 'asc' ? 1 : -1)
       })
       .map(({ item }) => item)
-  }, [items, sort])
+  }, [items, sort, actionableRows])
   const changeSort = (key: SortKey) => {
     setSort((current) =>
       current?.key === key
@@ -100,7 +103,6 @@ export function QueueTable({
         <tr>
           {sortableHeader('title', 'Work Item', 'w-[38%] min-w-64')}
           {sortableHeader('priority', 'Priority')}
-          {sortableHeader('type', 'Type', 'hidden 2xl:table-cell')}
           {sortableHeader('status', 'Status')}
           {sortableHeader('stage', 'Workflow Stage', 'w-44')}
           {sortableHeader('cost', 'Est. Cost', 'text-right')}
@@ -112,8 +114,8 @@ export function QueueTable({
         {!items &&
           Array.from({ length: 5 }, (_, i) => (
             <Tr key={`s${i}`}>
-              {Array.from({ length: 8 }, (_, j) => (
-                <Td key={j} className={j === 2 || j === 6 ? 'hidden 2xl:table-cell' : undefined}>
+              {Array.from({ length: 7 }, (_, j) => (
+                <Td key={j} className={j === 5 ? 'hidden 2xl:table-cell' : undefined}>
                   <Skeleton className={j === 0 ? 'h-4 w-56' : 'h-4 w-16'} />
                 </Td>
               ))}
@@ -137,8 +139,8 @@ export function QueueTable({
                   <div className="flex min-w-0 flex-col gap-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-mono text-xs font-semibold text-muted">{item.key}</span>
+                      <span className="font-mono text-xs text-muted">{typeLabel(item.type)}</span>
                       <LabelChip label={item.label} />
-                      <PriorityBadge priority={item.priority} />
                     </div>
                     <Link
                       to={projectPath(repo, `items/${encodeURIComponent(item.key)}`) + range.search}
@@ -151,7 +153,6 @@ export function QueueTable({
                 <Td>
                   <PriorityBadge priority={item.priority} />
                 </Td>
-                <Td className="hidden font-mono text-xs 2xl:table-cell">{typeLabel(item.type)}</Td>
                 <Td>
                   <div className="flex flex-col items-start gap-1">
                     <StatusBadge status={item.archived ? 'archived' : item.status} />
@@ -170,18 +171,8 @@ export function QueueTable({
                 </Td>
                 <Td>
                   <div className="flex items-center justify-end gap-1">
-                    {tourRow && (
-                      <Button
-                        size="sm"
-                        variant="tertiary"
-                        aria-label={`Guide me ${item.key}`}
-                        onClick={() => onShowMe(tourRow)}
-                      >
-                        Guide me
-                      </Button>
-                    )}
                     <PrimaryActionButton item={item} />
-                    <RowMenu item={item} />
+                    <RowMenu item={item} onGuide={tourRow ? () => onShowMe(tourRow) : undefined} />
                   </div>
                 </Td>
               </motion.tr>

@@ -24,6 +24,16 @@ nothing is missing, leave `tasks_file` exactly as it is.
 This is about the code as it is now, not about history: don't diff branches or read git
 log.
 
+## Project guidance
+
+The project's requirements, constraints, standards and decisions are the Intention
+Foundation documents in `.intention/` on the default branch. Get them only through
+`compose feature context`; never look for them under `.compose/`. The command returns the Foundation's `index.md`: a
+summary of every document and when to read it. Read further documents only when the index and
+the task say they matter, with `compose feature context --purpose <purpose> --document <path>`
+(a path from the index, e.g. `goal/problem.md`). `.compose/templates/` holds
+only output formats (spec, plan and tasks layouts), never project guidance.
+
 ## Steps
 
 1. Run `compose feature paths --json`. Read `spec_file`, `plan_file` and `tasks_file`; if
@@ -83,9 +93,7 @@ log.
 
 End with exactly one of these lines, on its own, so a workflow can tell the outcome:
 
-- `CONVERGED: the code meets the spec, plan and tasks.` — and suggest reviewing the
-  changes and opening a pull request.
-- `TASKS APPENDED: <n> in Phase <N>: Convergence` — and suggest `/compose-implement` to do
-  them, then `/compose-converge` again.
+- `CONVERGED: the code meets the spec, plan and tasks.`
+- `TASKS APPENDED: <n> in Phase <N>: Convergence`
 - `GAPS ALREADY TRACKED: <task IDs>` — when findings remain but all have unchecked
-  tasks; report what blocks those tasks and suggest resolving the blocker.
+  tasks; report what blocks those tasks.

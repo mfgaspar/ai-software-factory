@@ -86,7 +86,7 @@ export function ItemActions({
             disabled={disabled}
             loading={retry.isPending}
             {...tourTarget('primary-action')}
-            onClick={() => act(retry, a.retryLabel === 'Relaunch' ? 'Relaunched' : 'Retrying')}
+            onClick={() => act(retry, a.retryLabel === 'Relaunch' ? 'Relaunched' : a.retryLabel === 'Restart' ? 'Restarted' : 'Retrying')}
           >
             {a.retryLabel}
           </Button>

@@ -17,12 +17,12 @@ Claude Code in a separate worktree per feature, and records every step's actions
 file changes. You drive it through the `compose` CLI. Always pass `--json` when you need to
 read results, and summarize them for the user in plain language instead of pasting JSON.
 
-## Fidelity Foundation
+## Intention Foundation
 
-The project's shared Fidelity Foundation Grill is a direct SDK session managed by the app,
-not a workflow run. Use the app's Fidelity Foundation screen to create or continue project
+The project's shared Intention Foundation Grill is a direct SDK session managed by the app,
+not a workflow run. Use the app's Intention Foundation screen to create or continue project
 documents; do not start it with the workflow CLI. Ordinary feature and bug workflows read
-relevant committed `.fidelity/` documents with `compose feature context`; they do not depend
+relevant committed `.intention/` documents with `compose feature context`; they do not depend
 on a separate constitution or publish step.
 
 ## Starting work

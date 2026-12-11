@@ -7,6 +7,7 @@ final :class:`EngineResult`.
 
 from __future__ import annotations
 
+import asyncio
 import json
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
@@ -134,6 +135,16 @@ class ToolResultEvent:
 
 
 @dataclass(frozen=True)
+class TextDeltaEvent:
+    """A piece of the reply the agent is writing. Display-only: the finished reply still
+    arrives as one :class:`MessageEvent`, and the transcript keeps every raw delta."""
+
+    message_id: str
+    text: str
+    kind: Literal["text_delta"] = "text_delta"
+
+
+@dataclass(frozen=True)
 class NoticeEvent:
     """Something about the run the person should know: the model answering, MCP servers, a
     permission denial, a limit reached, a warning. Display-only."""
@@ -172,6 +183,7 @@ EngineEvent = (
     | ToolResultEvent
     | NoticeEvent
     | TaskEvent
+    | TextDeltaEvent
     | UsageEvent
 )
 
@@ -222,3 +234,40 @@ class Engine(Protocol):
     def check(self) -> list[str]:
         """Problems that prevent using this engine (empty when ready)."""
         ...
+
+
+STALL_SECONDS = 120.0
+
+
+async def with_stall_notices(
+    events: AsyncIterator[EngineEvent], after: float = STALL_SECONDS
+) -> AsyncIterator[EngineEvent]:
+    """Pass ``events`` through, adding a warning NoticeEvent each time ``after`` seconds go by
+    without one, so a hung engine shows as quiet-for-N-minutes instead of looking busy."""
+    pending: asyncio.Task[EngineEvent] | None = None
+    idle = 0.0
+    try:
+        while True:
+            if pending is None:
+                pending = asyncio.ensure_future(events.__anext__())
+            done, _ = await asyncio.wait({pending}, timeout=after)
+            if not done:
+                idle += after
+                minutes = round(idle / 60, 1)
+                shown = f"{minutes:g}m" if idle >= 60 else f"{idle:g}s"
+                yield NoticeEvent(
+                    "warning",
+                    f"No activity for {shown}",
+                    "The engine is still running but has sent nothing. It may be stuck; "
+                    "abort and retry if this continues.",
+                    "warning",
+                )
+                continue
+            task, pending, idle = pending, None, 0.0
+            try:
+                yield task.result()
+            except StopAsyncIteration:
+                return
+    finally:
+        if pending is not None:
+            pending.cancel()

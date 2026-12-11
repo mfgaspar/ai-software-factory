@@ -11,7 +11,7 @@ export const ACTION_LABEL: Record<string, string> = {
   resume_run: 'Resumed a run',
   abort_run: 'Aborted a run',
   decide_gate: 'Decided a gate',
-  grill_start: 'Started Fidelity Foundation',
+  grill_start: 'Started Intention Foundation',
   grill_change_preset: 'Changed Grill document guidance',
   grill_attachment_upload: 'Attached Grill source material',
   start_build: 'Started a build',

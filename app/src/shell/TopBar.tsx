@@ -27,12 +27,13 @@ import { PersonMenu } from './PersonMenu'
 import { ProjectSwitcher } from './ProjectSwitcher'
 import { ServerSwitcher } from './ServerSwitcher'
 import { NARROW_TOP_BAR_QUERY, useMediaQuery } from './useIsMobile'
+import { usesDateRange } from './dateRange'
 import { Wordmark } from './Wordmark'
 
 const linkClass = ({ isActive }: { isActive: boolean }) =>
   cn(
     'rounded-control px-2 py-1 font-mono text-xs font-semibold whitespace-nowrap text-ink transition-tone hover:bg-paper-2',
-    isActive && 'underline decoration-critical decoration-2 underline-offset-[6px]',
+    isActive && 'underline decoration-ink decoration-2 underline-offset-[6px]',
   )
 
 function NavItem({ to, children }: { to: string; children: ReactNode }) {
@@ -74,10 +75,10 @@ export function NewWorkItemButton({ repo, short = false }: { repo: string | null
   return short ? <Tip content={NEW_LABEL}>{button}</Tip> : button
 }
 
-const ADVANCED_SECTIONS = ['/audit', '/workflows', '/settings']
+const MANAGE_SECTIONS = ['/workflows', '/settings']
 
-/** Audit and configuration destinations, with Documentation folded in on narrow desktop. */
-function AdvancedMenu({
+/** Configuration destinations; Documentation and Audit fold in on narrow desktop. */
+function ManageMenu({
   repo,
   search,
   compact = false,
@@ -88,7 +89,7 @@ function AdvancedMenu({
 }) {
   const navigate = useNavigate()
   const { pathname } = useLocation()
-  const inAdvanced = ADVANCED_SECTIONS.some((s) => pathname.endsWith(s))
+  const inManage = MANAGE_SECTIONS.some((s) => pathname.endsWith(s))
   const repos = useRepos()
   const names = (repos.data ?? []).map((r) => r.name)
   return (
@@ -99,22 +100,20 @@ function AdvancedMenu({
           size="sm"
           className={cn(
             'shrink-0 font-mono text-xs',
-            inAdvanced && 'underline decoration-critical decoration-2 underline-offset-[6px]',
+            inManage && 'underline decoration-ink decoration-2 underline-offset-[6px]',
           )}
         >
-          {compact ? 'More' : 'Advanced'} <ChevronDownIcon aria-hidden />
+          {compact ? 'More' : 'Manage'} <ChevronDownIcon aria-hidden />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-52">
         {compact && (
           <>
             <DropdownMenuItem onSelect={() => navigate(`/documentation${search}`)}>Documentation</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => navigate(`/audit${search}`)}>Audit</DropdownMenuItem>
             <DropdownMenuSeparator />
-            <DropdownMenuLabel>Advanced</DropdownMenuLabel>
           </>
         )}
-        <DropdownMenuItem onSelect={() => navigate(`/audit${search}`)}>Audit</DropdownMenuItem>
-        <DropdownMenuSeparator />
         <DropdownMenuLabel>Configuration</DropdownMenuLabel>
         {/* The server's workflows, shared by every project. */}
         <DropdownMenuItem onSelect={() => navigate(`/workflows${search}`)}>Workflows</DropdownMenuItem>
@@ -151,6 +150,8 @@ export function TopBar() {
   const repo = useRepoInUrl()
   const range = useDateRange()
   const narrow = useMediaQuery(NARROW_TOP_BAR_QUERY)
+  const { pathname } = useLocation()
+  const showRange = usesDateRange(pathname)
   return (
     <header className="sticky top-0 z-30 flex h-header min-w-0 shrink-0 items-center gap-2 border-b border-line bg-paper px-4 lg:gap-3 lg:px-6">
       <Wordmark to={`/${range.search}`} condensed />
@@ -158,17 +159,18 @@ export function TopBar() {
       <ServerSwitcher />
       <ProjectSwitcher />
       <div className="min-w-0 flex-1" />
-      <DateRangeSelect />
+      {showRange && <DateRangeSelect />}
       {narrow ? (
         <>
           <AdvisoryButton />
-          <AdvancedMenu repo={repo} search={range.search} compact />
+          <ManageMenu repo={repo} search={range.search} compact />
         </>
       ) : (
         <nav aria-label="Main" className="flex shrink-0 items-center gap-1">
           <AdvisoryButton />
           <NavItem to={`/documentation${range.search}`}>Documentation</NavItem>
-          <AdvancedMenu repo={repo} search={range.search} />
+          <NavItem to={`/audit${range.search}`}>Audit</NavItem>
+          <ManageMenu repo={repo} search={range.search} />
         </nav>
       )}
       {repo && <NewWorkItemButton repo={repo} short={narrow} />}

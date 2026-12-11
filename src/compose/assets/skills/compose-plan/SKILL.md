@@ -12,6 +12,16 @@ Technical direction from the user (may be empty):
 $ARGUMENTS
 ```
 
+## Project guidance
+
+The project's requirements, constraints, standards and decisions are the Intention
+Foundation documents in `.intention/` on the default branch. Get them only through
+`compose feature context`; never look for them under `.compose/`. The command returns the Foundation's `index.md`: a
+summary of every document and when to read it. Read further documents only when the index and
+the task say they matter, with `compose feature context --purpose <purpose> --document <path>`
+(a path from the index, e.g. `goal/problem.md`). `.compose/templates/` holds
+only output formats (spec, plan and tasks layouts), never project guidance.
+
 ## Steps
 
 1. Run `compose feature paths --json`. Read `spec_file` (required — if it is missing, stop
@@ -32,7 +42,7 @@ $ARGUMENTS
 4. **Phase 0 — research.** For every unknown and every key technology choice, decide and
    record in `research_file`: the decision, the rationale, the alternatives considered.
    Don't re-research what an accepted ADR settled: cite it. Mark a new application-level
-   decision `Proposed ADR` and suggest that the user discuss recording it in the Fidelity
+   decision `Proposed ADR` and suggest that the user discuss recording it in the Intention
    Foundation Grill.
    Look at the existing code to stay consistent with it. Resolve every
    `NEEDS CLARIFICATION` in the technical context.
@@ -50,5 +60,4 @@ $ARGUMENTS
 
 ## Report
 
-The plan path and every file created, the key decisions, the Foundation alignment result,
-and the suggested next step (`/compose-tasks`).
+The plan path and every file created, the key decisions, the and the Foundation alignment result.

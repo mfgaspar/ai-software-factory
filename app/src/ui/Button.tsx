@@ -21,7 +21,7 @@ export const buttonVariants = cva(
     variants: {
       variant: {
         primary: 'border-transparent bg-ink text-inverse hover:bg-ink/85',
-        secondary: 'border-line-strong bg-paper text-ink hover:bg-paper-2',
+        secondary: 'border-control-edge bg-paper text-ink hover:bg-paper-2',
         tertiary: 'border-line bg-card text-ink hover:bg-paper',
         ghost: 'border-transparent bg-transparent text-ink hover:bg-paper-2',
         danger: 'border-transparent bg-critical text-inverse hover:bg-critical-ink',

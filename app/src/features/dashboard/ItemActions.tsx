@@ -239,7 +239,7 @@ export function PrimaryActionButton({
 }
 
 /** "More actions for CB-n": Inspect; Edit and Delete before it has a run; Abort… while it can stop. */
-export function RowMenu({ item }: { item: WorkItem }) {
+export function RowMenu({ item, onGuide }: { item: WorkItem; onGuide?: () => void }) {
   const { work, itemHref, setArchived, removeFromQueue, removing, open } = useActions()
   const navigate = useNavigate()
   const trigger = useRef<HTMLButtonElement>(null)
@@ -255,6 +255,7 @@ export function RowMenu({ item }: { item: WorkItem }) {
         </IconButton>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
+        {onGuide && <DropdownMenuItem onSelect={onGuide}>Guide me</DropdownMenuItem>}
         <DropdownMenuItem onSelect={() => navigate(itemHref(item.key))}>Inspect</DropdownMenuItem>
         {editable && (
           <DropdownMenuItem disabled={gated} onSelect={() => navigate(itemHref(item.key, '/edit'))}>
@@ -288,7 +289,7 @@ export function RowMenu({ item }: { item: WorkItem }) {
           </DropdownMenuItem>
         )}
         {gated && (editable || abortable) && work.reason && (
-          <p className="px-3 pt-1 pb-2 font-mono text-caption text-muted">{work.reason}</p>
+          <p className="px-3 pt-1 pb-2 font-mono text-xs text-muted">{work.reason}</p>
         )}
       </DropdownMenuContent>
     </DropdownMenu>

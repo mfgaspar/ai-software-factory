@@ -216,7 +216,7 @@ function BackEdge({ max }: { max: number }) {
           <path d="M9 1 L1 5 L9 9" fill="none" stroke="currentColor" strokeWidth="1.5" />
         </svg>
       </div>
-      <span className="absolute right-3 bottom-2 font-mono text-caption whitespace-nowrap text-muted">
+      <span className="absolute right-3 bottom-2 font-mono text-xs whitespace-nowrap text-muted">
         repeats while true, at most {max}×
       </span>
     </>

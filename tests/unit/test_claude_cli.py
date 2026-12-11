@@ -16,6 +16,7 @@ from compose.engines.base import (
     EngineOptions,
     EngineTask,
     TaskEvent,
+    TextDeltaEvent,
     ToolCallEvent,
     ToolResultEvent,
 )
@@ -410,3 +411,26 @@ def test_maps_system_tasks_mcp_denials_and_limits() -> None:
     assert [e.kind for e in ended] == ["notice", "notice", "usage_update"]
     assert ended[0].label == "Permission denied: Bash" and ended[0].detail == "rm x"  # type: ignore[union-attr]
     assert ended[1].label == "Turn limit reached"  # type: ignore[union-attr]
+
+
+def test_streams_text_deltas_and_keeps_them_in_the_transcript() -> None:
+    from claude_agent_sdk import StreamEvent
+
+    from compose.engines.claude.mapping import as_stream_json
+
+    mapper = EventMapper()
+    start = StreamEvent("u1", "s", {"type": "message_start", "message": {"id": "msg_1"}})
+    delta = StreamEvent(
+        "u2", "s", {"type": "content_block_delta", "delta": {"type": "text_delta", "text": "Hi "}}
+    )
+    sub = StreamEvent(
+        "u3",
+        "s",
+        {"type": "content_block_delta", "delta": {"type": "text_delta", "text": "no"}},
+        parent_tool_use_id="t",
+    )
+    assert mapper.map(start) == []
+    assert mapper.map(delta) == [TextDeltaEvent("msg_1", "Hi ")]
+    assert mapper.map(sub) == []  # a subagent's text is not streamed
+    line = as_stream_json(delta)
+    assert line["type"] == "stream_event" and line["event"]["delta"]["text"] == "Hi "

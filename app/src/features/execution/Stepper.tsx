@@ -117,7 +117,7 @@ function StageHeader({ group, open, status }: { group: StepGroup; open: boolean;
         <span className="block truncate font-mono text-xs font-semibold tracking-wider text-ink uppercase">
           {group.label}
         </span>
-        <span className="block truncate font-mono text-caption text-muted tabular-nums">
+        <span className="block truncate font-mono text-xs text-muted tabular-nums">
           {t.ran}/{steps} step{steps === 1 ? '' : 's'}
           {t.durationMs !== null && ` · ${formatDuration(t.durationMs)}`}
           {t.costUsd > 0 && ` · ${formatUsd(t.costUsd)}`}

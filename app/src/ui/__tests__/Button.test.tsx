@@ -13,7 +13,7 @@ describe('Button', () => {
 
   it.each([
     ['primary', 'bg-ink'],
-    ['secondary', 'border-line-strong'],
+    ['secondary', 'border-control-edge'],
     ['tertiary', 'bg-card'],
     ['ghost', 'bg-transparent'],
     ['danger', 'bg-critical'],

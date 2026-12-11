@@ -167,9 +167,7 @@ def _validate_uploads(uploads: list[AttachmentInput]) -> list[tuple[str, Attachm
             raise GrillAttachmentTooLarge(f"{path!r} exceeds the 10 MiB per-file limit")
         total += len(upload.data)
         if total > MAX_REQUEST_SIZE:
-            raise GrillAttachmentTooLarge(
-                "The attachment batch exceeds the 25 MiB total limit"
-            )
+            raise GrillAttachmentTooLarge("The attachment batch exceeds the 25 MiB total limit")
         seen.add(collision_path)
         validated.append((path, upload))
     return validated
@@ -199,4 +197,4 @@ def _exclude_from_git(worktree: Path, pattern: str) -> None:
     with exclude.open("a", encoding="utf-8") as stream:
         if existing and not existing.endswith("\n"):
             stream.write("\n")
-        stream.write(f"\n# Session-owned Fidelity Foundation Grill context\n{pattern}\n")
+        stream.write(f"\n# Session-owned Intention Foundation Grill context\n{pattern}\n")

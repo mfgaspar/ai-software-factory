@@ -30,9 +30,7 @@ def get_session(db: Database, session_id: str) -> GrillSession | None:
 
 
 def sessions(db: Database, repo_id: str) -> list[GrillSession]:
-    return records.select(
-        db, GrillSession, "repo_id = ?", (repo_id,), "created_at DESC, id DESC"
-    )
+    return records.select(db, GrillSession, "repo_id = ?", (repo_id,), "created_at DESC, id DESC")
 
 
 def create_session(
@@ -69,9 +67,7 @@ def create_session(
                 previous.status = GrillSessionStatus.ARCHIVED
                 previous.archived_at = utcnow()
                 records.update(db, previous)
-                _append_event(
-                    db, previous, GrillEventKind.STATUS, {"state": "archived"}, by=by
-                )
+                _append_event(db, previous, GrillEventKind.STATUS, {"state": "archived"}, by=by)
             session = GrillSession(
                 id=session_id or new_id("grill"),
                 repo_id=repo.id,
@@ -96,7 +92,7 @@ def create_session(
             return session
     except IntegrityError as exc:
         raise ValueError(
-            "This project already has an active Fidelity Foundation Grill session"
+            "This project already has an active Intention Foundation Grill session"
         ) from exc
 
 
@@ -133,9 +129,7 @@ def enqueue_turn(
     if session.status is not GrillSessionStatus.ACTIVE:
         raise ValueError("Cannot send to an archived Grill session")
     with db.transaction():
-        existing = records.select(
-            db, GrillTurn, "session_id = ? AND key = ?", (session.id, key)
-        )
+        existing = records.select(db, GrillTurn, "session_id = ? AND key = ?", (session.id, key))
         if existing:
             return existing[0]
         row = db.execute(
@@ -246,9 +240,7 @@ def get_attachment(db: Database, attachment_id: str) -> GrillAttachment | None:
 
 
 def attachments(db: Database, session_id: str) -> list[GrillAttachment]:
-    return records.select(
-        db, GrillAttachment, "session_id = ?", (session_id,), "created_at, id"
-    )
+    return records.select(db, GrillAttachment, "session_id = ?", (session_id,), "created_at, id")
 
 
 def mark_interrupted(db: Database) -> int:
@@ -257,8 +249,7 @@ def mark_interrupted(db: Database) -> int:
         turn.status = GrillTurnStatus.NEEDS_RECONCILIATION
         turn.result = {
             "error": (
-                "The server restarted during this turn; inspect the worktree "
-                "before continuing."
+                "The server restarted during this turn; inspect the worktree before continuing."
             )
         }
         turn.updated_at = utcnow()
@@ -286,7 +277,5 @@ def next_queued_turn(db: Database, session_id: str) -> GrillTurn | None:
 
 
 def running_turn(db: Database, session_id: str) -> GrillTurn | None:
-    found = records.select(
-        db, GrillTurn, "session_id = ? AND status = 'running'", (session_id,)
-    )
+    found = records.select(db, GrillTurn, "session_id = ? AND status = 'running'", (session_id,))
     return found[0] if found else None

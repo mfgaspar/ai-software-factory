@@ -24,7 +24,7 @@ from compose.repos import git, registry
 def _session(db: Database, home: Home, git_repo: Path) -> tuple[Repo, GrillSession]:
     repo = registry.add_repo(db, home, str(git_repo))
     session_id = "grill_attachment_test"
-    branch = f"fidelity-foundation/{session_id}"
+    branch = f"intention-foundation/{session_id}"
     worktree = home.worktrees / repo.name / "grill" / session_id
     git.create_branch(git_repo, branch, "main")
     git.worktree_add(git_repo, worktree, branch)

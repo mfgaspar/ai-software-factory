@@ -107,3 +107,8 @@ export function useDateRange(): DateRange {
 
   return { ...parsed, setPreset, setCustom, search }
 }
+
+/** Screens that filter by the date range: the Projects overview and a project's dashboard. */
+export function usesDateRange(pathname: string): boolean {
+  return pathname === '/' || /^\/p\/[^/]+\/?$/.test(pathname)
+}
