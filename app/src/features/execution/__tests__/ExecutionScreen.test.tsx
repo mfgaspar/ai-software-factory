@@ -400,7 +400,8 @@ describe('ExecutionScreen: completed', () => {
     const panel = screen.getByRole('region', { name: 'Step log: specify' })
     const log = await within(panel).findByRole('log', { name: 'Log of specify' })
     expect(await within(log).findByText('Reading the request and the codebase to scope the feature.')).toBeInTheDocument()
-    expect(within(log).getByText(/^Read README\.md/)).toBeInTheDocument()
+    expect(within(log).getByText(/Completed: Read file/)).toBeInTheDocument()
+    expect(within(log).getByText(/README\.md/)).toBeInTheDocument()
     expect(within(panel).queryByText('Changed files')).not.toBeInTheDocument()
     expect(within(panel).getByText('Click to collapse log')).toBeInTheDocument()
 
@@ -653,6 +654,108 @@ describe('ExecutionScreen: gate (4b)', () => {
 
     const sheet = await screen.findByRole('dialog', { name: path })
     expect(await within(sheet).findByLabelText('File content')).toHaveTextContent('# Proposed clarifications')
+  })
+
+  it('shows the shared summary, decision effects, changed files, and explicit handoffs', async () => {
+    serveGateRun()
+    const clarifyRun = fixtures.runGate.steps.find((step) => step.step_id === 'clarify-run')!
+    const clarifyChanges = fixtures.changes.steps.find((step) => step.step_id === 'clarify-run')!
+    const path = clarifyChanges.files[0].path
+    const summary = 'Resolved the invoice treatment and documented the decision.'
+    const event = {
+      seq: 100,
+      ts: '2026-12-03T09:07:26Z',
+      run_id: gateItem.run_id,
+      type: 'engine_event',
+      exec_id: clarifyRun.exec_id,
+      hook_exec_id: null,
+      event: { kind: 'message', text: summary },
+    }
+    server.use(
+      http.get(`${DEMO_URL}/runs/${gateItem.run_id}`, () => HttpResponse.json({
+        ...fixtures.runGate,
+        id: gateItem.run_id,
+        waiting: {
+          ...fixtures.runGate.waiting,
+          questions: [
+            {
+              id: 'handoff-1', kind: 'handoff', question: 'Confirm reverse-charge wording with Finance.',
+              approver: 'Finance lead', options: [], document: null, recommended: null,
+              free_text: false, answer: null,
+            },
+            {
+              id: 'handoff-2', kind: 'handoff', question: 'Publish the confirmed wording in the support guide.',
+              approver: null, options: [], document: null, recommended: null,
+              free_text: false, answer: null,
+            },
+            {
+              id: 'setup-1', kind: 'setup', question: 'Do not show this as a handoff.',
+              approver: null, options: [], document: null, recommended: null,
+              free_text: false, answer: null,
+            },
+          ],
+        },
+      })),
+      http.get(`${DEMO_URL}/runs/${gateItem.run_id}/events`, ({ request }) => {
+        const after = Number(new URL(request.url).searchParams.get('after') ?? 0)
+        const events = after ? [] : [event]
+        return HttpResponse.json({
+          run_id: gateItem.run_id,
+          events,
+          next: events.length ? event.seq : after,
+        })
+      }),
+      http.get(`${DEMO_URL}/runs/${gateItem.run_id}/changes`, () => HttpResponse.json({
+        ...fixtures.changes,
+        run_id: gateItem.run_id,
+        steps: [{ ...clarifyChanges, exec_id: clarifyRun.exec_id, run_id: gateItem.run_id }],
+      })),
+      http.get(`${DEMO_URL}/repos/:repo/work-items/:key/files/content`, ({ request }) => {
+        const filePath = new URL(request.url).searchParams.get('path') ?? ''
+        return HttpResponse.json({
+          path: filePath, source: 'worktree', size: 23, binary: false, truncated: false, text: '# Review evidence\n',
+        })
+      }),
+    )
+    const user = userEvent.setup()
+    open('CB-6')
+    const banner = await screen.findByRole('region', { name: 'Gate review' })
+    expect(await within(banner).findByText(summary)).toBeInTheDocument()
+    expect(within(banner).getByText('Approving continues the run.')).toBeInTheDocument()
+    expect(within(banner).getByText('Rejecting aborts the run.')).toBeInTheDocument()
+    expect(within(banner).getByText('Confirm reverse-charge wording with Finance.')).toBeInTheDocument()
+    expect(within(banner).getByText('Approver: Finance lead')).toBeInTheDocument()
+    const optionalApprover = within(banner).getByText('Publish the confirmed wording in the support guide.').closest('li')!
+    expect(within(optionalApprover).queryByText(/Approver:/)).not.toBeInTheDocument()
+    expect(within(banner).queryByText('Do not show this as a handoff.')).not.toBeInTheDocument()
+    await user.click(await within(banner).findByRole('button', { name: `Open ${path}` }))
+    const sheet = await screen.findByRole('dialog', { name: path })
+    expect(await within(sheet).findByLabelText('File content')).toHaveTextContent('# Review evidence')
+  })
+
+  it('keeps absent workflow, changed files, and handoffs explicit without inventing effects', async () => {
+    serveGateRun()
+    server.use(
+      http.get(`${DEMO_URL}/repos/:repo/workflows/:id`, () => HttpResponse.json({ detail: 'not found' }, { status: 404 })),
+      http.get(`${DEMO_URL}/runs/${gateItem.run_id}`, () => HttpResponse.json({
+        ...fixtures.runGate,
+        id: gateItem.run_id,
+        waiting: { ...fixtures.runGate.waiting, questions: null },
+      })),
+      http.get(`${DEMO_URL}/runs/${gateItem.run_id}/events`, ({ request }) => {
+        const after = Number(new URL(request.url).searchParams.get('after') ?? 0)
+        return HttpResponse.json({ run_id: gateItem.run_id, events: [], next: after })
+      }),
+      http.get(`${DEMO_URL}/runs/${gateItem.run_id}/changes`, () => HttpResponse.json({
+        run_id: gateItem.run_id, steps: [], totals: { files: 0, added: 0, removed: 0 },
+      })),
+    )
+    open('CB-6')
+    const banner = await screen.findByRole('region', { name: 'Gate review' })
+    expect(await within(banner).findByText('Approving continues the run.')).toBeInTheDocument()
+    expect(within(banner).getByText('No changed files are available for this review.')).toBeInTheDocument()
+    expect(within(banner).queryByText(/Rejecting /)).not.toBeInTheDocument()
+    expect(within(banner).queryByText('Handoffs')).not.toBeInTheDocument()
   })
 
   it('approve posts the choice and the note', async () => {

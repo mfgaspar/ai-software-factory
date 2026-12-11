@@ -28,6 +28,20 @@ export function gateKind(stepId: string | null): GateKind {
   return { title: 'Step output', doc: null, clarify: false, noteLabel: 'Review note or abort reason' }
 }
 
+export function gateReviewEffects(onReject: string | null, nextStep: string | null) {
+  const reject = onReject === 'abort'
+    ? 'Rejecting aborts the run.'
+    : onReject === 'skip'
+      ? 'Rejecting skips this step and continues the run.'
+      : onReject === 'retry'
+        ? 'Rejecting retries this step.'
+        : null
+  return {
+    approve: `Approving continues the run${nextStep ? ` to ${nextStep}` : ''}.`,
+    reject,
+  }
+}
+
 /** The path of the reviewed document: a changed file of the subject step, else one the message names. */
 export function gateDocPath(kind: GateKind, files: { path: string }[], message: string | null): string | null {
   if (kind.doc) {

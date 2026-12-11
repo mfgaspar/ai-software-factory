@@ -1,11 +1,12 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import type { Access } from '@/api/access'
-import { useGateWorkItem, useRun, useWorkflow } from '@/api/queries'
-import type { WorkItem } from '@/api/types'
-import { gateChoiceLabel, gateChoices, gateOnReject } from '@/api/workItemActions'
+import { useChanges, useGateWorkItem, useRun, useRunEventLog, useWorkflow } from '@/api/queries'
+import type { StepChanges, WorkItem } from '@/api/types'
+import { gateChoiceLabel, gateChoices } from '@/api/workItemActions'
 import { Badge, Button, Dialog, DialogContent, DialogFooter, Field, Textarea, Tip, toast } from '@/ui'
-import { gateKind } from '@/features/execution/gateKind'
+import { buildPipeline } from '@/features/execution/pipeline'
+import { GateReviewDetails, gateContext } from '@/features/execution/GateReviewDetails'
 import { useLatest } from '@/features/work-items/useLatest'
 
 /** Quick clarify-gate review (screen 3's "Review Plan"): gate message, optional note, decide. */
@@ -47,18 +48,41 @@ function GateBody({
   onDone(): void
 }) {
   const run = useRun(item.run_id)
-  const workflow = useWorkflow(repo, item.workflow)
+  const workflow = useWorkflow(repo, run.data?.workflow_id ?? item.workflow)
+  const eventLog = useRunEventLog(item.run_id ?? undefined, { enabled: !!run.data })
+  const changes = useChanges(item.run_id ?? undefined)
   const gate = useGateWorkItem(repo)
   const [note, setNote] = useState('')
   const [choice, setChoice] = useState<'approve' | 'reject' | null>(null)
   const waiting = run.data?.waiting
-  const message = waiting?.message ?? (run.isPending ? null : item.reason)
-  const stepId = waiting?.step_id ?? item.waiting_for?.step_id ?? 'clarify-gate'
-  const choices = gateChoices(waiting?.options)
-  // The step's real on_reject, from the workflow definition (no badge until it is known).
-  const onReject = gateOnReject(workflow.data?.definition, stepId)
+  const groups = useMemo(
+    () => buildPipeline(workflow.data?.definition, run.data?.steps ?? [], run.data?.status === 'completed'),
+    [workflow.data?.definition, run.data?.steps, run.data?.status],
+  )
+  const changesByExec = useMemo(() => {
+    const byExec = new Map<string, StepChanges>()
+    for (const step of changes.data?.steps ?? []) byExec.set(step.exec_id, step)
+    return byExec
+  }, [changes.data])
+  const events = useMemo(() => eventLog.data ?? [], [eventLog.data])
+  const ctx = useMemo(
+    () => gateContext(item, waiting, groups, events, changesByExec, workflow.data?.definition, {
+      eventsLoading: eventLog.isPending,
+      eventsError: eventLog.error,
+      changesLoading: changes.isPending,
+      changesError: changes.error,
+    }),
+    [
+      item, waiting, groups, events, changesByExec, workflow.data?.definition,
+      eventLog.isPending, eventLog.error, changes.isPending, changes.error,
+    ],
+  )
+  const message = ctx.message ?? (run.isPending ? null : item.reason)
+  const stepId = ctx.stepId ?? 'clarify-gate'
+  const choices = gateChoices(ctx.options)
+  const onReject = ctx.onReject
   const blocked = !approve.allowed
-  const kind = gateKind(stepId)
+  const kind = ctx.kind
 
   const decide = (which: 'approve' | 'reject') => {
     const choice = choices[which]
@@ -98,6 +122,7 @@ function GateBody({
             Open full review →
           </Link>
         </div>
+        <GateReviewDetails ctx={ctx} repo={repo} itemKey={item.key} />
         <Field label="Note (optional)">
           <Textarea
             rows={3}

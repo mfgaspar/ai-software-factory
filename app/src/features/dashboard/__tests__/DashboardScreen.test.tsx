@@ -528,6 +528,69 @@ describe('DashboardScreen (desktop)', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   })
 
+  it('shows the shared gate evidence and opens a changed file in the viewer', async () => {
+    const cb7 = fixtures.workItems.find((i) => i.key === 'CB-7')!
+    const clarifyRun = fixtures.runGate.steps.find((step) => step.step_id === 'clarify-run')!
+    const clarifyChanges = fixtures.changes.steps.find((step) => step.step_id === 'clarify-run')!
+    const path = clarifyChanges.files[0].path
+    const summary = 'Resolved the invoice treatment and documented the decision.'
+    const event = {
+      seq: 100,
+      ts: '2026-12-03T09:07:26Z',
+      run_id: cb7.run_id,
+      type: 'engine_event',
+      exec_id: clarifyRun.exec_id,
+      hook_exec_id: null,
+      event: { kind: 'message', text: summary },
+    }
+    server.use(
+      http.get(`${DEMO_URL}/runs/${cb7.run_id}`, () => HttpResponse.json({
+        ...fixtures.runGate,
+        id: cb7.run_id,
+        waiting: {
+          ...fixtures.runGate.waiting,
+          questions: [{
+            id: 'handoff-1', kind: 'handoff', question: 'Confirm reverse-charge wording with Finance.',
+            approver: 'Finance lead', options: [], document: null, recommended: null,
+            free_text: false, answer: null,
+          }],
+        },
+      })),
+      http.get(`${DEMO_URL}/runs/${cb7.run_id}/events`, ({ request }) => {
+        const after = Number(new URL(request.url).searchParams.get('after') ?? 0)
+        const events = after ? [] : [event]
+        return HttpResponse.json({
+          run_id: cb7.run_id,
+          events,
+          next: events.length ? event.seq : after,
+        })
+      }),
+      http.get(`${DEMO_URL}/runs/${cb7.run_id}/changes`, () => HttpResponse.json({
+        ...fixtures.changes,
+        run_id: cb7.run_id,
+        steps: [{ ...clarifyChanges, exec_id: clarifyRun.exec_id, run_id: cb7.run_id }],
+      })),
+      http.get(`${DEMO_URL}/repos/:repo/work-items/:key/files/content`, ({ request }) => {
+        const filePath = new URL(request.url).searchParams.get('path') ?? ''
+        return HttpResponse.json({
+          path: filePath, source: 'worktree', size: 23, binary: false, truncated: false, text: '# Review evidence\n',
+        })
+      }),
+    )
+    const user = userEvent.setup()
+    render()
+    await user.click(await within(await table()).findByRole('button', { name: 'Review Plan CB-7' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Review plan · CB-7' })
+    expect(await within(dialog).findByText(summary)).toBeInTheDocument()
+    expect(within(dialog).getByText('Approving continues the run.')).toBeInTheDocument()
+    expect(within(dialog).getByText('Rejecting aborts the run.')).toBeInTheDocument()
+    expect(within(dialog).getByText('Confirm reverse-charge wording with Finance.')).toBeInTheDocument()
+    expect(within(dialog).getByText('Approver: Finance lead')).toBeInTheDocument()
+    await user.click(await within(dialog).findByRole('button', { name: `Open ${path}` }))
+    const sheet = await screen.findByRole('dialog', { name: path })
+    expect(await within(sheet).findByLabelText('File content')).toHaveTextContent('# Review evidence')
+  })
+
   it('opens the full review instead of approving all skills from the dashboard', async () => {
     const cb7 = fixtures.workItems.find((i) => i.key === 'CB-7')!
     const waiting = { kind: 'gate', step_id: 'skills-gate', role: 'tech_lead' as const }
