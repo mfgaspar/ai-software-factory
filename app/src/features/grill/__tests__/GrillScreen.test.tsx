@@ -1614,7 +1614,7 @@ it('replaces Send with a stoppable progress control while the agent is working',
   expect(stopButton).toBe(sendButton)
   expect(stopButton).toHaveTextContent('Stop')
   expect(stopButton).toHaveAttribute('aria-busy', 'true')
-  expect(stopButton.querySelector('.animate-spin')).not.toBeNull()
+  expect(stopButton.querySelector('span[aria-hidden="true"]')).toHaveClass('motion-safe:animate-pulse')
   expect(screen.queryByRole('button', { name: 'Send' })).not.toBeInTheDocument()
 
   await user.click(stopButton)
