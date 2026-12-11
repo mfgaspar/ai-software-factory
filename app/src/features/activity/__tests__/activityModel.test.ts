@@ -91,6 +91,25 @@ describe('normalizeGrillActivity', () => {
     }))).toMatchObject({ category: 'search', state: 'running' })
     expect(normalizeGrillActivity(grill('message-1', { category: 'read' }, 'message'))).toBeNull()
   })
+
+  it('keeps failed search status without exposing query-bearing errors or output', () => {
+    const entry = normalizeGrillActivity(grill('activity-4', {
+      category: 'search',
+      state: 'failed',
+      query: 'private grill query',
+      result: {
+        error: 'Search failed for private grill query',
+        output: 'Backend could not search private grill query',
+      },
+    }))
+
+    expect(entry).toMatchObject({
+      category: 'search',
+      state: 'failed',
+      result: { error: 'Search failed' },
+    })
+    expect(JSON.stringify(entry)).not.toContain('private grill query')
+  })
 })
 
 describe('normalizeRunActivities', () => {
@@ -132,17 +151,17 @@ describe('normalizeRunActivities', () => {
     expect(JSON.stringify(entries)).not.toContain('do not show')
   })
 
-  it('keeps failed search errors without exposing query text or showing a hit count', () => {
+  it('keeps failed search status without exposing query-bearing tool output or showing a hit count', () => {
     const [entry] = normalizeRunActivities([
       run(1, 'exec-1', { kind: 'tool_call', call_id: 'search-failed', name: 'Grep', input: { pattern: 'private query' } }),
-      run(2, 'exec-1', { kind: 'tool_result', call_id: 'search-failed', output: 'Search backend unavailable: access denied', is_error: true, duration_ms: 80 }),
+      run(2, 'exec-1', { kind: 'tool_result', call_id: 'search-failed', output: 'Search backend unavailable for private query: access denied', is_error: true, duration_ms: 80 }),
     ], ['exec-1'])
 
     expect(entry).toMatchObject({
       category: 'search',
       label: 'Search files',
       state: 'failed',
-      result: { error: 'Search backend unavailable: access denied' },
+      result: { error: 'Search failed' },
     })
     expect(entry?.result?.summary).toBeUndefined()
     expect(JSON.stringify(entry)).not.toContain('private query')

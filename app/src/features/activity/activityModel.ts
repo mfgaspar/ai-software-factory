@@ -138,10 +138,16 @@ function resultFromGrill(
     ? clean(result.output, MAX_RESULT)
     : undefined
   if (detail) detail = detail.replace(/^exit code:?\s*-?\d+\s*/i, '').trim() || undefined
-  const error = clean(result.error, MAX_ERROR)?.replace(/^exit code:?\s*-?\d+\s*/i, '').trim() ||
-    (category === 'command' && state === 'failed'
-      ? clean(result.output, MAX_ERROR)?.replace(/^exit code:?\s*-?\d+\s*/i, '').trim()
-      : undefined)
+  const rawError = clean(result.error, MAX_ERROR)?.replace(/^exit code:?\s*-?\d+\s*/i, '').trim()
+  let error: string | undefined
+  if (category === 'search') {
+    if (state === 'failed' && (rawError || clean(result.output, MAX_ERROR))) error = 'Search failed'
+  } else {
+    error = rawError ||
+      (category === 'command' && state === 'failed'
+        ? clean(result.output, MAX_ERROR)?.replace(/^exit code:?\s*-?\d+\s*/i, '').trim()
+        : undefined)
+  }
   const summary = hits !== undefined
     ? `${Math.floor(hits)} ${hits === 1 ? 'hit' : 'hits'}`
     : category !== 'command' || code === undefined
@@ -259,8 +265,7 @@ function runResult(result: Record<string, unknown>, category: ActivityCategory, 
   const remainder = output?.replace(/^exit code:?\s*-?\d+\s*/i, '').trim()
   if (category === 'search') {
     if (result.is_error === true) {
-      const error = clean(remainder || output, MAX_ERROR)
-      return error ? { error } : undefined
+      return { error: 'Search failed' }
     }
     const lines = (output ?? '').split('\n').map((line) => line.trim()).filter(Boolean)
     const noHits = /^\s*(no (files|matches|results)|0 (files|matches|results))/i.test(lines[0] ?? '')
