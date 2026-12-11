@@ -155,7 +155,7 @@ function Desktop({ repo, x }: { repo: string; x: Execution }) {
       />
       <RunHistory x={x} />
 
-      <div className="grid gap-5 desk:min-h-0 desk:flex-1 desk:grid-rows-[auto_minmax(0,1fr)] lg:grid-cols-[minmax(300px,380px)_minmax(0,1fr)] lg:desk:grid-rows-[minmax(0,1fr)] 2xl:grid-cols-[420px_minmax(0,1fr)]">
+      <div className="grid gap-5 desk:min-h-0 desk:flex-1 desk:grid-rows-[auto_minmax(0,1fr)] lg:grid-cols-[minmax(300px,380px)_minmax(0,1fr)] lg:desk:grid-rows-[minmax(0,1fr)] 2xl:grid-cols-[420px_minmax(0,1fr)_minmax(300px,360px)]">
         <Panel
           title="Pipeline"
           className="flex min-w-0 flex-col desk:max-h-[40vh] desk:min-h-0 lg:desk:max-h-none"
@@ -228,13 +228,6 @@ function Desktop({ repo, x }: { repo: string; x: Execution }) {
               <Evidence scores={item.scores} />
             </aside>
           )}
-          {item.branch && (
-            <ChangeAssessment
-              assessment={x.assessment.data}
-              loading={x.assessment.isPending}
-              error={x.assessment.error}
-            />
-          )}
           <ChangedFiles
             repo={repo}
             itemKey={item.key}
@@ -245,8 +238,21 @@ function Desktop({ repo, x }: { repo: string; x: Execution }) {
                 : undefined
             }
           />
-          <Activity audit={item.audit ?? []} />
         </Pane>
+
+        <aside
+          aria-label="Work item context"
+          className="flex min-w-0 flex-col gap-5 lg:col-span-2 2xl:col-span-1 2xl:col-start-3 2xl:desk:min-h-0 2xl:desk:overflow-y-auto 2xl:desk:pr-1"
+        >
+          {item.branch && (
+            <ChangeAssessment
+              assessment={x.assessment.data}
+              loading={x.assessment.isPending}
+              error={x.assessment.error}
+            />
+          )}
+          <Activity audit={item.audit ?? []} />
+        </aside>
       </div>
 
       {x.runId && (

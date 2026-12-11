@@ -3,10 +3,12 @@ import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { qk } from '@/api/queries'
+import type { AuditEntry } from '@/api/types'
 import { formatUsd } from '@/shell/format'
 import { DEMO_URL, fixtures } from '@/test/msw/handlers'
 import { server } from '@/test/msw/server'
 import { renderApp } from '@/test/render'
+import { absoluteTime } from '@/features/audit/meta'
 import ExecutionScreen from '../ExecutionScreen'
 
 vi.mock('@monaco-editor/react', () => ({
@@ -79,6 +81,12 @@ function captureGate() {
   return bodies
 }
 
+function serveAudit(entries: AuditEntry[]) {
+  server.use(http.get(`${DEMO_URL}/repos/:repo/work-items/:key`, () =>
+    HttpResponse.json({ ...fixtures.items.completed, audit: entries }),
+  ))
+}
+
 function asMember() {
   server.use(http.get(`${DEMO_URL}/me`, () => HttpResponse.json({ ...fixtures.me, admin: false, repos: { [REPO]: 'member' } })))
 }
@@ -133,6 +141,142 @@ function serveRetryHistory() {
 afterEach(() => vi.restoreAllMocks())
 
 describe('ExecutionScreen: completed', () => {
+  it('places branch assessment and Activity in the named desktop work-item context rail', async () => {
+    open('CB-1')
+
+    const rail = await screen.findByRole('complementary', { name: 'Work item context' })
+    expect(await within(rail).findByRole('region', { name: 'Current branch assessment' })).toBeInTheDocument()
+    expect(within(rail).getByRole('region', { name: 'Activity' })).toBeInTheDocument()
+    expect(rail.className).toContain('overflow-y-auto')
+  })
+
+  it('expands a gate audit entry into labeled recorded details and exact context', async () => {
+    const ts = '2026-12-10T12:34:56.000Z'
+    const runId = fixtures.runCompleted.id
+    serveAudit([{
+      id: 'audit-gate',
+      ts,
+      actor_id: 'user_123',
+      actor_name: 'Ada Lovelace',
+      action: 'decide_gate',
+      repo_id: 'repo_123',
+      work_item_id: 'CB-1',
+      run_id: runId,
+      detail: { choice: 'approve', step_id: 'clarify-gate', note: 'Clarifications are complete.' },
+      result: 'ok',
+    }])
+    const user = userEvent.setup()
+    open('CB-1')
+
+    const rail = await screen.findByRole('complementary', { name: 'Work item context' })
+    const activity = within(rail).getByRole('region', { name: 'Activity' })
+    expect(within(activity).getByText('Ada Lovelace')).toBeInTheDocument()
+    expect(within(activity).getByText('Decided a gate')).toBeInTheDocument()
+    expect(within(activity).getByText('ok')).toBeInTheDocument()
+    expect(within(activity).getByText('Work item').parentElement).toHaveTextContent('CB-1')
+    expect(within(activity).getByText(/run_…/)).toBeInTheDocument()
+    await user.click(within(activity).getByRole('button', { name: /Details of Decided a gate/ }))
+
+    expect(within(activity).getByText('Choice')).toBeInTheDocument()
+    expect(within(activity).getByText('Approve')).toBeInTheDocument()
+    expect(within(activity).getByText('Step')).toBeInTheDocument()
+    expect(within(activity).getByText('clarify-gate')).toBeInTheDocument()
+    expect(within(activity).getByText('Note')).toBeInTheDocument()
+    expect(within(activity).getByText('Clarifications are complete.')).toBeInTheDocument()
+    expect(within(activity).getByText('Who')).toBeInTheDocument()
+    expect(within(activity).getAllByText('Ada Lovelace')).toHaveLength(2)
+    expect(within(activity).getByText('Result').parentElement).toHaveTextContent('ok')
+    expect(within(activity).getByText('When')).toBeInTheDocument()
+    expect(within(activity).getByText(absoluteTime(ts))).toBeInTheDocument()
+    expect(within(activity).getAllByText('Run').length).toBeGreaterThan(0)
+    expect(within(activity).getByText(runId)).toBeInTheDocument()
+  })
+
+  it('keeps sparse, unknown, denied, and long audit values readable without inventing fields', async () => {
+    serveAudit([
+      {
+        id: 'sparse',
+        ts: '2026-12-10T12:34:56.000Z',
+        actor_id: 'user_1',
+        actor_name: 'Morgan',
+        action: 'sign_in',
+        repo_id: null,
+        work_item_id: null,
+        run_id: null,
+        detail: {},
+        result: 'ok',
+      },
+      {
+        id: 'unknown',
+        ts: '2026-12-10T12:34:56.000Z',
+        actor_id: 'user_2',
+        actor_name: 'Riley',
+        action: 'future_action',
+        repo_id: null,
+        work_item_id: null,
+        run_id: null,
+        detail: { unfamiliar_field: 'still readable' },
+        result: 'denied',
+      },
+      {
+        id: 'long',
+        ts: '2026-12-10T12:34:56.000Z',
+        actor_id: 'user_3',
+        actor_name: 'Casey',
+        action: 'work_item_abort',
+        repo_id: null,
+        work_item_id: null,
+        run_id: null,
+        detail: { reason: 'A very long recorded reason '.repeat(15) },
+        result: 'ok',
+      },
+    ])
+    const user = userEvent.setup()
+    open('CB-1')
+
+    const activity = await screen.findByRole('region', { name: 'Activity' })
+    const sparse = within(activity).getByText('Morgan').closest('li')!
+    await user.click(within(sparse).getByRole('button', { name: /Details of Signed in/ }))
+    expect(within(sparse).queryByRole('region', { name: 'What was recorded' })).not.toBeInTheDocument()
+    expect(within(sparse).queryByText('Choice')).not.toBeInTheDocument()
+    expect(within(sparse).queryByText('Note')).not.toBeInTheDocument()
+
+    const unknown = within(activity).getByText('Riley').closest('li')!
+    expect(within(unknown).getByText('Denied')).toBeInTheDocument()
+    await user.click(within(unknown).getByRole('button', { name: /Details of Future action/ }))
+    expect(within(unknown).getByText('Unfamiliar field')).toBeInTheDocument()
+    expect(within(unknown).getByText('still readable')).toBeInTheDocument()
+
+    const long = within(activity).getByText('Casey').closest('li')!
+    await user.click(within(long).getByRole('button', { name: /Details of Aborted a work item/ }))
+    const values = within(long).getAllByText(/A very long recorded reason/)
+    expect(values.some((value) => value.classList.contains('break-words'))).toBe(true)
+  })
+
+  it('keeps assessment errors announced and the long Activity list in the scrollable rail', async () => {
+    server.use(http.get(`${DEMO_URL}/repos/:repo/work-items/:key/change-assessment`, () =>
+      HttpResponse.json({ detail: 'Git assessment unavailable' }, { status: 503 }),
+    ))
+    serveAudit(Array.from({ length: 60 }, (_, i) => ({
+      id: `audit-${i}`,
+      ts: '2026-12-10T12:34:56.000Z',
+      actor_id: 'user_1',
+      actor_name: `Actor ${i}`,
+      action: 'sign_in',
+      repo_id: null,
+      work_item_id: null,
+      run_id: null,
+      detail: {},
+      result: 'ok',
+    })))
+    open('CB-1')
+
+    const rail = await screen.findByRole('complementary', { name: 'Work item context' })
+    expect(await within(rail).findByRole('alert')).toHaveTextContent('Git assessment unavailable')
+    expect(within(rail).getByText('Actor 0')).toBeInTheDocument()
+    expect(within(rail).getByText('Actor 59')).toBeInTheDocument()
+  })
+
   it.each([
     ['buggy', false, 'Buggy'],
     ['blocked', true, 'Blocked'],
@@ -424,8 +568,8 @@ describe('ExecutionScreen: completed', () => {
 
   it('shows the audit trail', async () => {
     open('CB-1')
-    expect(await screen.findByText('Answered the gate: approve')).toBeInTheDocument()
-    expect(screen.getByText('“Clarifications match what finance asked for.”')).toBeInTheDocument()
+    expect(await screen.findByText('Decided a work item gate')).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Activity' })).toHaveTextContent('Clarifications match what finance asked for.')
   })
 })
 
@@ -699,6 +843,18 @@ describe('ExecutionScreen: gate (4b)', () => {
 })
 
 describe('ExecutionScreen: mobile', () => {
+  it('keeps assessment and Activity in the single-column companion without a desktop rail', async () => {
+    mockViewport(true)
+    open('CB-1')
+
+    const assessment = await screen.findByRole('region', { name: 'Current branch assessment' })
+    const timeline = await screen.findByRole('heading', { name: 'Timeline' })
+    const activity = await screen.findByRole('region', { name: 'Activity' })
+    expect(screen.queryByRole('complementary', { name: 'Work item context' })).not.toBeInTheDocument()
+    expect(assessment.compareDocumentPosition(timeline) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(timeline.compareDocumentPosition(activity) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
   it('selects individual skills in the sticky review and installs only the selected one', async () => {
     mockViewport(true)
     serveSkillsRun()
