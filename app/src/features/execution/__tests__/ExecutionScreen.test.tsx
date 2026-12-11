@@ -477,7 +477,10 @@ describe('ExecutionScreen: completed', () => {
     await user.click(within(originalPipeline).getByRole('button', { name: 'specify, completed' }))
     const log = await screen.findByRole('region', { name: 'Step log: specify' })
     expect(await within(log).findByText('Reading the request and the codebase to scope the feature.')).toBeInTheDocument()
-    expect(await screen.findByText('specs/001-when-customer-upgrades-plan/spec.md')).toBeInTheDocument()
+    expect(await screen.findByText(
+      'specs/001-when-customer-upgrades-plan/spec.md',
+      { selector: 'span[title="specs/001-when-customer-upgrades-plan/spec.md"]' },
+    )).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'View Traceability JSON' }))
     expect(await screen.findByRole('dialog', { name: 'Traceability JSON' })).toHaveTextContent(originalId)
