@@ -1,16 +1,17 @@
-import { CodeIcon } from '@radix-ui/react-icons'
+import { ChevronLeftIcon, ChevronRightIcon, CodeIcon } from '@radix-ui/react-icons'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { errorMessage } from '@/api/client'
 import type { RunDetail, WorkItem, WorkItemDetail } from '@/api/types'
 import { medium } from '@/lib/motion'
+import { cn } from '@/lib/cn'
 import { formatUsd, projectPath } from '@/shell/format'
 import { Breadcrumb } from '@/shell/Breadcrumb'
 import { Page, Pane, ScreenSkeleton } from '@/shell/Page'
 import { useIsMobile } from '@/shell/useIsMobile'
 import { ChangedFiles } from '@/features/files/ChangedFiles'
-import { Badge, Button, EmptyState, Panel, StatusBadge, statusLabel } from '@/ui'
+import { Badge, Button, EmptyState, IconButton, Panel, StatusBadge, Tip, statusLabel } from '@/ui'
 import { tourTarget } from '@/features/advisory/tour/target'
 import { Activity } from './Activity'
 import { BranchChip, DiffValue, Metric, ReasonCallout } from './parts'
@@ -120,6 +121,8 @@ function Desktop({ repo, x }: { repo: string; x: Execution }) {
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [closed, setClosed] = useState(true)
   const [traceOpen, setTraceOpen] = useState(false)
+  const [contextVisible, setContextVisible] = useState(true)
+  const contextId = useId()
   const logRef = useRef<HTMLDivElement>(null)
   const gateReviewRef = useRef<HTMLDivElement>(null)
   // A clicked step's relevant section comes into view (the stepper can be taller than the window).
@@ -164,9 +167,29 @@ function Desktop({ repo, x }: { repo: string; x: Execution }) {
         onTrace={x.runId ? () => setTraceOpen(true) : undefined}
       />
       <RunHistory x={x} />
-
       <ExecutionSplitPane
         repo={repo}
+        contextVisible={contextVisible}
+        contextToggle={
+          <Tip content={contextVisible ? 'Hide work item context' : 'Show work item context'} side="left">
+            <IconButton
+              size="sm"
+              variant="ghost"
+              className={cn(
+                'relative h-20 w-6 hover:bg-transparent before:absolute before:inset-y-0 before:inset-x-1 before:rounded-control before:border before:border-control-edge pointer-coarse:h-20 pointer-coarse:w-11 pointer-coarse:before:inset-x-[14px] [&_svg]:relative [&_svg]:size-3',
+                contextVisible
+                  ? 'before:bg-paper hover:before:bg-paper-2'
+                  : 'text-inverse before:bg-ink hover:before:bg-ink/85',
+              )}
+              aria-label={contextVisible ? 'Hide work item context' : 'Show work item context'}
+              aria-expanded={contextVisible}
+              aria-controls={contextId}
+              onClick={() => setContextVisible((visible) => !visible)}
+            >
+              {contextVisible ? <ChevronRightIcon aria-hidden="true" /> : <ChevronLeftIcon aria-hidden="true" />}
+            </IconButton>
+          </Tip>
+        }
         pipeline={
           <Panel
             title="Pipeline"
@@ -239,11 +262,6 @@ function Desktop({ repo, x }: { repo: string; x: Execution }) {
                 ) : null}
               </AnimatePresence>
             </div>
-            {completed && item.scores && (
-              <aside aria-label="Verification evidence">
-                <Evidence scores={item.scores} />
-              </aside>
-            )}
             {shown && (
               <ChangedFiles
                 repo={repo}
@@ -268,8 +286,13 @@ function Desktop({ repo, x }: { repo: string; x: Execution }) {
         }
         context={
           <aside
+            id={contextId}
             aria-label="Work item context"
-            className="flex min-w-0 flex-col gap-5 lg:col-span-2 2xl:col-span-1 2xl:desk:min-h-0 2xl:desk:overflow-y-auto 2xl:desk:pr-1"
+            hidden={!contextVisible}
+            className={cn(
+              'min-w-0 flex-col gap-5 lg:col-span-2 2xl:col-span-1 2xl:desk:min-h-0 2xl:desk:overflow-y-auto 2xl:desk:pr-1',
+              contextVisible ? 'flex' : 'hidden',
+            )}
           >
             {item.branch && (
               <ChangeAssessment
@@ -278,8 +301,13 @@ function Desktop({ repo, x }: { repo: string; x: Execution }) {
                 error={x.assessment.error}
               />
             )}
-            <ChangedFiles repo={repo} itemKey={item.key} live={x.live} />
+            {completed && item.scores && (
+              <aside aria-label="Verification evidence">
+                <Evidence scores={item.scores} />
+              </aside>
+            )}
             <Activity audit={item.audit ?? []} />
+            <ChangedFiles repo={repo} itemKey={item.key} live={x.live} />
           </aside>
         }
       />

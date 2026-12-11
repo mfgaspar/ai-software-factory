@@ -199,10 +199,48 @@ function serveRetryHistory() {
   return { originalId, retryId, retryRun }
 }
 
-afterEach(() => vi.restoreAllMocks())
+afterEach(() => {
+  vi.restoreAllMocks()
+  localStorage.removeItem(`compose.execution.context-width.${REPO}`)
+})
 
 describe('ExecutionScreen: completed', () => {
-  it('places branch assessment, item-wide Changed files, and Activity in the context rail', async () => {
+  it('hides and restores the context rail without losing its width', async () => {
+    const user = userEvent.setup()
+    open('CB-1')
+
+    const rail = await screen.findByRole('complementary', { name: 'Work item context' })
+    const toggle = screen.getByRole('button', { name: 'Hide work item context' })
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    expect(toggle).toHaveAttribute('aria-controls', rail.id)
+    expect(toggle).toHaveClass('before:bg-paper')
+    const divider = toggle.parentElement!
+    expect(divider.nextElementSibling).toBe(rail)
+    expect(divider).toHaveClass('2xl:justify-start')
+    expect(toggle).toHaveClass('h-20', 'w-6', 'pointer-coarse:w-11')
+
+    const separator = screen.getByRole('separator', { name: 'Resize Work item context panel' })
+    separator.focus()
+    await user.keyboard('{ArrowLeft}')
+    expect(separator).toHaveAttribute('aria-valuenow', '376')
+
+    await user.click(toggle)
+    expect(toggle).toHaveFocus()
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    expect(toggle).toHaveClass('text-inverse', 'before:bg-ink')
+    expect(screen.queryByRole('complementary', { name: 'Work item context' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('separator', { name: 'Resize Work item context panel' })).not.toBeInTheDocument()
+    expect(screen.getByRole('separator', { name: 'Resize Pipeline panel' })).toBeInTheDocument()
+    expect(rail.parentElement).toHaveClass('2xl:grid-cols-[var(--execution-pipeline-width)_12px_minmax(0,1fr)_var(--execution-divider-width)]')
+
+    await user.keyboard('{Enter}')
+    expect(screen.getByRole('complementary', { name: 'Work item context' })).toBeVisible()
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    expect(toggle).toHaveClass('before:bg-paper')
+    expect(screen.getByRole('separator', { name: 'Resize Work item context panel' })).toHaveAttribute('aria-valuenow', '376')
+  })
+
+  it('places item-wide Changed files last in the context rail', async () => {
     open('CB-1')
 
     const rail = await screen.findByRole('complementary', { name: 'Work item context' })
@@ -212,9 +250,11 @@ describe('ExecutionScreen: completed', () => {
     for (const path of ['assets/logo.png', 'src/export.py', 'tests/test_export.py']) {
       expect(within(files).getByRole('button', { name: new RegExp(path.replaceAll('.', '\\.')) })).toBeInTheDocument()
     }
+    const evidence = within(rail).getByRole('complementary', { name: 'Verification evidence' })
     const activity = within(rail).getByRole('region', { name: 'Activity' })
-    expect(assessment.compareDocumentPosition(files) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(files.compareDocumentPosition(activity) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(assessment.compareDocumentPosition(evidence) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(evidence.compareDocumentPosition(activity) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(activity.compareDocumentPosition(files) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(screen.getAllByRole('region', { name: 'Changed files' })).toHaveLength(1)
     expect(screen.getByRole('separator', { name: 'Resize Pipeline panel' })).toHaveAttribute('aria-valuenow', '420')
     expect(screen.getByRole('separator', { name: 'Resize Work item context panel' })).toHaveAttribute('aria-valuenow', '360')
@@ -671,8 +711,10 @@ describe('ExecutionScreen: completed', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Prorate plan upgrades mid-cycle' })).toBeInTheDocument()
     expect(screen.getByText('HITL Gate Passed')).toBeInTheDocument()
     expect(screen.getByText(formatUsd(fixtures.items.completed.cost_usd))).toBeInTheDocument()
-    const evidence = screen.getByRole('complementary', { name: 'Verification evidence' })
+    const rail = screen.getByRole('complementary', { name: 'Work item context' })
+    const evidence = within(rail).getByRole('complementary', { name: 'Verification evidence' })
     expect(within(evidence).getByText('Test execution matrix')).toBeInTheDocument()
+    expect(screen.getAllByText('Test execution matrix')).toHaveLength(1)
     expect(within(evidence).getAllByText('Placeholder')).toHaveLength(1)
     expect(within(evidence).queryByText('Merge danger score')).not.toBeInTheDocument()
     expect(within(evidence).queryByText('Blast radius')).not.toBeInTheDocument()

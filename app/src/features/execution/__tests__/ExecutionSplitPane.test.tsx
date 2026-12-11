@@ -13,6 +13,8 @@ function renderPane(repo = 'billing-engine-v2') {
       pipeline={<div>Pipeline content</div>}
       content={<div>Main content</div>}
       context={<div>Work item context</div>}
+      contextToggle={<button>Toggle context</button>}
+      contextVisible
     />,
   )
 }
@@ -32,7 +34,7 @@ describe('ExecutionSplitPane', () => {
     expect(pipeline).toHaveAttribute('aria-valuenow', '420')
     expect(context).toHaveAttribute('aria-orientation', 'vertical')
     expect(context).toHaveAttribute('aria-valuemin', '300')
-    expect(context).toHaveAttribute('aria-valuemax', '480')
+    expect(context).toHaveAttribute('aria-valuemax', '720')
     expect(context).toHaveAttribute('aria-valuenow', '360')
     expect(pipeline).toHaveClass('hidden', '2xl:flex')
     expect(context).toHaveClass('hidden', '2xl:flex')
@@ -59,11 +61,11 @@ describe('ExecutionSplitPane', () => {
     await user.keyboard('{ArrowLeft}')
     expect(context).toHaveAttribute('aria-valuenow', '376')
 
-    fireEvent.pointerDown(context, { button: 0, clientX: 200, pointerId: 2 })
-    fireEvent.pointerMove(context, { clientX: 230, pointerId: 2 })
+    fireEvent.pointerDown(context, { button: 0, clientX: 500, pointerId: 2 })
+    fireEvent.pointerMove(context, { clientX: 220, pointerId: 2 })
     fireEvent.pointerUp(context, { pointerId: 2 })
-    expect(context).toHaveAttribute('aria-valuenow', '346')
-    expect(localStorage.getItem(contextKey)).toBe('346')
+    expect(context).toHaveAttribute('aria-valuenow', '656')
+    expect(localStorage.getItem(contextKey)).toBe('656')
 
     firstRender.unmount()
     const otherRepoRender = renderPane('other-repo')
@@ -73,7 +75,7 @@ describe('ExecutionSplitPane', () => {
 
     renderPane()
     expect(screen.getByRole('separator', { name: 'Resize Pipeline panel' })).toHaveAttribute('aria-valuenow', '468')
-    expect(screen.getByRole('separator', { name: 'Resize Work item context panel' })).toHaveAttribute('aria-valuenow', '346')
+    expect(screen.getByRole('separator', { name: 'Resize Work item context panel' })).toHaveAttribute('aria-valuenow', '656')
   })
 
   it('uses defaults for invalid saved widths and clamps out-of-range values', () => {
@@ -81,7 +83,7 @@ describe('ExecutionSplitPane', () => {
     localStorage.setItem(contextKey, '999')
     const firstRender = renderPane()
     expect(screen.getByRole('separator', { name: 'Resize Pipeline panel' })).toHaveAttribute('aria-valuenow', '420')
-    expect(screen.getByRole('separator', { name: 'Resize Work item context panel' })).toHaveAttribute('aria-valuenow', '480')
+    expect(screen.getByRole('separator', { name: 'Resize Work item context panel' })).toHaveAttribute('aria-valuenow', '720')
     firstRender.unmount()
 
     localStorage.setItem(pipelineKey, '-1')
@@ -105,9 +107,9 @@ describe('ExecutionSplitPane', () => {
     expect(pipeline).toHaveAttribute('aria-valuenow', '520')
 
     context.focus()
-    for (let step = 0; step < 20; step++) await user.keyboard('{ArrowLeft}')
-    expect(context).toHaveAttribute('aria-valuenow', '480')
-    for (let step = 0; step < 20; step++) await user.keyboard('{ArrowRight}')
+    for (let step = 0; step < 30; step++) await user.keyboard('{ArrowLeft}')
+    expect(context).toHaveAttribute('aria-valuenow', '720')
+    for (let step = 0; step < 30; step++) await user.keyboard('{ArrowRight}')
     expect(context).toHaveAttribute('aria-valuenow', '300')
   })
 })
