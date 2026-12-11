@@ -390,6 +390,13 @@ export interface RunWaiting {
 
 export type StepType = 'command' | 'if' | 'gate' | 'shell' | 'do-while' | 'workflow' | string
 
+export interface ModelPricing {
+  input_per_million_usd: number
+  output_per_million_usd: number
+  cache_read_per_million_usd: number
+  cache_write_per_million_usd: number
+}
+
 /** One step execution; nesting is only through parent_exec_id. */
 export interface RunStep {
   exec_id: string
@@ -405,6 +412,7 @@ export interface RunStep {
   duration_ms: number | null
   engine: string | null
   model: string | null
+  pricing?: ModelPricing | null
   turns: number | null
   cost_usd: number
   tokens: Tokens

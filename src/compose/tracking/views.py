@@ -22,6 +22,7 @@ from compose.core.models import (
     RunStatus,
     StepExec,
 )
+from compose.engines.claude.pricing import CACHE_WRITE, price
 from compose.runner import questionnaire as questions
 from compose.runner.errors import InputError
 from compose.runner.state import RunFiles
@@ -116,6 +117,18 @@ def _metrics(row: StepExec | HookExec) -> dict[str, Any]:
     }
 
 
+def _pricing(model: str | None) -> dict[str, float] | None:
+    rates = price(model)
+    if rates is None:
+        return None
+    return {
+        "input_per_million_usd": rates.input,
+        "output_per_million_usd": rates.output,
+        "cache_read_per_million_usd": rates.cache_read,
+        "cache_write_per_million_usd": rates.input * CACHE_WRITE,
+    }
+
+
 def step_summary(row: StepExec) -> dict[str, Any]:
     return {
         "exec_id": row.id,
@@ -130,6 +143,7 @@ def step_summary(row: StepExec) -> dict[str, Any]:
         "ended_at": row.ended_at,
         "duration_ms": row.duration_ms,
         **_metrics(row),
+        "pricing": _pricing(row.model),
         "error": row.error,
     }
 

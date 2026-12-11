@@ -134,6 +134,12 @@ A run that starts returns 202 with the run brief plus `run_id` and any applicabl
 
 Response bodies have the same shape as the matching CLI command's `--json` output.
 
+Run-step summaries may include `pricing`, with `input_per_million_usd`,
+`output_per_million_usd`, `cache_read_per_million_usd`, and `cache_write_per_million_usd`.
+All rates are USD per million tokens. Known Claude models use the server's Claude pricing
+table used for estimates; an unknown model returns `null`. Older server responses may omit
+the field.
+
 ## Work items
 
 A work item is a unit of work in one repo: a `feature` (runs the `automated` workflow, branch
