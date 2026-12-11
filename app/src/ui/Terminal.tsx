@@ -2,6 +2,7 @@ import { ArrowDownIcon } from '@radix-ui/react-icons'
 import { motion, useReducedMotion } from 'motion/react'
 import { Fragment, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { cn } from '@/lib/cn'
+import { MarkdownContent } from './MarkdownContent'
 
 export type TerminalLineKind =
   | 'message'
@@ -35,6 +36,8 @@ export interface TerminalProps {
   header?: ReactNode
   /** Optional feature-owned row renderer. Without it, rows use the default Terminal presentation. */
   renderLine?: (line: TerminalLine) => ReactNode
+  /** Line kinds to render as full Markdown instead of literal text. */
+  markdownKinds?: readonly TerminalLineKind[]
   className?: string
 }
 
@@ -68,6 +71,7 @@ export function Terminal({
   emptyText = 'No output yet.',
   header,
   renderLine,
+  markdownKinds,
   className,
 }: TerminalProps) {
   const scroller = useRef<HTMLDivElement>(null)
@@ -122,13 +126,21 @@ export function Terminal({
               return <Fragment key={line.id ?? i}>{custom}</Fragment>
             }
             const kind = KIND[line.kind]
+            const isMarkdown = markdownKinds?.includes(line.kind) ?? false
             return (
               <div key={line.id ?? i} className={cn('grid grid-cols-[1rem_1fr_auto] gap-x-2', kind.row)} data-kind={line.kind}>
                 <span aria-hidden className={cn('select-none', kind.text)}>{kind.mark}</span>
-                <span className={cn('break-words whitespace-pre-wrap', kind.text)}>
-                  <span className="sr-only">{kind.word}</span>
-                  {line.text}
-                </span>
+                {isMarkdown ? (
+                  <div className="break-words">
+                    <span className="sr-only">{kind.word}</span>
+                    <MarkdownContent text={line.text} linkBehavior="text" className={kind.text} />
+                  </div>
+                ) : (
+                  <span className={cn('break-words whitespace-pre-wrap', kind.text)}>
+                    <span className="sr-only">{kind.word}</span>
+                    {line.text}
+                  </span>
+                )}
                 <span className="text-term-system/70 tabular-nums">{line.time ?? ''}</span>
               </div>
             )

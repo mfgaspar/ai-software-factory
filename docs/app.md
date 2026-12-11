@@ -103,9 +103,11 @@ The work item's step log (live and in run history) uses the shared human-readabl
 presentation for run engine events. It shows operation outcomes and durations, relevant paths,
 file-change counts, search hit counts without search text, and concise command result summaries
 without command text. Expand **Result details** for bounded command output (up to six trailing
-non-empty lines and 500 characters); failed entries remain visible. Activity prose uses inline
-Markdown in descriptions, summaries, and errors, while labels, paths, counts, durations, and
-command/file details retain their existing formats. The log also shows
+non-empty lines and 500 characters); failed entries remain visible. Normalized activity
+descriptions, summaries, and errors use inline Markdown; labels, paths, counts, and durations
+remain plain, while command and file details retain their existing formats. Agent messages and
+reasoning render full Markdown, including block content such as tables and lists; links are
+text-only and raw HTML stays inert. Other operational lines remain plain. The log also shows
 engine-reported reasoning text, the agent's plan, notices (model, MCP, permission denials, limits),
 and background tasks (started once, then finished or failed). Reasoning text appears only when the
 engine reports it; Claude Code run through the `cli` transport does not report it, the `sdk`

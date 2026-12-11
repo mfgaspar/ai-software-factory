@@ -10,6 +10,7 @@ import { toast } from './Toast'
 interface MarkdownContentProps {
   text: string
   className?: string
+  linkBehavior?: 'interactive' | 'text'
 }
 
 function CodeBlock({ children }: { children?: ReactNode }) {
@@ -82,6 +83,13 @@ const components: Components = {
   td: ({ className, ...props }) => <td className={cn('border-b border-line px-3 py-2', className)} {...props} />,
 }
 
+const textLinkComponents: Components = {
+  ...components,
+  a: ({ className, children }) => (
+    <span className={cn('text-link underline underline-offset-2', className)}>{children}</span>
+  ),
+}
+
 const inlineComponents: Components = {
   p: ({ children }) => <>{children}</>,
   a: ({ children }) => <span className="text-link underline underline-offset-2">{children}</span>,
@@ -91,7 +99,11 @@ const inlineComponents: Components = {
   ),
 }
 
-export function MarkdownContent({ text, className }: MarkdownContentProps) {
+export function MarkdownContent({
+  text,
+  className,
+  linkBehavior = 'interactive',
+}: MarkdownContentProps) {
   return (
     <div
       className={cn(
@@ -99,7 +111,10 @@ export function MarkdownContent({ text, className }: MarkdownContentProps) {
         className,
       )}
     >
-      <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>
+      <ReactMarkdown
+        remarkPlugins={[remarkGfm]}
+        components={linkBehavior === 'text' ? textLinkComponents : components}
+      >
         {text}
       </ReactMarkdown>
     </div>

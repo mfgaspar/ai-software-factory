@@ -79,6 +79,7 @@ export function StepLog({
         <Terminal
           className="h-[420px] rounded-none"
           lines={shown}
+          markdownKinds={['message', 'thinking']}
           live={streaming && !frozen}
           label={`Log of ${card.id}`}
           emptyText={loading ? 'Loading the log…' : card.status === 'pending' ? 'Not run yet.' : 'No output for this step.'}
