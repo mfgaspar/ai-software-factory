@@ -94,13 +94,15 @@ server status (once per change); permission denials, turn or cost limits, API er
 stay visible even when the activity group is collapsed. At the end of a turn that wrote documents, a
 "Files changed" list names each created or edited file; selecting one opens it in the document
 panel. Skill content and command text are not displayed.
-The work item's step log (live and in run history) shows the same activity from the run's engine
-events: each tool call with its outcome and duration (`failed`, `1.2s`), a quiet result line under
-commands (exit code and last lines), searches (hit count) and writes (+/− lines), reasoning text, the
-agent's plan, notices (model, MCP, permission denials, limits), and background tasks (started once,
-then finished or failed). Reasoning text appears only when the engine reports it; Claude Code run
-through the `cli` transport does not report it, the `sdk` transport does. The traceability JSON
-is unchanged.
+The work item's step log (live and in run history) uses the shared human-readable activity
+presentation for run engine events. It shows operation outcomes and durations, relevant paths,
+file-change counts, search hit counts without search text, and concise command result summaries
+without command text. Expand **Result details** for bounded command output (up to six trailing
+non-empty lines and 500 characters); failed entries remain visible. The log also shows
+engine-reported reasoning text, the agent's plan, notices (model, MCP, permission denials, limits),
+and background tasks (started once, then finished or failed). Reasoning text appears only when the
+engine reports it; Claude Code run through the `cli` transport does not report it, the `sdk`
+transport does. The traceability JSON is unchanged.
 While an agent is writing a reply, the text appears in a provisional "Agent message (writing)" card
 in pieces of roughly 120 characters; the finished message replaces it. The run transcript
 (`transcript.jsonl`) keeps every raw event, including each text delta, as complete JSON.
@@ -298,6 +300,6 @@ numbers, one primary button per row, red only for destructive actions and errors
 
 ## Gate review
 
-The gate review follows the gate being answered. `clarify-gate` shows "Clarifications & proposed resolutions" (the step's Q&A) beside its diff; `review-spec`, `review-plan` and `review-assessment` lead with a button that opens the reviewed document (`spec.md`, `plan.md`, `assessment.md`), the step's closing summary, and its changed files. The note label names the gate. Other gates fall back to a neutral "Step output" review. See `app/src/features/execution/gateKind.ts`.
+The gate review follows the gate being answered. `clarify-gate` shows "Clarifications & proposed resolutions" (the step's Q&A) beside its diff; `review-spec`, `review-plan` and `review-assessment` lead with a button that opens the reviewed document (`spec.md`, `plan.md`, `assessment.md`) when available, the step's closing summary, and its changed files. Changed-file links and the reviewed-document button open the existing in-app file viewer. Other gates fall back to a neutral "Step output" review. Both the execution review and dashboard quick review describe approval as continuing the run, naming a next step only when it is a direct, unconditional successor. Rejection describes only a configured abort, skip, or retry effect. Explicit unanswered handoff questions appear only when configured; an approver is named only when supplied. Missing evidence and unconfigured handoffs are omitted rather than inferred. See `app/src/features/execution/gateKind.ts`.
 
 **Diagrams.** A ` ```mermaid ` block in any rendered markdown (Foundation documents, the Grill chat) is drawn as a diagram in the app's colours, in light and dark. The library loads only when a diagram is present, runs in strict mode, and a diagram that does not parse shows its source with a note.

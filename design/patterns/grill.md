@@ -10,9 +10,11 @@ once, here, and `docs/app.md` links to this file instead of repeating it.
   turn, automatically expand the newest group and collapse the previously open group. Collapse
   the open group when the agent replies; later activity opens its group again. Keep earlier groups
   to concise summaries. Update each running operation in place and retain
-  completed details. Show relative paths and durations where available, plus only generic
-  elapsed Working time; never expose raw commands, search text, tool output, or internal
-  reasoning. Coalesce native progress events to the latest plain-text status per turn, separate
+  completed details. Use the shared human-readable activity labels; show relative paths and
+  durations where available, and keep only generic elapsed Working time. Keep result summaries
+  concise and put bounded command or file-change result details in an expandable disclosure;
+  retain failed-step errors. Never expose command text, search queries, or internal reasoning.
+  Coalesce native progress events to the latest plain-text status per turn, separate
   from operation counts; newer progress reopens its group and an assistant reply collapses it.
   Provider coverage differs: Claude can report generic thinking and skill-tool use, while Copilot
   can also report bounded intent and named skill events. Show only fixed Thinking, bounded intent,

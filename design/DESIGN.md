@@ -103,6 +103,15 @@ using a new recurring visual value; do not silently substitute raw values.
   not make a failed action look successful.
 - Preserve loading, empty, error, disabled, and success states. Follow existing feature
   patterns and server state names rather than inventing new status semantics.
+- Run activity uses the same human-readable activity model as the Grill, with source-specific
+  adapters. Keep operation labels, outcomes, paths, durations, and change counts concise; put
+  useful result details in an expandable disclosure, and do not expose command text or search
+  queries in activity summaries.
+- Gate reviews make relevant reviewed documents and changed files clickable through the existing
+  file viewer. Describe approval as continuing the run, naming a successor only when it is a
+  direct, unconditional step; describe rejection only from its configured workflow effect. Show
+  only explicit pending handoffs, include an approver only when supplied, and omit unconfigured
+  outcomes rather than inferring them.
 - Agent conversations and the Intention Foundation Grill follow
   [patterns/grill.md](patterns/grill.md): speaker alignment, per-turn activity groups, safe
   activity detail, typed question cards, local echoes with Retry, and the document guidance
