@@ -613,10 +613,30 @@ describe('ExecutionScreen: completed', () => {
     expect(within(noRunDetails).getByText('No run is available for this work item yet.')).toBeInTheDocument()
   })
 
-  it('shows an explicit state when a run has no usage metrics', async () => {
+  it('shows run duration when cost and token counts are zero', async () => {
+    const source = fixtures.runCompleted.steps.find((step) => step.step_id === 'specify')!
     serveRun({
       ...fixtures.runCompleted,
-      steps: [],
+      steps: [{ ...source, duration_ms: 1250, cost_usd: 0, tokens: { input: 0, output: 0, cache_read: 0, cache_write: 0 } }],
+      totals: {
+        ...fixtures.runCompleted.totals,
+        cost_usd: 0,
+        tokens: { input: 0, output: 0, cache_read: 0, cache_write: 0 },
+      },
+    })
+    open('CB-1')
+    const details = await screen.findByRole('region', { name: 'Execution details' })
+    expect(await within(details).findByText('Selected run')).toBeInTheDocument()
+    expect(details).toHaveTextContent('Total step time')
+    expect(details).toHaveTextContent('1.3s')
+    expect(within(details).queryByText('No usage metrics recorded for this run.')).not.toBeInTheDocument()
+  })
+
+  it.each([null, 0])('shows an explicit empty state with duration %s and no other metrics', async (duration) => {
+    const source = fixtures.runCompleted.steps.find((step) => step.step_id === 'specify')!
+    serveRun({
+      ...fixtures.runCompleted,
+      steps: duration === null ? [] : [{ ...source, duration_ms: duration, cost_usd: 0, tokens: { input: 0, output: 0, cache_read: 0, cache_write: 0 } }],
       totals: {
         ...fixtures.runCompleted.totals,
         cost_usd: 0,

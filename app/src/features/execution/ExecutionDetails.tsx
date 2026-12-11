@@ -89,6 +89,7 @@ export function ExecutionDetails({
   const duration = hasDuration ? durations.reduce<number>((total, value) => total + (value ?? 0), 0) : null
   const hasMetrics =
     executions.length > 0 ||
+    (duration !== null && duration > 0) ||
     cost > 0 ||
     tokens.input > 0 ||
     tokens.output > 0 ||
