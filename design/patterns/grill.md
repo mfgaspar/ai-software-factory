@@ -13,7 +13,9 @@ once, here, and `docs/app.md` links to this file instead of repeating it.
   completed details. Use the shared human-readable activity labels; show relative paths and
   durations where available, and keep only generic elapsed Working time. Keep result summaries
   concise and put bounded command or file-change result details in an expandable disclosure;
-  retain failed-step errors. Never expose command text, search queries, or internal reasoning.
+  retain failed-step errors. Render activity descriptions, summaries, and errors with inline
+  Markdown; keep labels, paths, counts, durations, and command/file details in their existing
+  formats. Never expose command text, search queries, or internal reasoning.
   Coalesce native progress events to the latest plain-text status per turn, separate
   from operation counts; newer progress reopens its group and an assistant reply collapses it.
   Provider coverage differs: Claude can report generic thinking and skill-tool use, while Copilot

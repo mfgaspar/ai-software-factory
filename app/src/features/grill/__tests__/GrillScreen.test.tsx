@@ -1305,7 +1305,9 @@ it('shows the agent plan, reasoning summary and subagent activity in the activit
   expect(within(log).getByText('Draft the brief')).toBeVisible()
   expect(within(log).getByText('Thinking')).toBeVisible()
   expect(within(log).getByText('Comparing the two presets.')).toBeInTheDocument()
-  expect(within(log).getByText('Working: Delegate to subagent · Survey docs')).toBeVisible()
+  expect(within(log).getByText((_, element) =>
+    element?.tagName === 'P' && element.textContent === 'Working: Delegate to subagent · Survey docs',
+  )).toBeVisible()
   expect(within(log).getByText('Working: Read file').parentElement).toHaveClass('ml-4')
   expect(log.querySelector('summary')).toHaveTextContent('Read 1 file · Delegated 1 task')
 })
@@ -1386,8 +1388,12 @@ it('shows tool results, notices, background tasks and changed files in order', a
   expect(within(log).getByText('Model: claude-x')).toBeInTheDocument()
   expect(within(log).getByText(/Survey docs/)).toBeInTheDocument()
   expect(within(log).getByText(/Found 3 gaps/)).toBeInTheDocument()
-  expect(within(log).getByText(/Completed: Search files · 2 hits/)).toBeInTheDocument()
-  expect(within(log).getByText(/Failed: Run command · Exit status: 2/)).toBeInTheDocument()
+  expect(within(log).getByText((_, element) =>
+    element?.tagName === 'P' && element.textContent?.includes('Completed: Search files · 2 hits'),
+  )).toBeInTheDocument()
+  expect(within(log).getByText((_, element) =>
+    element?.tagName === 'P' && element.textContent?.includes('Failed: Run command · Exit status: 2'),
+  )).toBeInTheDocument()
   expect(within(log).getByText('boom')).toBeInTheDocument()
   expect(log).not.toHaveTextContent('TODO')
   expect(within(log).getByText('boom')).toBeInTheDocument()

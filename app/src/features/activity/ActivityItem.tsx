@@ -1,4 +1,5 @@
 import type { ActivityEntry } from './activityModel'
+import { MarkdownInlineContent } from '@/ui/MarkdownContent'
 
 export function ActivityItem({ entry, surface }: { entry: ActivityEntry; surface: 'conversation' | 'step-log' }) {
   const terminal = surface === 'step-log'
@@ -22,12 +23,16 @@ export function ActivityItem({ entry, surface }: { entry: ActivityEntry; surface
       <p role={entry.state === 'running' ? 'status' : undefined} className={stateClass}>
         {stateLabel}: {entry.label}
         {entry.path ? ` · ${entry.path}` : ''}
-        {entry.description ? ` · ${entry.description}` : ''}
-        {resultSummary ? ` · ${resultSummary}` : ''}
+        {entry.description && <> · <MarkdownInlineContent text={entry.description} /></>}
+        {resultSummary && <> · <MarkdownInlineContent text={resultSummary} /></>}
         {entry.change ? ` · +${entry.change.added} −${entry.change.removed}` : ''}
         {entry.durationMs !== undefined ? ` · ${formatDuration(entry.durationMs)}` : ''}
       </p>
-      {error && <p className={`ml-4 ${terminal ? 'text-term-error' : 'text-critical-ink'}`}>{error}</p>}
+      {error && (
+        <p className={`ml-4 ${terminal ? 'text-term-error' : 'text-critical-ink'}`}>
+          <MarkdownInlineContent text={error} />
+        </p>
+      )}
       {expandable && (
         <details className="ml-4">
           <summary className="cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-ink">

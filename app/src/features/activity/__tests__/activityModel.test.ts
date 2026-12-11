@@ -3,7 +3,7 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import type { GrillEvent, RunEvent } from '@/api/types'
 import { ActivityItem } from '../ActivityItem'
-import { normalizeGrillActivity, normalizeRunActivities } from '../activityModel'
+import { normalizeGrillActivity, normalizeRunActivities, type ActivityEntry } from '../activityModel'
 
 const grill = (id: string, payload: Record<string, unknown>, kind = 'activity'): GrillEvent =>
   ({
@@ -185,6 +185,77 @@ describe('normalizeRunActivities', () => {
 })
 
 describe('ActivityItem', () => {
+  it.each(['conversation', 'step-log'] as const)('renders only inline activity prose as Markdown on %s', (surface) => {
+    const entry: ActivityEntry = {
+      id: 'markdown-activity',
+      category: 'command',
+      label: '**literal label**',
+      state: 'failed',
+      path: 'src/file.md',
+      description: '**Description** with `description-code` and [link text](https://example.test)',
+      durationMs: 1200,
+      change: { added: 2, removed: 1 },
+      result: {
+        summary: '**Summary** with `summary-code`',
+        error: '**Failure** with `error-code`',
+        detail: '**literal command detail**\n[not a link](https://example.test)',
+      },
+    }
+
+    const { container } = render(createElement(ActivityItem, { entry, surface }))
+
+    expect(screen.getByText('Description').tagName).toBe('STRONG')
+    expect(screen.getByText('description-code').tagName).toBe('CODE')
+    expect(screen.getByText('link text').tagName).toBe('SPAN')
+    expect(container.querySelector('a')).toBeNull()
+    expect(screen.getByText('Summary').tagName).toBe('STRONG')
+    expect(screen.getByText('summary-code').tagName).toBe('CODE')
+    expect(screen.getByText('Failure').tagName).toBe('STRONG')
+    expect(screen.getByText('error-code').tagName).toBe('CODE')
+    expect(container.querySelector('p')).toHaveTextContent('**literal label**')
+    expect([...container.querySelectorAll('strong')].map((node) => node.textContent)).not.toContain('literal label')
+    expect(screen.getByText(/src\/file\.md/)).toBeInTheDocument()
+    expect(screen.getByText(/\+2 −1/)).toBeInTheDocument()
+    expect(container.querySelector('p')).toHaveTextContent('1.2s')
+
+    fireEvent.click(screen.getByText('Result details'))
+    const pre = container.querySelector('pre')
+    expect(pre?.textContent).toBe('**literal command detail**\n[not a link](https://example.test)')
+    expect(pre?.querySelector('strong, a, code')).toBeNull()
+  })
+
+  it.each(['conversation', 'step-log'] as const)('keeps raw HTML inert in activity prose on %s', (surface) => {
+    const entry: ActivityEntry = {
+      id: 'raw-html-activity',
+      category: 'other',
+      label: 'Agent action',
+      state: 'done',
+      description: 'Before <img src=x onerror=alert(1)> after',
+    }
+
+    const { container } = render(createElement(ActivityItem, { entry, surface }))
+
+    expect(container.querySelector('img')).toBeNull()
+    expect(container.querySelector('[onerror]')).toBeNull()
+    expect(container).toHaveTextContent('Before')
+    expect(container).toHaveTextContent('after')
+  })
+
+  it.each(['conversation', 'step-log'] as const)('keeps failed search errors generic when rendered on %s', (surface) => {
+    const entry = normalizeGrillActivity(grill('activity-search-error', {
+      category: 'search',
+      state: 'failed',
+      query: 'private search text',
+      result: { error: 'Search failed for private search text' },
+    }))
+    expect(entry).not.toBeNull()
+
+    const { container } = render(createElement(ActivityItem, { entry: entry!, surface }))
+
+    expect(container).toHaveTextContent('Search failed')
+    expect(container).not.toHaveTextContent('private search text')
+  })
+
   it('keeps command output in an accessible disclosure', () => {
     const [entry] = normalizeRunActivities([
       run(1, 'exec-1', { kind: 'tool_call', call_id: 'bash-1', name: 'Bash', input: { command: 'private command' } }),

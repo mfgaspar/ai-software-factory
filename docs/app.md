@@ -80,7 +80,9 @@ update in place and completed details remain available. A generic elapsed Workin
 during active turns. Finished steps show what they returned: a command's exit code and last lines
 of output (up to 6 lines, 500 characters), a search's hit count (without its search text), a fetched URL, a
 file edit's added and removed line counts with a short preview, and the error text of a failed
-step. Command text itself is never shown.
+step. Activity descriptions, summaries, and errors use inline Markdown; labels, paths, counts, and
+durations remain plain, while command and file details remain preformatted. Command text itself is
+never shown.
 Native progress events add one current status per turn to that activity group; each newer progress
 event replaces the previous status, and progress after an assistant reply reopens the group. Claude
 and Copilot report a thinking status with the provider's reasoning summary (plain text, capped at 600
@@ -101,7 +103,9 @@ The work item's step log (live and in run history) uses the shared human-readabl
 presentation for run engine events. It shows operation outcomes and durations, relevant paths,
 file-change counts, search hit counts without search text, and concise command result summaries
 without command text. Expand **Result details** for bounded command output (up to six trailing
-non-empty lines and 500 characters); failed entries remain visible. The log also shows
+non-empty lines and 500 characters); failed entries remain visible. Activity prose uses inline
+Markdown in descriptions, summaries, and errors, while labels, paths, counts, durations, and
+command/file details retain their existing formats. The log also shows
 engine-reported reasoning text, the agent's plan, notices (model, MCP, permission denials, limits),
 and background tasks (started once, then finished or failed). Reasoning text appears only when the
 engine reports it; Claude Code run through the `cli` transport does not report it, the `sdk`
