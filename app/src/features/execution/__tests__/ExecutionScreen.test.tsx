@@ -150,6 +150,22 @@ describe('ExecutionScreen: completed', () => {
     expect(rail.className).toContain('overflow-y-auto')
   })
 
+  it('lets the below-wide context rail grow and scroll with page content', async () => {
+    open('CB-1')
+
+    const rail = await screen.findByRole('complementary', { name: 'Work item context' })
+    const layout = rail.parentElement!
+    const page = layout.parentElement!
+
+    expect(page).toHaveClass('desk:overflow-y-auto')
+    expect(page).toHaveClass('2xl:desk:overflow-hidden')
+    expect(layout).not.toHaveClass('desk:flex-1')
+    expect(layout).not.toHaveClass('lg:desk:grid-rows-[minmax(0,1fr)]')
+    expect(layout).toHaveClass('2xl:desk:flex-1')
+    expect(layout).toHaveClass('2xl:desk:grid-rows-[minmax(0,1fr)]')
+    expect(rail).toHaveClass('lg:col-span-2')
+  })
+
   it('expands a gate audit entry into labeled recorded details and exact context', async () => {
     const ts = '2026-12-10T12:34:56.000Z'
     const runId = fixtures.runCompleted.id

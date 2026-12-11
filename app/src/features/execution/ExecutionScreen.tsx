@@ -145,7 +145,7 @@ function Desktop({ repo, x }: { repo: string; x: Execution }) {
   const completed = item.status === 'completed' && !!item.scores
   const passed = gatePassed(x.events, item.audit)
   return (
-    <Page fill className="flex flex-col gap-5">
+    <Page fill className="flex flex-col gap-5 desk:overflow-y-auto 2xl:desk:overflow-hidden">
       <Header
         repo={repo}
         item={item}
@@ -155,7 +155,7 @@ function Desktop({ repo, x }: { repo: string; x: Execution }) {
       />
       <RunHistory x={x} />
 
-      <div className="grid gap-5 desk:min-h-0 desk:flex-1 desk:grid-rows-[auto_minmax(0,1fr)] lg:grid-cols-[minmax(300px,380px)_minmax(0,1fr)] lg:desk:grid-rows-[minmax(0,1fr)] 2xl:grid-cols-[420px_minmax(0,1fr)_minmax(300px,360px)]">
+      <div className="grid gap-5 lg:grid-cols-[minmax(300px,380px)_minmax(0,1fr)] 2xl:desk:min-h-0 2xl:desk:flex-1 2xl:desk:grid-rows-[minmax(0,1fr)] 2xl:grid-cols-[420px_minmax(0,1fr)_minmax(300px,360px)]">
         <Panel
           title="Pipeline"
           className="flex min-w-0 flex-col desk:max-h-[40vh] desk:min-h-0 lg:desk:max-h-none"
