@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="Stedra">
+  <title>Stedra</title>
+  <g fill="none" stroke-linecap="butt" stroke-linejoin="miter" stroke-miterlimit="4">
+    <!-- Hex frame: ink brackets -->
+    <path d="M128 24 L37.9 76 L37.9 148" stroke="#ffffff" stroke-width="19"/>
+    <path d="M128 232 L218.1 180 L218.1 108" stroke="#ffffff" stroke-width="19"/>
+    <!-- Hex frame: accent segments -->
+    <path d="M37.9 168 L37.9 180 L128 232" stroke="#ef6c60" stroke-width="19"/>
+    <path d="M218.1 88 L218.1 76 L128 24" stroke="#ef6c60" stroke-width="19"/>
+    <!-- S: upper run (ink) -->
+    <path d="M172 72 L98 72 L98 112 L128 128" stroke="#ffffff" stroke-width="21"/>
+    <!-- S: lower run (accent) -->
+    <path d="M128 128 L158 144 L158 184 L84 184" stroke="#ef6c60" stroke-width="21"/>
+  </g>
+  <!-- Nodes -->
+  <polygon points="128,6 143.6,15 143.6,33 128,42 112.4,33 112.4,15" fill="#ffffff"/>
+  <polygon points="128,214 143.6,223 143.6,241 128,250 112.4,241 112.4,223" fill="#ffffff"/>
+  <polygon points="128,106 147.1,117 147.1,139 128,150 108.9,139 108.9,117" fill="#ffffff"/>
+</svg>
