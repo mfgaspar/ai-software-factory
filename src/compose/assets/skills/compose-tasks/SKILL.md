@@ -42,15 +42,20 @@ only output formats (spec, plan and tasks layouts), never project guidance.
    4. **Polish** — documentation, cross-cutting improvements, running the quickstart.
 4. Every task follows exactly: `- [ ] T001 [P] [US1] Description with exact file path`.
    - IDs run in order (`T001`, `T002`, …).
-   - `[P]` only when the task touches different files from, and doesn't depend on, any
-     unfinished task.
+   - `[P]` only when the task has no dependency on an unfinished task and touches no file
+     that another task in the same parallel group touches. Count tests, generated files,
+     and shared artifacts among the files touched.
    - `[USn]` on user-story phase tasks only.
    With a memory index, add tasks for each failure mitigation that touches this feature, for
    the tests the standards (`STD-###`) require (even when the spec didn't ask for tests),
    and for any setup or configuration the feature needs. Cite the source in the
    description, e.g. `(mitigates failures/<name>.md)`.
-5. After the phases, describe the dependencies between phases and stories, what can run in
-   parallel, and the MVP (usually user story 1 alone).
+5. In the existing `Dependencies and order` section, record each task's direct
+   prerequisites by ID and identify parallel groups by task ID. Order the groups so every
+   prerequisite completes before its dependents; tasks that share a file must be sequential
+   or combined into one task. Include phase and story dependencies, parallel opportunities,
+   and the MVP (usually user story 1 alone). Do not mark work parallel merely because it
+   appears in a different story or phase.
 6. Write `tasks_file`.
 
 ## Report

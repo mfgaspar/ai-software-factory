@@ -36,7 +36,19 @@ only output formats (spec, plan and tasks layouts), never project guidance.
 3. **Project setup.** Make sure ignore files fit the stack in the plan (e.g. `.gitignore`
    entries for build output and dependencies). Add only what is missing.
 4. Work through the tasks in phase order, within the requested scope:
-   - respect dependencies; tasks marked `[P]` may be done in any order;
+   - follow the task-level dependencies and parallel groups in `tasks_file`; never start a
+     task before its prerequisites are complete;
+   - use available subagents for a parallel group only when its tasks are ready, have
+     non-overlapping file ownership (including tests and shared artifacts), and the work is
+     substantial enough to benefit from delegation. Assign each agent only its group's
+     bounded tasks and files. If tasks share files, need each other's output, or are too
+     small or tightly coupled to delegate, execute them sequentially in the main session;
+   - keep task-list updates and shared artifacts under the main agent's ownership. After a
+     parallel group finishes, integrate its results, run relevant checks, and update the
+     completed tasks before starting dependent groups. If a task fails, leave it unchecked
+     and do not start its dependents; unrelated ready tasks may continue;
+   - when subagents are unavailable, execute the same dependency-ordered work in the main
+     session;
    - when tests are part of the tasks, write them first and see them fail;
    - follow the plan's structure and decisions and relevant committed Foundation documents;
    - after finishing each task, mark it `- [x]` in `tasks_file` immediately.

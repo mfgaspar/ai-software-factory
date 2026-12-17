@@ -43,7 +43,13 @@ only output formats (spec, plan and tasks layouts), never project guidance.
    record in `research_file`: the decision, the rationale, the alternatives considered.
    Don't re-research what an accepted ADR settled: cite it. Mark a new application-level
    decision `Proposed ADR` and suggest that the user discuss recording it in the Intention
-   Foundation Grill.
+   Foundation Grill. When subagents are available, delegate only bounded, independent
+   research questions where parallel work saves meaningful time. Give each agent the
+   question, relevant constraints, and expected evidence; have it return findings and
+   sources without editing shared artifacts. Keep coupled choices, continuous code traces,
+   and trivial research in the main session. Verify and synthesize the findings yourself,
+   then write `research_file` and the other plan artifacts. If subagents are unavailable,
+   do the research in the main session.
    Look at the existing code to stay consistent with it. Resolve every
    `NEEDS CLARIFICATION` in the technical context.
 5. **Phase 1 — design**, in the feature folder:
