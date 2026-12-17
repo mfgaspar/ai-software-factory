@@ -207,6 +207,10 @@ points Electron at another dev server, `COMPOSE_USE_DIST=1` makes an unpackaged 
 `app/dist/`, and `COMPOSE_USER_DATA` moves its data folder. The window's minimum size is
 1024 px wide. On macOS, development runs use the Compose Dock icon but may still be named
 Electron by the Dock; packaged builds use the Compose Build name.
+The browser favicon and desktop Dock, notification, and installer icons use the mark from
+`design/brand/stedra-logo-vectorized.svg` (without its wordmark and tagline) on a rounded
+cream tile. On macOS, run `npm run icons:generate` from `app/` after changing the source
+logo to refresh `app/public/icon.svg` and `app/build/icon.{png,icns,ico}`.
 
 ## Servers and sign-in
 

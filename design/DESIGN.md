@@ -52,6 +52,9 @@ using a new recurring visual value; do not silently substitute raw values.
 The shared Compose Build wordmark links to the project list and pairs the bold product name
 with the warm-red **Automate** badge. Keep the badge decorative so the link's accessible name
 remains **Compose Build**. Use this text-and-tag lockup in the top bar and connection header.
+The browser and desktop app icons use the mark-only crop of
+`design/brand/stedra-logo-vectorized.svg` on a rounded cream tile; the in-app
+text-and-tag lockup is unchanged.
 
 ### Typography
 
