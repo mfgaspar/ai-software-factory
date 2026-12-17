@@ -13,7 +13,7 @@ invented palette. Claims here are limited to capabilities documented in
 ## 1. Brand core and positioning
 
 - **Name:** Stedra
-- **Category:** spec-driven software factory for coding engines
+- **Category:** spec-driven AI Software Factory for coding engines
 - **Core promise:** Stedra turns a described feature into specified, planned, broken-down and
   implemented work on its own branch and worktree — inside committed project guidance, with
   every step, cost and changed file on the record.
@@ -42,7 +42,7 @@ placeholder with sample scores. Keep marketing copy off these.
 - **Primary tagline:** From intention to merged work.
 - **Alternatives:**
   - Specified, planned, built — on the record.
-  - A software factory with gates.
+  - An AI Software Factory with gates.
   - Every step accounted for.
 - **Hero headline:** Describe the feature. Get specified, planned and implemented work.
 - **Hero subheadline:** Stedra runs your coding engine through a workflow — specify, plan,
@@ -70,14 +70,14 @@ placeholder with sample scores. Keep marketing copy off these.
 
 ## 4. Short-form copy
 
-- **One-liner:** Stedra is a spec-driven software factory — it runs Claude Code or Copilot
+- **One-liner:** Stedra is a spec-driven AI Software Factory — it runs Claude Code or Copilot
   through gated workflows and records every step, cost and change.
 - **Launch post:** Agent coding is fast until you have to account for it. Stedra treats
   delivery as a factory line: project intention committed to the repo, a workflow that
   specifies, plans, breaks down and implements, human gates where they matter, and a full
   record of every tool call, cost and changed file. One branch and worktree per feature, so
   features run in parallel without stepping on each other.
-- **Cold intro:** We're building Stedra, a spec-driven software factory that runs coding
+- **Cold intro:** We're building Stedra, a spec-driven AI Software Factory that runs coding
   agents through reviewable workflows and keeps the cost, change and audit trail teams need.
 
 ---
@@ -162,52 +162,68 @@ any `compose` command shown in brand material.
 
 ## 7. Logo
 
-Files in this directory:
+<p>
+  <img src="stedra-logo.svg" alt="Stedra logo: hexagonal node-chain S above the STEDRA wordmark" width="320">
+</p>
 
-| File | Use |
+### Files
+
+| File | Role |
 | --- | --- |
-| `stedra-mark.svg` | Symbol only — app icon, favicon, avatar. 256×256 box. |
-| `stedra-mark-inverse.svg` | Symbol for dark surfaces (white + `--critical` dark `#ef6c60`). |
-| `stedra-lockup-horizontal.svg` | Default lockup: mark + wordmark, top bar and headers. |
-| `stedra-lockup-vertical.svg` | Stacked lockup for square and centered placements. |
-| `stedra-icon-cutout.svg` | Node-chain icon with wordmark. Background-independent; **prefer this one**. |
-| `stedra-icon.svg` | Same icon, knockouts filled with `--paper` `#f7f6f1`. Light paper surfaces only. |
-| `stedra-icon-inverse.svg` | Same icon for dark surfaces; knockouts filled with dark `--paper` `#101820`. |
+| `stedra-logo.svg` | The master logo. Vertical lockup: mark above an outlined STEDRA wordmark. |
+| `stedra-logo.af` | Affinity source. Treat as the editable original; regenerate the SVG from it. |
+| `stedra-logo.ai` | Illustrator export, for handoff to parties who need it. |
 
-**Construction.** A pointy-top hexagon drawn as four frame segments — two ink brackets and
-two warm-red segments in 180° rotational symmetry — around an angular `S` built from two runs
-that meet at a center node. The upper run is ink, the lower run is accent: the handoff from
-specification to delivery. Three hexagonal nodes sit on the vertical axis at the top apex,
-the center and the bottom apex, reading as steps on a pipeline. Every segment is on the same
-geometry, so the mark holds together at icon sizes.
+### Construction
 
-**Rules.**
-- Clear space on all sides: the height of one node hexagon (36 units in the 256 box).
-- Minimum size: 24 px for the symbol, 120 px wide for the horizontal lockup.
-- The mark does not rotate, stretch, gain a gradient, or sit inside a container shape other
-  than the app tile.
-- Two colors only: `--brand-mark` and `--brand-accent`. One-color use is solid
-  `--brand-mark`, or `--brand-inverse` on dark.
+A pointy-top hexagon frame split into arms. Two opposite arms are solid deep red; the two
+facing them are the same dark tone dropped to 13% opacity, so the frame reads as complete
+while only half of it carries weight. Inside, two runs interlock into an `S`. A chain of four
+hexagonal nodes threads down the diagonal, joined by short connectors, carrying the pipeline
+idea through the counter of the letter. The wordmark sits below in outlined geometric capitals
+with clipped terminals.
 
-**The node-chain icon.** The `stedra-icon-*.svg` files are a separate, more detailed
-treatment: a heavier two-stroke `S` with a translucent ghost frame behind it, and a chain of
-five accent nodes threading through it. It was drawn in Affinity, so the gaps in the strokes
-were cut with opaque rectangles rather than real cutouts. In `stedra-icon-cutout.svg` those
-rectangles are converted to SVG masks, which is why only that file can sit on any background;
-the other two are locked to the surface color named in the table. The masks are applied per
-cluster, not document-wide, because the accent nodes paint after the knockouts and a single
-mask would punch holes in them too.
+The whole thing is 14 filled paths on a 1024×1024 artboard. No strokes, no masks, no live
+text — so it scales to any size without stroke-weight or font surprises, which is what the
+earlier drafts in this directory could not do.
 
-Its wordmark is set in Ethnocentric, which is neither `--font-archivo` nor
-`--font-jetbrains`. Either outline it or reset it in Archivo before shipping.
+### Colors as drawn
 
-**Wordmark note.** The lockups set STEDRA as live text in Archivo. That is correct in the app
-and on the web, where Archivo loads; convert the text to outlines before sending the lockups
-to print or to third parties.
+The logo is **not** currently on the product tokens. It uses the pre-token palette:
 
-**Relationship to the existing asset.** `docs/assets/logo.svg` is the current CB AUTO tile and
-uses `#0f172a`/`#f8fafc`, which predate the token system. The shipped in-app lockup is the
-text-and-tag treatment described in `design/DESIGN.md`: the bold product name with the warm-red
-**Automate** badge, where the badge stays decorative so the link's accessible name remains
-"Compose Build". Adopting Stedra means replacing both; until then, the Stedra files here are
-brand material, not shipped UI.
+| Element | As drawn | Nearest token | Token value |
+| --- | --- | --- | --- |
+| `S` runs, nodes, wordmark | `#0f172a` | `--ink` / `--brand-mark` | `#0e0e14` |
+| Solid hexagon arms | `#9a2419` | `--brand-accent` | `#c13a17` |
+| Ghost hexagon arms | `#0f172a` at 13% | `--line-strong` is 22% | `rgba(14, 14, 20, 0.22)` |
+
+`#0f172a` is the same blue-leaning slate as the legacy `docs/assets/logo.svg`, not the
+near-black `--ink`; `#9a2419` is about one step darker than `--brand-accent`. Decide
+deliberately which way this goes — either move the logo onto the tokens, or treat these two
+values as brand constants and add them to `tokens.css` alongside `--brand-mark` and
+`--brand-accent`. What should not happen is two near-identical darks and two near-identical
+reds circulating with no rule about which is which.
+
+### Rules
+
+- Clear space on all sides: the height of one node hexagon.
+- Minimum size: 120 px wide for the full lockup. Below that, crop to the mark alone.
+- Do not rotate, stretch, add a gradient, outline it, or place it inside a container shape
+  other than the app tile.
+- Do not recolor it per surface. There is no inverse variant yet; on a dark surface the
+  wordmark and `S` go invisible, so one is still needed before any dark-surface use.
+
+### Production notes
+
+- The root carries `width="100%" height="100%"`, so the file has no intrinsic size and will
+  fill whatever box it lands in. Set explicit dimensions wherever it is embedded, as the
+  preview above does.
+- There is no mark-only or horizontal variant. Both are worth cutting from the same geometry
+  before this gets used in a top bar or a favicon.
+- Keep `stedra-logo.af` as the source of truth and re-export rather than hand-editing the SVG.
+
+**Relationship to the shipped assets.** `docs/assets/logo.svg` is still the CB AUTO tile, and
+the shipped in-app lockup is still the text-and-tag treatment described in `design/DESIGN.md`:
+the bold product name with the warm-red **Automate** badge, where the badge stays decorative
+so the link's accessible name remains "Compose Build". Adopting Stedra means replacing both.
+Until that happens, everything in this directory is brand material, not shipped UI.
