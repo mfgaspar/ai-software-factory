@@ -244,6 +244,49 @@ def test_build_options(tmp_path: Path) -> None:
     assert custom.setting_sources == ["user", "project"]
 
 
+def test_draft_options_disable_claude_tools_and_loaded_settings(tmp_path: Path) -> None:
+    options = build_options(
+        tmp_path, EngineOptions(engine_options={"transport": "sdk", "draft_read_only": True})
+    )
+    assert options.tools == []
+    assert options.allowed_tools == []
+    assert options.setting_sources == []
+    assert options.strict_mcp_config is True
+
+
+@pytest.mark.asyncio
+async def test_draft_claude_allows_only_reads_under_attachments(tmp_path: Path) -> None:
+    from claude_agent_sdk.types import (
+        PermissionResultAllow,
+        PermissionResultDeny,
+        ToolPermissionContext,
+    )
+
+    attachments = tmp_path / "attachments"
+    attachments.mkdir()
+    (attachments / "notes.md").write_text("notes")
+    (tmp_path / "secret.txt").write_text("secret")
+    options = build_options(
+        tmp_path, EngineOptions(engine_options={"transport": "sdk", "draft_read_only": True})
+    )
+
+    assert options.tools == ["Read"]
+    assert options.allowed_tools == []
+    assert options.setting_sources == []
+    assert options.can_use_tool is not None
+    context = ToolPermissionContext()
+
+    allowed = await options.can_use_tool("Read", {"file_path": "attachments/notes.md"}, context)
+    outside = await options.can_use_tool("Read", {"file_path": "../secret.txt"}, context)
+    write = await options.can_use_tool(
+        "Write", {"file_path": "attachments/notes.md", "content": "changed"}, context
+    )
+
+    assert isinstance(allowed, PermissionResultAllow)
+    assert isinstance(outside, PermissionResultDeny)
+    assert isinstance(write, PermissionResultDeny)
+
+
 @pytest.mark.parametrize(
     ("options", "message"),
     [

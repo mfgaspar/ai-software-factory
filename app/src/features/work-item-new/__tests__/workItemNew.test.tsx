@@ -44,21 +44,54 @@ function capture(method: 'post' | 'patch', path: string, reply: (body: Record<st
 const created = (body: Record<string, unknown>, extra: object = {}) =>
   HttpResponse.json({ ...fixtures.items.pending, ...body, key: 'CB-42', id: 'CB-42', ...extra }, { status: 201 })
 
+function mockDraft() {
+  const requests: Record<string, unknown>[] = []
+  server.use(
+    http.post(`${DEMO_URL}/repos/:repo/work-item-draft/turn`, async ({ request }) => {
+      const body = (await request.json()) as Record<string, unknown>
+      requests.push(body)
+      const bug = body.type === 'bug'
+      return HttpResponse.json({
+        reply: 'This is ready to review.',
+        proposal: {
+          title: bug ? 'Checkout crashes for empty carts' : 'Save products to a wishlist',
+          spec: bug
+            ? '## Actual behavior\nCheckout crashes.\n\n## Expected behavior\nCheckout works.'
+            : '## Goal\nCustomers can save products.\n\n## Acceptance criteria\n- Saved items appear.',
+        },
+      })
+    }),
+  )
+  return requests
+}
+
 async function fillForm(user: ReturnType<typeof userEvent.setup>) {
-  await user.type(await screen.findByRole('textbox', { name: /Title/ }), 'Wishlist')
-  await user.type(screen.getByRole('textbox', { name: /Specification/ }), 'Customers can save products')
+  mockDraft()
+  const message = await screen.findByRole('textbox', { name: 'Message' })
+  await waitFor(() => expect(message).toBeEnabled())
+  await user.type(message, 'Customers need a wishlist')
+  await user.click(screen.getByRole('button', { name: 'Send' }))
+  await user.click(await screen.findByRole('button', { name: 'Confirm title and specification' }))
+}
+
+async function requestTypeChange(user: ReturnType<typeof userEvent.setup>, type: 'Feature' | 'Bug') {
+  await user.click(await screen.findByRole('radio', { name: type }))
+  await screen.findByRole('dialog')
+}
+
+async function switchType(user: ReturnType<typeof userEvent.setup>, type: 'Feature' | 'Bug') {
+  await requestTypeChange(user, type)
+  await user.click(await screen.findByRole('button', { name: `Switch to ${type}` }))
 }
 
 describe('Create tab', () => {
-  it('requires a title and a spec', async () => {
-    const user = userEvent.setup()
+  it('requires a reviewed proposal before enabling creation', async () => {
     const bodies = capture('post', '/repos/:repo/work-items', (b) => created(b))
     renderApp(null, { route: NEW })
-    await user.click(await screen.findByRole('button', { name: 'Create & Queue' }))
-    expect(await screen.findByText('Give it a title')).toBeInTheDocument()
-    expect(screen.getByText(/Describe the work/)).toBeInTheDocument()
-    expect(screen.getByRole('textbox', { name: /Title/ })).toHaveAttribute('aria-invalid', 'true')
-    expect(screen.getByRole('textbox', { name: /Specification/ })).toHaveAttribute('aria-invalid', 'true')
+    expect(await screen.findByRole('button', { name: 'Add only' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Add and start' })).toBeDisabled()
+    expect(screen.queryByRole('textbox', { name: /Title/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('textbox', { name: /Specification/ })).not.toBeInTheDocument()
     expect(bodies).toHaveLength(0)
   })
 
@@ -86,7 +119,7 @@ describe('Create tab', () => {
     // The two switches that don't apply to a work item are gone.
     expect(screen.queryByRole('switch', { name: 'skip_clarify' })).not.toBeInTheDocument()
     expect(screen.queryByRole('switch', { name: 'with_constitution' })).not.toBeInTheDocument()
-    await user.click(screen.getByRole('radio', { name: 'Bug' }))
+    await switchType(user, 'Bug')
     await waitFor(() => expect(screen.getByTestId('type-helper')).toHaveTextContent('fix/'))
     expect(screen.getByRole('combobox', { name: 'Workflow' })).toHaveTextContent('(bugfix)')
     // bugfix declares none of the pipeline switches.
@@ -100,7 +133,7 @@ describe('Create tab', () => {
       ),
       http.get(`${DEMO_URL}/repos/:repo/workflows`, () =>
         HttpResponse.json(
-          fixtures.workflows.map((w) => ({ ...w, work_item: ['automated', 'bugfix', 'quick'].includes(w.id) })),
+          fixtures.workflows.map((w) => ({ ...w, work_item: ['automated', 'bugfix'].includes(w.id) })),
         ),
       ),
     )
@@ -109,12 +142,80 @@ describe('Create tab', () => {
     renderApp(null, { route: NEW })
     await fillForm(user)
     await waitFor(() => expect(screen.getByRole('combobox', { name: 'Workflow' })).toHaveTextContent('(quick)'))
-    await user.click(screen.getByRole('button', { name: 'Create & Queue' }))
+    await user.click(screen.getByRole('button', { name: 'Add only' }))
     await waitFor(() => expect(bodies).toHaveLength(1))
     expect(bodies[0]).not.toHaveProperty('workflow') // the server applies the project's default
   })
 
-  it('lists the work-item workflows and sends the one picked', async () => {
+  it('offers only the selected type default workflow, even when other work-item workflows are listed', async () => {
+    server.use(
+      http.get(`${DEMO_URL}/repos/:repo/settings`, () =>
+        HttpResponse.json({
+          ...fixtures.settingsRepo,
+          feature_workflow: 'quick',
+          bug_workflow: 'bugfix',
+        }),
+      ),
+      http.get(`${DEMO_URL}/repos/:repo/workflows`, () =>
+        HttpResponse.json(
+          fixtures.workflows.map((w) => ({ ...w, work_item: ['automated', 'bugfix'].includes(w.id) })),
+        ),
+      ),
+    )
+    const user = userEvent.setup()
+    renderApp(null, { route: NEW })
+    const workflow = await screen.findByRole('combobox', { name: 'Workflow' })
+    await waitFor(() => expect(workflow).toHaveTextContent('(quick)'))
+    await user.click(workflow)
+    expect(await screen.findAllByRole('option')).toHaveLength(1)
+    expect(screen.getByRole('option')).toHaveTextContent('(quick)')
+    await user.keyboard('{Escape}')
+
+    await switchType(user, 'Bug')
+    await waitFor(() => expect(workflow).toHaveTextContent('(bugfix)'))
+    await user.click(workflow)
+    expect(await screen.findAllByRole('option')).toHaveLength(1)
+    expect(screen.getByRole('option')).toHaveTextContent('(bugfix)')
+  })
+
+  it('keeps the conversation and workflow when a type change is cancelled', async () => {
+    const user = userEvent.setup()
+    renderApp(null, { route: NEW })
+    await fillForm(user)
+    expect(screen.getByRole('button', { name: 'Add only' })).toBeEnabled()
+
+    await requestTypeChange(user, 'Bug')
+    expect(await screen.findByRole('dialog')).toHaveTextContent(
+      'will discard the current chat and workflow selection.',
+    )
+
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(screen.getByRole('radio', { name: 'Feature' })).toHaveAttribute('aria-checked', 'true')
+    expect(screen.getByText('Save products to a wishlist')).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: 'Workflow' })).toHaveTextContent('(automated)')
+    expect(screen.getByRole('button', { name: 'Add only' })).toBeEnabled()
+  })
+
+  it('clears the current draft and uses type-specific chat guidance after confirming a type change', async () => {
+    const user = userEvent.setup()
+    renderApp(null, { route: NEW })
+    await fillForm(user)
+    await requestTypeChange(user, 'Bug')
+    await user.click(await screen.findByRole('button', { name: 'Switch to Bug' }))
+
+    expect(screen.queryByText('Save products to a wishlist')).not.toBeInTheDocument()
+    expect(screen.getByText('What problem would you like to fix?')).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: 'Workflow' })).toHaveTextContent('(bugfix)')
+    expect(screen.getByRole('button', { name: 'Add only' })).toBeDisabled()
+  })
+
+  it('shows a feature-specific initial chat prompt', async () => {
+    renderApp(null, { route: NEW })
+    expect(await screen.findByText('What would you like to build?')).toBeInTheDocument()
+  })
+
+  it('keeps alternate workflow choices in edit mode', async () => {
+    const user = userEvent.setup()
     server.use(
       http.get(`${DEMO_URL}/repos/:repo/workflows`, () =>
         HttpResponse.json(
@@ -122,24 +223,17 @@ describe('Create tab', () => {
         ),
       ),
     )
-    const user = userEvent.setup()
-    const bodies = capture('post', '/repos/:repo/work-items', (b) => created(b, { id: 'CB-43', key: 'CB-43', number: 43 }))
-    renderApp(null, { route: NEW })
-    await fillForm(user)
-    await user.click(screen.getByRole('combobox', { name: 'Workflow' }))
+    renderApp(null, { route: `/p/${REPO}/items/${fixtures.items.pending.key}/edit` })
+    const workflow = await screen.findByRole('combobox', { name: 'Workflow' })
+    await user.click(workflow)
     const options = await screen.findAllByRole('option')
-    expect(options.map((o) => o.textContent)).toEqual([
-      expect.stringContaining('(automated) · project default'),
-      expect.stringContaining('(bugfix)'),
-      expect.stringContaining('(quick)'),
-    ])
-    await user.click(options[2])
-    await user.click(screen.getByRole('button', { name: 'Create & Queue' }))
-    await waitFor(() => expect(bodies).toHaveLength(1))
-    expect(bodies[0]).toMatchObject({ type: 'feature', workflow: 'quick' })
+    expect(options.length).toBeGreaterThan(1)
+    expect(options.map((option) => option.textContent)).toEqual(
+      expect.arrayContaining([expect.stringContaining('(automated)'), expect.stringContaining('(quick)')]),
+    )
   })
 
-  it('Create & Queue posts the form and goes back to the dashboard', async () => {
+  it('Add only posts the confirmed proposal and goes back to the dashboard', async () => {
     const user = userEvent.setup()
     const bodies = capture('post', '/repos/:repo/work-items', (b) => created(b))
     const { router } = renderApp(null, { route: `${NEW}?since=30d` })
@@ -147,17 +241,17 @@ describe('Create tab', () => {
     await user.click(screen.getByRole('combobox', { name: 'Priority' }))
     await user.click(await screen.findByRole('option', { name: 'P1 — High' }))
     await user.click(await screen.findByRole('switch', { name: 'with_checklist' }))
-    await user.click(screen.getByRole('button', { name: 'Create & Queue' }))
+    await user.click(screen.getByRole('button', { name: 'Add only' }))
     await waitFor(() => expect(router.state.location.pathname).toBe(`/p/${REPO}`))
     expect(router.state.location.search).toBe('?since=30d')
     expect(bodies).toEqual([
       {
         type: 'feature',
-        title: 'Wishlist',
-        spec: 'Customers can save products',
+        title: 'Save products to a wishlist',
+        spec: '## Goal\nCustomers can save products.\n\n## Acceptance criteria\n- Saved items appear.',
         priority: 'P1',
-        start_mode: 'auto',
-        queued: true,
+        start_mode: 'manual',
+        queued: false,
         engine: 'auto',
         inputs: { with_checklist: true },
         start: false,
@@ -166,23 +260,23 @@ describe('Create tab', () => {
     expect(await screen.findByText('CB-42 created')).toBeInTheDocument()
   })
 
-  it('Create & Start Run posts start: true and opens the item', async () => {
+  it('Add and start posts start: true and opens the item', async () => {
     const user = userEvent.setup()
     const bodies = capture('post', '/repos/:repo/work-items', (b) => created(b))
     const { router } = renderApp(null, { route: NEW })
     await fillForm(user)
-    await user.click(screen.getByRole('button', { name: 'Create & Start Run' }))
+    await user.click(screen.getByRole('button', { name: 'Add and start' }))
     await waitFor(() => expect(router.state.location.pathname).toBe(`/p/${REPO}/items/CB-42`))
     expect(bodies[0]).toMatchObject({ start: true, queued: false, start_mode: 'manual', type: 'feature' })
   })
 
-  it('Just Create saves a pending item outside the queue', async () => {
+  it('Add only saves a pending item outside the queue', async () => {
     const user = userEvent.setup()
     const bodies = capture('post', '/repos/:repo/work-items', (b) => created(b))
     const { router } = renderApp(null, { route: NEW })
     await fillForm(user)
     expect(screen.queryByText('Start mode')).not.toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Just Create' }))
+    await user.click(screen.getByRole('button', { name: 'Add only' }))
     await waitFor(() => expect(router.state.location.pathname).toBe(`/p/${REPO}`))
     expect(bodies[0]).toMatchObject({ start: false, queued: false, start_mode: 'manual' })
   })
@@ -192,12 +286,12 @@ describe('Create tab', () => {
     capture('post', '/repos/:repo/work-items', (b) => created(b, { start_error: 'No free capacity' }))
     const { router } = renderApp(null, { route: NEW })
     await fillForm(user)
-    await user.click(screen.getByRole('button', { name: 'Create & Start Run' }))
+    await user.click(screen.getByRole('button', { name: 'Add and start' }))
     await waitFor(() => expect(router.state.location.pathname).toBe(`/p/${REPO}/items/CB-42`))
     expect(await screen.findByText('No free capacity')).toBeInTheDocument()
   })
 
-  it('a bug in a repo without a test command can be queued but not started', async () => {
+  it('a bug in a repo without a test command can be added but not started', async () => {
     const user = userEvent.setup()
     server.use(
       http.get(`${DEMO_URL}/repos/:repo/settings`, () =>
@@ -205,23 +299,185 @@ describe('Create tab', () => {
       ),
     )
     renderApp(null, { route: NEW })
-    await screen.findByRole('button', { name: 'Create & Start Run' })
-    await user.click(screen.getByRole('radio', { name: 'Bug' }))
+    await screen.findByRole('button', { name: 'Add and start' })
+    await switchType(user, 'Bug')
+    await fillForm(user)
     const note = await screen.findByRole('note')
     expect(note).toHaveTextContent("this workflow can't start until a Superuser sets one")
     expect(within(note).getByRole('link', { name: 'Repo settings' })).toHaveAttribute('href', `/p/${REPO}/settings`)
-    expect(screen.getByRole('button', { name: 'Create & Start Run' })).toBeDisabled()
-    expect(screen.getByRole('button', { name: 'Create & Queue' })).toBeEnabled()
-    expect(screen.getByRole('button', { name: 'Just Create' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Add and start' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Add only' })).toBeEnabled()
   })
 
   it('without the Member role the actions are disabled', async () => {
     const me: Me = { ...fixtures.me, admin: false, repos: {} }
     server.use(http.get(`${DEMO_URL}/me`, () => HttpResponse.json(me)))
     renderApp(null, { route: NEW })
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Create & Queue' })).toBeDisabled())
-    expect(screen.getByRole('button', { name: 'Create & Start Run' })).toBeDisabled()
-    expect(screen.getByRole('button', { name: 'Just Create' })).toBeDisabled()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Add only' })).toBeDisabled())
+    expect(screen.getByRole('button', { name: 'Add and start' })).toBeDisabled()
+    expect(screen.getByRole('textbox', { name: 'Message' })).toBeDisabled()
+  })
+
+  it('a new message invalidates confirmation and carries the earlier proposal for revision', async () => {
+    const user = userEvent.setup()
+    const requests = mockDraft()
+    renderApp(null, { route: NEW })
+    const message = await screen.findByRole('textbox', { name: 'Message' })
+    await waitFor(() => expect(message).toBeEnabled())
+    await user.type(message, 'Add a wishlist')
+    await user.click(screen.getByRole('button', { name: 'Send' }))
+    await user.click(await screen.findByRole('button', { name: 'Confirm title and specification' }))
+    expect(screen.getByRole('button', { name: 'Add only' })).toBeEnabled()
+    await user.type(message, 'Only for signed-in customers')
+    await user.click(screen.getByRole('button', { name: 'Send' }))
+    expect(screen.getByRole('button', { name: 'Add only' })).toBeDisabled()
+    await screen.findByRole('button', { name: 'Confirm title and specification' })
+    expect(requests[1].history).toEqual([
+      { role: 'user', text: 'Add a wishlist' },
+      { role: 'assistant', text: 'This is ready to review.' },
+    ])
+    expect(requests[1].previous_proposal).toMatchObject({
+      title: 'Save products to a wishlist',
+      spec: expect.stringContaining('## Acceptance criteria'),
+    })
+  })
+
+  it('lets a bug idea be questioned before showing a proposal, then resets on confirmed type change', async () => {
+    const user = userEvent.setup()
+    let turns = 0
+    server.use(
+      http.post(`${DEMO_URL}/repos/:repo/work-item-draft/turn`, async ({ request }) => {
+        const body = (await request.json()) as Record<string, unknown>
+        turns += 1
+        if (turns === 1) return HttpResponse.json({ reply: 'What did you expect to happen?', proposal: null })
+        expect(body.type).toBe('bug')
+        return HttpResponse.json({
+          reply: 'The bug is ready to review.',
+          proposal: {
+            title: 'Checkout crashes for empty carts',
+            spec: '## Actual behavior\nCrash.\n\n## Expected behavior\nCheckout completes.',
+          },
+        })
+      }),
+    )
+    renderApp(null, { route: NEW })
+    await switchType(user, 'Bug')
+    const message = screen.getByRole('textbox', { name: 'Message' })
+    await waitFor(() => expect(message).toBeEnabled())
+    await user.type(message, 'Checkout crashes')
+    await user.click(screen.getByRole('button', { name: 'Send' }))
+    expect(await screen.findByText('What did you expect to happen?')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Add only' })).toBeDisabled()
+    await user.type(message, 'Checkout should complete')
+    await user.click(screen.getByRole('button', { name: 'Send' }))
+    await user.click(await screen.findByRole('button', { name: 'Confirm title and specification' }))
+    expect(screen.getByRole('button', { name: 'Add only' })).toBeEnabled()
+    await switchType(user, 'Feature')
+    expect(screen.getByRole('button', { name: 'Add only' })).toBeDisabled()
+    expect(screen.queryByText('Checkout crashes for empty carts')).not.toBeInTheDocument()
+  })
+
+  it('keeps the idea after a failed chat request and never enables creation', async () => {
+    const user = userEvent.setup()
+    server.use(
+      http.post(`${DEMO_URL}/repos/:repo/work-item-draft/turn`, () =>
+        HttpResponse.json({ detail: 'Agent unavailable' }, { status: 502 }),
+      ),
+    )
+    renderApp(null, { route: NEW })
+    const message = await screen.findByRole('textbox', { name: 'Message' })
+    await waitFor(() => expect(message).toBeEnabled())
+    await user.type(message, 'Checkout crashes')
+    await user.click(screen.getByRole('button', { name: 'Send' }))
+    expect(await screen.findByText('Agent unavailable')).toBeInTheDocument()
+    expect(message).toHaveValue('Checkout crashes')
+    expect(screen.getByRole('button', { name: 'Add only' })).toBeDisabled()
+  })
+
+  it('keeps folder attachments selected and sends them with each follow-up turn', async () => {
+    const user = userEvent.setup({ applyAccept: false })
+    const requests: string[] = []
+    const filenames: string[] = []
+    const originalAppend = FormData.prototype.append
+    vi.spyOn(FormData.prototype, 'append').mockImplementation(function (
+      this: FormData,
+      name,
+      value,
+      filename,
+    ) {
+      if (name === 'files' && filename) filenames.push(filename)
+      if (typeof value === 'string') return originalAppend.call(this, name, value)
+      return originalAppend.call(this, name, value, filename)
+    })
+    server.use(
+      http.post(`${DEMO_URL}/repos/:repo/work-item-draft/turn-with-files`, async ({ request }) => {
+        requests.push(await request.text())
+        return HttpResponse.json({ reply: `Reviewed ${requests.length}`, proposal: null })
+      }),
+    )
+    renderApp(null, { route: NEW })
+    const message = await screen.findByRole('textbox', { name: 'Message' })
+    await waitFor(() => expect(message).toBeEnabled())
+
+    const notes = new File(['Design notes'], 'notes.md', { type: 'text/markdown' })
+    Object.defineProperty(notes, 'webkitRelativePath', { value: 'design/notes.md' })
+    await user.upload(screen.getByLabelText('Choose folder'), notes)
+    await user.type(message, 'Add a wishlist')
+    await user.click(screen.getByRole('button', { name: 'Send' }))
+    await waitFor(() => expect(requests).toHaveLength(1))
+    expect(await screen.findByText('Reviewed 1')).toBeInTheDocument()
+    expect(screen.getByRole('list', { name: 'Attached files' })).toHaveTextContent('design/notes.md')
+
+    await user.type(message, 'Only for signed-in customers')
+    await user.click(screen.getByRole('button', { name: 'Send' }))
+    expect(await screen.findByText('Reviewed 2')).toBeInTheDocument()
+
+    expect(requests).toHaveLength(2)
+    expect(requests[0]).toContain('name="history"\r\n\r\n[]')
+    expect(requests[1]).toContain(
+      'name="history"\r\n\r\n[{"role":"user","text":"Add a wishlist"},{"role":"assistant","text":"Reviewed 1"}]',
+    )
+    expect(requests.every((body) => body.includes('name="files"'))).toBe(true)
+    expect(filenames).toEqual(['design/notes.md', 'design/notes.md'])
+    await user.click(screen.getByRole('button', { name: 'Remove design/notes.md' }))
+    expect(screen.queryByRole('list', { name: 'Attached files' })).not.toBeInTheDocument()
+  })
+
+  it('blocks invalid attachments until they are removed', async () => {
+    const user = userEvent.setup({ applyAccept: false })
+    mockDraft()
+    renderApp(null, { route: NEW })
+    const message = await screen.findByRole('textbox', { name: 'Message' })
+    await waitFor(() => expect(message).toBeEnabled())
+    await user.type(message, 'Add a wishlist')
+    await user.upload(screen.getByLabelText('Choose files'), new File(['bad'], 'plan.zip'))
+
+    expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled()
+    expect(screen.getByRole('list', { name: 'Attachment problems' })).toHaveTextContent('plan.zip')
+    await user.click(screen.getByRole('button', { name: 'Remove plan.zip' }))
+    expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled()
+  })
+
+  it('keeps selected attachments after a failed multipart request', async () => {
+    const user = userEvent.setup()
+    server.use(
+      http.post(`${DEMO_URL}/repos/:repo/work-item-draft/turn-with-files`, () =>
+        HttpResponse.json({ detail: 'Agent unavailable' }, { status: 502 }),
+      ),
+    )
+    renderApp(null, { route: NEW })
+    const message = await screen.findByRole('textbox', { name: 'Message' })
+    await waitFor(() => expect(message).toBeEnabled())
+    await user.upload(
+      screen.getByLabelText('Choose files'),
+      new File(['Design notes'], 'notes.md', { type: 'text/markdown' }),
+    )
+    await user.type(message, 'Add a wishlist')
+    await user.click(screen.getByRole('button', { name: 'Send' }))
+
+    expect(await screen.findByText('Agent unavailable')).toBeInTheDocument()
+    expect(message).toHaveValue('Add a wishlist')
+    expect(screen.getByRole('list', { name: 'Attached files' })).toHaveTextContent('notes.md')
   })
 })
 
@@ -234,7 +490,7 @@ describe('Edit mode', () => {
     const { router } = renderApp(null, { route: `/p/${REPO}/items/${pending.key}/edit` })
     const title = await screen.findByRole('textbox', { name: /Title/ })
     expect(title).toHaveValue(pending.title)
-    expect(screen.queryByRole('button', { name: 'Create & Queue' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Add only' })).not.toBeInTheDocument()
     await user.clear(title)
     await user.type(title, 'Renamed')
     await user.click(screen.getByRole('button', { name: 'Save changes' }))

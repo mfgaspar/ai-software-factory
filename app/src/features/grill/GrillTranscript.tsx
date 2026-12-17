@@ -68,11 +68,15 @@ function isUserMessageEvent(event: GrillEvent): boolean {
 export function EventItem({
   event,
   questionAnswerDisabled,
+  submittedAnswerEvents,
+  locallySubmittedQuestions,
   onQuestionAnswer,
 }: {
   event: GrillEvent
   questionAnswerDisabled: boolean
-  onQuestionAnswer: (question: string, answer: string) => void
+  submittedAnswerEvents: { question: string; seq: number }[]
+  locallySubmittedQuestions: ReadonlySet<string>
+  onQuestionAnswer: (question: string, answer: string) => Promise<boolean>
 }) {
   const payload = event.payload
   if (event.kind === 'message') {
@@ -101,7 +105,14 @@ export function EventItem({
                 <GrillQuestionCard
                   key={`question-${index}`}
                   question={part.question}
-                  disabled={questionAnswerDisabled}
+                  disabled={
+                    questionAnswerDisabled ||
+                    locallySubmittedQuestions.has(part.question.question) ||
+                    submittedAnswerEvents.some(
+                      (answer) =>
+                        answer.question === part.question.question && answer.seq > event.seq,
+                    )
+                  }
                   onAnswer={onQuestionAnswer}
                 />
               )

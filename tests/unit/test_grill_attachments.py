@@ -16,6 +16,7 @@ from compose.grill.attachments import (
     GrillAttachmentError,
     attach_files,
     list_attachments,
+    validate_uploads,
 )
 from compose.grill.models import GrillSession
 from compose.repos import git, registry
@@ -105,13 +106,11 @@ def test_attachments_enforce_count_individual_and_total_limits(
 ) -> None:
     _, session = _session(db, home, git_repo)
     too_many = [
-        AttachmentInput(f"{index}.txt", b"x", None)
-        for index in range(MAX_ATTACHMENT_FILES + 1)
+        AttachmentInput(f"{index}.txt", b"x", None) for index in range(MAX_ATTACHMENT_FILES + 1)
     ]
     too_large = [AttachmentInput("large.txt", b"x" * (MAX_ATTACHMENT_SIZE + 1), None)]
     aggregate = [
-        AttachmentInput(f"{index}.txt", b"x" * MAX_ATTACHMENT_SIZE, None)
-        for index in range(3)
+        AttachmentInput(f"{index}.txt", b"x" * MAX_ATTACHMENT_SIZE, None) for index in range(3)
     ]
 
     for uploads in (too_many, too_large, aggregate):
@@ -120,3 +119,9 @@ def test_attachments_enforce_count_individual_and_total_limits(
 
     assert MAX_REQUEST_SIZE < 3 * MAX_ATTACHMENT_SIZE
     assert list_attachments(db, session.id) == []
+
+
+def test_validate_uploads_returns_normalized_relative_paths() -> None:
+    uploads = [AttachmentInput("design/notes.md", b"notes", "text/markdown")]
+
+    assert validate_uploads(uploads) == [("design/notes.md", uploads[0])]

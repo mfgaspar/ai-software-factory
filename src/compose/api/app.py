@@ -30,6 +30,7 @@ from compose.api import (
     routes_audit,
     routes_dashboard,
     routes_grill,
+    routes_work_item_draft,
     routes_work_items,
 )
 from compose.api.deps import P, S, current_principal, speaker
@@ -349,6 +350,7 @@ def create_app(
     auth = [Depends(current_principal)]  # read routes: anyone signed in
     app.include_router(routes_access.router)
     app.include_router(routes_work_items.router)
+    app.include_router(routes_work_item_draft.router)
     app.include_router(routes_dashboard.router)
     app.include_router(routes_grill.router)
     app.include_router(routes_audit.router)

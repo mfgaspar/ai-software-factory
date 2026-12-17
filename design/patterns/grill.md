@@ -30,13 +30,19 @@ once, here, and `docs/app.md` links to this file instead of repeating it.
   composer available as a free-text answer path; surface a trailing plain-text question as a
   card if the agent omits the structured format, converting clear “A, or B?” alternatives into
   clickable choices. Render Markdown in card questions and explanations and inline formatting
-  in choice labels. Structured single- and multi-select cards visibly identify the recommended
-  option and rationale; do not infer recommendations from unstructured prose. Keep question
-  coverage with the preset in the Document guidance disclosure; show the selected mode in its
-  summary and make it read-only after session start. Let users review Included and Not included
-  documents in the guidance Sheet and edit a session-scoped Custom selection. In Optional coverage,
-  Included paths are priorities and do not forbid other relevant documents; in Mandatory coverage,
-  Included paths are required while Not included paths remain optional. The agent updates
+  in choice labels. Use accessible radio and checkbox controls for single- and multi-select cards,
+  respectively, with an optional notes field and an explicit Send answer action on each card.
+  After a successful submission, disable that card to prevent duplicate answers; if sending fails,
+  leave the card editable so the answer can be corrected or sent again.
+  Open-text and code cards provide an inline textarea and their own Send answer action; the
+  composer remains available independently. Keep answers independent rather than collecting
+  several question cards into one submission. Structured selection cards visibly identify the
+  recommended option and rationale; do not infer recommendations from unstructured prose.
+  Keep question coverage with the preset in the Document guidance disclosure; show the selected
+  mode in its summary and make it read-only after session start. Let users review Included and Not
+  included documents in the guidance Sheet and edit a session-scoped Custom selection. In Optional
+  coverage, Included paths are priorities and do not forbid other relevant documents; in Mandatory
+  coverage, Included paths are required while Not included paths remain optional. The agent updates
   documents incrementally. Reflect submitted card answers and composer messages immediately as
   right-aligned local messages with an accessible sending or failed status. Replace a local echo
   when a newer server event matches its turn ID, or matches its text and attachments if the event

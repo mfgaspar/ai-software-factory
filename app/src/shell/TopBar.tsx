@@ -154,7 +154,7 @@ export function TopBar() {
   const showRange = usesDateRange(pathname)
   return (
     <header className="sticky top-0 z-30 flex h-header min-w-0 shrink-0 items-center gap-2 border-b border-line bg-paper px-4 lg:gap-3 lg:px-6">
-      <Wordmark to={`/${range.search}`} condensed />
+      <Wordmark to={`/${range.search}`} />
       <Separator orientation="vertical" className="h-6" />
       <ServerSwitcher />
       <ProjectSwitcher />

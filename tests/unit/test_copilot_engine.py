@@ -11,10 +11,16 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from copilot._generated.rpc import (
+    PermissionDecisionApproveReadOnlyForSession,
+    PermissionDecisionUserNotAvailable,
+)
 from copilot.session_events import (
     AssistantIntentData,
     AssistantMessageData,
     AssistantTurnEndData,
+    PermissionRequestRead,
+    PermissionRequestWrite,
     SessionErrorData,
     SessionIdleData,
     SessionMode,
@@ -36,7 +42,7 @@ from compose.engines.base import (
 from compose.engines.copilot import install as installer
 from compose.engines.copilot import sdk as copilot_sdk
 from compose.engines.copilot.adapter import CopilotEngine, build_options, prompt_for, tool_rule
-from compose.engines.copilot.cli import CopilotRun, build_command
+from compose.engines.copilot.cli import CopilotOptions, CopilotRun, build_command
 from compose.engines.copilot.mapping import CopilotMapper, credits_for
 from compose.engines.registry import EngineError, default_registry
 from compose.tracking import transcripts
@@ -324,6 +330,54 @@ async def test_sdk_streams_and_resumes_without_a_cli_process(
     assert run.result.status == "completed" and run.result.session_id == "session-1"
     assert run.result.final_text == "Hello." and run.result.usage.turns == 1
     assert calls == [("resume", "session-1"), ("send", "hello"), ("disconnect", "session-1")]
+
+
+def test_sdk_draft_permission_handler_allows_only_attachment_reads(tmp_path: Path) -> None:
+    from compose.engines.copilot.sdk import draft_permission_handler
+
+    attachments = tmp_path / "attachments"
+    attachments.mkdir()
+    (attachments / "notes.md").write_text("notes")
+    (tmp_path / "secret.txt").write_text("secret")
+    handler = draft_permission_handler(CopilotOptions(cwd=tmp_path, draft_read_only=True))
+
+    allowed = handler(
+        PermissionRequestRead(intention="read notes", path="attachments/notes.md"), None
+    )
+    outside = handler(PermissionRequestRead(intention="read secret", path="../secret.txt"), None)
+    resolved_outside = handler(
+        PermissionRequestRead(
+            intention="read secret",
+            path="attachments/notes.md",
+            resolved_path="../secret.txt",
+        ),
+        None,
+    )
+    write = handler(
+        PermissionRequestWrite(
+            can_offer_session_approval=False,
+            diff="",
+            file_name="attachments/notes.md",
+            intention="edit notes",
+        ),
+        None,
+    )
+
+    assert isinstance(allowed, PermissionDecisionApproveReadOnlyForSession)
+    assert allowed.directories == [str(attachments.resolve())]
+    assert isinstance(outside, PermissionDecisionUserNotAvailable)
+    assert isinstance(resolved_outside, PermissionDecisionUserNotAvailable)
+    assert isinstance(write, PermissionDecisionUserNotAvailable)
+
+    empty_cwd = tmp_path / "empty"
+    empty_cwd.mkdir()
+    without_uploads = draft_permission_handler(CopilotOptions(cwd=empty_cwd, draft_read_only=True))
+    assert isinstance(
+        without_uploads(
+            PermissionRequestRead(intention="read notes", path="attachments/notes.md"), None
+        ),
+        PermissionDecisionUserNotAvailable,
+    )
 
 
 def test_sdk_error_event_is_not_a_success(tmp_path: Path) -> None:

@@ -24,7 +24,14 @@ from claude_agent_sdk import (
     ClaudeSDKError,
     ResultMessage,
 )
-from claude_agent_sdk.types import EffortLevel, PermissionMode, SettingSource
+from claude_agent_sdk.types import (
+    EffortLevel,
+    PermissionMode,
+    PermissionResultAllow,
+    PermissionResultDeny,
+    SettingSource,
+    ToolPermissionContext,
+)
 
 from compose.engines.base import (
     EngineEvent,
@@ -37,6 +44,7 @@ from compose.engines.base import (
 from compose.engines.claude import install as installer
 from compose.engines.claude.cli import ClaudeCliRun, task_entry
 from compose.engines.claude.mapping import EventMapper, as_stream_json
+from compose.engines.draft_permissions import is_attachment_path_allowed
 from compose.engines.registry import EngineError
 
 # Auto mode: Claude Code's classifier approves or blocks each action itself, so a
@@ -59,6 +67,9 @@ ENGINE_OPTIONS = {
     "add_dirs": "extra directories Claude Code may access (list)",
     "cli_path": "path to a specific claude executable",
     "stream_text": "stream the reply as it is written (sdk transport; true or false)",
+    "draft_read_only": (
+        "limit a temporary drafting chat to read-only attachment access (sdk transport)"
+    ),
 }
 
 
@@ -108,17 +119,33 @@ def build_options(cwd: Path, options: EngineOptions) -> ClaudeAgentOptions:
         raise EngineError(
             f"reasoning_effort {effort!r} is not one of {', '.join(get_args(EffortLevel))}"
         )
+    draft_read_only = bool(extra.get("draft_read_only"))
+    attachment_reads = draft_read_only and (cwd / "attachments").is_dir()
+
+    async def can_use_tool(
+        name: str, tool_input: dict[str, Any], _context: ToolPermissionContext
+    ) -> PermissionResultAllow | PermissionResultDeny:
+        path = tool_input.get("file_path")
+        if name == "Read" and isinstance(path, str) and is_attachment_path_allowed(path, cwd):
+            return PermissionResultAllow()
+        return PermissionResultDeny(message="Only reads inside temporary attachments are allowed.")
+
     return ClaudeAgentOptions(
         cwd=str(cwd),
         model=options.model,
         max_turns=options.max_turns,
         max_budget_usd=options.max_cost_usd,
         permission_mode=cast(PermissionMode, mode),
-        allowed_tools=_merge(
-            ALWAYS_ALLOWED, _list(extra.get("allowed_tools", []), "allowed_tools")
+        allowed_tools=(
+            []
+            if draft_read_only
+            else _merge(ALWAYS_ALLOWED, _list(extra.get("allowed_tools", []), "allowed_tools"))
         ),
         disallowed_tools=_list(extra.get("disallowed_tools", []), "disallowed_tools"),
-        setting_sources=cast(list[SettingSource], sources),
+        setting_sources=cast(list[SettingSource], [] if draft_read_only else sources),
+        tools=["Read"] if attachment_reads else ([] if draft_read_only else None),
+        can_use_tool=can_use_tool if attachment_reads else None,
+        strict_mcp_config=draft_read_only,
         add_dirs=list(_list(extra.get("add_dirs", []), "add_dirs")),
         cli_path=extra.get("cli_path"),
         effort=cast(EffortLevel | None, effort),
@@ -197,6 +224,11 @@ class ClaudeEngine:
         self.default_transport = default_transport
 
     def start(self, task: EngineTask, cwd: Path, options: EngineOptions) -> EngineRun:
+        if (
+            options.engine_options.get("draft_read_only")
+            and transport(options, self.default_transport) != "sdk"
+        ):
+            raise EngineError("Read-only drafting requires the Claude SDK transport")
         sdk_options = build_options(cwd, options)
         transcript = Transcript(options.transcript)
         if transport(options, self.default_transport) == "sdk":

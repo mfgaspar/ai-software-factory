@@ -35,6 +35,7 @@ one-off colors, radii, shadows, or type values when an existing role applies.
 | Structural edges | `--line`, `--line-strong` | Hairline separation and decorative stronger edges (tables, menus, panels) |
 | Control edge | `--control-edge` | Border of interactive controls (inputs, selects, checkboxes, radios, switches, secondary buttons); at least 3:1 against its surface (WCAG 1.4.11). Never use `--line-strong` for a control boundary |
 | Semantic feedback | `--critical`, `--critical-surface`, `--critical-ink`; `--info-tint`, `--info-ink`; `--positive-tint`, `--positive-ink`; `--attention-tint`, `--attention-ink`; `--neutral-tint` | Errors/destructive actions, information, success, attention, and neutral status |
+| Brand lockup | `--brand-mark`, `--brand-accent`, `--brand-inverse` | Stable black CB tile, warm-red Automate badge, and white foreground; these brand colors do not invert in dark mode |
 | Activity visualization | `--activity-green-soft`, `--activity-green`, `--activity-yellow`, `--activity-red` | The activity heatmap only; preserve its semantic progression |
 | Terminal surfaces | `--canvas`, `--term-text`, `--term-tool`, `--term-result`, `--term-error`, `--term-system`, `--term-line` | Terminal and code surfaces; `--canvas` is not the page background |
 
@@ -47,6 +48,10 @@ Use the matching semantic foreground token on a tinted surface. Critical red is 
 and destructive actions, not routine emphasis. Keep informational, positive, and attention
 tints scoped to their status meaning. Add a token to the stylesheet and Tailwind theme before
 using a new recurring visual value; do not silently substitute raw values.
+
+The shared Compose Build wordmark links to the project list and pairs the bold product name
+with the warm-red **Automate** badge. Keep the badge decorative so the link's accessible name
+remains **Compose Build**. Use this text-and-tag lockup in the top bar and connection header.
 
 ### Typography
 
@@ -118,6 +123,11 @@ using a new recurring visual value; do not silently substitute raw values.
   Sheet. Keep those rules there; do not copy them into other guides.
 - Intention Foundation uses the existing primary-action palette (`--ink` and `--inverse`); do not
   introduce feature-specific colors.
+- New work-item drafting reuses the conversation alignment and typed question cards without
+  Foundation's document guidance or tool-activity rail. Keep the proposed title and specification
+  visible for review and require explicit confirmation before enabling creation; invalidate
+  confirmation on any further message or type change. This desktop/wide-web authoring surface
+  remains unavailable in the mobile companion.
 
 ## Navigation and lists
 

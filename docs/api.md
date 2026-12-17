@@ -150,6 +150,25 @@ Member, and the gate needs Tech lead. Every change writes one audit row (`work_i
 `_unarchive`) carrying the
 item's key, and the run's id when there is one.
 
+`POST /repos/{repo}/work-item-draft/turn` takes
+`{"type":"feature"|"bug","history":[{"role":"user"|"assistant","text":"..."}],"message":"...","previous_proposal":{"title":"...","spec":"..."}?}`.
+It requires the Member work permission and returns `{"reply":"...","proposal":null}` while
+questions remain, or a proposed `{"title":"...","spec":"..."}` for review. The client
+supplies the temporary conversation on each turn; the server does not save drafts or create
+work items from this endpoint. The drafting agent sees bounded committed project context and
+has no workspace tools.
+
+`POST /repos/{repo}/work-item-draft/turn-with-files` accepts multipart form fields `type`,
+`history` (the same message list encoded as JSON), `message`, optional `previous_proposal`
+(encoded as JSON), and one or more `files`. Folder uploads preserve their relative paths.
+It uses the same Member work permission, supported document types, and limits as Grill
+attachments: 10 files, 10 MiB per file, and 25 MiB total. Invalid paths and file counts return
+422; exceeded byte limits return 413. Files are staged in a request-scoped temporary directory
+and deleted after the turn, including failures. The drafting agent may read only those files;
+it cannot modify them or access other workspace paths. The browser keeps selected files only
+for the current page and sends them again on follow-up turns. Only `POST /work-items` creates
+the confirmed item.
+
 | method and path | body | what it does |
 |---|---|---|
 | `GET ""?status=&type=&q=` | | items, newest first; `q` matches the key or the title (any case) |

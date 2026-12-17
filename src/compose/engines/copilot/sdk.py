@@ -5,11 +5,20 @@ from __future__ import annotations
 import asyncio
 import os
 import time
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from typing import Any
 
 from copilot import CopilotClient, RuntimeConnection
-from copilot.session import CopilotSession, PermissionHandler
+from copilot._generated.rpc import (
+    PermissionDecisionApproveReadOnlyForSession,
+    PermissionDecisionUserNotAvailable,
+)
+from copilot.session import (
+    CopilotSession,
+    PermissionHandler,
+    PermissionInvocation,
+    PermissionRequestResult,
+)
 from copilot.session_events import (
     AssistantIntentData,
     AssistantMessageData,
@@ -18,6 +27,8 @@ from copilot.session_events import (
     AssistantReasoningDeltaData,
     AssistantTurnEndData,
     PermissionCompletedData,
+    PermissionRequest,
+    PermissionRequestRead,
     SessionAutopilotStoppedData,
     SessionErrorData,
     SessionEvent,
@@ -40,6 +51,33 @@ from copilot.session_events import (
 from compose.engines.base import EngineEvent, EngineResult, Transcript
 from compose.engines.copilot.cli import CopilotOptions, result_entry
 from compose.engines.copilot.mapping import CopilotMapper
+from compose.engines.draft_permissions import is_attachment_path_allowed
+
+
+def draft_permission_handler(
+    options: CopilotOptions,
+) -> Callable[[PermissionRequest, PermissionInvocation], PermissionRequestResult]:
+    """Grant a drafting session read-only access to its temporary attachments only."""
+    if not options.draft_read_only:
+        return PermissionHandler.approve_all
+
+    def handle(
+        request: PermissionRequest, _invocation: PermissionInvocation
+    ) -> PermissionRequestResult:
+        if (
+            isinstance(request, PermissionRequestRead)
+            and not request.managed_approval_required
+            and is_attachment_path_allowed(request.path, options.cwd)
+            and (
+                request.resolved_path is None
+                or is_attachment_path_allowed(request.resolved_path, options.cwd)
+            )
+        ):
+            root = (options.cwd / "attachments").resolve(strict=True)
+            return PermissionDecisionApproveReadOnlyForSession(directories=[str(root)])
+        return PermissionDecisionUserNotAvailable()
+
+    return handle
 
 
 class CopilotSdkRun:
@@ -76,7 +114,7 @@ class CopilotSdkRun:
             settings: dict[str, Any] = {
                 "model": self.options.model,
                 "working_directory": str(self.options.cwd),
-                "permissions": {"on_request": PermissionHandler.approve_all},
+                "permissions": {"on_request": draft_permission_handler(self.options)},
             }
             if self.options.stream_text:
                 settings["events"] = {"streaming": True}

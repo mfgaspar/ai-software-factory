@@ -44,12 +44,17 @@ describe('AppShell (desktop)', () => {
   })
 
   it('shows Needs you, Documentation, Audit and Manage in order, and no total spend', async () => {
+    mockViewport(false, 1440)
     const user = userEvent.setup()
     const { router } = renderApp(null, { route: '/p/billing-engine-v2' })
     expect(await screen.findByRole('button', { name: 'Server: compose demo' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Project: billing-engine-v2' })).toBeInTheDocument()
     expect(screen.queryByTestId('total-spend')).not.toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Compose Build' })).toHaveAttribute('href', '/')
+    const wordmark = screen.getByRole('link', { name: 'Compose Build' })
+    expect(wordmark).toHaveAttribute('href', '/')
+    expect(within(wordmark).queryByText('CB')).not.toBeInTheDocument()
+    expect(within(wordmark).getByText('Compose Build')).toBeInTheDocument()
+    expect(within(wordmark).getByText('Automate')).toBeInTheDocument()
     const main = screen.getByRole('navigation', { name: 'Main' })
     const advisory = within(main).getByRole('button', { name: /^Needs you/ })
     const documentation = within(main).getByRole('link', { name: 'Documentation' })
@@ -222,7 +227,7 @@ describe('AppShell (desktop)', () => {
 
 describe('AppShell (narrow desktop, under 1200 px)', () => {
   it('folds Documentation into More after Needs you and shortens the New button', async () => {
-    mockViewport(false, 1024)
+    mockViewport(false, 900)
     const user = userEvent.setup()
     const { router } = renderApp(null, { route: '/p/billing-engine-v2?since=30d' })
     const newItem = await screen.findByRole('link', { name: 'New Feature / Bug' })
@@ -230,7 +235,13 @@ describe('AppShell (narrow desktop, under 1200 px)', () => {
     expect(newItem).toHaveAttribute('href', '/p/billing-engine-v2/new?since=30d')
     expect(screen.queryByRole('navigation', { name: 'Main' })).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Workflows' })).not.toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Compose Build' })).toBeInTheDocument()
+    const wordmark = screen.getByRole('link', { name: 'Compose Build' })
+    expect(wordmark).toBeInTheDocument()
+    expect(within(wordmark).queryByText('CB')).not.toBeInTheDocument()
+    expect(within(wordmark).getByText('Compose Build')).toBeInTheDocument()
+    expect(within(wordmark).getByText('Automate')).toBeInTheDocument()
+    expect(within(wordmark).getByText('Compose Build')).not.toHaveClass('hidden')
+    expect(within(wordmark).getByText('Automate')).not.toHaveClass('hidden')
 
     const advisory = screen.getByRole('button', { name: /^Needs you/ })
     const more = screen.getByRole('button', { name: 'More' })

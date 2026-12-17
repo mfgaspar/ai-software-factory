@@ -28,6 +28,9 @@
   --color-positive-ink: var(--positive-ink);
   --color-attention-tint: var(--attention-tint);
   --color-attention-ink: var(--attention-ink);
+  --color-brand-mark: var(--brand-mark);
+  --color-brand-accent: var(--brand-accent);
+  --color-brand-inverse: var(--brand-inverse);
   --color-activity-green-soft: var(--activity-green-soft);
   --color-activity-green: var(--activity-green);
   --color-activity-yellow: var(--activity-yellow);

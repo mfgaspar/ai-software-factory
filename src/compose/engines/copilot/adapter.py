@@ -44,6 +44,9 @@ ENGINE_OPTIONS = {
     "add_dirs": "extra directories Copilot may access (list)",
     "cli_path": "path to a specific copilot executable",
     "stream_text": "stream the reply as it is written (sdk transport; true or false)",
+    "draft_read_only": (
+        "limit a temporary drafting chat to read-only attachment access (sdk transport)"
+    ),
 }
 
 # where a skill may live, in the order Copilot looks: the project, then the person
@@ -161,6 +164,7 @@ def build_options(cwd: Path, options: EngineOptions) -> CopilotOptions:
         env=dict(options.env),
         resume_session=options.resume_session,
         stream_text=bool(extra.get("stream_text")),
+        draft_read_only=bool(extra.get("draft_read_only")),
     )
 
 
@@ -170,6 +174,8 @@ class CopilotEngine:
 
     def start(self, task: EngineTask, cwd: Path, options: EngineOptions) -> EngineRun:
         configured = build_options(cwd, options)
+        if configured.draft_read_only and options.engine_options.get("transport") != "sdk":
+            raise EngineError("Read-only drafting requires the Copilot SDK transport")
         prompt = prompt_for(task, cwd)
         transcript = Transcript(options.transcript)
         if options.engine_options.get("transport") == "sdk":

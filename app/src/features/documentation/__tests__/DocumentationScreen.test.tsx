@@ -55,7 +55,7 @@ describe('DocumentationScreen', () => {
       .closest('section')
     expect(quickstart).not.toBeNull()
     expect(within(quickstart!).getAllByRole('listitem')).toHaveLength(7)
-    expect(within(quickstart!).getByText(/Create & Start Run/)).toBeInTheDocument()
+    expect(within(quickstart!).getByText(/Add and start/)).toBeInTheDocument()
     expect(within(quickstart!).getByText(/if the workflow requests a decision/i)).toBeInTheDocument()
 
     await user.click(within(quickstart!).getByRole('link', { name: 'Create or import work' }))

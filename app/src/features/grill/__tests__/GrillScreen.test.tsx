@@ -1710,14 +1710,16 @@ it('reconciles_optimistic_message_when_event_precedes_response', async () => {
   renderApp(null, { route: ROUTE })
   const log = await screen.findByRole('log', { name: 'Grill conversation' })
   await streamReady
+  const questionCard = await screen.findByRole('group', {
+    name: 'Agent question: Should blank entries be rejected?',
+  })
+  expect(questionCard).toBeVisible()
+  expect(within(questionCard).getByRole('button', { name: 'Yes' })).toBeEnabled()
 
   await user.click(await screen.findByRole('button', { name: 'Yes' }))
 
   await waitFor(() => expect(within(log).getAllByRole('article', { name: 'Your message' })).toHaveLength(2))
   expect(within(log).getAllByRole('article', { name: 'Your message' })).toHaveLength(2)
-  expect(screen.getByRole('group', {
-    name: 'Agent question: Should blank entries be rejected?',
-  })).toBeVisible()
 
   if (!pushEvent) throw new Error('Grill event stream is not ready')
   pushEvent({
@@ -1909,6 +1911,7 @@ it('does not carry a failed optimistic message across a session change', async (
 it('renders an agent confirmation as a card and sends its answer immediately', async () => {
   mockDocumentRoutes()
   let sent: unknown
+  let requests = 0
   const question = {
     type: 'confirm',
     question: 'Should blank entries be rejected?',
@@ -1929,6 +1932,7 @@ it('renders an agent confirmation as a card and sends its answer immediately', a
       }],
     })),
     http.post(`${API}/sessions/:id/messages`, async ({ request }) => {
+      requests += 1
       sent = await request.json()
       return HttpResponse.json({ id: 'turn_3' }, { status: 202 })
     }),
@@ -1945,6 +1949,100 @@ it('renders an agent confirmation as a card and sends its answer immediately', a
       attachments: [],
     }),
   )
+  const card = screen.getByRole('group', {
+    name: 'Agent question: Should blank entries be rejected?',
+  })
+  await waitFor(() => expect(within(card).getByRole('button', { name: 'Yes' })).toBeDisabled())
+  expect(within(card).getByRole('button', { name: 'No' })).toBeDisabled()
+  await user.click(within(card).getByRole('button', { name: 'Yes' }))
+  expect(requests).toBe(1)
+})
+
+it('keeps a failed question answer editable and locks it after a successful resend', async () => {
+  mockDocumentRoutes()
+  const sent: unknown[] = []
+  server.use(
+    http.get(API, () => HttpResponse.json({
+      ...sessionView,
+      events: [{
+        id: 'question-1',
+        seq: 1,
+        kind: 'message',
+        at: '2026-12-08T10:00:00Z',
+        by: null,
+        payload: {
+          role: 'assistant',
+          text: '```grill-question\n{"type":"confirm","question":"Should blank entries be rejected?"}\n```',
+        },
+      }],
+    })),
+    http.post(`${API}/sessions/:id/messages`, async ({ request }) => {
+      sent.push(await request.json())
+      return sent.length === 1
+        ? HttpResponse.json({ detail: 'The service is temporarily unavailable.' }, { status: 503 })
+        : HttpResponse.json({ id: 'turn_resend' }, { status: 202 })
+    }),
+  )
+
+  const user = userEvent.setup()
+  renderApp(null, { route: ROUTE })
+  const card = await screen.findByRole('group', {
+    name: 'Agent question: Should blank entries be rejected?',
+  })
+
+  await user.click(within(card).getByRole('button', { name: 'Yes' }))
+  expect(await screen.findByRole('alert', { name: 'Message failed to send' })).toBeVisible()
+  expect(within(card).getByRole('button', { name: 'Yes' })).toBeEnabled()
+  expect(within(card).getByRole('button', { name: 'No' })).toBeEnabled()
+
+  await user.click(within(card).getByRole('button', { name: 'No' }))
+  await waitFor(() => expect(sent).toHaveLength(2))
+  expect(sent[1]).toMatchObject({
+    text: 'Question: Should blank entries be rejected?\nAnswer: No',
+    attachments: [],
+  })
+  await waitFor(() => expect(within(card).getByRole('button', { name: 'No' })).toBeDisabled())
+})
+
+it('disables question cards answered in the event history', async () => {
+  mockDocumentRoutes()
+  server.use(
+    http.get(API, () => HttpResponse.json({
+      ...sessionView,
+      events: [
+        {
+          id: 'question-1',
+          seq: 1,
+          kind: 'message',
+          at: '2026-12-08T10:00:00Z',
+          by: null,
+          payload: {
+            role: 'assistant',
+            text: '```grill-question\n{"type":"confirm","question":"Should blank entries be rejected?"}\n```',
+          },
+        },
+        {
+          id: 'answer-1',
+          seq: 2,
+          kind: 'message',
+          at: '2026-12-08T10:00:01Z',
+          by: null,
+          payload: {
+            role: 'user',
+            text: 'Question: Should blank entries be rejected?\nAnswer: Yes',
+            attachments: [],
+          },
+        },
+      ],
+    })),
+  )
+
+  renderApp(null, { route: ROUTE })
+  const card = await screen.findByRole('group', {
+    name: 'Agent question: Should blank entries be rejected?',
+  })
+  expect(within(card).getByRole('button', { name: 'Yes' })).toBeDisabled()
+  expect(within(card).getByRole('button', { name: 'No' })).toBeDisabled()
   expect(screen.getByRole('group', { name: 'Agent question: Should blank entries be rejected?' })).toBeVisible()
   expect(screen.getAllByRole('article', { name: 'Your message' })).toHaveLength(1)
 })
@@ -1981,14 +2079,18 @@ it('requires an explicit send for multi-select cards and submits the selected va
   const user = userEvent.setup()
   renderApp(null, { route: ROUTE })
 
-  await user.click(await screen.findByRole('button', { name: 'Web' }))
-  await user.click(screen.getByRole('button', { name: 'Desktop' }))
+  const card = await screen.findByRole('group', {
+    name: 'Agent question: Which environments must be supported?',
+  })
+  await user.click(within(card).getByRole('checkbox', { name: 'Web' }))
+  await user.click(within(card).getByRole('checkbox', { name: 'Desktop' }))
+  await user.type(within(card).getByRole('textbox', { name: 'Additional notes / override' }), 'Include tablets.')
   expect(sent).toBeUndefined()
-  await user.click(screen.getByRole('button', { name: 'Send answer' }))
+  await user.click(within(card).getByRole('button', { name: 'Send answer' }))
 
   await waitFor(() =>
     expect(sent).toMatchObject({
-      text: 'Question: Which environments must be supported?\nAnswer: Web, Desktop',
+      text: 'Question: Which environments must be supported?\nAnswer: Web, Desktop\nAdditional notes: Include tablets.',
       attachments: [],
     }),
   )
@@ -2028,7 +2130,11 @@ it('renders bounded values, dates, ratings, rankings, and open-text question car
   expect(screen.getByLabelText('When should the pilot start?')).toHaveAttribute('type', 'date')
   expect(screen.getByRole('button', { name: 'Rate 1' })).toBeVisible()
   expect(screen.getByRole('button', { name: 'Move Speed up' })).toBeVisible()
-  expect(screen.getByText(/Share code or an example in Message the Grill below\./)).toBeVisible()
+  const textCard = screen.getByRole('group', {
+    name: 'Agent question: What should happen if storage fails?',
+  })
+  expect(within(textCard).getByRole('textbox', { name: 'Your answer' })).toBeVisible()
+  expect(within(textCard).getByRole('button', { name: 'Send answer' })).toBeDisabled()
 })
 
 it('still shows text questions without a format and selects with five options', async () => {
@@ -2111,15 +2217,16 @@ it('turns plain-text alternatives into clickable choices and keeps open question
   const choiceCard = await screen.findByRole('group', {
     name: 'Agent question: Should users edit tasks inline, or select an Edit action?',
   })
-  expect(within(choiceCard).getByRole('button', { name: 'Edit tasks inline' })).toBeVisible()
-  expect(within(choiceCard).getByRole('button', { name: 'Select an Edit action' })).toBeVisible()
+  expect(within(choiceCard).getByRole('radio', { name: 'Edit tasks inline' })).toBeVisible()
+  expect(within(choiceCard).getByRole('radio', { name: 'Select an Edit action' })).toBeVisible()
   const openQuestion = screen.getByRole('group', {
     name: 'Agent question: How should they save or cancel a change?',
   })
-  expect(openQuestion).toHaveTextContent('Answer in Message the Grill below.')
+  expect(within(openQuestion).getByRole('textbox', { name: 'Your answer' })).toBeVisible()
   expect(screen.getByRole('article', { name: 'Agent message' })).toHaveTextContent(context)
 
-  await user.click(within(choiceCard).getByRole('button', { name: 'Select an Edit action' }))
+  await user.click(within(choiceCard).getByRole('radio', { name: 'Select an Edit action' }))
+  await user.click(within(choiceCard).getByRole('button', { name: 'Send answer' }))
   await waitFor(() =>
     expect(sent).toMatchObject({
       text: `Question: Should users edit tasks inline, or select an Edit action?\nAnswer: Select an Edit action`,
@@ -2498,11 +2605,11 @@ it('visibly marks a recommended choice and its rationale', async () => {
   renderApp(null, { route: ROUTE })
 
   const card = await screen.findByRole('group', { name: 'Agent question: Choose an editing interaction' })
-  const recommended = within(card).getByRole('button', {
+  const recommended = within(card).getByRole('radio', {
     name: /Use an explicit Edit action/,
   })
   expect(recommended).toBeVisible()
-  const recommendationBadge = within(recommended).getByText('Recommended')
+  const recommendationBadge = within(card).getByText('Recommended')
   expect(recommendationBadge).toHaveClass('bg-attention-tint', 'text-attention-ink', 'text-xs')
   expect(within(card).getByText(
     'Keeps viewing separate from editing and gives a clear Save/Cancel flow.',
@@ -2587,10 +2694,18 @@ it('submits single choice, number, date, rating, and ranking card answers', asyn
   renderApp(null, { route: ROUTE })
 
   const launchPathCard = await screen.findByRole('group', { name: 'Agent question: Which launch path?' })
-  await user.click(within(launchPathCard).getByRole('button', { name: 'Pilot' }))
+  await user.click(within(launchPathCard).getByRole('radio', { name: 'Pilot' }))
+  await user.type(
+    within(launchPathCard).getByRole('textbox', { name: 'Additional notes / override' }),
+    'Start with two customers.',
+  )
+  expect(sent).toHaveLength(0)
+  await user.click(within(launchPathCard).getByRole('button', { name: 'Send answer' }))
 
   await waitFor(() => expect(sent).toHaveLength(1))
-  expect(sent[0].text).toBe('Question: Which launch path?\nAnswer: Pilot')
+  expect(sent[0].text).toBe(
+    'Question: Which launch path?\nAnswer: Pilot\nAdditional notes: Start with two customers.',
+  )
   expect(screen.getByRole('group', { name: 'Agent question: Which launch path?' })).toBeVisible()
 
   const numberCard = screen.getByRole('group', { name: 'Agent question: Maximum upload size?' })
@@ -2614,6 +2729,53 @@ it('submits single choice, number, date, rating, and ranking card answers', asyn
   await user.click(within(rankingCard).getByRole('button', { name: 'Send ranking' }))
   await waitFor(() => expect(sent).toHaveLength(5))
   expect(sent[4].text).toBe('Question: Rank these priorities.\nAnswer: Speed > Reliability')
+})
+
+it('submits free-text question cards without using the composer', async () => {
+  mockDocumentRoutes()
+  let sent: { text: string } | undefined
+  const question = {
+    type: 'text',
+    question: 'What should the audit retention policy be?',
+    format: 'text',
+  }
+  server.use(
+    http.get(API, () => HttpResponse.json({
+      ...sessionView,
+      events: [{
+        id: 'question-free-text',
+        seq: 1,
+        kind: 'message',
+        at: '2026-12-08T10:00:00Z',
+        by: null,
+        payload: {
+          role: 'assistant',
+          text: `\`\`\`grill-question\n${JSON.stringify(question)}\n\`\`\``,
+        },
+      }],
+    })),
+    http.post(`${API}/sessions/:id/messages`, async ({ request }) => {
+      sent = await request.json() as { text: string }
+      return HttpResponse.json({ id: 'turn_free_text' }, { status: 202 })
+    }),
+  )
+
+  const user = userEvent.setup()
+  renderApp(null, { route: ROUTE })
+
+  const card = await screen.findByRole('group', {
+    name: 'Agent question: What should the audit retention policy be?',
+  })
+  const answer = within(card).getByRole('textbox', { name: 'Your answer' })
+  await user.type(answer, 'Retain audit logs for 90 days.')
+  expect(sent).toBeUndefined()
+  await user.click(within(card).getByRole('button', { name: 'Send answer' }))
+
+  await waitFor(() =>
+    expect(sent?.text).toBe(
+      'Question: What should the audit retention policy be?\nAnswer: Retain audit logs for 90 days.',
+    ),
+  )
 })
 
 it('warns while the session documents are not published to main', async () => {

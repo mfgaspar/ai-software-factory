@@ -53,7 +53,7 @@ def attach_files(
         raise GrillAttachmentError("Archived Grill sessions cannot accept attachments")
     if not _SESSION_ID.fullmatch(session.id):
         raise GrillAttachmentError("Invalid Grill session identifier")
-    validated = _validate_uploads(uploads)
+    validated = validate_uploads(uploads)
     candidate_worktree = Path(session.worktree_path)
     if candidate_worktree.is_symlink():
         raise GrillAttachmentError("The Grill worktree must not be a symbolic link")
@@ -138,7 +138,8 @@ def attachments_by_id(
     return found
 
 
-def _validate_uploads(uploads: list[AttachmentInput]) -> list[tuple[str, AttachmentInput]]:
+def validate_uploads(uploads: list[AttachmentInput]) -> list[tuple[str, AttachmentInput]]:
+    """Validate a batch and return normalized relative paths with their uploads."""
     if not uploads:
         raise GrillAttachmentError("Attach at least one file")
     if len(uploads) > MAX_ATTACHMENT_FILES:

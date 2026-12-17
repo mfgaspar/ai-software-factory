@@ -16,7 +16,7 @@ One React codebase in `app/` builds as a **web app** (static files) and runs ins
 | New project | `/new-project`, then `/p/:repo/foundation` | register a repo and start Intention & Foundation; continue to backlog sync and repo configuration when ready |
 | Dashboard | `/p/:repo` | Independent status toggles (All selects active statuses; Completed and Archived are off initially), the queue (items that need you first by default; a sortable Priority column and per-status actions (Start, Pause, Review Plan, Answer, Retry, Resume, Relaunch, View), **Mark Completed** in More actions for blocked items (requires a reason and preserves verification evidence), Archive/Unarchive for Pending or Stopped items, and per-row Guide me tours in the row menu where available), an Action needed filter with a count, search, date range and project spend; the spend summary starts collapsed and expands to show Intention & Foundation, work items, and other project activity; each row's Diff sums change activity across the item's runs and steps |
 | Intention & Foundation | `/p/:repo/foundation` | start or continue a shared Claude or Copilot SDK Grill conversation; choose document guidance and Optional/Mandatory question coverage before starting, discuss the project, inspect Workspace documents in the side panel, and review guidance in the sliding sheet |
-| New work item | `/p/:repo/new` | create a feature or bug, or import from the backlog |
+| New work item | `/p/:repo/new` | discuss a feature or bug idea in a temporary chat with type-specific opening guidance; the workflow is limited to that type's project default, and switching Feature/Bug requires confirmation because it discards the chat and workflow choice; attach files or folders for context, review and confirm the proposed work item, or import from the backlog |
 | Work item | `/p/:repo/items/:key` | ordered run history for retries (latest selected by default; each run shows its verification result when available, otherwise execution status, and has its own workflow, pipeline, events, changes and traceability), stepper, streaming step log, gate review and actions for the latest run; selecting the paused step waiting at a gate brings its review into view; Total diff matches the dashboard's cumulative run/step change activity. On wide desktop, the Pipeline and context rail are resizable around the flexible center; the context rail can be widened to 720 px and hidden or shown using the divider control, retaining its width. The rail shows current-branch assessment, the placeholder test execution matrix for completed items with sample scores, Activity with expandable audit context, and item-wide Changed files at the bottom (the current net branch/worktree files, clickable for read-only preview); the center shows selected-step files and execution details at the bottom. Step cards show workflow names, descriptions and status; the details show selected-run totals by default or selected-step executions, including model, agent, duration, reported cost, token counts, and known USD-per-million rates (unknown rates are unavailable and distinct from reported cost). Narrower layouts reflow without resize handles and keep the context control at the rail's top right; the separate mobile companion keeps its single-column reflow |
 | Workflows | `/workflows` | the server's workflows, shared by every project (Config → Workflows): a read-only viewer, Visual, Split and YAML. A project picks which one its features and bugs run in its settings |
 | Audit | `/audit` | who did what: filters, paging, CSV export; every project is in the filter, and where you aren't Superuser it shows only your own entries |
@@ -50,15 +50,18 @@ while scrolled away add a **New messages** badge to the button; it clears when t
 the latest content. The compact badge uses the theme-aware attention colors for contrast with the
 primary button. Agent questions can appear as typed
 cards for confirmation, single- or multi-select, numbers, dates, ratings, rankings, and open
-text/code; single- and
-multi-select options are clickable, and structured choices can visibly identify the agent's
+text/code; single-select choices use radio controls and multi-select choices use checkboxes.
+Selection cards include optional notes and an explicit per-card **Send answer** action; open
+text/code cards include an inline textarea and their own **Send answer** action. Answers are sent
+independently rather than waiting for other question cards. Structured choices can visibly identify the agent's
 recommendation and rationale. After an answer is submitted, that question card is disabled so it
 cannot be answered a second time. Markdown in card questions and explanations is rendered, with
-inline formatting supported in choice labels. One-tap answers send immediately where appropriate, while
-composed values use an explicit Send action. For compatibility, a trailing plain-text question
+inline formatting supported in choice labels. One-tap answers send immediately where appropriate;
+selection and free-text cards use their own Send answer actions. For compatibility, a trailing plain-text question
 is surfaced as a card; a clear “A, or B?” choice becomes clickable, while genuinely open
 questions remain open-text. The plain-text fallback does not invent a recommendation. The
-Message the Grill composer remains available for every question. The Conversation heading shows a
+Message the Grill composer remains available for every question as an independent free-text path.
+The Conversation heading shows a
 status tag in an active session: **Working** while a turn is queued or running, **Waiting for user**
 when the latest agent reply contains a question, and **Done** after the latest turn completes with
 an agent reply that has no pending question. Working uses a pulsing dot that is disabled for
@@ -132,6 +135,21 @@ The mobile companion can read Foundation documents and author Grill sessions: us
 session with Optional or Mandatory coverage, customize document guidance, send messages, stop
 active turns, and add attachments. Only feature and bug work items start workflows; the Grill is
 a separate SDK session.
+
+On the New work item Create tab (desktop and wider web), choose Feature or Bug and describe the
+idea in a temporary chat. A dedicated work-item skill asks a few focused questions, considers
+bounded read-only context from the committed project Foundation, matching work-item titles,
+and relevant committed source files, then proposes a title and specification. No draft is
+saved for resumption or written to the project. Review the proposal and select **Confirm title
+and specification** before **Add only** or **Add and start** becomes available; a new message or
+changing the type requires confirmation again. Add only creates a pending item outside the queue;
+Add and start attempts a run, reporting a start error on the new item's page if one occurs.
+Workflow, coding agent, priority, and applicable pipeline switches remain available. Edit mode
+still uses the title and specification form, and importing from a backlog is unchanged.
+Use **Add files** or **Add folder** to provide supported documents as additional read-only
+context. Selected files remain available for follow-up turns until removed or you leave the
+page; the server stages them only for the current turn and deletes them afterward. The limits
+are 10 files, 10 MiB per file, and 25 MiB total.
 
 On short desktop windows, long setup, Foundation, settings, and work-item edit screens
 scroll within the app so their lower controls remain reachable. On narrower windows,

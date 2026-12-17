@@ -21,6 +21,9 @@
   --positive-tint: #2e8b5724;
   --attention-tint: #d4920a29; /* not in DESIGN.md: needs-attention tint */
   --neutral-tint: #0e0e140f;        /* ink at 6%: neutral badge fill */
+  --brand-mark: #0e0e14;             /* stable black logo tile */
+  --brand-accent: #c13a17;           /* Automate wordmark badge */
+  --brand-inverse: #ffffff;          /* foreground on brand colors */
 
   /* Heatmap shades derived from the paper, positive, attention, and critical colors. */
   --activity-green-soft: #c3dac9;

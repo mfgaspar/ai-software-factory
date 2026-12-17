@@ -75,6 +75,53 @@
         "title": "AddRepo",
         "type": "object"
       },
+      "Body_turn_with_files_repos__repo__work_item_draft_turn_with_files_post": {
+        "properties": {
+          "files": {
+            "items": {
+              "contentMediaType": "application/octet-stream",
+              "type": "string"
+            },
+            "title": "Files",
+            "type": "array"
+          },
+          "history": {
+            "default": "[]",
+            "title": "History",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "previous_proposal": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Proposal"
+          },
+          "type": {
+            "enum": [
+              "feature",
+              "bug"
+            ],
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "message",
+          "files"
+        ],
+        "title": "Body_turn_with_files_repos__repo__work_item_draft_turn_with_files_post",
+        "type": "object"
+      },
       "Body_upload_attachments_repos__repo__grill_sessions__session_id__attachments_post": {
         "properties": {
           "files": {
@@ -117,6 +164,94 @@
           "preset"
         ],
         "title": "ChangePreset",
+        "type": "object"
+      },
+      "DraftMessage": {
+        "properties": {
+          "role": {
+            "enum": [
+              "user",
+              "assistant"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "text": {
+            "maxLength": 8000,
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "role",
+          "text"
+        ],
+        "title": "DraftMessage",
+        "type": "object"
+      },
+      "DraftProposal": {
+        "properties": {
+          "spec": {
+            "maxLength": 8000,
+            "minLength": 1,
+            "title": "Spec",
+            "type": "string"
+          },
+          "title": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "spec"
+        ],
+        "title": "DraftProposal",
+        "type": "object"
+      },
+      "DraftTurn": {
+        "properties": {
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/DraftMessage"
+            },
+            "maxItems": 40,
+            "title": "History",
+            "type": "array"
+          },
+          "message": {
+            "maxLength": 4000,
+            "minLength": 1,
+            "title": "Message",
+            "type": "string"
+          },
+          "previous_proposal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DraftProposal"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "type": {
+            "enum": [
+              "feature",
+              "bug"
+            ],
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "message"
+        ],
+        "title": "DraftTurn",
         "type": "object"
       },
       "EditWorkItem": {
@@ -3580,6 +3715,146 @@
         "summary": "Repo Spend",
         "tags": [
           "dashboard"
+        ]
+      }
+    },
+    "/repos/{repo}/work-item-draft/turn": {
+      "post": {
+        "operationId": "turn_repos__repo__work_item_draft_turn_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "repo",
+            "required": true,
+            "schema": {
+              "title": "Repo",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DraftTurn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Turn Repos  Repo  Work Item Draft Turn Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Turn",
+        "tags": [
+          "work items"
+        ]
+      }
+    },
+    "/repos/{repo}/work-item-draft/turn-with-files": {
+      "post": {
+        "operationId": "turn_with_files_repos__repo__work_item_draft_turn_with_files_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "repo",
+            "required": true,
+            "schema": {
+              "title": "Repo",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_turn_with_files_repos__repo__work_item_draft_turn_with_files_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Turn With Files Repos  Repo  Work Item Draft Turn With Files Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Turn With Files",
+        "tags": [
+          "work items"
         ]
       }
     },

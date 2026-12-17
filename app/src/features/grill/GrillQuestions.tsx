@@ -1,5 +1,5 @@
-import { useId, useState } from 'react'
-import { Badge, Button, Field, Input } from '@/ui'
+import { useId, useRef, useState } from 'react'
+import { Badge, Button, Checkbox, Field, Input, RadioGroup, RadioGroupItem, Textarea } from '@/ui'
 import { MarkdownContent, MarkdownInlineContent } from '@/ui/MarkdownContent'
 
 interface QuestionOption {
@@ -280,59 +280,34 @@ export function GrillQuestionCard({
 }: {
   question: GrillQuestion
   disabled: boolean
-  onAnswer: (question: string, answer: string) => void
+  onAnswer: (question: string, answer: string) => Promise<boolean>
 }) {
   const id = useId()
   const [selected, setSelected] = useState<string[]>([])
+  const [selectedSingle, setSelectedSingle] = useState('')
+  const [notes, setNotes] = useState('')
+  const [textValue, setTextValue] = useState('')
   const [numberValue, setNumberValue] = useState('')
   const [dateValue, setDateValue] = useState('')
   const [ratingValue, setRatingValue] = useState<number | null>(null)
+  const [submitted, setSubmitted] = useState(false)
+  const [sending, setSending] = useState(false)
+  const sendInProgress = useRef(false)
   const [ranked, setRanked] = useState(() =>
     question.type === 'rank' ? question.options.map((option) => option.label) : [],
   )
 
-  const send = (answer: string) => onAnswer(question.question, answer)
-
-  const optionButton = (
-    option: QuestionOption,
-    optionIndex: number,
-    selectedValue = false,
-    onClick?: () => void,
-  ) => {
-    const descriptionId = `${id}-option-${optionIndex}-description`
-    return (
-      <div key={option.label} className="flex flex-col gap-1">
-        <Button
-          variant={selectedValue ? 'secondary' : 'tertiary'}
-          size="md"
-          fullWidth
-          disabled={disabled}
-          aria-pressed={onClick ? selectedValue : undefined}
-          aria-describedby={option.description ? descriptionId : undefined}
-          className={`flex-col items-start whitespace-normal text-left ${
-            option.recommended ? 'border-line-strong bg-paper-2' : ''
-          }`}
-          onClick={onClick}
-        >
-          <span className="flex w-full flex-wrap items-center justify-between gap-2">
-            <span><MarkdownInlineContent text={option.label} /></span>
-            {option.recommended && (
-              <Badge variant="attention" className="text-xs">
-                Recommended
-              </Badge>
-            )}
-          </span>
-        </Button>
-        {option.description && (
-          <div id={descriptionId}>
-            <MarkdownContent
-              text={option.description}
-              className="space-y-1 px-3 text-xs text-muted [&_p]:text-xs [&_p]:text-muted"
-            />
-          </div>
-        )}
-      </div>
-    )
+  const cardDisabled = disabled || submitted || sending
+  const send = async (answer: string) => {
+    if (cardDisabled || sendInProgress.current) return
+    sendInProgress.current = true
+    setSending(true)
+    try {
+      if (await onAnswer(question.question, answer)) setSubmitted(true)
+    } finally {
+      sendInProgress.current = false
+      setSending(false)
+    }
   }
 
   const toggleOption = (label: string, maxSelections: number) => {
@@ -340,6 +315,11 @@ export function GrillQuestionCard({
       if (current.includes(label)) return current.filter((item) => item !== label)
       return current.length < maxSelections ? [...current, label] : current
     })
+  }
+
+  const withNotes = (answer: string) => {
+    const additionalNotes = notes.trim()
+    return additionalNotes ? `${answer}\nAdditional notes: ${additionalNotes}` : answer
   }
 
   const moveRank = (index: number, direction: -1 | 1) => {
@@ -375,7 +355,7 @@ export function GrillQuestionCard({
       {question.type === 'confirm' && (
         <div className="grid gap-2 sm:grid-cols-3">
           {['Yes', 'No', 'Not sure'].map((answer) => (
-            <Button key={answer} variant="tertiary" fullWidth disabled={disabled} onClick={() => send(answer)}>
+            <Button key={answer} variant="tertiary" fullWidth disabled={cardDisabled} onClick={() => send(answer)}>
               {answer}
             </Button>
           ))}
@@ -383,28 +363,121 @@ export function GrillQuestionCard({
       )}
 
       {question.type === 'single_select' && (
-        <div className="flex flex-col gap-2">
-          {question.options.map((option, index) =>
-            optionButton(option, index, false, () => send(option.label)),
-          )}
+        <div className="flex flex-col gap-3">
+          <RadioGroup
+            value={selectedSingle}
+            disabled={cardDisabled}
+            aria-label={`Options for ${plainLabel(question.question)}`}
+            onValueChange={setSelectedSingle}
+            className="gap-1"
+          >
+            {question.options.map((option, index) => (
+              <div
+                key={option.label}
+                className="flex flex-col gap-1 rounded-control border border-control-edge bg-card p-2"
+              >
+                <RadioGroupItem
+                  id={`${id}-single-${index}`}
+                  value={option.label}
+                  aria-describedby={option.description ? `${id}-single-${index}-description` : undefined}
+                  label={(
+                    <span className="flex flex-wrap items-center gap-2">
+                      <MarkdownInlineContent text={option.label} />
+                      {option.recommended && (
+                        <Badge variant="attention" className="text-xs">Recommended</Badge>
+                      )}
+                    </span>
+                  )}
+                />
+                {option.description && (
+                  <div id={`${id}-single-${index}-description`} className="pl-7">
+                    <MarkdownContent
+                      text={option.description}
+                      className="space-y-1 [&_p]:text-xs [&_p]:text-muted"
+                    />
+                  </div>
+                )}
+              </div>
+            ))}
+          </RadioGroup>
+          <Field label="Additional notes / override">
+            <Textarea
+              aria-label="Additional notes / override"
+              rows={2}
+              placeholder="Add context or an alternative…"
+              value={notes}
+              disabled={cardDisabled}
+              onChange={(event) => setNotes(event.target.value)}
+            />
+          </Field>
+          <Button
+            variant="primary"
+            size="sm"
+            disabled={cardDisabled || !selectedSingle}
+            onClick={() => send(withNotes(selectedSingle))}
+          >
+            Send answer
+          </Button>
         </div>
       )}
 
       {question.type === 'multi_select' && (
-        <div className="flex flex-col gap-2">
-          {question.options.map((option, index) =>
-            optionButton(
-              option,
-              index,
-              selected.includes(option.label),
-              () => toggleOption(option.label, question.max_selections),
-            ),
-          )}
+        <div className="flex flex-col gap-3">
+          <ul className="flex flex-col gap-2">
+            {question.options.map((option, index) => (
+              <li
+                key={option.label}
+                className="flex flex-col gap-1 rounded-control border border-control-edge bg-card p-2"
+              >
+                <div className="flex items-start gap-2">
+                  <Checkbox
+                    id={`${id}-multi-${index}`}
+                    aria-label={plainLabel(option.label)}
+                    aria-describedby={option.description ? `${id}-multi-${index}-description` : undefined}
+                    checked={selected.includes(option.label)}
+                    disabled={
+                      cardDisabled ||
+                      (!selected.includes(option.label) && selected.length >= question.max_selections)
+                    }
+                    onCheckedChange={() => toggleOption(option.label, question.max_selections)}
+                    className={option.recommended ? 'border-line-strong' : undefined}
+                  />
+                  <label
+                    htmlFor={`${id}-multi-${index}`}
+                    className="flex min-w-0 flex-wrap items-center gap-2 text-sm"
+                  >
+                    <MarkdownInlineContent text={option.label} />
+                    {option.recommended && (
+                      <Badge variant="attention" className="text-xs">Recommended</Badge>
+                    )}
+                  </label>
+                </div>
+                {option.description && (
+                  <div id={`${id}-multi-${index}-description`} className="pl-7">
+                    <MarkdownContent
+                      text={option.description}
+                      className="space-y-1 [&_p]:text-xs [&_p]:text-muted"
+                    />
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
+          <Field label="Additional notes / override">
+            <Textarea
+              aria-label="Additional notes / override"
+              rows={2}
+              placeholder="Add context or an alternative…"
+              value={notes}
+              disabled={cardDisabled}
+              onChange={(event) => setNotes(event.target.value)}
+            />
+          </Field>
           <Button
             variant="primary"
             size="sm"
-            disabled={disabled || selected.length < question.min_selections}
-            onClick={() => send(selected.join(', '))}
+            disabled={cardDisabled || selected.length < question.min_selections}
+            onClick={() => send(withNotes(selected.join(', ')))}
           >
             Send answer
           </Button>
@@ -428,13 +501,13 @@ export function GrillQuestionCard({
             max={question.maximum}
             step={question.step ?? (question.integer ? 1 : 'any')}
             value={numberValue}
-            disabled={disabled}
+            disabled={cardDisabled}
             onChange={(event) => setNumberValue(event.target.value)}
           />
           <Button
             variant="primary"
             size="sm"
-            disabled={disabled || !numberValid}
+            disabled={cardDisabled || !numberValid}
             onClick={() => send(`${numberValue}${question.unit ? ` ${question.unit}` : ''}`)}
           >
             Send answer
@@ -451,13 +524,13 @@ export function GrillQuestionCard({
             min={question.minimum}
             max={question.maximum}
             value={dateValue}
-            disabled={disabled}
+            disabled={cardDisabled}
             onChange={(event) => setDateValue(event.target.value)}
           />
           <Button
             variant="primary"
             size="sm"
-            disabled={disabled || !dateValue}
+            disabled={cardDisabled || !dateValue}
             onClick={() => send(dateValue)}
           >
             Send answer
@@ -476,7 +549,7 @@ export function GrillQuestionCard({
                 key={value}
                 variant="tertiary"
                 size="md"
-                disabled={disabled}
+                disabled={cardDisabled}
                 aria-label={`Rate ${value}`}
                 onClick={() => {
                   setRatingValue(value)
@@ -508,7 +581,7 @@ export function GrillQuestionCard({
               <Button
                 variant="tertiary"
                 size="sm"
-                disabled={disabled || index === 0}
+                disabled={cardDisabled || index === 0}
                 aria-label={`Move ${label} up`}
                 onClick={() => moveRank(index, -1)}
               >
@@ -517,7 +590,7 @@ export function GrillQuestionCard({
               <Button
                 variant="tertiary"
                 size="sm"
-                disabled={disabled || index === ranked.length - 1}
+                disabled={cardDisabled || index === ranked.length - 1}
                 aria-label={`Move ${label} down`}
                 onClick={() => moveRank(index, 1)}
               >
@@ -529,7 +602,7 @@ export function GrillQuestionCard({
             <Button
               variant="primary"
               size="sm"
-              disabled={disabled}
+              disabled={cardDisabled}
               onClick={() => send(ranked.join(' > '))}
             >
               Send ranking
@@ -539,9 +612,27 @@ export function GrillQuestionCard({
       )}
 
       {question.type === 'text' && (
-        <p className="text-xs text-muted">
-          {question.format === 'code' ? 'Share code or an example in' : 'Answer in'} Message the Grill below.
-        </p>
+        <Field
+          label="Your answer"
+          hint={question.format === 'code' ? 'Share code or an example.' : undefined}
+        >
+          <Textarea
+            aria-label="Your answer"
+            rows={3}
+            placeholder={question.format === 'code' ? 'Share code or an example…' : 'Write your answer…'}
+            value={textValue}
+            disabled={cardDisabled}
+            onChange={(event) => setTextValue(event.target.value)}
+          />
+          <Button
+            variant="primary"
+            size="sm"
+            disabled={cardDisabled || !textValue.trim()}
+            onClick={() => send(textValue.trim())}
+          >
+            Send answer
+          </Button>
+        </Field>
       )}
     </section>
   )

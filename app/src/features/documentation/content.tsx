@@ -98,17 +98,16 @@ export const DOC_TOPICS: DocumentationTopic[] = [
               looking at someone else's project, confirm the project name in the header first.
             </li>
             <li>
-              Choose Feature or Bug. Enter a Title and Specification / Acceptance Criteria:
-              describe the outcome and how to tell it is done. Leave the project workflow and
+              Choose Feature or Bug. Describe your idea in the chat and answer a few focused
+              questions. Review and confirm the proposed title and specification. Leave the project workflow and
               Coding Agent defaults unless you need a specific one. See{' '}
               <TopicLink id="work-items">Create or import work</TopicLink> for the other choices.
             </li>
             <li>
-              Choose Create &amp; Start Run to open the new item's run. If starting is blocked
+              Choose Add and start to open the new item's run. If starting is blocked
               because a required test command is missing, ask a Superuser to set one before
-              running. If you prefer to wait for capacity, Create &amp; Queue schedules it
-              when a slot is free; Just Create leaves it Pending outside the queue. Queueing
-              does not bypass a missing test command or start the item immediately.
+              running. Add only leaves it Pending outside the queue; you can start it later
+              from the dashboard or item page.
             </li>
             <li>
               On the item page, follow the stepper, live log, and changed files. You can leave
@@ -343,9 +342,10 @@ export const DOC_TOPICS: DocumentationTopic[] = [
         <Section title="Create a feature or bug">
           <Steps>
             <li>From a project dashboard, choose New / Import and select Create.</li>
-            <li>Choose Feature or Bug. Enter a required Title and Specification / Acceptance Criteria. For a feature, describe the goal and measurable acceptance criteria; for a bug, include reproduction steps, expected behavior, and actual behavior. Markdown is accepted.</li>
+            <li>Choose Feature or Bug and start with a rough idea in the chat. The assistant asks focused questions and proposes a title and specification. For features it covers the goal and acceptance criteria; for bugs it covers actual versus expected behavior and reproduction context. Unknowns stay explicit. This draft is lost when you leave the page.</li>
+            <li>Review the proposed title and specification, then choose Confirm title and specification. Continuing the chat or switching type requires a new confirmation.</li>
             <li>Check Workflow. It follows the project's default for that item type unless you choose another. Execution parameters include Coding Agent (auto uses the project default), Priority, and any switches declared by the workflow.</li>
-            <li>Choose Just Create to save a Pending item outside the queue, Create &amp; Queue to start automatically when a slot is free, or Create &amp; Start Run to try starting now and open the item page. A start error leaves the item created and shows why it did not run.</li>
+            <li>Choose Add only to save a Pending item outside the queue, or Add and start to try starting now and open the item page. A start error leaves the item created and shows why it did not run.</li>
           </Steps>
         </Section>
         <Section title="After creation">

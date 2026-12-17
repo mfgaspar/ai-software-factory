@@ -17,6 +17,9 @@ import { useDateRange } from '@/shell/dateRange'
 import { projectPath } from '@/shell/format'
 import {
   Button,
+  Dialog,
+  DialogContent,
+  DialogFooter,
   Field,
   Input,
   Panel,
@@ -31,6 +34,7 @@ import {
   ToggleGroupItem,
   toast,
 } from '@/ui'
+import { WorkItemDraft, type DraftProposal } from './WorkItemDraft'
 import {
   ENGINES,
   FALLBACK_INPUTS,
@@ -67,6 +71,8 @@ export function WorkItemForm({ repo, item }: WorkItemFormProps) {
   const [type, setType] = useState<WorkItemType>(item?.type ?? 'feature')
   const [title, setTitle] = useState(item?.title ?? '')
   const [spec, setSpec] = useState(item?.spec ?? '')
+  const [confirmedDraft, setConfirmedDraft] = useState<DraftProposal | null>(null)
+  const [pendingType, setPendingType] = useState<WorkItemType | null>(null)
   const [engine, setEngine] = useState<Engine>(item?.engine ?? 'auto')
   const [priority, setPriority] = useState<Priority>(item?.priority ?? 'P2')
   const [inputs, setInputs] = useState<WorkItemInputs>(item?.inputs ?? {})
@@ -77,12 +83,15 @@ export function WorkItemForm({ repo, item }: WorkItemFormProps) {
   const [chosen, setPicked] = useState<string | null | undefined>(item ? undefined : null)
   const picked = chosen !== undefined ? chosen : item && item.workflow !== defaultFor(item.type) ? item.workflow : null
   const [errors, setErrors] = useState<Errors>({})
-  const [pending, setPending] = useState<'create' | 'queue' | 'start' | 'save' | null>(null)
+  const [pending, setPending] = useState<'create' | 'start' | 'save' | null>(null)
 
   const meta = TYPE_META[type]
   const typeDefault = defaultFor(type)
   const workflow = picked ?? typeDefault
-  const choices = useMemo(() => workflowChoices(workflows.data, typeDefault, picked), [workflows.data, typeDefault, picked])
+  const choices = useMemo(
+    () => workflowChoices(editing ? workflows.data : undefined, typeDefault, editing ? picked : null),
+    [editing, workflows.data, typeDefault, picked],
+  )
   const workflowName = choices.find((w) => w.id === workflow)?.name ?? (workflow === meta.workflow ? meta.workflowName : workflow)
   const definition = useWorkflow(repo, workflow)
   const declared: PipelineInput[] = useMemo(() => {
@@ -98,6 +107,7 @@ export function WorkItemForm({ repo, item }: WorkItemFormProps) {
   const startBlocked = !access.allowed ? access.reason : noTestCommand ? NO_TEST_COMMAND : null
 
   function validate(): boolean {
+    if (!editing) return confirmedDraft !== null
     const next: Errors = {}
     if (!title.trim()) next.title = 'Give it a title'
     if (!spec.trim()) next.spec = 'Describe the work: the specification or acceptance criteria'
@@ -112,8 +122,8 @@ export function WorkItemForm({ repo, item }: WorkItemFormProps) {
     for (const k of declared) sent[k] = !!inputs[k]
     return {
       type,
-      title: title.trim(),
-      spec,
+      title: editing ? title.trim() : confirmedDraft?.title ?? '',
+      spec: editing ? spec : confirmedDraft?.spec ?? '',
       priority,
       ...(item ? { start_mode: item.start_mode } : {}),
       engine,
@@ -124,14 +134,14 @@ export function WorkItemForm({ repo, item }: WorkItemFormProps) {
 
   const itemPath = (key: string) => projectPath(repo, `items/${encodeURIComponent(key)}`)
 
-  async function submit(action: 'create' | 'queue' | 'start') {
+  async function submit(action: 'create' | 'start') {
     if (!validate()) return
     setPending(action)
     try {
       const created = await create.mutateAsync({
         ...body(),
-        queued: action === 'queue',
-        start_mode: action === 'queue' ? 'auto' : 'manual',
+        queued: false,
+        start_mode: 'manual',
         start: action === 'start',
       })
       if (created.start_error) {
@@ -182,13 +192,50 @@ export function WorkItemForm({ repo, item }: WorkItemFormProps) {
         <ToggleGroup
           aria-labelledby={`type-${uid}`}
           value={type}
-          onValueChange={(v) => setType(v as WorkItemType)}
+          onValueChange={(v) => {
+            if (v !== 'feature' && v !== 'bug') return
+            if (v === type) return
+            if (editing) {
+              setType(v)
+              setConfirmedDraft(null)
+            } else {
+              setPendingType(v)
+            }
+          }}
           className="self-start"
         >
           <ToggleGroupItem value="feature">Feature</ToggleGroupItem>
           <ToggleGroupItem value="bug">Bug</ToggleGroupItem>
         </ToggleGroup>
         <TypeHelper type={type} />
+        {!editing && (
+          <Dialog open={pendingType !== null} onOpenChange={(open) => !open && setPendingType(null)}>
+            <DialogContent
+              title={`Switch to ${pendingType ? TYPE_META[pendingType].label : 'another type'}?`}
+              description={`Switching from ${meta.label} to ${pendingType ? TYPE_META[pendingType].label : 'another type'} will discard the current chat and workflow selection.`}
+              size="sm"
+            >
+              <DialogFooter>
+                <Button type="button" variant="secondary" onClick={() => setPendingType(null)}>
+                  Cancel
+                </Button>
+                <Button
+                  type="button"
+                  variant="primary"
+                  onClick={() => {
+                    if (!pendingType) return
+                    setType(pendingType)
+                    setPicked(null)
+                    setConfirmedDraft(null)
+                    setPendingType(null)
+                  }}
+                >
+                  Switch to {pendingType ? TYPE_META[pendingType].label : 'new type'}
+                </Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
+        )}
       </div>
 
       <Field
@@ -218,6 +265,7 @@ export function WorkItemForm({ repo, item }: WorkItemFormProps) {
         </div>
       )}
 
+      {editing ? <>
       <Field className="min-w-0 lg:col-start-1" label="Title" required error={errors.title} id={titleId}>
         <Input
           value={title}
@@ -253,6 +301,9 @@ export function WorkItemForm({ repo, item }: WorkItemFormProps) {
           }
         />
       </Field>
+      </> : (
+        <WorkItemDraft key={type} repo={repo} type={type} onConfirmed={setConfirmedDraft} />
+      )}
 
       {/* Keep the panel out of grid sizing so its height cannot push later fields down. */}
       <div className="lg:relative lg:col-start-2 lg:row-start-2 lg:h-0">
@@ -323,25 +374,15 @@ export function WorkItemForm({ repo, item }: WorkItemFormProps) {
               <Button
                 variant="secondary"
                 loading={pending === 'create'}
-                disabled={!access.allowed || busy}
+                disabled={!access.allowed || busy || !confirmedDraft}
                 onClick={() => void submit('create')}
               >
-                Just Create
-              </Button>
-            </Tip>
-            <Tip content={access.allowed ? undefined : (access.reason ?? undefined)}>
-              <Button
-                variant="secondary"
-                loading={pending === 'queue'}
-                disabled={!access.allowed || busy}
-                onClick={() => void submit('queue')}
-              >
-                Create &amp; Queue
+                Add only
               </Button>
             </Tip>
             <Tip content={startBlocked ?? undefined}>
-              <Button type="submit" variant="primary" loading={pending === 'start'} disabled={!!startBlocked || busy}>
-                Create &amp; Start Run
+              <Button type="submit" variant="primary" loading={pending === 'start'} disabled={!!startBlocked || busy || !confirmedDraft}>
+                Add and start
               </Button>
             </Tip>
           </>

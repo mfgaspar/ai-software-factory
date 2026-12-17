@@ -53,6 +53,10 @@ import {
   ErrorNote,
 } from '@/ui'
 
+function questionFromAnswerText(text: string): string | null {
+  return /^Question: ([\s\S]*?)\nAnswer:/.exec(text)?.[1] ?? null
+}
+
 export default function GrillScreen() {
   const repo = useParams().repo ?? ''
   const mobile = useIsMobile()
@@ -98,6 +102,14 @@ export default function GrillScreen() {
   const view = createdView ?? (newSession ? null : activeView)
   const session = view?.session ?? null
   const activeMessageScope = JSON.stringify([repo, session?.id ?? null])
+  const [submittedQuestionState, setSubmittedQuestionState] = useState<{
+    scope: string
+    questions: ReadonlySet<string>
+  } | null>(null)
+  const locallySubmittedQuestions =
+    submittedQuestionState?.scope === activeMessageScope
+      ? submittedQuestionState.questions
+      : new Set<string>()
   const selectedCoverageMode = session?.coverage_mode ?? coverageMode
   const selectedCoverageLabel = selectedCoverageMode === 'mandatory' ? 'Mandatory' : 'Optional'
   const eventStream = useGrillEvents(repo, session?.id ?? null)
@@ -106,6 +118,20 @@ export default function GrillScreen() {
     for (const event of [...(view?.events ?? []), ...eventStream.events]) bySeq.set(event.seq, event)
     return [...bySeq.values()].sort((a, b) => a.seq - b.seq)
   }, [eventStream.events, view?.events])
+  const submittedAnswerEvents = useMemo(
+    () =>
+      events.flatMap((event) => {
+        if (
+          event.kind !== 'message' ||
+          (event.payload.role !== 'user' &&
+            !(event.payload.role === undefined && event.by !== null)) ||
+          typeof event.payload.text !== 'string'
+        ) return []
+        const question = questionFromAnswerText(event.payload.text)
+        return question === null ? [] : [{ question, seq: event.seq }]
+      }),
+    [events],
+  )
   const displayEvents = useMemo(() => mergeActivityEvents(events), [events])
   const turns = view?.turns ?? []
   const selectedPreset = session?.preset ?? preset
@@ -298,7 +324,7 @@ export default function GrillScreen() {
     })
   }, [events])
 
-  const sendMessage = (payload: OptimisticMessage['payload'], retryId?: string) => {
+  const sendMessage = (payload: OptimisticMessage['payload'], retryId?: string): Promise<boolean> => {
     if (retryId) {
       setOptimisticMessages((current) =>
         current.map((message) =>
@@ -321,7 +347,7 @@ export default function GrillScreen() {
       ])
     }
 
-    void sendMessageMutation.mutateAsync(payload).then(
+    return sendMessageMutation.mutateAsync(payload).then(
       (response) => {
         const turnId =
           response && typeof response === 'object' && 'id' in response &&
@@ -335,6 +361,17 @@ export default function GrillScreen() {
             ),
           )
         }
+        const answeredQuestion = questionFromAnswerText(payload.text)
+        if (answeredQuestion !== null) {
+          setSubmittedQuestionState((current) => ({
+            scope: activeMessageScope,
+            questions: new Set([
+              ...(current?.scope === activeMessageScope ? current.questions : []),
+              answeredQuestion,
+            ]),
+          }))
+        }
+        return true
       },
       (reason: unknown) => {
         setOptimisticMessages((current) =>
@@ -344,13 +381,14 @@ export default function GrillScreen() {
               : message,
           ),
         )
+        return false
       },
     )
   }
 
-  const onQuestionAnswer = async (question: string, answer: string) => {
-    if (questionAnswerDisabled || !session) return
-    sendMessage({
+  const onQuestionAnswer = (question: string, answer: string): Promise<boolean> => {
+    if (questionAnswerDisabled || !session) return Promise.resolve(false)
+    return sendMessage({
       sessionId: session.id,
       key: crypto.randomUUID(),
       text: `Question: ${question}\nAnswer: ${answer}`,
@@ -655,6 +693,8 @@ export default function GrillScreen() {
                             key={entry.event.id}
                             event={entry.event}
                             questionAnswerDisabled={questionAnswerDisabled}
+                            submittedAnswerEvents={submittedAnswerEvents}
+                            locallySubmittedQuestions={locallySubmittedQuestions}
                             onQuestionAnswer={onQuestionAnswer}
                           />
                         ),

@@ -686,7 +686,13 @@ def test_workflow_definition_has_stages(
         is None
     )  # the repo's own automated declares none
     bugfix = ok(client.get("/repos/app/workflows/bugfix", headers=admin))["definition"]
-    assert [s["name"] for s in bugfix["stages"]] == ["assess", "fix & test", "verify"]
+    assert [s["name"] for s in bugfix["stages"]] == [
+        "assess",
+        "fix & test",
+        "verify",
+        "code review",
+        "Pull Request",
+    ]
     assert bugfix["stages"][0] == {"name": "assess", "steps": ["assess", "review-assessment"]}
 
 
