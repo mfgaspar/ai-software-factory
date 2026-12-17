@@ -4,6 +4,8 @@ A **workflow** is a versioned list of steps that compose runs against one featur
 repo. This page is the authoritative description of the format and its behavior.
 
 - [Where workflows live](#where-workflows-live)
+- [YAML specification at a glance](#yaml-specification-at-a-glance)
+- [Editing and publishing in Compose Build](#editing-and-publishing-in-compose-build)
 - [File layout](#file-layout)
 - [Inputs](#inputs)
 - [Steps](#steps) and [step types](#step-types)
@@ -39,6 +41,80 @@ compose workflow add ./my-flow/          # or a file, or an https:// URL of a YA
 compose workflow add --user ./my-flow/   # into ~/.compose/workflows/, for every repo
 compose workflow remove my-flow          # --user to remove your own copy
 ```
+
+## YAML specification at a glance
+
+The root is a YAML mapping. Only `workflow` and a non-empty `steps` list are required;
+`schema_version` defaults to `"1.0"`. Unknown fields, including misspelled step fields,
+are rejected. This is a minimal valid server-wide workflow:
+
+```yaml
+schema_version: "1.0"
+workflow:
+  id: ship-check
+  name: Ship check
+  version: 1.0.0
+inputs:
+  spec:
+    type: string
+    required: true
+steps:
+  - id: plan
+    command: compose-plan
+    input:
+      args: "{{ inputs.spec }}"
+  - id: test
+    run: npm test
+```
+
+| Root field | Required | Meaning |
+|---|---|---|
+| `schema_version` | no | `"1.0"`; other versions are rejected |
+| `workflow` | yes | Metadata: `id` (lowercase letters, digits and hyphens) and non-empty `name` required; `version` defaults to `0.0.0`; optional engine, model, limits, scope and tracking |
+| `steps` | yes | Non-empty ordered list with unique `id` values; `command`, `prompt` or `run` selects the common step types, or specify `type` for control flow and gates |
+| `inputs` | no | Named typed parameters, defaults, required flags and prompts; see [Inputs](#inputs) |
+| `requires` | no | Informational compose version and engine requirements |
+| `hooks` | no | Before/after run or step hooks; see [Hooks](#hooks) |
+| `outputs` | no | Named values exposed by the workflow; see [Outputs of steps](#step-outputs) |
+| `stages` | no | Named groups of top-level step IDs for the app's pipeline; see [Stages](#stages) |
+
+See [File layout](#file-layout) for a fuller example, [step types](#step-types) for
+branches, loops, gates and subworkflows, and [Expressions](#expressions) for `{{ }}`
+substitutions. YAML syntax and schema are both checked before publishing: errors name
+the YAML line/column or the affected field path (for example `steps.0.run`). Fix every
+reported error before trying again. `compose workflow validate <file-or-folder>` uses
+the same server-side parser outside the app.
+
+## Editing and publishing in Compose Build
+
+Open **Workflows** on desktop or a wide web browser. **Split View** shows the editable
+YAML beside a read-only graph preview and step inspector; **YAML Editor** gives the
+source more room. Visual Builder and quick-add editing are not available yet. Edits are
+never published automatically.
+
+An Admin can edit the original YAML, including comments and formatting. After a short
+pause, the server validates the draft and refreshes the graph, inputs, inspector and
+effective hooks. While the draft is invalid or validation is pending, the graph is
+explicitly the **last valid preview**, not the draft. The editor displays parser or
+schema errors; an invalid draft is not discarded. **Save & Publish** validates the
+current text again, shows validation and publishing progress, then confirms success or
+shows a meaningful error. Other signed-in users can inspect workflows but cannot edit
+or publish them.
+
+- A **built-in** workflow cannot be overwritten. Change both `workflow.id` and
+  `workflow.name` in its YAML, then choose **Save as new workflow**. The new ID must
+  not already exist. The copy is installed server-wide in
+  `$COMPOSE_HOME/workflows/<new-id>/workflow.yml` and can subsequently be updated.
+- An **installed server workflow** uses **Save & Publish** to update in place. Keep
+  `workflow.id` unchanged. The server preserves an existing `workflow.yml` or
+  `workflow.yaml` filename and the submitted text exactly.
+- If another process changed the installed workflow since it was opened, publishing
+  refuses to overwrite it. Reload that workflow and reconcile the edits before
+  publishing. Switching workflows with unpublished edits asks for confirmation.
+
+These are server-wide workflows shared by all projects. This screen does not edit
+repo-local `.compose/workflows/` definitions. A running job retains the workflow
+snapshot from its start; a newly published version affects only future runs.
 
 ## File layout
 

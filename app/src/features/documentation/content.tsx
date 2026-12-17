@@ -475,14 +475,15 @@ export const DOC_TOPICS: DocumentationTopic[] = [
     id: 'workflows',
     category: 'Configuration and review',
     title: 'Workflows',
-    summary: 'See what a workflow does and which one a project uses.',
+    summary: 'Preview, edit and publish YAML workflows, and choose a project default.',
     content: (
       <>
-        <Section title="See what a workflow does">
+        <Section title="Edit and preview workflow YAML">
           <Steps>
             <li>Open Config, then Workflows on a desktop or wide browser window. The list belongs to the active server; it can include built-in and server-installed workflows.</li>
-            <li>Choose a workflow. Split View shows its graph beside read-only YAML; Visual Builder focuses on the graph; YAML Editor focuses on the definition.</li>
-            <li>Select a step in the graph to examine its command, inputs, gates, and error handling. An unavailable workflow may show a loading or definition error rather than usable steps.</li>
+            <li>Choose a workflow. Split View shows editable YAML beside a read-only graph preview; YAML Editor gives the source more room. Visual Builder and quick-add editing are not ready yet.</li>
+            <li>Admins can edit YAML. After a short pause, the server validates it and updates the graph, inputs, hooks and inspector. Invalid YAML shows a field or line error and leaves the last valid preview labeled as such. Select a graph step to examine its command, inputs, gates and error handling.</li>
+            <li>Choose Save &amp; Publish to validate the current text again, see progress, and either publish or read the specific error. An installed workflow updates in place; for a built-in, change both its workflow.id and workflow.name, then choose Save as new workflow. Unpublished changes require confirmation before switching workflows.</li>
           </Steps>
         </Section>
         <Section title="Choose default workflows for a project">
@@ -495,9 +496,11 @@ export const DOC_TOPICS: DocumentationTopic[] = [
             under Pipeline inputs, so changing workflows may change the form.
           </p>
         </Section>
-        <Note title="Read-only">
-          The workflow screen is a viewer. Editing, adding steps, and Save &amp; Publish are not
-          available in the current app because the server does not provide those operations.
+        <Note title="Server-wide publishing">
+          Only Admins can publish. These definitions are shared by all projects; this screen
+          does not edit repo-local workflows. Running jobs keep their original definitions.
+          See the workflow YAML reference in the project documentation for the full field
+          specification and examples.
         </Note>
       </>
     ),

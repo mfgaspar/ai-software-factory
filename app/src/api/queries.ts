@@ -57,6 +57,8 @@ import type {
   User,
   Workflow,
   WorkflowSummary,
+  ValidatedWorkflow,
+  PublishWorkflowBody,
   FileContent,
   ItemFiles,
   WorkItem,
@@ -580,6 +582,28 @@ export const useServerWorkflows = () => useApiQuery<WorkflowSummary[]>(qk.server
 
 export const useServerWorkflow = (id: string | undefined) =>
   useApiQuery<Workflow>((s) => qk.serverWorkflow(s, id ?? ''), `/workflows/${enc(id ?? '')}`, { enabled: !!id })
+
+export const validateWorkflow = (api: ApiClient, yaml: string, signal?: AbortSignal) =>
+  api.request<ValidatedWorkflow>('POST', '/workflows/validate', { body: { yaml }, signal })
+
+export function usePublishServerWorkflow() {
+  return useApiMutation(
+    (api, body: PublishWorkflowBody) =>
+      body.kind === 'copy'
+        ? api.post<Workflow>('/workflows', { yaml: body.yaml, based_on: body.basedOn })
+        : api.put<Workflow>(`/workflows/${enc(body.id)}`, { yaml: body.yaml, revision: body.revision }),
+    {
+      silent: true,
+      invalidate: (s, _body, saved) => [qk.serverWorkflows(s), qk.serverWorkflow(s, saved.id)],
+      onData: (qc, s) => {
+        void qc.invalidateQueries({
+          predicate: ({ queryKey: k }) =>
+            k[0] === 'srv' && k[1] === s && k[2] === 'repo' && k[4] === 'workflows',
+        })
+      },
+    },
+  )
+}
 
 export const useWorkflow = (repo: string | undefined, id: string | undefined) =>
   useApiQuery<Workflow>((s) => qk.workflow(s, repo ?? '', id ?? ''), `${repoPath(repo ?? '')}/workflows/${enc(id ?? '')}`, {

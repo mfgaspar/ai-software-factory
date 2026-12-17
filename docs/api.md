@@ -96,7 +96,7 @@ Errors are JSON `{"detail": "..."}`:
 | 401 | missing or wrong token; with sign-in, no token or an invalid one |
 | 403 | the caller's role doesn't allow it (the detail names the role needed) |
 | 404 | unknown repo, workflow, feature, run or step |
-| 409 | the feature already has an active run; the repo has an active root workflow; the run is in the wrong state; or the requested Grill session change is not valid in its current state |
+| 409 | the feature already has an active run; the repo has an active root workflow; the run is in the wrong state; a workflow publish targets an existing ID or a stale revision; or the requested Grill session change is not valid in its current state |
 | 422 | missing or invalid inputs, an invalid workflow, an unknown engine, a bad query value, or an unknown request field |
 
 A run that starts returns 202 with the run brief plus `run_id` and any applicable `warnings`.
@@ -109,7 +109,10 @@ A run that starts returns 202 with the run brief plus `run_id` and any applicabl
 | `GET /repos` | registered repos |
 | `POST /repos` | `{path}` or `{url}`, optional `name`: register or clone (201) |
 | `GET /repos/{repo}` · `DELETE /repos/{repo}?force=&delete_clone=` | show · unregister |
-| `GET /workflows` · `GET /workflows/{id}` | the server's workflows, shared by every repo: built-in and installed in `$COMPOSE_HOME/workflows` (no repo's own), with the same fields as below · one's definition |
+| `GET /workflows` · `GET /workflows/{id}` | the server's workflows, shared by every repo: built-in and installed in `$COMPOSE_HOME/workflows` (no repo's own) · one's normalized `definition`, `effective_hooks`, original `yaml` and SHA-256 content `revision` |
+| `POST /workflows/validate` | Admin: `{yaml}`; validate without writing, returning normalized `definition` and `effective_hooks` or 422 with YAML/schema diagnostics |
+| `POST /workflows` | Admin: `{yaml, based_on}` where `based_on` is a built-in ID; create a server-wide copy with a different `workflow.id` and `workflow.name` (201); an existing ID is a 409 conflict |
+| `PUT /workflows/{id}` | Admin: `{yaml, revision}`; update a server-installed workflow with unchanged ID; a stale revision is a 409 conflict, and a built-in cannot be updated |
 | `GET /repos/{repo}/workflows` | built-in and installed workflows, the server's and the repo's own (`.compose/workflows`, which shadow a server one with the same id); `work_item: true` marks workflows a work item can run |
 | `GET /repos/{repo}/workflows/{id}` | definition (with `stages`, null when the workflow declares none, see [Stages](workflow-reference.md#stages)) and effective hooks |
 | `GET /repos/{repo}/features` | features with run counts |

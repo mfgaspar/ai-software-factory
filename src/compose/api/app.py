@@ -52,7 +52,7 @@ from compose.runner.recovery import recover_stale_runs
 from compose.runner.runner import Runner
 from compose.runner.state import RunFiles, TransitionError
 from compose.tracking import records, views
-from compose.workflows import loader
+from compose.workflows import loader, publish
 from compose.workflows.inputs import build_description_inputs
 from compose.workflows.loader import WorkflowError
 from compose.workitems import service as work_items
@@ -111,11 +111,27 @@ class StartBuild(BaseModel):
     inputs: dict[str, Any] = Field(default_factory=dict)
 
 
+class ValidateWorkflow(BaseModel):
+    yaml: str
+
+
+class CreateWorkflow(ValidateWorkflow):
+    based_on: str
+
+
+class UpdateWorkflow(ValidateWorkflow):
+    revision: str
+
+
 # ----------------------------------------------------------------- errors
 
 
 def _status_for(exc: Exception) -> int:
     message = str(exc)
+    if isinstance(exc, publish.WorkflowConflict):
+        return 409
+    if isinstance(exc, publish.WorkflowWriteError):
+        return 500
     if isinstance(exc, views.ViewError) or message.startswith("No "):
         return 404
     if isinstance(exc, LockHeld) or "already has an active run" in message:
@@ -137,6 +153,8 @@ EXPECTED: tuple[type[Exception], ...] = (
     GitError,
     WorktreeError,
     WorkflowError,
+    publish.WorkflowConflict,
+    publish.WorkflowWriteError,
     EngineError,
     ConfigError,
     WorkItemError,
@@ -461,16 +479,46 @@ def create_app(
             )
         return out
 
-    def workflow_detail(workflow_id: str, root: Path | None) -> dict[str, Any]:
-        if "/" in workflow_id or workflow_id.startswith("."):
-            raise HTTPException(422, "use a workflow id")
-        loaded = loader.resolve(workflow_id, root)
+    def loaded_workflow_json(loaded: loader.LoadedWorkflow) -> dict[str, Any]:
+        content = loaded.path.read_bytes()
         return {
             "id": loaded.id,
             "source": loaded.source,
             "definition": loaded.definition.model_dump(mode="json", by_alias=True),
             "effective_hooks": loader.effective_hooks(loaded.definition),
+            "yaml": content.decode("utf-8"),
+            "revision": publish.revision(content),
         }
+
+    def workflow_detail(workflow_id: str, root: Path | None) -> dict[str, Any]:
+        if "/" in workflow_id or workflow_id.startswith("."):
+            raise HTTPException(422, "use a workflow id")
+        return loaded_workflow_json(loader.resolve(workflow_id, root))
+
+    @app.post("/workflows/validate", tags=["workflows"], dependencies=auth)
+    def validate_server_workflow(body: ValidateWorkflow, server: S, p: P) -> dict[str, Any]:
+        require(server.db, p, Action.ADMIN, None)
+        definition = loader.parse_workflow(body.yaml, "workflow YAML")
+        return {
+            "definition": definition.model_dump(mode="json", by_alias=True),
+            "effective_hooks": loader.effective_hooks(definition),
+        }
+
+    @app.post("/workflows", tags=["workflows"], dependencies=auth, status_code=201)
+    def create_server_workflow(body: CreateWorkflow, server: S, p: P) -> dict[str, Any]:
+        require(server.db, p, Action.ADMIN, None)
+        loaded = publish.create(body.yaml, body.based_on)
+        done(server, p, "publish_workflow", workflow_id=loaded.id, source="builtin_copy")
+        return loaded_workflow_json(loaded)
+
+    @app.put("/workflows/{workflow_id}", tags=["workflows"], dependencies=auth)
+    def update_server_workflow(
+        workflow_id: str, body: UpdateWorkflow, server: S, p: P
+    ) -> dict[str, Any]:
+        require(server.db, p, Action.ADMIN, None)
+        loaded = publish.update(workflow_id, body.yaml, body.revision)
+        done(server, p, "publish_workflow", workflow_id=loaded.id, source="user")
+        return loaded_workflow_json(loaded)
 
     @app.get("/workflows", tags=["workflows"], dependencies=auth)
     def list_server_workflows(server: S) -> list[dict[str, Any]]:
@@ -577,9 +625,7 @@ def create_app(
         require(server.db, p, Action.WORK, found)
         owned_inputs(server, p, found, body.inputs)
         requested = body.workflow or server.config.defaults.workflow
-        workflow = loader.resolve(
-            requested, Path(found.path)
-        )
+        workflow = loader.resolve(requested, Path(found.path))
         runner = server.runner()
         run = runner.create_run(
             found, workflow, body.inputs, feature=body.feature, started_by=speaker(p, None)

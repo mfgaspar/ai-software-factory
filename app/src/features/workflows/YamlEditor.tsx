@@ -8,12 +8,14 @@ type EditorInstance = Parameters<OnMount>[0]
 
 export interface YamlEditorProps {
   value: string
+  onChange: (value: string) => void
+  readOnly: boolean
   /** Step whose `id:` line to reveal and select. */
   highlightId?: string | null
 }
 
-/** Read-only Monaco on the workflow YAML (loaded lazily with Monaco itself). */
-export default function YamlEditor({ value, highlightId }: YamlEditorProps) {
+/** Controlled Monaco editor on the original workflow YAML (loaded lazily). */
+export default function YamlEditor({ value, onChange, readOnly, highlightId }: YamlEditorProps) {
   const editorRef = useRef<EditorInstance | null>(null)
 
   const reveal = (editor: EditorInstance | null, id: string | null | undefined) => {
@@ -35,6 +37,7 @@ export default function YamlEditor({ value, highlightId }: YamlEditorProps) {
     <Editor
       language="yaml"
       value={value}
+      onChange={(text) => onChange(text ?? '')}
       theme={YAML_THEME}
       beforeMount={(m) => defineThemes(m as Parameters<typeof defineThemes>[0])}
       onMount={(editor) => {
@@ -43,8 +46,8 @@ export default function YamlEditor({ value, highlightId }: YamlEditorProps) {
       }}
       loading={<Spinner />}
       options={{
-        readOnly: true,
-        domReadOnly: true,
+        readOnly,
+        domReadOnly: readOnly,
         minimap: { enabled: false },
         fontFamily: 'JetBrains Mono, ui-monospace, monospace',
         fontSize: 12,
@@ -54,7 +57,7 @@ export default function YamlEditor({ value, highlightId }: YamlEditorProps) {
         renderLineHighlight: 'none',
         automaticLayout: true,
         padding: { top: 12, bottom: 12 },
-        ariaLabel: 'Workflow YAML (read-only)',
+        ariaLabel: readOnly ? 'Workflow YAML (read-only)' : 'Workflow YAML',
       }}
     />
   )

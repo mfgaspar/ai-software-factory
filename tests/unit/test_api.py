@@ -150,6 +150,166 @@ def test_workflows(client: TestClient, repo: str) -> None:
     assert client.get(f"/repos/{repo}/workflows/nope").status_code == 404
 
 
+def test_server_workflow_validation(client: TestClient, compose_home: Path) -> None:
+    source = compose_home / "workflows" / "sample"
+    source.mkdir(parents=True)
+    text = (
+        "# keep this comment\nworkflow: {id: sample, name: Sample}\n"
+        "steps:\n  - id: build\n    run: echo ok\n"
+    )
+    (source / "workflow.yml").write_text(text)
+    detail = ok(client.get("/workflows/sample"))
+    assert detail["yaml"] == text
+    assert len(detail["revision"]) == 64
+    assert detail["revision"] == ok(client.get("/workflows/sample"))["revision"]
+
+    preview = ok(client.post("/workflows/validate", json={"yaml": text}))
+    assert preview["definition"]["steps"][0]["id"] == "build"
+    assert preview["effective_hooks"]
+    for bad, expected in [
+        ("workflow: [\n", "invalid YAML"),
+        ("", "YAML mapping"),
+        ("steps: []\n", "workflow"),
+        ("workflow: {id: sample, name: Sample}\nsteps: []\n", "steps"),
+    ]:
+        response = client.post("/workflows/validate", json={"yaml": bad})
+        assert response.status_code == 422
+        assert expected in response.json()["detail"]
+
+
+def test_publish_server_workflows(
+    client: TestClient, compose_home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    copied = (
+        "# edited copy\nworkflow: {id: automated-copy, name: Automated copy}\n"
+        "steps:\n  - id: build\n    run: echo ok\n"
+    )
+    created = ok(client.post("/workflows", json={"yaml": copied, "based_on": "automated"}), 201)
+    assert created["yaml"] == copied
+    assert created["source"] == "user"
+    assert "automated-copy" in [w["id"] for w in ok(client.get("/workflows"))]
+    assert ok(client.get("/workflows/automated-copy"))["yaml"] == copied
+
+    target = compose_home / "workflows" / "automated-copy" / "workflow.yml"
+    before = target.read_bytes()
+    for invalid in (
+        {"yaml": copied, "based_on": "automated"},
+        {"yaml": copied.replace("Automated copy", "Automated"), "based_on": "automated"},
+        {"yaml": copied.replace("automated-copy", "../escape"), "based_on": "automated"},
+    ):
+        response = client.post("/workflows", json=invalid)
+        assert response.status_code in (409, 422)
+        assert target.read_bytes() == before
+    assert (
+        client.put("/workflows/automated", json={"yaml": copied, "revision": "x"}).status_code
+        == 422
+    )
+
+    new_text = copied.replace("echo ok", "echo updated") + "# preserved\n"
+    updated = ok(
+        client.put(
+            "/workflows/automated-copy", json={"yaml": new_text, "revision": created["revision"]}
+        )
+    )
+    assert updated["yaml"] == new_text
+    assert updated["revision"] != created["revision"]
+    assert target.read_text() == new_text
+    stale = client.put(
+        "/workflows/automated-copy", json={"yaml": copied, "revision": created["revision"]}
+    )
+    assert stale.status_code == 409
+    assert "changed" in stale.json()["detail"].lower()
+    assert target.read_text() == new_text
+    assert (
+        client.put(
+            "/workflows/automated-copy",
+            json={
+                "yaml": new_text.replace("automated-copy", "another"),
+                "revision": updated["revision"],
+            },
+        ).status_code
+        == 422
+    )
+    assert (
+        client.put(
+            "/workflows/automated-copy",
+            json={
+                "yaml": "not: valid\n",
+                "revision": updated["revision"],
+            },
+        ).status_code
+        == 422
+    )
+    assert target.read_text() == new_text
+
+    yaml_dir = compose_home / "workflows" / "yaml-only"
+    yaml_dir.mkdir()
+    yaml_file = yaml_dir / "workflow.yaml"
+    yaml_file.write_text(
+        "workflow: {id: yaml-only, name: YAML only}\nsteps:\n  - id: test\n    run: echo hi\n"
+    )
+    original = ok(client.get("/workflows/yaml-only"))
+    ok(
+        client.put(
+            "/workflows/yaml-only",
+            json={
+                "yaml": "# retained\n" + original["yaml"],
+                "revision": original["revision"],
+            },
+        )
+    )
+    assert yaml_file.read_text().startswith("# retained\n")
+    assert not (yaml_dir / "workflow.yml").exists()
+
+    def refused_replace(*_args: object) -> None:
+        raise PermissionError("disk is read-only")
+
+    with monkeypatch.context() as patch:
+        patch.setattr("compose.workflows.publish.os.replace", refused_replace)
+        failed = client.put(
+            "/workflows/yaml-only",
+            json={
+                "yaml": (
+                    "workflow: {id: yaml-only, name: Changed}\n"
+                    "steps:\n  - id: test\n    run: echo hi\n"
+                ),
+                "revision": ok(client.get("/workflows/yaml-only"))["revision"],
+            },
+        )
+        failed_create = client.post(
+            "/workflows",
+            json={
+                "yaml": copied.replace("automated-copy", "other-copy").replace(
+                    "Automated copy", "Other copy"
+                ),
+                "based_on": "automated",
+            },
+        )
+    assert failed.status_code == 500
+    assert "disk is read-only" in failed.json()["detail"]
+    assert yaml_file.read_text().startswith("# retained\n")
+    assert failed_create.status_code == 500
+    assert not (compose_home / "workflows" / "other-copy").exists()
+
+    outside = compose_home / "outside.yml"
+    outside.write_text("external")
+    linked_dir = compose_home / "workflows" / "linked"
+    linked_dir.mkdir()
+    (linked_dir / "workflow.yml").symlink_to(outside)
+    refused = client.put(
+        "/workflows/linked",
+        json={
+            "yaml": (
+                "workflow: {id: linked, name: Linked}\n"
+                "steps:\n  - id: test\n    run: echo ok\n"
+            ),
+            "revision": "unknown",
+        },
+    )
+    assert refused.status_code == 500
+    assert outside.read_text() == "external"
+
+
 def test_run_lifecycle_and_reports(client: TestClient, repo: str, git_repo: Path) -> None:
     run_id = start(client, repo, "demo", inputs={"spec": "todo"})
     detail = wait(client, run_id, "completed")

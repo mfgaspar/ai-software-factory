@@ -32,6 +32,8 @@ auth:
   client_ids: [compose-desktop]
   admin_groups: [compose-admins]
 """
+
+
 @pytest.fixture
 def issuer() -> FakeIssuer:
     return FakeIssuer()
@@ -175,6 +177,50 @@ def test_me_lists_roles(
 def test_admin_group_gives_admin(client: TestClient, admin: dict[str, str]) -> None:
     me = ok(client.get("/me", headers=admin))
     assert me["admin"] is True and me["kind"] == "person" and me["repos"] == {}
+
+
+def test_workflow_validation_requires_admin(
+    client: TestClient, issuer: FakeIssuer, admin: dict[str, str]
+) -> None:
+    yaml_text = "workflow: {id: copy, name: Copy}\nsteps:\n  - id: test\n    run: echo ok\n"
+    ordinary = as_(issuer, "alice")
+    assert (
+        client.post("/workflows/validate", json={"yaml": yaml_text}, headers=ordinary).status_code
+        == 403
+    )
+    assert (
+        client.post("/workflows/validate", json={"yaml": yaml_text}, headers=admin).status_code
+        == 200
+    )
+
+
+def test_workflow_publishing_requires_admin(
+    client: TestClient, issuer: FakeIssuer, admin: dict[str, str], compose_home: Path
+) -> None:
+    yaml_text = (
+        "workflow: {id: automated-copy, name: Automated copy}\n"
+        "steps:\n  - id: test\n    run: echo ok\n"
+    )
+    ordinary = as_(issuer, "alice")
+    body = {"yaml": yaml_text, "based_on": "automated"}
+    assert client.post("/workflows", json=body, headers=ordinary).status_code == 403
+    created = ok(client.post("/workflows", json=body, headers=admin), 201)
+    assert (
+        client.put(
+            "/workflows/automated-copy",
+            json={
+                "yaml": yaml_text,
+                "revision": created["revision"],
+            },
+            headers=ordinary,
+        ).status_code
+        == 403
+    )
+    rows = audit.query(db_of(client), repo_ids=None, action="publish_workflow")
+    assert len(rows) == 1
+    assert rows[0].actor_id == uid("root")
+    assert rows[0].detail == {"workflow_id": "automated-copy", "source": "builtin_copy"}
+    assert (compose_home / "workflows" / "automated-copy" / "workflow.yml").exists()
 
 
 def test_shared_token_acts_as_service(client: TestClient, git_repo: Path) -> None:

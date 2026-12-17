@@ -770,7 +770,19 @@ export interface Workflow {
   source: string
   definition: WorkflowDefinition
   effective_hooks: EffectiveHook[]
+  /** Original source, not a reconstruction from the normalized definition. */
+  yaml?: string
+  revision?: string
 }
+
+export interface ValidatedWorkflow {
+  definition: WorkflowDefinition
+  effective_hooks: EffectiveHook[]
+}
+
+export type PublishWorkflowBody =
+  | { kind: 'copy'; yaml: string; basedOn: string }
+  | { kind: 'update'; yaml: string; id: string; revision: string }
 
 // ------------------------------------------------------------------ audit
 

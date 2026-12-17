@@ -49,6 +49,8 @@ import itemStoppedJson from '../../../dev/fixtures/work-item-stopped.json'
 import workItemsJson from '../../../dev/fixtures/work-items.json'
 import workflowAutomatedJson from '../../../dev/fixtures/workflow-automated.json'
 import workflowsJson from '../../../dev/fixtures/workflows.json'
+import { stringify } from 'yaml'
+import { readableDefinition } from '@/features/workflows/graph'
 import sseSample from '../../../dev/fixtures/sse-sample.txt?raw'
 
 /** The demo server's URL (app/dev/demo_server.py), which the fixtures came from. */
@@ -237,7 +239,11 @@ export function createHandlers(base = DEMO_URL): HttpHandler[] {
     http.get(u('/workflows'), () => HttpResponse.json(fixtures.workflows.filter((w) => w.source !== 'repo'))),
     http.get(u('/workflows/:id'), ({ params }) =>
       params.id === 'automated'
-        ? HttpResponse.json(fixtures.workflowAutomated)
+        ? HttpResponse.json({
+            ...fixtures.workflowAutomated,
+            yaml: stringify(readableDefinition(fixtures.workflowAutomated.definition), { lineWidth: 100 }),
+            revision: 'fixture-r1',
+          })
         : notFound(`Workflow ${String(params.id)}`),
     ),
     http.get(u('/repos/:repo/workflows'), () => HttpResponse.json(fixtures.workflows)),
