@@ -62,8 +62,12 @@ compose abort <run>
   the default branch changed since the feature started, or your checkout has files the
   merge would overwrite, nothing is merged, and compose prints the reason with the branch,
   the worktree folder and the `git diff` and `git merge` commands to run yourself. Turn it
-  off with `features: {merge: false}` in the config. compose never pushes. A commit or
-  merge that fails leaves the run's outcome as it was.
+  off with `features: {merge: false}` in the config. Ordinary run finalization does not
+  push; the final Pull Request step in built-in feature and bug workflows pushes to GitHub
+  and opens a PR when `origin` is a GitHub remote and `gh` is authenticated. An opened or
+  existing PR suppresses the local merge; a skipped PR step leaves the configured local
+  merge behavior unchanged. A finalization commit or merge failure does not change the run's
+  outcome, while a push or PR-creation failure fails the Pull Request step.
 - In the foreground a run prints one line per step when the step ends, with its files,
   time and cost (`✓ Draft the documents   7 files · 1m12s · $0.03`), and a closing line
   with the run's totals. A step shows its `name` (its id when it has none); steps that only

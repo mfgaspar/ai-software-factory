@@ -242,8 +242,9 @@ compose cost --run <run>              # per step, hooks included
   included.
 - A run keeps the exact definition it started with, so editing a workflow never changes a
   run that is under way or paused.
-- Steps share one worktree, and nothing is committed between them; compose commits the
-  worktree on the feature branch once, when the run stops. Add a `shell` step or hook
-  (`git add -A && git commit -m ...`) if you want a commit per step.
+- Steps share one worktree. Compose normally commits the feature branch once, when the run
+  stops; the built-in `pull-request` step is an exception and commits before pushing the
+  branch to GitHub. For another per-step commit, add a `shell` step or hook
+  (`git add -A && git commit -m ...`).
 - Use `{{ context.feature.dir }}` for the feature's specs folder, and `steps.<id>.cost_usd`
   or `steps.<id>.changes.files` to branch on what a step did.

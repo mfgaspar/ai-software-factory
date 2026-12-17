@@ -58,6 +58,7 @@ from compose.runner.steps import (
     control,
     engine,
     gate,
+    pull_request,
     questions,
     shell,
     subworkflow,
@@ -86,6 +87,7 @@ LEAF_EXECUTORS: dict[str, LeafExecutor] = {
     "command": engine.execute,
     "prompt": engine.execute,
     "shell": shell.execute,
+    "pull-request": pull_request.execute,
     "gate": gate.execute,
     "questions": questions.execute,
 }
@@ -1196,25 +1198,46 @@ class Runner:
         whether the branch now holds the run's work."""
         if rc.feature is None or rc.run.parent_run_id is not None:
             return False
+        try:
+            self._commit_feature_branch(rc, status)
+        except Exception as exc:  # never mask the run's own outcome
+            rc.emit("feature_commit_failed", error=str(exc))
+            return False
+        return True
+
+    def commit_feature_before_pull_request(self, rc: RunContext) -> str | None:
+        """Commit a feature branch before publishing it; let errors fail the PR step."""
+        if rc.feature is None:
+            raise ValueError("a pull request requires a feature branch")
+        try:
+            return self._commit_feature_branch(rc, RunStatus.COMPLETED)
+        except Exception as exc:
+            rc.emit("feature_commit_failed", error=str(exc))
+            raise
+
+    @staticmethod
+    def _commit_feature_branch(rc: RunContext, status: RunStatus) -> str | None:
+        """Commit and record a feature branch; callers decide whether failures are fatal."""
+        if rc.feature is None:
+            return None
         state = "" if status is RunStatus.COMPLETED else f" ({status.value})"
         message = (
             f"{rc.feature.name}: {rc.definition.workflow.name}{state}\n\n"
             f"Run {rc.run.id} ({rc.definition.id})."
         )
-        try:
-            sha = commit_all(rc.worktree, message)
-        except Exception as exc:  # never mask the run's own outcome
-            rc.emit("feature_commit_failed", error=str(exc))
-            return False
+        sha = commit_all(rc.worktree, message)
         if sha is not None:
             rc.emit("feature_committed", sha=sha, branch=rc.feature.branch)
-        return True
+        return sha
 
     def _merge_feature(self, rc: RunContext) -> None:
         """A completed feature run fast-forwards the default branch to the feature branch
         (config ``features.merge``), so the work shows in the repo's own folder. When it
         can't, the reason is recorded and the run's outcome stays as it was."""
         if rc.feature is None or not self.config.features.merge:
+            return
+        pr_state = rc.results.get("pull-request", {}).get("output", {}).get("state")
+        if pr_state in {"opened", "existing"}:
             return
         try:
             reason = merge_into_default(rc.repo, rc.feature.branch)

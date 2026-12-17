@@ -241,6 +241,16 @@ class ShellStep(BaseStep):
         return self
 
 
+class PullRequestStep(BaseStep):
+    """Commit a feature branch, publish it, and open a GitHub pull request."""
+
+    TEMPLATE_FIELDS: ClassVar[tuple[str, ...]] = ("title", "body")
+
+    type: Literal["pull-request"] = "pull-request"
+    title: str = Field(min_length=1)
+    body: str = Field(min_length=1)
+
+
 class GateStep(BaseStep):
     """Ask a human to choose. Choosing ``reject`` triggers ``on_reject``."""
 
@@ -377,6 +387,7 @@ Step = Annotated[
         CommandStep
         | PromptStep
         | ShellStep
+        | PullRequestStep
         | GateStep
         | QuestionsStep
         | IfStep

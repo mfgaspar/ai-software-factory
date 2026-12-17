@@ -25,6 +25,8 @@ WORKFLOW_SKILLS = [
     "compose-converge",
     "compose-implement",
     "compose-plan",
+    "compose-pr",
+    "compose-review",
     "compose-specify",
     "compose-tasks",
 ]
@@ -104,6 +106,25 @@ def test_skills_use_only_real_cli_commands(skill: Path) -> None:
 def test_workflow_skills_locate_features_through_the_cli(skill: str) -> None:
     _, body = frontmatter(ASSETS / "skills" / skill / "SKILL.md")
     assert "compose feature paths --json" in body or "compose feature new --json" in body
+
+
+def test_review_skill_defines_pre_pr_report_contract() -> None:
+    _, body = frontmatter(ASSETS / "skills" / "compose-review" / "SKILL.md")
+    for requirement in (
+        "spec.md",
+        "plan.md",
+        "tasks.md",
+        "checked tasks",
+        "review.md",
+        "Code quality score",
+        "Overall risk score",
+        "Blast radius score",
+        "Production disruption risk score",
+        "0–100",
+        "REVIEW_GATE: CLEAR",
+        "REVIEW_GATE: BLOCKED",
+    ):
+        assert requirement in body
 
 
 def test_adopted_skill_keeps_its_license() -> None:

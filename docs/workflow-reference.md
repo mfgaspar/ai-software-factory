@@ -19,7 +19,7 @@ repo. This page is the authoritative description of the format and its behavior.
 
 | Source | Location | Notes |
 |---|---|---|
-| built-in | shipped with compose | `automated` (the default), `full-cycle`, `quick`, `bugfix` |
+| built-in | shipped with compose | `automated` (the default), `full-cycle`, `quick`, `bugfix`, `automated-retry`, `bugfix-retry` |
 | repo | `.compose/workflows/<id>/workflow.yml` | installed with `compose workflow add`; shadows a user or built-in workflow with the same id |
 | user | `$COMPOSE_HOME/workflows/<id>/workflow.yml` (default `~/.compose/workflows/`) | installed with `compose workflow add --user`; available in every repo; shadows a built-in with the same id |
 | file | any path passed to `compose run` | e.g. `compose run ./my-flow.yml` |
@@ -132,6 +132,21 @@ stages:
     steps: [converge-loop, converged-check]
 ```
 
+The primary built-in feature workflows (`automated`, `quick`, and `full-cycle`) and bug
+workflow (`bugfix`) finish with a **code review** stage after convergence. The
+`compose-review` skill writes `review.md` in the feature folder, checking the changed
+implementation against its spec, plan, and every task, then reporting code-quality,
+overall-risk, blast-radius, and production-disruption-risk scores on 0–100 scales. Higher
+quality scores are better; higher risk scores are worse. Blast-radius and
+production-disruption scores are static estimates, not deployment or telemetry
+measurements, and the report states evidence, confidence, and unknowns.
+
+The workflow validates the report and its status marker. Missing or malformed review
+output fails the run; Critical or High findings pause at a human gate, where approval
+continues despite the findings and rejection aborts. A clear review continues
+automatically. This stage does not create a pull request, and the recovery-only retry
+workflows do not include it.
+
 ## Inputs
 
 Inputs are the only variables in a workflow. Each has:
@@ -218,6 +233,28 @@ them through `env`:
     TITLE: "{{ inputs.spec }}"
   run: ./scripts/notify.sh "$TITLE"
 ```
+
+#### `pull-request` — publish a feature branch on GitHub
+
+```yaml
+- id: pull-request
+  type: pull-request
+  title: "{{ context.feature.name }}"
+  body: "{{ steps.pr-description.output.text }}"
+```
+
+This feature-scoped step commits the feature branch, pushes it to `origin`, and opens a GitHub
+pull request with the authenticated `gh` CLI. It returns `state: opened` and a `url`, or
+`state: existing` and the URL when an open PR already exists for the branch. Both states
+prevent Compose's configured local merge. It returns `state: skipped` and a reason when the
+run has no feature, a feature checklist is missing or still has unchecked tasks, no origin is
+configured, the origin is not GitHub, or `gh` is unavailable or unauthenticated; a skipped
+step leaves normal local merge behavior unchanged. Push and PR-creation errors fail the step
+and are reported.
+
+The `title` and `body` fields support workflow expressions. Put a `command` step before this
+one to prepare the body; it must return the Markdown body as its final response. A workflow
+reaches this step only if its preceding stages succeed.
 
 A non-zero exit code fails the step (use `continue_on_error: true` to branch on it).
 
@@ -378,6 +415,7 @@ The Intention Foundation Grill is a separate SDK session and does not create wor
 |---|---|
 | `command`, `prompt` | `text` (the engine's final response), `session_id` |
 | `shell` | `exit_code`, `stdout`, `stderr` (when captured), `data` (with `output_format: json`) |
+| `pull-request` | `state` (`opened`, `existing` or `skipped`), optional `url` or `reason` |
 | `gate` | `choice` |
 | `if` | `branch`: `"then"`, `"else"` or `null` |
 | `switch` | `case`: the matched key, `"default"` or `null` |
@@ -654,12 +692,12 @@ Run states: `created → running → completed | paused | failed | aborted`.
 
 | id | steps | inputs |
 |---|---|---|
-| `automated` (default) | constitution (if missing or `with_constitution`) → specify → clarify + clarify review gate (unless `skip_clarify`) → plan → find skills + install gate when any are suggested (unless `with_skills=false`) → checklist (if `with_checklist`) → tasks → analyze → implement → converge loop → verification report (`buggy` if tasks are still open) | `spec`, `feature_name`, `with_constitution`, `with_skills`, `review_skills_verdict`, `with_checklist`, `checklist_topic`, `skip_clarify`, `review_clarify_verdict`, `reasoning`, `plan`, `code`, `allowed_tools` |
-| `quick` | specify → plan → tasks → implement → converge, no gates | `spec`, `feature_name`, `converge`, `allowed_tools` |
-| `full-cycle` | constitution (if missing) → specify → clarify (if `clarify`) → spec review gate → plan → plan review gate → tasks → analyze → implement → converge | `spec`, `feature_name`, `clarify`, `review_spec_verdict`, `review_plan_verdict`, `converge`, `allowed_tools` |
+| `automated` (default) | constitution (if missing or `with_constitution`) → specify → clarify + clarify review gate (unless `skip_clarify`) → plan → find skills + install gate when any are suggested (unless `with_skills=false`) → checklist (if `with_checklist`) → tasks → analyze → implement → converge loop → verification report → code review/gate → Pull Request when complete and GitHub is configured | `spec`, `feature_name`, `with_constitution`, `with_skills`, `review_skills_verdict`, `with_checklist`, `checklist_topic`, `skip_clarify`, `review_clarify_verdict`, `reasoning`, `plan`, `code`, `allowed_tools` |
+| `quick` | specify → plan → tasks → implement → converge → code review/gate → Pull Request when complete and GitHub is configured | `spec`, `feature_name`, `converge`, `allowed_tools` |
+| `full-cycle` | constitution (if missing) → specify → clarify (if `clarify`) → spec review gate → plan → plan review gate → tasks → analyze → implement → converge → code review/gate → Pull Request when complete and GitHub is configured | `spec`, `feature_name`, `clarify`, `review_spec_verdict`, `review_plan_verdict`, `converge`, `allowed_tools` |
 | `automated-retry` | retry the remaining work on an existing feature for up to 3 rounds, or just recheck the checklist with `verify_only=true` | `reasoning`, `code`, `allowed_tools`, `verify_only` |
-| `bugfix-retry` | the fix loop again on an existing feature (3 fresh tries) → bug test (verify, when the tests pass) → convergence check. Started with `feature=<existing name>` after a `bugfix` run failed at `converged-check` | `test_command`, `allowed_tools` |
-| `bugfix` | bug assess → assessment review gate → (bug fix → test) until the tests pass, at most 3 times and only while the fix changes files → bug test (verify, when the tests pass) → convergence check (fails the run, step `converged-check`, when the tests still fail or the bug test says `RESULT: failed`) | `report`, `test_command`, `feature_name`, `review_assessment_verdict`, `allowed_tools` |
+| `bugfix-retry` | the fix loop again on an existing feature (3 fresh tries) → bug test (verify, when the tests pass) → convergence check → Pull Request when verification succeeds and GitHub is configured. Started with `feature=<existing name>` after a `bugfix` run failed at `converged-check` | `test_command`, `allowed_tools` |
+| `bugfix` | bug assess → assessment review gate → (bug fix → test) until the tests pass, at most 3 times and only while the fix changes files → bug test → convergence check → code review/gate → Pull Request when verification succeeds and GitHub is configured | `report`, `test_command`, `feature_name`, `review_assessment_verdict`, `allowed_tools` |
 
 The Intention Foundation Grill runs in the app's direct SDK session and is not a workflow.
 `compose build` starts `defaults.workflow` with the description as its first

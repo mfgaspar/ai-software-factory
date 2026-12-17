@@ -25,6 +25,8 @@ SKILL_FILES = {
     "compose-analyze": None,  # reports only
     "compose-converge": None,  # nothing missing: leaves tasks.md alone
     "compose-implement": "src/feature.py",
+    "compose-review": "review.md",
+    "compose-pr": None,
 }
 
 
@@ -33,10 +35,17 @@ def skills(task: EngineTask, cwd: Path, options: EngineOptions) -> Script:
     feature_dir = f"specs/{options.env['COMPOSE_FEATURE']}"
     target = SKILL_FILES.get(task.text)
     cost = Act(usage=Usage(input_tokens=10, output_tokens=5, cost_usd=0.01, turns=1))
+    if task.text == "compose-pr":
+        return Script([cost], final_text="## What changed\nThe requested work is complete.")
     if target is None:
         return Script([Act(say="No issues found."), cost])
     if not target.startswith((".compose", "src")):
         target = f"{feature_dir}/{target}"
+    if task.text == "compose-review":
+        return Script(
+            edit(target, "# Review\n"),
+            final_text="REVIEW_GATE: CLEAR",
+        )
     previous = (cwd / target).read_text() if (cwd / target).exists() else ""
     return Script([*edit(target, f"{previous}{task.text} {task.args or ''}\n"), cost])
 
@@ -55,6 +64,19 @@ def called(env: Env) -> list[str]:
     return [task.text for task, _, _ in env.fake.calls]
 
 
+@pytest.mark.parametrize(
+    "name", ["automated", "quick", "full-cycle", "bugfix", "bugfix-retry"]
+)
+def test_builtin_feature_and_bug_workflows_end_with_pull_request(name: str) -> None:
+    definition = workflow(name).definition
+
+    assert definition.stages is not None
+    assert definition.stages[-1].name == "Pull Request"
+    assert definition.stages[-1].steps == ["pr-description", "pull-request"]
+    assert definition.steps[-2].id == "pr-description"
+    assert definition.steps[-1].id == "pull-request"
+
+
 async def test_quick(builtin: Env) -> None:
     run = await builtin.runner().start(
         builtin.repo, workflow("quick"), {"spec": "Add a greeting page"}
@@ -66,13 +88,20 @@ async def test_quick(builtin: Env) -> None:
         "compose-tasks",
         "compose-implement",
         "compose-converge",
+        "compose-review",
+        "compose-pr",
     ]
     specify_task = builtin.fake.calls[0][0]
     assert specify_task.args == "Add a greeting page"
 
     worktree = builtin.worktree(run)
     feature = worktree / "specs" / "001-add-greeting-page"
-    assert {p.name for p in feature.iterdir()} == {"spec.md", "plan.md", "tasks.md"}
+    assert {p.name for p in feature.iterdir()} == {
+        "spec.md",
+        "plan.md",
+        "tasks.md",
+        "review.md",
+    }
     for step in ("specify", "plan", "tasks", "implement"):
         (row,) = builtin.exec_of(run, step)
         assert row.files_changed == 1 and row.cost_usd == pytest.approx(0.01), step
@@ -116,6 +145,8 @@ async def test_quick_converges_remaining_work(builtin: Env) -> None:
         "compose-converge",
         "compose-implement",
         "compose-converge",
+        "compose-review",
+        "compose-pr",
     ]
     gaps = builtin.exec_of(run, "implement-gaps")
     assert len(gaps) == 1 and gaps[0].files_changed == 1
@@ -180,7 +211,7 @@ async def test_converge_can_be_turned_off(builtin: Env) -> None:
     inputs = {"spec": "Add login", "converge": "false"}
     run = await builtin.runner().start(builtin.repo, workflow("quick"), inputs)
     assert run.status is RunStatus.COMPLETED, run.error
-    assert called(builtin)[-1] == "compose-implement"
+    assert called(builtin)[-1] == "compose-pr"
 
 
 async def test_quick_allowed_tools(builtin: Env) -> None:
@@ -191,6 +222,56 @@ async def test_quick_allowed_tools(builtin: Env) -> None:
     claude = build_options(builtin.worktree(run), options["compose-implement"])
     assert claude.allowed_tools == [*ALWAYS_ALLOWED, "Bash(npm test)", "Bash(npm run lint)"]
     assert build_options(Path("."), options["compose-plan"]).allowed_tools == ALWAYS_ALLOWED
+
+
+def review_with_status(marker: str, *, write_report: bool = True) -> object:
+    def script(task: EngineTask, cwd: Path, options: EngineOptions) -> Script:
+        if task.text != "compose-review":
+            return skills(task, cwd, options)
+        feature_dir = f"specs/{options.env['COMPOSE_FEATURE']}"
+        actions = edit(f"{feature_dir}/review.md", "# Review\n") if write_report else []
+        return Script(actions, final_text=marker)
+
+    return script
+
+
+@pytest.mark.parametrize(
+    ("marker", "write_report"),
+    [
+        ("unexpected output", True),
+        ("REVIEW_GATE: CLEAR", False),
+        ("REVIEW_GATE: CLEAR\nREVIEW_GATE: BLOCKED", True),
+    ],
+)
+async def test_review_contract_fails_closed(
+    builtin: Env, marker: str, write_report: bool
+) -> None:
+    builtin.fake.scripts = review_with_status(marker, write_report=write_report)  # type: ignore[assignment]
+    run = await builtin.runner().start(
+        builtin.repo, workflow("quick"), {"spec": "Add login"}
+    )
+    assert run.status is RunStatus.FAILED
+    (result,) = builtin.exec_of(run, "review-result")
+    assert result.status.value == "failed"
+    assert builtin.exec_of(run, "review-gate-check") == []
+
+
+@pytest.mark.parametrize(
+    ("choice", "expected_status"),
+    [("approve", RunStatus.COMPLETED), ("reject", RunStatus.ABORTED)],
+)
+async def test_blocked_review_pauses_for_approval(
+    builtin: Env, choice: str, expected_status: RunStatus
+) -> None:
+    builtin.fake.scripts = review_with_status("REVIEW_GATE: BLOCKED")  # type: ignore[assignment]
+    runner = builtin.runner()
+    run = await runner.start(builtin.repo, workflow("quick"), {"spec": "Add login"})
+    assert run.status is RunStatus.PAUSED and run.current_step_id == "review-approval"
+    report = builtin.worktree(run) / "specs" / "001-add-login" / "review.md"
+    assert report.exists()
+
+    run = await runner.resume(run.id, choice=choice)
+    assert run.status is expected_status
 
 
 async def test_full_cycle_pauses_at_both_reviews(builtin: Env) -> None:
@@ -214,6 +295,8 @@ async def test_full_cycle_pauses_at_both_reviews(builtin: Env) -> None:
         "compose-analyze",
         "compose-implement",
         "compose-converge",
+        "compose-review",
+        "compose-pr",
     ]
     (constitution,) = builtin.exec_of(run, "constitution")
     assert constitution.status.value == "completed"
@@ -244,6 +327,8 @@ async def test_full_cycle_with_answers_clarify_and_constitution(
         "compose-analyze",
         "compose-implement",
         "compose-converge",
+        "compose-review",
+        "compose-pr",
     ]
     assert builtin.exec_of(run, "constitution") == []
     spec = builtin.worktree(run) / "specs" / "001-dark-mode" / "spec.md"
@@ -278,6 +363,8 @@ async def test_automated_pauses_at_clarify_then_runs_to_the_end(builtin: Env) ->
         "compose-analyze",
         "compose-implement",
         "compose-converge",
+        "compose-review",
+        "compose-pr",
     ]
     assert builtin.fake.calls[1][0].args == "Export to CSV"
     # no model inputs: every step falls back to the configured default model
@@ -310,11 +397,16 @@ async def test_automated_options_models_and_convergence(builtin: Env) -> None:
         ("compose-implement", "claude-sonnet-5-5"),
         ("compose-converge", "claude-haiku-5-5"),
         ("compose-implement", "claude-sonnet-5-5"),
+        ("compose-review", "claude-haiku-5-5"),
+        ("compose-pr", "claude-haiku-5-5"),
     ]
     assert calls[3][1] == "security"
     remaining = builtin.exec_of(run, "implement-remaining")
     assert len(remaining) == 1 and remaining[0].model == "claude-sonnet-5-5"
-    claude = build_options(builtin.worktree(run), builtin.fake.calls[-1][2])
+    implement_options = next(
+        options for task, _, options in builtin.fake.calls if task.text == "compose-implement"
+    )
+    claude = build_options(builtin.worktree(run), implement_options)
     assert claude.allowed_tools == [*ALWAYS_ALLOWED, "Bash(npm test)"]
 
 
@@ -337,6 +429,8 @@ def fixer(passes_on: int | None, verdict: str = "verified") -> object:
             n = len(attempts)
             fixed = passes_on is not None and n >= passes_on
             return Script(edit("attempt.txt", f"{n}\n{'fixed' if fixed else 'broken'}\n"))
+        if task.text in {"compose-review", "compose-pr"}:
+            return skills(task, cwd, options)
         assert task.text == "compose-bug-test"
         report = f"Checks run; see test.md.\nRESULT: {verdict}"
         return Script(
@@ -366,8 +460,15 @@ async def test_bugfix_waits_for_the_assessment_review(builtin: Env) -> None:
 
     run = await runner.resume(run.id, choice="approve")
     assert run.status is RunStatus.COMPLETED, run.error
-    assert called(builtin) == ["compose-bug-assess", "compose-bug-fix", "compose-bug-test"]
+    assert called(builtin) == [
+        "compose-bug-assess",
+        "compose-bug-fix",
+        "compose-bug-test",
+        "compose-review",
+        "compose-pr",
+    ]
     assert (feature / "test.md").exists()
+    assert (feature / "review.md").exists()
 
 
 async def test_bugfix_rejected_assessment_changes_nothing(builtin: Env) -> None:
@@ -391,8 +492,10 @@ async def test_bugfix_loops_until_tests_pass(builtin: Env) -> None:
     assert "FAILED attempt 1" in attempts[1]
     tests = builtin.exec_of(run, "test")
     assert [(t.iteration, t.output and t.output["exit_code"]) for t in tests] == [(1, 1), (2, 0)]
-    verify = builtin.fake.calls[-1][0]
-    assert verify.text == "compose-bug-test" and "exited with code 0" in (verify.args or "")
+    verify = next(
+        task for task, _, _ in builtin.fake.calls if task.text == "compose-bug-test"
+    )
+    assert "exited with code 0" in (verify.args or "")
 
 
 async def test_bugfix_gives_up_after_three_tries(builtin: Env) -> None:
@@ -614,7 +717,7 @@ async def test_bugfix_completes_when_tests_pass(builtin: Env) -> None:
     inputs = {**BUG, "test_command": "true", "review_assessment_verdict": "approve"}
     run = await builtin.runner().start(builtin.repo, workflow("bugfix"), inputs)
     assert run.status is RunStatus.COMPLETED, run.error
-    assert called(builtin)[-1] == "compose-bug-test"
+    assert called(builtin)[-1] == "compose-pr"
 
 
 def test_retry_workflows_validate() -> None:
@@ -660,4 +763,4 @@ async def test_bugfix_retry_runs_fix_loop_then_verify(builtin: Env) -> None:
     retry = {"test_command": "true", "allowed_tools": "Bash(npm test)"}
     run = await runner.start(builtin.repo, workflow("bugfix-retry"), retry, feature=feature)
     assert run.status is RunStatus.COMPLETED, run.error
-    assert called(builtin) == ["compose-bug-fix", "compose-bug-test"]
+    assert called(builtin) == ["compose-bug-fix", "compose-bug-test", "compose-pr"]
