@@ -720,6 +720,12 @@ export type WorkflowStepDef =
       capture: boolean
       capture_max_bytes: number
     })
+  | (StepDefBase & {
+      type: 'webhook'
+      url: string
+      payload: Record<string, unknown>
+      token_env: string | null
+    })
   | (StepDefBase & { type: 'if'; condition: string; then: WorkflowStepDef[]; else?: WorkflowStepDef[] | null })
   | (StepDefBase & {
       type: 'gate'

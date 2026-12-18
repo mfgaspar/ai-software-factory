@@ -89,6 +89,28 @@ describe('WorkflowsScreen', () => {
     expect(within(gate).getByText('abort')).toBeInTheDocument()
   })
 
+  it('shows webhook targets and configured payload in the graph and inspector', async () => {
+    const user = userEvent.setup()
+    server.use(http.get(`${DEMO_URL}/workflows/automated`, () => HttpResponse.json({
+      ...fixtures.workflowAutomated,
+      definition: {
+        ...fixtures.workflowAutomated.definition,
+        steps: [{
+          id: 'notify', type: 'webhook', url: 'https://example.com/hooks',
+          payload: { event: '{{ inputs.spec }}' }, token_env: 'WEBHOOK_TOKEN',
+        }],
+      },
+    })))
+    render()
+    const node = await screen.findByRole('button', { name: 'webhook step notify' })
+    expect(node).toHaveTextContent('https://example.com/hooks')
+    await user.click(node)
+    const inspector = screen.getByLabelText('Step notify')
+    expect(within(inspector).getByText('https://example.com/hooks')).toBeInTheDocument()
+    expect(within(inspector).getByText('{"event":"{{ inputs.spec }}"}')).toBeInTheDocument()
+    expect(within(inspector).getByText('WEBHOOK_TOKEN')).toBeInTheDocument()
+  })
+
   it('disables visual authoring while keeping an editable YAML and graph preview', async () => {
     const user = userEvent.setup()
     render()

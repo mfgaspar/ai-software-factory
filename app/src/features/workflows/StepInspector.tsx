@@ -21,6 +21,9 @@ type AnyStep = WorkflowStepDef & {
   workflow?: string
   with?: Record<string, unknown>
   env?: Record<string, string>
+  url?: string
+  payload?: Record<string, unknown>
+  token_env?: string | null
 }
 
 function Row({ label, children, mono = true }: { label: string; children: ReactNode; mono?: boolean }) {
@@ -70,6 +73,9 @@ export function StepInspector({ step, workflow }: { step: WorkflowStepDef | null
         {s.name && <Row label="name" mono={false}>{s.name}</Row>}
         {s.description && <Row label="description" mono={false}>{s.description}</Row>}
         {s.command && <Row label="command">{s.command}</Row>}
+        {s.url && <Row label="url">{s.url}</Row>}
+        {s.payload !== undefined && <Row label="payload">{JSON.stringify(s.payload)}</Row>}
+        {s.token_env && <Row label="token_env">{s.token_env}</Row>}
         {s.prompt && <Row label="prompt" mono={false}>{s.prompt}</Row>}
         {engine && <Row label="engine">{engine}</Row>}
         {s.model && <Row label="model"><Expr value={s.model} /></Row>}

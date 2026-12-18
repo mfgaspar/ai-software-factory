@@ -248,13 +248,13 @@ function WorkflowsDesktop() {
             ))}
           </ToggleGroup>
           <Tip content={!admin.allowed ? admin.reason : !editable ? 'This server does not support YAML publishing' : undefined}>
-            <Button variant="primary" disabled={!editable || !dirty || busy} loading={busy} onClick={() => void save()}>
+            <Button variant="primary" className="h-11 py-0" disabled={!editable || !dirty || busy} loading={busy} onClick={() => void save()}>
               {detail.data?.source === 'builtin' ? 'Save as new workflow' : 'Save & Publish'}
             </Button>
           </Tip>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <IconButton aria-label="Workflow actions" disabled={busy || !detail.data}>
+              <IconButton variant="secondary" className="size-11" aria-label="Workflow actions" disabled={busy || !detail.data}>
                 <DotsVerticalIcon aria-hidden="true" />
               </IconButton>
             </DropdownMenuTrigger>

@@ -334,6 +334,42 @@ reaches this step only if its preceding stages succeed.
 
 A non-zero exit code fails the step (use `continue_on_error: true` to branch on it).
 
+#### `webhook` — POST JSON to an external service
+
+```yaml
+- id: notify
+  type: webhook
+  url: https://hooks.example.com/events
+  payload:
+    event: completed
+    run_id: "{{ context.run_id }}"
+    details:
+      - name: "{{ inputs.spec }}"
+        attempts: 1
+  token_env: COMPOSE_WEBHOOK_TOKEN   # optional; reads a Bearer token from the server environment
+  timeout: 10                       # optional; seconds
+```
+
+The request body is **exactly** the JSON object in `payload`, with no automatic envelope.
+Strings in nested objects and arrays support `{{ }}` expressions; a value consisting of
+one expression retains its JSON type (for example a numeric input remains a number).
+`url` also supports expressions. A rendered URL must use HTTPS, except that HTTP is
+allowed for localhost or a loopback IP; credentials and fragments in URLs are rejected.
+Set the environment variable named by `token_env` on the **server or CLI process running
+the workflow**, not its value in workflow YAML: its value becomes
+the `Authorization: Bearer` header. The token and request body are not recorded in step
+activity or output. The graph and inspector display the configured URL, payload and
+environment-variable name, so do not put literal secrets in the YAML.
+
+Any 2xx response completes the step with `output.status_code`. A non-2xx response,
+missing token, invalid JSON payload, URL error, or network error fails the step; HTTP
+responses provide `output.status_code` even on failure. The request times out after
+10 seconds by default, or at the step's `timeout` when set. Redirects are not followed,
+response bodies are not captured, and Compose does not automatically retry deliveries.
+Use `continue_on_error: true` to handle a failure in later steps. A manual retry or
+resumed run after an interrupted delivery can send the webhook again, so receivers
+should deduplicate using a stable identifier such as `{{ context.run_id }}` and step ID.
+
 #### `gate` — ask a human
 
 ```yaml
@@ -606,7 +642,7 @@ Every workflow implicitly includes two built-in hooks (shown by `compose workflo
 - `compose.track.end` on `after_step`, always last: records the files changed, lines
   added and removed, engine actions, tokens and cost of the step and its hooks.
 
-Tracking wraps every step that does work (`command`, `prompt`, `shell`, `gate`) and, as
+Tracking wraps every step that does work (`command`, `prompt`, `shell`, `webhook`, `gate`) and, as
 a whole, every `fan-out` (its items share the worktree, so their file changes can't be
 told apart). Snapshots never commit or touch your index. Files ignored by git and
 compose's own files are excluded. Set `workflow.tracking: false` to turn tracking off.

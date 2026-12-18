@@ -62,6 +62,7 @@ from compose.runner.steps import (
     questions,
     shell,
     subworkflow,
+    webhook,
 )
 from compose.runner.steps.base import Outcome
 from compose.tracking import journal, records
@@ -87,6 +88,7 @@ LEAF_EXECUTORS: dict[str, LeafExecutor] = {
     "command": engine.execute,
     "prompt": engine.execute,
     "shell": shell.execute,
+    "webhook": webhook.execute,
     "pull-request": pull_request.execute,
     "gate": gate.execute,
     "questions": questions.execute,

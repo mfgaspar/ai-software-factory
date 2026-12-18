@@ -145,6 +145,8 @@ function NodeBody({ step }: { step: WorkflowStepDef }) {
       return <Mono className="text-muted">{step.prompt}</Mono>
     case 'shell':
       return <Mono className="text-muted">$ {firstLine(step.run)}</Mono>
+    case 'webhook':
+      return <Mono className="text-muted">POST {step.url}</Mono>
     case 'if':
       return <Mono className="text-info-ink">{oneLine(step.condition)}</Mono>
     case 'gate':

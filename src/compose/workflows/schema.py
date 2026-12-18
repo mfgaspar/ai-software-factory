@@ -19,6 +19,7 @@ from pydantic import (
     model_validator,
 )
 
+from compose.core.config import secure_outbound_url
 from compose.workflows import expressions
 
 SCHEMA_VERSION: Literal["1.0"] = "1.0"
@@ -241,6 +242,39 @@ class ShellStep(BaseStep):
         return self
 
 
+class WebhookStep(BaseStep):
+    """POST a JSON payload to an external service."""
+
+    TEMPLATE_FIELDS: ClassVar[tuple[str, ...]] = ("url",)
+
+    type: Literal["webhook"] = "webhook"
+    url: str = Field(min_length=1)
+    payload: dict[str, Any]
+    token_env: str | None = Field(default=None, pattern=r"^[A-Za-z_][A-Za-z0-9_]*$")
+
+    @field_validator("url")
+    @classmethod
+    def _safe_url(cls, value: str) -> str:
+        if "{{" not in value and "}}" not in value:
+            secure_outbound_url(value)
+        return value
+
+    def template_strings(self) -> Iterator[tuple[str, str, bool]]:
+        yield from super().template_strings()
+
+        def strings(value: Any, label: str) -> Iterator[tuple[str, str, bool]]:
+            if isinstance(value, str):
+                yield label, value, False
+            elif isinstance(value, dict):
+                for key, item in value.items():
+                    yield from strings(item, f"{label}.{key}")
+            elif isinstance(value, list):
+                for i, item in enumerate(value):
+                    yield from strings(item, f"{label}[{i}]")
+
+        yield from strings(self.payload, "payload")
+
+
 class PullRequestStep(BaseStep):
     """Commit a feature branch, publish it, and open a GitHub pull request."""
 
@@ -387,6 +421,7 @@ Step = Annotated[
         CommandStep
         | PromptStep
         | ShellStep
+        | WebhookStep
         | PullRequestStep
         | GateStep
         | QuestionsStep
@@ -466,7 +501,7 @@ def _as_list(value: Any) -> Any:
 HookList = Annotated[list[HookSpec], BeforeValidator(_as_list)]
 
 RUN_EVENTS = ("before_run", "after_run")
-HOOKED_STEP_KINDS = ("command", "prompt", "shell", "gate")
+HOOKED_STEP_KINDS = ("command", "prompt", "shell", "webhook", "gate")
 STEP_EVENTS = ("before_step", "after_step")
 _EVENT_RE = re.compile(r"^(before|after)_(.+)$")
 
@@ -596,7 +631,7 @@ class Workflow(_Model):
             elif (kind := kinds[match.group(2)]) not in HOOKED_STEP_KINDS:
                 errors.append(
                     f"hooks.{event}: {match.group(2)!r} is a step of type {kind!r}; hooks run only "
-                    "around command, prompt, shell and gate steps"
+                    "around command, prompt, shell, webhook and gate steps"
                 )
         errors.extend(self._check_stages())
         errors.extend(self._check_expressions(ids))

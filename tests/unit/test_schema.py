@@ -14,6 +14,7 @@ from compose.workflows.schema import (
     InputType,
     PromptStep,
     ShellStep,
+    WebhookStep,
     Workflow,
     coerce_input,
 )
@@ -52,6 +53,61 @@ def test_type_inference() -> None:
     assert kinds == [CommandStep, PromptStep, ShellStep, GateStep]
     gate = w.steps[3]
     assert isinstance(gate, GateStep) and gate.options == ["approve", "reject"]
+
+
+def test_webhook_step_validates_nested_expressions_and_credentials() -> None:
+    w = Workflow.model_validate(
+        wf(
+            [
+                {
+                    "id": "notify",
+                    "type": "webhook",
+                    "url": "https://example.com/hooks/{{ inputs.channel }}",
+                    "payload": {"event": "done", "values": [{"count": "{{ inputs.count }}"}]},
+                    "token_env": "WEBHOOK_TOKEN",
+                }
+            ],
+            inputs={"channel": {}, "count": {"type": "number"}},
+            hooks={"after_notify": {"run": "true"}},
+        )
+    )
+    assert isinstance(w.steps[0], WebhookStep)
+    assert w.steps[0].token_env == "WEBHOOK_TOKEN"
+    local = Workflow.model_validate(
+        wf(
+            [
+                {
+                    "id": "local",
+                    "type": "webhook",
+                    "url": "http://localhost:8765/hook",
+                    "payload": {},
+                }
+            ]
+        )
+    )
+    assert isinstance(local.steps[0], WebhookStep)
+
+
+@pytest.mark.parametrize(
+    ("fields", "message"),
+    [
+        ({"url": "http://example.com/hook", "payload": {}}, "HTTPS"),
+        ({"url": "https://user:pass@example.com/hook", "payload": {}}, "credentials"),
+        ({"url": "https://example.com/hook#fragment", "payload": {}}, "fragment"),
+        ({"url": "file:///tmp/hook", "payload": {}}, "URL"),
+        ({"url": "https://example.com/hook", "token_env": "BAD-NAME", "payload": {}}, "token_env"),
+        ({"url": "https://example.com/hook"}, "payload"),
+        (
+            {
+                "url": "https://example.com/hook",
+                "payload": {"items": [{"id": "{{ inputs.missing }}"}]},
+            },
+            "unknown input 'missing'",
+        ),
+    ],
+)
+def test_invalid_webhook_step(fields: dict[str, Any], message: str) -> None:
+    assert message in errors(wf([{"id": "notify", "type": "webhook", **fields}]))
 
 
 def test_nested_steps_and_walk() -> None:

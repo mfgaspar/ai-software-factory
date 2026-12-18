@@ -13,6 +13,7 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    TypeAdapter,
     ValidationError,
     field_validator,
     model_validator,
@@ -27,6 +28,22 @@ _TRUE = frozenset({"1", "true", "yes", "on"})
 
 class ConfigError(Exception):
     """The config file exists but cannot be used."""
+
+
+def secure_outbound_url(value: str) -> str:
+    """Validate a server-side URL's scheme, credentials and fragment."""
+    url = TypeAdapter(AnyHttpUrl).validate_python(value)
+    if url.username or url.password or url.fragment:
+        raise ValueError("outbound URLs cannot contain credentials or fragments")
+    if url.scheme != "https":
+        host = url.host.strip("[]").lower()
+        try:
+            loopback = ipaddress.ip_address(host).is_loopback
+        except ValueError:
+            loopback = host == "localhost"
+        if url.scheme != "http" or not loopback:
+            raise ValueError("outbound URLs must use HTTPS, except for loopback HTTP URLs")
+    return str(url)
 
 
 class _Section(BaseModel):
@@ -53,16 +70,7 @@ class BacklogHook(_Section):
     @field_validator("url")
     @classmethod
     def secure_url(cls, value: AnyHttpUrl) -> AnyHttpUrl:
-        if value.username or value.password or value.fragment:
-            raise ValueError("backlog hook URLs cannot contain credentials or fragments")
-        if value.scheme != "https":
-            host = value.host.strip("[]").lower()
-            try:
-                loopback = ipaddress.ip_address(host).is_loopback
-            except ValueError:
-                loopback = host == "localhost"
-            if value.scheme != "http" or not loopback:
-                raise ValueError("backlog hook URLs must use HTTPS, except for loopback HTTP URLs")
+        secure_outbound_url(str(value))
         return value
 
     @model_validator(mode="after")

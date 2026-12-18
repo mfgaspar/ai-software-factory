@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import asyncio
 from pathlib import Path
 
+import httpx
 import pytest
 
 from compose.core import store
@@ -236,6 +238,135 @@ async def test_shell_json_and_timeout(env: Env) -> None:
     slow = env.exec_of(run, "slow")[0]
     assert slow.status is ExecStatus.FAILED and slow.error == "timeout after 0.3s"
     assert slow.duration_ms is not None and slow.duration_ms < 3000
+
+
+async def test_webhook_posts_exact_json_without_logging_secrets(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    requests: list[httpx.Request] = []
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(204)
+
+    client_class = httpx.AsyncClient
+    transport = httpx.MockTransport(respond)
+    monkeypatch.setattr(
+        "compose.runner.steps.webhook.httpx.AsyncClient",
+        lambda **options: client_class(transport=transport, **options),
+    )
+    monkeypatch.setenv("WEBHOOK_TOKEN", "top-secret")
+    wf = env.workflow(
+        """
+        workflow: {id: notify, name: Notify}
+        inputs:
+          event: {type: string, default: shipped}
+          count: {type: number, default: 3}
+        hooks:
+          after_notify: {run: "echo notified > webhook-hook.txt"}
+        steps:
+          - id: notify
+            type: webhook
+            url: https://example.com/hooks/{{ inputs.event }}
+            payload:
+              event: "{{ inputs.event }}"
+              details: [{count: "{{ inputs.count }}", active: true}]
+            token_env: WEBHOOK_TOKEN
+        """
+    )
+    run = await env.runner().start(env.repo, wf)
+    assert run.status is RunStatus.COMPLETED, run.error
+    assert len(requests) == 1
+    assert str(requests[0].url) == "https://example.com/hooks/shipped"
+    assert requests[0].headers["Authorization"] == "Bearer top-secret"
+    assert requests[0].headers["Content-Type"] == "application/json"
+    assert requests[0].read() == b'{"event": "shipped", "details": [{"count": 3, "active": true}]}'
+    assert env.exec_of(run, "notify")[0].output == {"status_code": 204}
+    assert (env.repo_path / "webhook-hook.txt").read_text().strip() == "notified"
+    assert "top-secret" not in repr(env.actions(run))
+    assert "shipped" not in repr(env.actions(run))
+
+
+async def test_webhook_failure_and_missing_token(env: Env, monkeypatch: pytest.MonkeyPatch) -> None:
+    sent: list[str] = []
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        sent.append(str(request.url))
+        return httpx.Response(503, text="private response")
+
+    client_class = httpx.AsyncClient
+    monkeypatch.setattr(
+        "compose.runner.steps.webhook.httpx.AsyncClient",
+        lambda **options: client_class(transport=httpx.MockTransport(respond), **options),
+    )
+    monkeypatch.delenv("WEBHOOK_TOKEN", raising=False)
+    wf = env.workflow(
+        """
+        workflow: {id: notify, name: Notify}
+        steps:
+          - {id: missing, type: webhook, url: "https://example.com/secret", payload: {},
+             token_env: WEBHOOK_TOKEN, continue_on_error: true}
+          - {id: rejected, type: webhook, url: "https://example.com/secret", payload: {},
+             continue_on_error: true}
+          - {id: after, run: "true"}
+        """
+    )
+    run = await env.runner().start(env.repo, wf)
+    assert run.status is RunStatus.COMPLETED, run.error
+    assert len(sent) == 1
+    missing, rejected = (env.exec_of(run, step)[0] for step in ("missing", "rejected"))
+    assert missing.status is ExecStatus.FAILED
+    assert "WEBHOOK_TOKEN" in (missing.error or "")
+    assert rejected.status is ExecStatus.FAILED and rejected.output == {"status_code": 503}
+    assert "private response" not in repr(env.actions(run))
+    assert env.exec_of(run, "after")[0].status is ExecStatus.COMPLETED
+
+
+async def test_webhook_rejects_bad_requests_without_following_redirects(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sent: list[str] = []
+
+    async def respond(request: httpx.Request) -> httpx.Response:
+        sent.append(request.url.path)
+        if request.url.path == "/redirect":
+            return httpx.Response(302, headers={"Location": "https://example.com/followed"})
+        if request.url.path == "/network":
+            raise httpx.ConnectError("secret response", request=request)
+        await asyncio.sleep(0.2)
+        return httpx.Response(200)
+
+    client_class = httpx.AsyncClient
+    monkeypatch.setattr(
+        "compose.runner.steps.webhook.httpx.AsyncClient",
+        lambda **options: client_class(transport=httpx.MockTransport(respond), **options),
+    )
+    wf = env.workflow(
+        """
+        workflow: {id: notify, name: Notify}
+        inputs: {host: {type: string, default: example.com}}
+        steps:
+          - {id: unsafe, type: webhook, url: "http://{{ inputs.host }}/",
+             payload: {}, continue_on_error: true}
+          - {id: invalid, type: webhook, url: "https://example.com/invalid",
+             payload: {value: .nan}, continue_on_error: true}
+          - {id: redirect, type: webhook, url: "https://example.com/redirect",
+             payload: {}, continue_on_error: true}
+          - {id: network, type: webhook, url: "https://example.com/network",
+             payload: {}, continue_on_error: true}
+          - {id: slow, type: webhook, url: "https://example.com/slow",
+             payload: {}, timeout: 0.01, continue_on_error: true}
+        """
+    )
+    run = await env.runner().start(env.repo, wf)
+    assert run.status is RunStatus.COMPLETED, run.error
+    assert sent == ["/redirect", "/network", "/slow"]
+    assert "HTTPS" in (env.exec_of(run, "unsafe")[0].error or "")
+    assert "valid JSON" in (env.exec_of(run, "invalid")[0].error or "")
+    assert env.exec_of(run, "redirect")[0].output == {"status_code": 302}
+    assert env.exec_of(run, "network")[0].error == "webhook request failed (ConnectError)"
+    assert env.exec_of(run, "slow")[0].error == "timeout after 0.01s"
+    assert "secret response" not in repr(env.actions(run))
 
 
 async def test_strict_shell_passes_values_via_env(env: Env) -> None:

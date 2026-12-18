@@ -2,7 +2,7 @@
 
 Counting rules (so nothing is counted twice):
 
-- tokens and cost come from leaf step executions (``command``, ``prompt``, ``shell``,
+- tokens and cost come from leaf step executions (``command``, ``prompt``, ``shell``, ``webhook``,
   ``gate``), which already include their hooks once closed, plus hooks not folded into a
   leaf: run hooks, hooks around a fan-out, and hooks of a step still paused or running;
 - files and lines are the totals each leaf step and fan-out recorded for its whole window
@@ -20,7 +20,7 @@ from typing import Any, Literal
 from compose.core.db import Database, format_ts
 
 GroupBy = Literal["step", "run", "feature", "repo", "day", "user"]
-LEAF = "('command', 'prompt', 'shell', 'gate', 'questions')"
+LEAF = "('command', 'prompt', 'shell', 'webhook', 'gate', 'questions')"
 
 _KEYS: dict[str, str] = {
     "step": "step_id",
