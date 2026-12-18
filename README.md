@@ -1,6 +1,6 @@
 <p align="center"><img src="design/brand/stedra-logo-vectorized.svg" alt="Stedra" width="256" height="248"></p>
 
-# compose
+# Stedra
 
 A spec-driven software factory for coding engines: Claude Code and GitHub Copilot. Use the
 Intention Foundation in the Stedra app to create project guidance in `.intention/`,
