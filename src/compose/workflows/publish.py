@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import os
 import re
+import shutil
 import tempfile
 from pathlib import Path
 from threading import Lock
@@ -121,3 +122,23 @@ def update(workflow_id: str, yaml_text: str, expected_revision: str) -> loader.L
             )
         _write(loaded.path, yaml_text)
     return loader.resolve(workflow_id, None)
+
+
+def remove(workflow_id: str, expected_revision: str) -> None:
+    target = _target(workflow_id)
+    if (loader.BUILTIN_DIR / workflow_id).is_dir():
+        raise loader.WorkflowError("Built-in workflows cannot be deleted")
+    if target.is_dir() and any((target / name).is_symlink() for name in loader.DEFINITION_NAMES):
+        raise WorkflowWriteError(f"Workflow {workflow_id!r} has a symbolic-link definition")
+    with _write_lock:
+        loaded = loader.resolve(workflow_id, None)
+        if loaded.source != "user":
+            raise loader.WorkflowError("Only server-installed workflows can be deleted")
+        if revision(loaded.path.read_bytes()) != expected_revision:
+            raise WorkflowConflict(
+                f"Workflow {workflow_id!r} changed since it was opened; reload before deleting"
+            )
+        try:
+            shutil.rmtree(target)
+        except OSError as exc:
+            raise WorkflowWriteError(f"Could not delete workflow {workflow_id!r}: {exc}") from exc

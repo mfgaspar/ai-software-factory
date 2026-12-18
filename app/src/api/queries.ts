@@ -605,6 +605,23 @@ export function usePublishServerWorkflow() {
   )
 }
 
+export function useDeleteServerWorkflow() {
+  return useApiMutation(
+    (api, body: { id: string; revision: string }) =>
+      api.delete<{ removed: string }>(`/workflows/${enc(body.id)}`, { revision: body.revision }),
+    {
+      silent: true,
+      invalidate: (s, body) => [qk.serverWorkflows(s), qk.serverWorkflow(s, body.id)],
+      onData: (qc, s) => {
+        void qc.invalidateQueries({
+          predicate: ({ queryKey: k }) =>
+            k[0] === 'srv' && k[1] === s && k[2] === 'repo' && k[4] === 'workflows',
+        })
+      },
+    },
+  )
+}
+
 export const useWorkflow = (repo: string | undefined, id: string | undefined) =>
   useApiQuery<Workflow>((s) => qk.workflow(s, repo ?? '', id ?? ''), `${repoPath(repo ?? '')}/workflows/${enc(id ?? '')}`, {
     enabled: !!repo && !!id,

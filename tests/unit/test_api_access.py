@@ -221,6 +221,25 @@ def test_workflow_publishing_requires_admin(
     assert rows[0].actor_id == uid("root")
     assert rows[0].detail == {"workflow_id": "automated-copy", "source": "builtin_copy"}
     assert (compose_home / "workflows" / "automated-copy" / "workflow.yml").exists()
+    assert (
+        client.delete(
+            "/workflows/automated-copy",
+            params={"revision": created["revision"]},
+            headers=ordinary,
+        ).status_code
+        == 403
+    )
+    ok(
+        client.delete(
+            "/workflows/automated-copy",
+            params={"revision": created["revision"]},
+            headers=admin,
+        )
+    )
+    deleted = audit.query(db_of(client), repo_ids=None, action="delete_workflow")
+    assert len(deleted) == 1
+    assert deleted[0].detail == {"workflow_id": "automated-copy"}
+    assert not (compose_home / "workflows" / "automated-copy").exists()
 
 
 def test_shared_token_acts_as_service(client: TestClient, git_repo: Path) -> None:

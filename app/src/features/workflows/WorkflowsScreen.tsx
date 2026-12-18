@@ -1,12 +1,11 @@
-import { DesktopIcon } from '@radix-ui/react-icons'
+import { DesktopIcon, DotsVerticalIcon } from '@radix-ui/react-icons'
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { stringify } from 'yaml'
 import { useCan } from '@/api/access'
 import { errorMessage } from '@/api/client'
-import { useConn, usePublishServerWorkflow, useServerWorkflow, useServerWorkflows, validateWorkflow } from '@/api/queries'
+import { useConn, useDeleteServerWorkflow, usePublishServerWorkflow, useServerWorkflow, useServerWorkflows, validateWorkflow } from '@/api/queries'
 import type { ValidatedWorkflow, WorkflowSummary } from '@/api/types'
-import { cn } from '@/lib/cn'
 import { Breadcrumb } from '@/shell/Breadcrumb'
 import { Page } from '@/shell/Page'
 import { useIsMobile } from '@/shell/useIsMobile'
@@ -17,9 +16,14 @@ import {
   DialogClose,
   DialogContent,
   DialogFooter,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
   EmptyState,
   ErrorNote,
   Eyebrow,
+  IconButton,
   Panel,
   Select,
   SelectContent,
@@ -37,6 +41,7 @@ import { findStep, readableDefinition } from './graph'
 import { HooksPanel, InputsPanel } from './InputsPanel'
 import { StepInspector } from './StepInspector'
 import { WorkflowGraph } from './WorkflowGraph'
+import { WorkflowSplitPane } from './WorkflowSplitPane'
 
 const YamlEditor = lazy(() => import('./YamlEditor'))
 
@@ -73,6 +78,7 @@ function WorkflowsDesktop() {
   const api = conn?.api
   const list = useServerWorkflows()
   const publish = usePublishServerWorkflow()
+  const remove = useDeleteServerWorkflow()
   const workflows = list.data ?? []
   const mode: Mode = params.get('mode') === 'yaml' ? 'yaml' : 'split'
   const wanted = params.get('workflow')
@@ -87,6 +93,8 @@ function WorkflowsDesktop() {
   const [stage, setStage] = useState<'idle' | 'validating' | 'publishing' | 'saved'>('idle')
   const [saveError, setSaveError] = useState<string | null>(null)
   const [pendingWorkflow, setPendingWorkflow] = useState<string | null>(null)
+  const [deleteOpen, setDeleteOpen] = useState(false)
+  const [deleteError, setDeleteError] = useState<string | null>(null)
 
   const update = (patch: Record<string, string | null>) =>
     setParams(
@@ -117,7 +125,8 @@ function WorkflowsDesktop() {
   const shownDefinition = shown?.definition
   const selected = shownDefinition ? findStep(shownDefinition.steps, stepId) : null
   const summary = workflows.find((w) => w.id === workflowId)
-  const busy = stage === 'validating' || stage === 'publishing'
+  const busy = stage === 'validating' || stage === 'publishing' || remove.isPending
+  const deletable = admin.allowed && detail.data?.source === 'user' && !!detail.data.revision
 
   useEffect(() => {
     if (!dirty || !editable || !api || !workflowId) {
@@ -191,6 +200,24 @@ function WorkflowsDesktop() {
     }
   }
 
+  const deleteWorkflow = async () => {
+    if (!deletable || !workflowId || !detail.data?.revision) return
+    setDeleteError(null)
+    try {
+      await remove.mutateAsync({ id: workflowId, revision: detail.data.revision })
+      setDeleteOpen(false)
+      setDraft(null)
+      setPreview(null)
+      setPreviewError(null)
+      setSaveError(null)
+      setStage('idle')
+      update({ workflow: workflows.find((w) => w.id !== workflowId && !w.error)?.id ?? null, step: null })
+      toast({ variant: 'success', title: 'Workflow deleted', description: `${summary?.name ?? workflowId} was removed from the server.` })
+    } catch (error) {
+      setDeleteError(errorMessage(error))
+    }
+  }
+
   return (
     <Page fill className="flex flex-col gap-4">
       <Breadcrumb trail={[{ label: 'Workflows' }]} />
@@ -225,6 +252,23 @@ function WorkflowsDesktop() {
               {detail.data?.source === 'builtin' ? 'Save as new workflow' : 'Save & Publish'}
             </Button>
           </Tip>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <IconButton aria-label="Workflow actions" disabled={busy || !detail.data}>
+                <DotsVerticalIcon aria-hidden="true" />
+              </IconButton>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem variant="danger" disabled={!deletable} onSelect={() => { setDeleteError(null); setDeleteOpen(true) }}>
+                Delete from server
+              </DropdownMenuItem>
+              {!deletable && (
+                <p className="px-3 py-2 font-mono text-xs text-muted">
+                  {detail.data?.source === 'builtin' ? 'Built-in workflows cannot be deleted.' : admin.reason ?? 'This workflow cannot be deleted.'}
+                </p>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </header>
 
@@ -273,19 +317,15 @@ function WorkflowsDesktop() {
               {summary.error}
             </p>
           )}
-          <div
-            className={cn(
-              'grid items-start gap-4 desk:min-h-0 desk:flex-1 desk:grid-rows-[minmax(0,1fr)] desk:items-stretch',
-              mode === 'split' ? 'grid-cols-[minmax(0,1fr)_minmax(0,1fr)_340px]' : 'grid-cols-[minmax(0,1fr)_360px]',
-            )}
-          >
-            {mode === 'split' && shownDefinition && (
+          <WorkflowSplitPane
+            mode={mode}
+            graph={shownDefinition && (
               <Panel
                 title="Graph preview"
                 flush
-                className="desk:flex desk:min-h-0 desk:flex-col"
+                className="lg:desk:flex lg:desk:min-h-0 lg:desk:flex-col"
                 actions={<span className="font-mono text-xs text-muted">{shownDefinition.steps.length} top-level steps</span>}
-                bodyClassName="h-[calc(100dvh-300px)] min-h-[480px] overflow-auto desk:h-auto desk:min-h-0 desk:flex-1"
+                bodyClassName="h-[calc(100dvh-300px)] min-h-[480px] overflow-auto lg:desk:h-auto lg:desk:min-h-0 lg:desk:flex-1"
               >
                 <WorkflowGraph
                   steps={shownDefinition.steps}
@@ -294,12 +334,12 @@ function WorkflowsDesktop() {
                 />
               </Panel>
             )}
-            <Panel
+            editor={<Panel
                 title="YAML"
                 flush
-                className="desk:flex desk:min-h-0 desk:flex-col"
+                className="lg:desk:flex lg:desk:min-h-0 lg:desk:flex-col"
                 actions={<span className="font-mono text-xs text-muted">schema {shownDefinition?.schema_version}</span>}
-                bodyClassName="h-[calc(100dvh-300px)] min-h-[480px] overflow-hidden rounded-b-sm bg-canvas desk:h-auto desk:min-h-0 desk:flex-1"
+                bodyClassName="h-[calc(100dvh-300px)] min-h-[480px] overflow-hidden rounded-b-sm bg-canvas lg:desk:h-auto lg:desk:min-h-0 lg:desk:flex-1"
               >
                 <Suspense
                   fallback={
@@ -310,13 +350,13 @@ function WorkflowsDesktop() {
                 >
                   <YamlEditor value={yamlText} onChange={edit} readOnly={!editable || busy} highlightId={selected?.id ?? null} />
                 </Suspense>
-            </Panel>
-            <div className="flex min-w-0 flex-col gap-4 desk:min-h-0 desk:overflow-y-auto">
+            </Panel>}
+            inspector={<>
               {shownWorkflow && <StepInspector step={selected} workflow={shownWorkflow} />}
               {shownDefinition && <InputsPanel inputs={shownDefinition.inputs} />}
               {shown && <HooksPanel hooks={shown.effective_hooks} />}
-            </div>
-          </div>
+            </>}
+          />
         </>
       )}
       <Dialog open={pendingWorkflow !== null} onOpenChange={(open) => { if (!open) setPendingWorkflow(null) }}>
@@ -332,6 +372,21 @@ function WorkflowsDesktop() {
               setSaveError(null)
               setStage('idle')
             }}>Discard and switch</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      <Dialog open={deleteOpen} onOpenChange={(open) => { if (!open && !remove.isPending) { setDeleteOpen(false); setDeleteError(null) } }}>
+        <DialogContent
+          title={`Delete ${summary?.name ?? workflowId ?? 'workflow'} from server?`}
+          description="This removes the installed workflow from the server. Built-in workflows are never deleted."
+        >
+          {dirty && <p className="mt-3 text-sm text-muted">Your unpublished YAML changes will be discarded.</p>}
+          {deleteError && <ErrorNote>{deleteError}</ErrorNote>}
+          <DialogFooter>
+            <Button variant="tertiary" disabled={remove.isPending} onClick={() => setDeleteOpen(false)}>Cancel</Button>
+            <Button variant="danger" disabled={!deletable} loading={remove.isPending} onClick={() => void deleteWorkflow()}>
+              Delete from server
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

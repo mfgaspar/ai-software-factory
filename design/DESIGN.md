@@ -109,6 +109,12 @@ text-and-tag lockup is unchanged.
 - Explain permission-gated disabled actions with `Tip` where the user needs to know which
   role is required. Surface server failures through the existing notification patterns; do
   not make a failed action look successful.
+- The workflow builder follows the work-item split-pane interaction: wide-screen Graph/YAML
+  and YAML/inspector dividers support pointer and keyboard resizing, remember widths, and
+  yield to a stacked layout on narrow screens. The right rail's disclosure hides and shows
+  Step inspector, Inputs, and Hooks together using the same tall edge control as the work-item
+  context rail, anchored at the top in either state. Its destructive menu action confirms deletion
+  and never enables deletion of a built-in workflow.
 - Preserve loading, empty, error, disabled, and success states. Follow existing feature
   patterns and server state names rather than inventing new status semantics.
 - Run activity uses the same human-readable activity model as the Grill, with source-specific

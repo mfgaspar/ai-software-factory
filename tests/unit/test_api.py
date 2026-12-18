@@ -310,6 +310,60 @@ def test_publish_server_workflows(
     assert outside.read_text() == "external"
 
 
+def test_delete_server_workflow_guards_defaults_and_builtin(
+    client: TestClient, compose_home: Path, repo: str
+) -> None:
+    directory = compose_home / "workflows" / "removable"
+    directory.mkdir(parents=True)
+    (directory / "workflow.yml").write_text(
+        "workflow: {id: removable, name: Removable}\n"
+        "inputs:\n  spec: {type: string, required: true}\n"
+        "steps:\n  - id: build\n    run: echo ok\n"
+    )
+    revision = ok(client.get("/workflows/removable"))["revision"]
+    assert client.delete("/workflows/automated", params={"revision": "x"}).status_code == 422
+    assert (
+        client.delete("/workflows/../removable", params={"revision": revision}).status_code
+        != 200
+    )
+    assert client.delete("/workflows/removable", params={"revision": "stale"}).status_code == 409
+    assert directory.exists()
+
+    client.app.state.server.config.defaults.workflow = "removable"
+    assert client.delete("/workflows/removable", params={"revision": revision}).status_code == 409
+    client.app.state.server.config.defaults.workflow = "automated"
+
+    ok(client.put(f"/repos/{repo}/settings", json={"feature_workflow": "removable"}))
+    blocked = client.delete("/workflows/removable", params={"revision": revision})
+    assert blocked.status_code == 409
+    assert "app" in blocked.json()["detail"]
+    assert directory.exists()
+    ok(client.put(f"/repos/{repo}/settings", json={"feature_workflow": "automated"}))
+    ok(client.put(f"/repos/{repo}/settings", json={"bug_workflow": "removable"}))
+    assert client.delete("/workflows/removable", params={"revision": revision}).status_code == 409
+    ok(client.put(f"/repos/{repo}/settings", json={"bug_workflow": "bugfix"}))
+
+    assert ok(client.delete("/workflows/removable", params={"revision": revision})) == {
+        "removed": "removable"
+    }
+    assert not directory.exists()
+    assert "removable" not in [w["id"] for w in ok(client.get("/workflows"))]
+    assert client.delete("/workflows/removable", params={"revision": revision}).status_code == 404
+
+    outside = compose_home / "outside.yml"
+    outside.write_text(
+        "workflow: {id: linked, name: Linked}\nsteps:\n  - id: test\n    run: echo ok\n"
+    )
+    linked = compose_home / "workflows" / "linked"
+    linked.mkdir()
+    (linked / "workflow.yml").symlink_to(outside)
+    refused = client.delete(
+        "/workflows/linked", params={"revision": ok(client.get("/workflows/linked"))["revision"]}
+    )
+    assert refused.status_code == 500
+    assert outside.exists() and linked.exists()
+
+
 def test_run_lifecycle_and_reports(client: TestClient, repo: str, git_repo: Path) -> None:
     run_id = start(client, repo, "demo", inputs={"spec": "todo"})
     detail = wait(client, run_id, "completed")

@@ -113,6 +113,7 @@ A run that starts returns 202 with the run brief plus `run_id` and any applicabl
 | `POST /workflows/validate` | Admin: `{yaml}`; validate without writing, returning normalized `definition` and `effective_hooks` or 422 with YAML/schema diagnostics |
 | `POST /workflows` | Admin: `{yaml, based_on}` where `based_on` is a built-in ID; create a server-wide copy with a different `workflow.id` and `workflow.name` (201); an existing ID is a 409 conflict |
 | `PUT /workflows/{id}` | Admin: `{yaml, revision}`; update a server-installed workflow with unchanged ID; a stale revision is a 409 conflict, and a built-in cannot be updated |
+| `DELETE /workflows/{id}?revision=<sha256>` | Admin: remove a server-installed workflow only when its revision still matches. Built-ins cannot be deleted; a server default or a project Feature/Bug default must be changed first (409). Audited as `delete_workflow` |
 | `GET /repos/{repo}/workflows` | built-in and installed workflows, the server's and the repo's own (`.compose/workflows`, which shadow a server one with the same id); `work_item: true` marks workflows a work item can run |
 | `GET /repos/{repo}/workflows/{id}` | definition (with `stages`, null when the workflow declares none, see [Stages](workflow-reference.md#stages)) and effective hooks |
 | `GET /repos/{repo}/features` | features with run counts |

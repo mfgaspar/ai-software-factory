@@ -356,6 +356,66 @@ describe('WorkflowsScreen', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent("Can't reach")
     expect(published).toBe(false)
   })
+
+  it('disables server deletion for built-ins and non-Admins', async () => {
+    const user = userEvent.setup()
+    const { unmount } = render()
+    await screen.findByRole('textbox', { name: 'Workflow YAML' })
+    await user.click(screen.getByRole('button', { name: 'Workflow actions' }))
+    expect(screen.getByRole('menuitem', { name: 'Delete from server' })).toHaveAttribute('data-disabled')
+    expect(screen.getByText('Built-in workflows cannot be deleted.')).toBeInTheDocument()
+    unmount()
+
+    server.use(http.get(`${DEMO_URL}/me`, () => HttpResponse.json({ ...fixtures.me, admin: false })))
+    render()
+    await screen.findByRole('textbox', { name: 'Workflow YAML (read-only)' })
+    await user.click(screen.getByRole('button', { name: 'Workflow actions' }))
+    expect(screen.getByRole('menuitem', { name: 'Delete from server' })).toHaveAttribute('data-disabled')
+  })
+
+  it('confirms deletion of an installed workflow, preserves it on failure, then selects another on success', async () => {
+    const installed = {
+      ...fixtures.workflowAutomated, id: 'custom', source: 'user',
+      definition: { ...fixtures.workflowAutomated.definition, workflow: {
+        ...fixtures.workflowAutomated.definition.workflow, id: 'custom', name: 'Custom workflow',
+      } },
+      yaml: 'workflow: {id: custom, name: Custom workflow}\n',
+      revision: 'r1',
+    }
+    let deleted = false
+    let attempts = 0
+    server.use(
+      http.get(`${DEMO_URL}/workflows`, () => HttpResponse.json([
+        ...fixtures.workflows.filter((w) => w.source !== 'repo'),
+        ...(!deleted ? [{ id: 'custom', name: 'Custom workflow', version: '1.0', source: 'user' }] : []),
+      ])),
+      http.get(`${DEMO_URL}/workflows/custom`, () => HttpResponse.json(installed)),
+      http.delete(`${DEMO_URL}/workflows/custom`, ({ request }) => {
+        expect(new URL(request.url).searchParams.get('revision')).toBe('r1')
+        attempts++
+        if (attempts === 1) return HttpResponse.json({ detail: "Project 'app' still uses this workflow" }, { status: 409 })
+        deleted = true
+        return HttpResponse.json({ removed: 'custom' })
+      }),
+    )
+    const user = userEvent.setup()
+    const { router } = render('?workflow=custom')
+    const editor = await screen.findByRole('textbox', { name: 'Workflow YAML' })
+    fireEvent.change(editor, { target: { value: installed.yaml + '# unsaved\n' } })
+    await user.click(screen.getByRole('button', { name: 'Workflow actions' }))
+    await user.click(screen.getByRole('menuitem', { name: 'Delete from server' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Delete Custom workflow from server?' })
+    expect(dialog).toHaveTextContent('unpublished YAML changes will be discarded')
+    expect(attempts).toBe(0)
+    await user.click(within(dialog).getByRole('button', { name: 'Delete from server' }))
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent("Project 'app' still uses this workflow")
+    expect(editor).toHaveValue(installed.yaml + '# unsaved\n')
+    await user.click(within(dialog).getByRole('button', { name: 'Delete from server' }))
+    await waitFor(() => expect(router.state.location.search).not.toContain('workflow=custom'))
+    expect(attempts).toBe(2)
+    expect(await screen.findByRole('status')).toHaveTextContent('Published workflow')
+    expect(screen.queryByRole('dialog', { name: 'Delete Custom workflow from server?' })).not.toBeInTheDocument()
+  })
 })
 
 describe('workflow YAML', () => {

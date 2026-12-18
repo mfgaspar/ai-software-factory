@@ -1,4 +1,4 @@
-import { ChevronLeftIcon, ChevronRightIcon, CodeIcon } from '@radix-ui/react-icons'
+import { CodeIcon } from '@radix-ui/react-icons'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
@@ -11,7 +11,7 @@ import { Breadcrumb } from '@/shell/Breadcrumb'
 import { Page, Pane, ScreenSkeleton } from '@/shell/Page'
 import { useIsMobile } from '@/shell/useIsMobile'
 import { ChangedFiles } from '@/features/files/ChangedFiles'
-import { Badge, Button, EmptyState, IconButton, Panel, StatusBadge, Tip, statusLabel } from '@/ui'
+import { Badge, Button, EmptyState, Panel, RailToggle, StatusBadge, statusLabel } from '@/ui'
 import { tourTarget } from '@/features/advisory/tour/target'
 import { Activity } from './Activity'
 import { BranchChip, DiffValue, Metric, ReasonCallout } from './parts'
@@ -171,24 +171,12 @@ function Desktop({ repo, x }: { repo: string; x: Execution }) {
         repo={repo}
         contextVisible={contextVisible}
         contextToggle={
-          <Tip content={contextVisible ? 'Hide work item context' : 'Show work item context'} side="left">
-            <IconButton
-              size="sm"
-              variant="ghost"
-              className={cn(
-                'relative h-20 w-6 hover:bg-transparent before:absolute before:inset-y-0 before:inset-x-1 before:rounded-control before:border before:border-control-edge pointer-coarse:h-20 pointer-coarse:w-11 pointer-coarse:before:inset-x-[14px] [&_svg]:relative [&_svg]:size-3',
-                contextVisible
-                  ? 'before:bg-paper hover:before:bg-paper-2'
-                  : 'text-inverse before:bg-ink hover:before:bg-ink/85',
-              )}
-              aria-label={contextVisible ? 'Hide work item context' : 'Show work item context'}
-              aria-expanded={contextVisible}
-              aria-controls={contextId}
-              onClick={() => setContextVisible((visible) => !visible)}
-            >
-              {contextVisible ? <ChevronRightIcon aria-hidden="true" /> : <ChevronLeftIcon aria-hidden="true" />}
-            </IconButton>
-          </Tip>
+          <RailToggle
+            visible={contextVisible}
+            label="work item context"
+            controls={contextId}
+            onToggle={() => setContextVisible((visible) => !visible)}
+          />
         }
         pipeline={
           <Panel

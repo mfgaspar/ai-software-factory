@@ -20,7 +20,7 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
 from compose import __version__
-from compose.access import audit
+from compose.access import audit, settings
 from compose.access.oidc import OidcError, TokenVerifier
 from compose.access.principal import Action, Forbidden, Principal, require
 from compose.api import events as run_events
@@ -519,6 +519,27 @@ def create_app(
         loaded = publish.update(workflow_id, body.yaml, body.revision)
         done(server, p, "publish_workflow", workflow_id=loaded.id, source="user")
         return loaded_workflow_json(loaded)
+
+    @app.delete("/workflows/{workflow_id}", tags=["workflows"], dependencies=auth)
+    def delete_server_workflow(
+        workflow_id: str, server: S, p: P, revision: str = Query(...)
+    ) -> dict[str, str]:
+        require(server.db, p, Action.ADMIN, None)
+        if (loader.BUILTIN_DIR / workflow_id).is_dir():
+            raise HTTPException(422, "Built-in workflows cannot be deleted")
+        if workflow_id == server.config.defaults.workflow:
+            raise HTTPException(409, "Change the server's default workflow before deleting it")
+        for repo in registry.list_repos(server.db):
+            chosen = settings.repo_settings(server.db, repo.id)
+            if workflow_id in (chosen.feature_workflow, chosen.bug_workflow):
+                raise HTTPException(
+                    409,
+                    f"Change the Feature or Bug workflow in project {repo.name!r} "
+                    "before deleting it",
+                )
+        publish.remove(workflow_id, revision)
+        done(server, p, "delete_workflow", workflow_id=workflow_id)
+        return {"removed": workflow_id}
 
     @app.get("/workflows", tags=["workflows"], dependencies=auth)
     def list_server_workflows(server: S) -> list[dict[str, Any]]:
