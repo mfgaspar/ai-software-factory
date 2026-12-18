@@ -125,9 +125,9 @@ export const qk = {
   dashboards: (s: string) => ['srv', s, 'dashboard'] as const,
   /** repo null: the server-wide dashboard. */
   dashboard: (s: string, repo: string | null, w: DateWindow = {}) =>
-    ['srv', s, 'dashboard', repo ?? '*', w.since ?? null, w.until ?? null] as const,
+    ['srv', s, 'dashboard', repo ?? '*', w.since ?? null, w.until ?? null, w.all_time ?? null] as const,
   spend: (s: string, repo: string, w: DateWindow = {}) =>
-    [...qk.repo(s, repo), 'spend', w.since ?? null, w.until ?? null] as const,
+    [...qk.repo(s, repo), 'spend', w.since ?? null, w.until ?? null, w.all_time ?? null] as const,
   items: (s: string, repo: string) => ['srv', s, 'repo', repo, 'items'] as const,
   itemList: (s: string, repo: string, f: WorkItemFilters = {}) =>
     ['srv', s, 'repo', repo, 'items', { status: f.status ?? null, type: f.type ?? null, q: f.q ?? null }] as const,

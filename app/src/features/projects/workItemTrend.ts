@@ -18,8 +18,22 @@ const dateKey = (date: Date) =>
 const shortDate = (date: Date) => date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
 
 export function buildWorkItemTrend(items: WorkItem[], window: DateWindow, now = new Date()): WorkItemTrend {
-  const startTime = window.since ? Date.parse(window.since) : Number.NaN
-  const endTime = window.until ? Date.parse(window.until) : now.getTime()
+  const oldestItemTime = window.all_time
+    ? items.reduce((oldest, item) => {
+        const created = Date.parse(item.created_at)
+        return Number.isFinite(created) ? Math.min(oldest, created) : oldest
+      }, Number.POSITIVE_INFINITY)
+    : Number.NaN
+  const startTime = window.all_time
+    ? oldestItemTime
+    : window.since
+      ? Date.parse(window.since)
+      : Number.NaN
+  const endTime = window.all_time
+    ? now.getTime()
+    : window.until
+      ? Date.parse(window.until)
+      : now.getTime()
   if (!Number.isFinite(startTime) || !Number.isFinite(endTime) || endTime <= startTime) {
     return { interval: 'day', buckets: [] }
   }

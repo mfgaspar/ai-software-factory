@@ -184,6 +184,99 @@ def test_spend_breakdown_reconciles_project_runs(
     )
 
 
+def test_spend_breakdown_all_time_includes_older_costs(
+    client: TestClient, repo: str, admin: dict[str, str]
+) -> None:
+    db = db_of(client)
+    project = registry.get_repo(db, repo)
+    now = utcnow()
+    for index, (kind, title, cost) in enumerate(
+        (("feature", "Old feature", 0.12), ("bug", "Old bug", 0.13)), start=1
+    ):
+        ok(
+            client.post(
+                BASE,
+                json={**NEW, "type": kind, "title": title},
+                headers=admin,
+            ),
+            201,
+        )
+        item = store.get(db, WorkItem, f"CB-{index}")
+        assert item is not None
+        run_id = f"old_work_item_{index}"
+        store.insert(
+            db, Run(id=run_id, repo_id=project.id, workflow_id=item.workflow, workflow_version="1")
+        )
+        store.insert(
+            db,
+            StepExec(
+                id=f"step_{run_id}",
+                run_id=run_id,
+                step_id="work",
+                step_type="prompt",
+                started_at=now - timedelta(days=10),
+                cost_usd=cost,
+            ),
+        )
+        item.run_ids.append(run_id)
+        store.update(db, item)
+
+    store.insert(
+        db, Run(id="recent_other", repo_id=project.id, workflow_id="custom", workflow_version="1")
+    )
+    store.insert(
+        db,
+        StepExec(
+            id="step_recent_other",
+            run_id="recent_other",
+            step_id="work",
+            step_type="prompt",
+            started_at=now,
+            cost_usd=0.02,
+        ),
+    )
+    session = grill_store.create_session(
+        db,
+        project,
+        session_id="all_time_spend_test",
+        by="admin",
+        intention="Build a billing engine",
+        preset="minimum",
+        engine="copilot",
+        model="test-model",
+        branch="intention-foundation/all-time-spend-test",
+        worktree_path="/tmp/all-time-spend-test",
+    )
+    turn = grill_store.enqueue_turn(
+        db, session, "all-time-spend-key", {"text": "Draft the problem", "by": "admin"}
+    )
+    turn = grill_store.update_turn(
+        db,
+        turn,
+        result={"status": "completed", "usage": {"cost_usd": 0.05}},
+    )
+    turn.updated_at = now - timedelta(days=10)
+    store.update(db, turn)
+
+    default_dashboard = ok(client.get(f"/repos/{repo}/dashboard", headers=admin))
+    default_spend = ok(client.get(f"/repos/{repo}/spend", headers=admin))
+    assert default_dashboard["spend_usd"] == pytest.approx(0.02)
+    assert default_spend["spend_usd"] == pytest.approx(0.02)
+
+    all_time = {"all_time": "true"}
+    dashboard = ok(client.get(f"/repos/{repo}/dashboard", params=all_time, headers=admin))
+    spend = ok(client.get(f"/repos/{repo}/spend", params=all_time, headers=admin))
+    assert dashboard["spend_usd"] == pytest.approx(0.32)
+    all_repos_dashboard = ok(client.get("/dashboard", params=all_time, headers=admin))
+    assert all_repos_dashboard["spend_usd"] == pytest.approx(0.32)
+    assert spend == pytest.approx({
+        "spend_usd": 0.32,
+        "intention_foundation_usd": 0.05,
+        "work_items_usd": 0.25,
+        "other_usd": 0.02,
+    })
+
+
 def test_attention_only_for_my_role(
     client: TestClient,
     repo: str,

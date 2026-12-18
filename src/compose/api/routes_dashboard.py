@@ -31,23 +31,32 @@ class Import(BaseModel):
     start_mode: StartMode = Field("manual", description="`auto` lets the scheduler start them.")
 
 
-def _window(since: datetime | None, until: datetime | None) -> tuple[datetime, datetime]:
+def _window(
+    since: datetime | None, until: datetime | None, *, all_time: bool = False
+) -> tuple[datetime | None, datetime]:
     """The window as UTC datetimes; by default the last 7 days, ending now."""
 
     def utc(moment: datetime) -> datetime:
         return moment.replace(tzinfo=UTC) if moment.tzinfo is None else moment.astimezone(UTC)
 
+    if all_time:
+        return None, utcnow()
     end = utc(until) if until is not None else utcnow()
     return (utc(since) if since is not None else end - timedelta(days=7)), end
 
 
 @router.get("/dashboard")
 def all_repos_dashboard(
-    server: S, p: P, since: datetime | None = None, until: datetime | None = None
+    server: S,
+    p: P,
+    since: datetime | None = None,
+    until: datetime | None = None,
+    all_time: bool = False,
 ) -> dict[str, Any]:
     """Work item counts per status, spend and the items waiting for the caller, over every
-    repo. `since` (inclusive) and `until` (exclusive) default to the last 7 days."""
-    start, end = _window(since, until)
+    repo. `since` (inclusive) and `until` (exclusive) default to the last 7 days. Set
+    `all_time` to include spend from all recorded activity through now."""
+    start, end = _window(since, until, all_time=all_time)
     return dashboard.summary(
         server.db, server.home, registry.list_repos(server.db),
         since=start, until=end, principal=p,
@@ -56,11 +65,16 @@ def all_repos_dashboard(
 
 @router.get("/repos/{repo}/dashboard")
 def repo_dashboard(
-    repo: str, server: S, p: P, since: datetime | None = None, until: datetime | None = None
+    repo: str,
+    server: S,
+    p: P,
+    since: datetime | None = None,
+    until: datetime | None = None,
+    all_time: bool = False,
 ) -> dict[str, Any]:
     """The same for one repo."""
     found = registry.get_repo(server.db, repo)
-    start, end = _window(since, until)
+    start, end = _window(since, until, all_time=all_time)
     return dashboard.summary(
         server.db, server.home, [found], since=start, until=end, principal=p
     )  # fmt: skip
@@ -68,11 +82,16 @@ def repo_dashboard(
 
 @router.get("/repos/{repo}/spend")
 def repo_spend(
-    repo: str, server: S, p: P, since: datetime | None = None, until: datetime | None = None
+    repo: str,
+    server: S,
+    p: P,
+    since: datetime | None = None,
+    until: datetime | None = None,
+    all_time: bool = False,
 ) -> dict[str, float]:
     """Project spend by activity for the same window as the dashboard."""
     found = registry.get_repo(server.db, repo)
-    start, end = _window(since, until)
+    start, end = _window(since, until, all_time=all_time)
     return dashboard.spend_breakdown(server.db, found, since=start, until=end)
 
 

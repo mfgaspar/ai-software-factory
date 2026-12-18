@@ -78,12 +78,19 @@
       "Body_turn_with_files_repos__repo__work_item_draft_turn_with_files_post": {
         "properties": {
           "files": {
-            "items": {
-              "contentMediaType": "application/octet-stream",
-              "type": "string"
-            },
-            "title": "Files",
-            "type": "array"
+            "anyOf": [
+              {
+                "items": {
+                  "contentMediaType": "application/octet-stream",
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Files"
           },
           "history": {
             "default": "[]",
@@ -116,8 +123,7 @@
         },
         "required": [
           "type",
-          "message",
-          "files"
+          "message"
         ],
         "title": "Body_turn_with_files_repos__repo__work_item_draft_turn_with_files_post",
         "type": "object"
@@ -164,6 +170,24 @@
           "preset"
         ],
         "title": "ChangePreset",
+        "type": "object"
+      },
+      "CreateWorkflow": {
+        "properties": {
+          "based_on": {
+            "title": "Based On",
+            "type": "string"
+          },
+          "yaml": {
+            "title": "Yaml",
+            "type": "string"
+          }
+        },
+        "required": [
+          "yaml",
+          "based_on"
+        ],
+        "title": "CreateWorkflow",
         "type": "object"
       },
       "DraftMessage": {
@@ -892,6 +916,37 @@
         "title": "StartRun",
         "type": "object"
       },
+      "UpdateWorkflow": {
+        "properties": {
+          "revision": {
+            "title": "Revision",
+            "type": "string"
+          },
+          "yaml": {
+            "title": "Yaml",
+            "type": "string"
+          }
+        },
+        "required": [
+          "yaml",
+          "revision"
+        ],
+        "title": "UpdateWorkflow",
+        "type": "object"
+      },
+      "ValidateWorkflow": {
+        "properties": {
+          "yaml": {
+            "title": "Yaml",
+            "type": "string"
+          }
+        },
+        "required": [
+          "yaml"
+        ],
+        "title": "ValidateWorkflow",
+        "type": "object"
+      },
       "ValidationError": {
         "properties": {
           "ctx": {
@@ -1289,7 +1344,7 @@
     },
     "/dashboard": {
       "get": {
-        "description": "Work item counts per status, spend and the items waiting for the caller, over every\nrepo. `since` (inclusive) and `until` (exclusive) default to the last 7 days.",
+        "description": "Work item counts per status, spend and the items waiting for the caller, over every\nrepo. `since` (inclusive) and `until` (exclusive) default to the last 7 days. Set\n`all_time` to include spend from all recorded activity through now.",
         "operationId": "all_repos_dashboard_dashboard_get",
         "parameters": [
           {
@@ -1324,6 +1379,16 @@
                 }
               ],
               "title": "Until"
+            }
+          },
+          {
+            "in": "query",
+            "name": "all_time",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "All Time",
+              "type": "boolean"
             }
           },
           {
@@ -1953,6 +2018,16 @@
                 }
               ],
               "title": "Until"
+            }
+          },
+          {
+            "in": "query",
+            "name": "all_time",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "All Time",
+              "type": "boolean"
             }
           },
           {
@@ -3667,6 +3742,16 @@
                 }
               ],
               "title": "Until"
+            }
+          },
+          {
+            "in": "query",
+            "name": "all_time",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "All Time",
+              "type": "boolean"
             }
           },
           {
@@ -6434,9 +6519,198 @@
         "tags": [
           "workflows"
         ]
+      },
+      "post": {
+        "operationId": "create_server_workflow_workflows_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateWorkflow"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Create Server Workflow Workflows Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Server Workflow",
+        "tags": [
+          "workflows"
+        ]
+      }
+    },
+    "/workflows/validate": {
+      "post": {
+        "operationId": "validate_server_workflow_workflows_validate_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ValidateWorkflow"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Validate Server Workflow Workflows Validate Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Validate Server Workflow",
+        "tags": [
+          "workflows"
+        ]
       }
     },
     "/workflows/{workflow_id}": {
+      "delete": {
+        "operationId": "delete_server_workflow_workflows__workflow_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workflow_id",
+            "required": true,
+            "schema": {
+              "title": "Workflow Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "revision",
+            "required": true,
+            "schema": {
+              "title": "Revision",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "title": "Response Delete Server Workflow Workflows  Workflow Id  Delete",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Server Workflow",
+        "tags": [
+          "workflows"
+        ]
+      },
       "get": {
         "description": "A server workflow's definition, with the hooks that will run (built-ins included).",
         "operationId": "get_server_workflow_workflows__workflow_id__get",
@@ -6492,6 +6766,74 @@
           }
         },
         "summary": "Get Server Workflow",
+        "tags": [
+          "workflows"
+        ]
+      },
+      "put": {
+        "operationId": "update_server_workflow_workflows__workflow_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workflow_id",
+            "required": true,
+            "schema": {
+              "title": "Workflow Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateWorkflow"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Update Server Workflow Workflows  Workflow Id  Put",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Server Workflow",
         "tags": [
           "workflows"
         ]

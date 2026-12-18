@@ -306,6 +306,8 @@ export interface DateWindow {
   since?: string
   /** ISO datetime, exclusive. */
   until?: string
+  /** Include all recorded costs through now, ignoring since and until. */
+  all_time?: boolean
 }
 
 export interface BacklogItem {

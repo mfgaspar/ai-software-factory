@@ -2,7 +2,7 @@ import { useCallback, useMemo } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import type { DateWindow } from '@/api/types'
 
-export type RangePreset = '7d' | '30d' | 'custom'
+export type RangePreset = '7d' | '30d' | 'all' | 'custom'
 
 export interface DateRange {
   preset: RangePreset
@@ -11,7 +11,7 @@ export interface DateRange {
   untilDate?: string
   /** What the API gets: `since` inclusive, `until` exclusive (ISO datetimes). */
   window: DateWindow
-  /** "Last 7 days", "Last 30 days", "Nov 1 – Nov 27". */
+  /** "Last 7 days", "Last 30 days", "All time", or a custom date range. */
   label: string
   setPreset(preset: Exclude<RangePreset, 'custom'>): void
   setCustom(sinceDate: string, untilDate?: string): void
@@ -36,7 +36,7 @@ export function todayString(now = new Date()): string {
 const fmt = (day: string) => localDay(day).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
 
 /**
- * Turn the URL's `since`/`until` into a range. `since` is `7d` / `30d` (relative, the default
+ * Turn the URL's `since`/`until` into a range. `since` is `7d` / `30d` / `all` (the default
  * is 7d when absent) or a day; `until` is an inclusive day for custom ranges. Presets start at
  * local midnight N-1 days ago, so the query key stays stable during the day.
  */
@@ -54,7 +54,10 @@ export function parseRange(since: string | null, until: string | null, today = t
       label: untilDate ? `${fmt(since)} – ${fmt(untilDate)}` : `Since ${fmt(since)}`,
     }
   }
-  const preset = since === '30d' ? '30d' : '7d'
+  if (since === 'all') {
+    return { preset: 'all', window: { all_time: true }, label: 'All time' }
+  }
+  const preset: '7d' | '30d' = since === '30d' ? '30d' : '7d'
   const days = PRESET_DAYS[preset]
   return {
     preset,
@@ -88,7 +91,10 @@ export function useDateRange(): DateRange {
     [setParams],
   )
 
-  const setPreset = useCallback((p: '7d' | '30d') => update(p === '7d' ? null : p, null), [update])
+  const setPreset = useCallback(
+    (p: Exclude<RangePreset, 'custom'>) => update(p === '7d' ? null : p === 'all' ? 'all' : p, null),
+    [update],
+  )
   const setCustom = useCallback(
     (s: string, u?: string) => {
       const [a, b] = u && u < s ? [u, s] : [s, u]

@@ -53,8 +53,25 @@ describe('buildWorkItemTrend', () => {
     expect(result.buckets.length).toBeLessThanOrEqual(7)
   })
 
+  it('covers all work items from the oldest creation date through now', () => {
+    const now = new Date(2026, 10, 27, 12)
+    const result = buildWorkItemTrend(
+      [
+        item('feature', new Date(2026, 10, 1, 9)),
+        item('bug', new Date(2026, 10, 26, 9)),
+      ],
+      { all_time: true },
+      now,
+    )
+
+    expect(result.buckets[0].date).toBe('2026-11-01')
+    expect(result.buckets.reduce((sum, bucket) => sum + bucket.features, 0)).toBe(1)
+    expect(result.buckets.reduce((sum, bucket) => sum + bucket.bugs, 0)).toBe(1)
+  })
+
   it('returns no buckets for an invalid or empty range', () => {
     expect(buildWorkItemTrend([], {})).toEqual({ interval: 'day', buckets: [] })
+    expect(buildWorkItemTrend([], { all_time: true })).toEqual({ interval: 'day', buckets: [] })
     expect(buildWorkItemTrend([], { since: '2026-11-02', until: '2026-11-01' })).toEqual({
       interval: 'day',
       buckets: [],

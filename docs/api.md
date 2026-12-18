@@ -129,7 +129,8 @@ A run that starts returns 202 with the run brief plus `run_id` and any applicabl
 | `POST /runs/{run}/resume` | `{inputs?, choice?, selected_skills?}`: continue a paused or failed run (202). At a skills gate, `choice: "install"` requires a nonempty `selected_skills` array of eligible packages. A work item's run keeps the repo settings' `test_command` and `allowed_tools`, whatever `inputs` says |
 | `POST /runs/{run}/gates/{step}` | `{choice, selected_skills?}`: answer the waiting gate and resume (202); `selected_skills` is required for skills installation |
 | `POST /runs/{run}/abort` | `{reason?}`: abort. A work item's run needs a `reason` (422 without one), shown on the item with who aborted it |
-| `GET /dashboard?since=&until=` · `GET /repos/{repo}/dashboard?since=&until=` | work item counts per status, spend and the items waiting for you, see [Dashboard](#dashboard-sample-backlog-and-test-matrix) |
+| `GET /dashboard?since=&until=&all_time=` · `GET /repos/{repo}/dashboard?since=&until=&all_time=` | work item counts per status, spend and the items waiting for you, see [Dashboard](#dashboard-sample-backlog-and-test-matrix) |
+| `GET /repos/{repo}/spend?since=&until=&all_time=` | project spend by activity |
 | `GET /repos/{repo}/backlog/providers` | built-in provider options and configured REST web hooks |
 | `GET /repos/{repo}/backlog?provider=` | live REST web hook backlog, or a **sample** backlog when sample data is on |
 | `POST /repos/{repo}/work-items/import` | `{provider, source_keys, start_mode?}`: create work items from the selected backlog (201) |
@@ -258,7 +259,8 @@ curl -s -X POST $API/repos/shop/work-items/CB-1/gate -H 'content-type: applicati
 
 `GET /dashboard` covers every repo, `GET /repos/{repo}/dashboard` one. Both take `since`
 (inclusive) and `until` (exclusive) as ISO datetimes; the default window is the last 7 days
-ending now. Viewing needs no role.
+ending now. Set `all_time=true` to include spend from all recorded activity through now; when
+set, it ignores `since` and `until`. Viewing needs no role.
 
 ```json
 {"counts": {"pending": {"total": 2, "features": 1, "bugs": 1}, "queued": {...}, "started": {...}, "stopped": {...},
@@ -276,8 +278,8 @@ those waiting for a role they hold (a gate needs Tech lead, a question or messag
 Member), and those waiting for nobody in particular (a refused start, a failed run) for any
 member of the repo. An admin sees all of them.
 
-`GET /repos/{repo}/spend` takes the same `since` and `until` window as the project
-dashboard and breaks that project's spend down by root run:
+`GET /repos/{repo}/spend` takes the same `since` and `until` window (or `all_time=true`) as the
+project dashboard and breaks that project's spend down by root run:
 
 ```json
 {"spend_usd": 0.95, "intention_foundation_usd": 0.34,

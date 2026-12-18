@@ -159,7 +159,9 @@ The top bar on every screen has the server and project switchers, **Needs you**,
 Audit, a **Manage** menu (Workflows, Project settings, Server settings; Documentation, Audit and Manage fold into
 **More** under 1200 px), **New Feature / Bug** and the person menu. The date range appears only on
 the Projects overview and a project's dashboard, the screens it filters. Every route sets the page
-title and moves focus to the main region after navigation. **Needs you** shows how many items need you (the For you list, not manual items still to start); clicking it starts a guided tour of the first one, which points at what to do and never clicks for you, with **Next item** at the end. **Show me** on a project card row and **Guide me** in an eligible dashboard row's menu start that row's tour. Neither is on mobile. Under 768 px (web only) the app is a mobile companion: a
+title and moves focus to the main region after navigation. The date range offers Last 7 days (the
+default), Last 30 days, custom dates, and All time; All time includes all recorded spend through
+now and extends the Projects activity heatmap back to the oldest work item. **Needs you** shows how many items need you (the For you list, not manual items still to start); clicking it starts a guided tour of the first one, which points at what to do and never clicks for you, with **Next item** at the end. **Show me** on a project card row and **Guide me** in an eligible dashboard row's menu start that row's tour. Neither is on mobile. Under 768 px (web only) the app is a mobile companion: a
 2 × 3 status grid, work item cards, a vertical timeline and a sticky Reject / Approve bar at a
 gate. Authoring (the project wizard, new work items, workflows) is left out on mobile.
 The desktop person menu and mobile menu both offer **Light** and **Dark** appearance choices.

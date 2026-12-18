@@ -18,7 +18,7 @@ import {
 } from '@/ui'
 import { todayString, useDateRange, type RangePreset } from './dateRange'
 
-/** Last 7 days / Last 30 days / Custom range… (a popover with two dates). In the URL. */
+/** Preset date ranges and a custom range (a popover with two dates), kept in the URL. */
 export function DateRangeSelect({ compact = false }: { compact?: boolean }) {
   const range = useDateRange()
   const [open, setOpen] = useState(false)
@@ -60,6 +60,7 @@ export function DateRangeSelect({ compact = false }: { compact?: boolean }) {
             >
               <SelectItem value="7d">Last 7 days</SelectItem>
               <SelectItem value="30d">Last 30 days</SelectItem>
+              <SelectItem value="all">All time</SelectItem>
               <SelectItem value="custom">Custom range…</SelectItem>
             </SelectContent>
           </Select>

@@ -35,7 +35,7 @@ def summary(
     home: Home,
     repos: list[Repo],
     *,
-    since: datetime,
+    since: datetime | None,
     until: datetime,
     principal: Principal,
 ) -> dict[str, Any]:
@@ -62,9 +62,13 @@ def summary(
     return {"counts": counts, "spend_usd": float(spend), "attention": attention}
 
 
-def _grill_spend(db: Database, repo_id: str, since: datetime, until: datetime) -> float:
+def _grill_spend(
+    db: Database, repo_id: str, since: datetime | None, until: datetime
+) -> float:
     """Cost from completed Grill turns in the requested UTC window."""
-    start = since.replace(tzinfo=UTC) if since.tzinfo is None else since.astimezone(UTC)
+    start = (
+        since.replace(tzinfo=UTC) if since.tzinfo is None else since.astimezone(UTC)
+    ) if since is not None else None
     end = until.replace(tzinfo=UTC) if until.tzinfo is None else until.astimezone(UTC)
     total = 0.0
     for session in grill_store.sessions(db, repo_id):
@@ -74,7 +78,7 @@ def _grill_spend(db: Database, repo_id: str, since: datetime, until: datetime) -
                 if turn.updated_at.tzinfo is None
                 else turn.updated_at.astimezone(UTC)
             )
-            if not start <= completed_at < end:
+            if (start is not None and completed_at < start) or completed_at >= end:
                 continue
             usage = (turn.result or {}).get("usage", {})
             cost = usage.get("cost_usd", 0.0) if isinstance(usage, dict) else 0.0
@@ -84,7 +88,7 @@ def _grill_spend(db: Database, repo_id: str, since: datetime, until: datetime) -
 
 
 def spend_breakdown(
-    db: Database, repo: Repo, *, since: datetime, until: datetime
+    db: Database, repo: Repo, *, since: datetime | None, until: datetime
 ) -> dict[str, float]:
     """Attribute project spend; Foundation spend is from Grill sessions only."""
     roots = {
