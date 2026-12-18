@@ -1,4 +1,4 @@
-<p align="center"><img src="docs/assets/logo.svg" alt="Stedra" width="128" height="128"></p>
+<p align="center"><img src="design/brand/stedra-logo-vectorized.svg" alt="Stedra" width="256" height="248"></p>
 
 # compose
 
