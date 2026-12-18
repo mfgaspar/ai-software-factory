@@ -49,9 +49,10 @@ and destructive actions, not routine emphasis. Keep informational, positive, and
 tints scoped to their status meaning. Add a token to the stylesheet and Tailwind theme before
 using a new recurring visual value; do not silently substitute raw values.
 
-The shared Stedra wordmark links to the project list and pairs the mark-only app
-icon tile with the outlined STEDRA letters and the warm-red AI SOFTWARE FACTORY pill from `design/brand/stedra-logo.svg` (never live text in a standard font; the pill hides below `sm`). Keep both decorative so the link's accessible name
-remains **Stedra**. Use this mark-and-name lockup in the top bar and connection header.
+The shared Stedra wordmark links to the project list and is the horizontal lockup
+`design/brand/name-logo.svg` (served as `app/public/name-logo.svg`): S mark and outlined STEDRA letters (15 px high, vector, never retyped in a standard font), followed by a decorative warm-red **Automate** tag (fully rounded pill).
+Keep it decorative so the link's accessible name remains **Stedra**. Use it in the top bar and
+connection header.
 The browser and desktop app icons use the mark-only crop of
 `design/brand/stedra-logo-vectorized.svg` on a rounded cream tile; the in-app
 lockup reuses that same tile.

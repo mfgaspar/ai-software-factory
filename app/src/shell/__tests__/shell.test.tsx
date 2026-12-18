@@ -53,8 +53,9 @@ describe('AppShell (desktop)', () => {
     const wordmark = screen.getByRole('link', { name: 'Stedra' })
     expect(wordmark).toHaveAttribute('href', '/')
     expect(within(wordmark).queryByText('CB')).not.toBeInTheDocument()
-    expect(wordmark.querySelector('svg path')).not.toBeNull()
+    expect(wordmark.querySelector('img[src="/name-logo.svg"]')).not.toBeNull()
     expect(within(wordmark).queryByText('Stedra')).not.toBeInTheDocument()
+    expect(within(wordmark).getByText('Automate')).toBeInTheDocument()
     const main = screen.getByRole('navigation', { name: 'Main' })
     const advisory = within(main).getByRole('button', { name: /^Needs you/ })
     const documentation = within(main).getByRole('link', { name: 'Documentation' })
@@ -138,6 +139,23 @@ describe('AppShell (desktop)', () => {
     await user.click(await screen.findByRole('option', { name: 'Last 30 days' }))
     await waitFor(() => expect(router.state.location.search).toBe('?since=30d'))
     expect(screen.getByRole('combobox', { name: 'Date range' })).toHaveTextContent('Last 30 days')
+  })
+
+  it('selects All time and sends the explicit all-time dashboard query', async () => {
+    let requestedAllTime: string | null = null
+    server.use(
+      http.get(`${DEMO_URL}/repos/:repo/dashboard`, ({ request }) => {
+        requestedAllTime = new URL(request.url).searchParams.get('all_time')
+        return HttpResponse.json(fixtures.repoDashboard)
+      }),
+    )
+    const user = userEvent.setup()
+    const { router } = renderApp(null, { route: '/p/billing-engine-v2' })
+    await user.click(await screen.findByRole('combobox', { name: 'Date range' }))
+    await user.click(await screen.findByRole('option', { name: 'All time' }))
+    await waitFor(() => expect(router.state.location.search).toBe('?since=all'))
+    await waitFor(() => expect(requestedAllTime).toBe('true'))
+    expect(screen.getByRole('combobox', { name: 'Date range' })).toHaveTextContent('All time')
   })
 
   it('shows the person menu: name, Admin, sign-in off', async () => {
@@ -238,7 +256,7 @@ describe('AppShell (narrow desktop, under 1200 px)', () => {
     const wordmark = screen.getByRole('link', { name: 'Stedra' })
     expect(wordmark).toBeInTheDocument()
     expect(within(wordmark).queryByText('CB')).not.toBeInTheDocument()
-    expect(wordmark.querySelector('svg path')).not.toBeNull()
+    expect(wordmark.querySelector('img[src="/name-logo.svg"]')).not.toBeNull()
     expect(within(wordmark).queryByText('Stedra')).not.toBeInTheDocument()
 
     const advisory = screen.getByRole('button', { name: /^Needs you/ })
@@ -343,6 +361,13 @@ describe('parseRange', () => {
     const c = parseRange('2026-11-01', '2026-11-10')
     expect(c.preset).toBe('custom')
     expect(c.window).toEqual({ since: new Date(2026, 10, 1).toISOString(), until: new Date(2026, 10, 11).toISOString() })
+  })
+
+  it('reads the all-time URL preset as an unbounded query', () => {
+    const r = parseRange('all', null, '2026-11-27')
+    expect(r.preset).toBe('all')
+    expect(r.window).toEqual({ all_time: true })
+    expect(r.label).toBe('All time')
   })
 
 })

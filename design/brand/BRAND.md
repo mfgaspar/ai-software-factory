@@ -225,5 +225,5 @@ reds circulating with no rule about which is which.
 **Relationship to the shipped assets.** The product is now named Stedra throughout the app,
 docs and engine messages. The browser, desktop and README icons (`app/public/icon.svg`,
 `app/build/icon.*`, `docs/assets/logo.svg`) are the mark-only tile, and the in-app wordmark
-pairs that tile with the outlined STEDRA letters and AI SOFTWARE FACTORY pill from the logo, never typeset text; its accessible name is "Stedra". The `compose`
+is the horizontal lockup `name-logo.svg`; its accessible name is "Stedra". The `compose`
 CLI command and Python package keep their names.
