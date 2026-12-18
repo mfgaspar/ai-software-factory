@@ -113,7 +113,7 @@ describe('Create tab', () => {
     const helper = await screen.findByTestId('type-helper')
     expect(helper).toHaveTextContent('feat/')
     const workflow = screen.getByRole('combobox', { name: 'Workflow' })
-    expect(workflow).toHaveTextContent('Compose Build Automated Flow')
+    expect(workflow).toHaveTextContent('Stedra Automated Flow')
     expect(workflow).toHaveTextContent('(automated)')
     expect(await screen.findByRole('switch', { name: 'with_checklist' })).toBeInTheDocument()
     // The two switches that don't apply to a work item are gone.

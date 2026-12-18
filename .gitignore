@@ -26,3 +26,4 @@ skills-lock.json
 .superpowers/
 /.superpowers
 /.github
+*.af~lock~

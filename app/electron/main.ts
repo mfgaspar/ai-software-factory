@@ -51,7 +51,7 @@ function notificationIconPath(): string {
 
 // Same name (and so the same userData folder) unpackaged as packaged. COMPOSE_USER_DATA points
 // it elsewhere (a throwaway profile for checks).
-app.setName('Compose Build')
+app.setName('Stedra')
 if (process.env.COMPOSE_USER_DATA) app.setPath('userData', path.resolve(process.env.COMPOSE_USER_DATA))
 
 protocol.registerSchemesAsPrivileged([
@@ -125,7 +125,7 @@ async function createWindow() {
     minWidth: 1024,
     minHeight: 700,
     backgroundColor: nativeTheme.shouldUseDarkColors ? PAPER_DARK : PAPER,
-    title: 'Compose Build',
+    title: 'Stedra',
     show: false,
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
@@ -274,7 +274,7 @@ function buildMenu() {
     ...(mac
       ? [
           {
-            label: 'Compose Build',
+            label: 'Stedra',
             submenu: [
               { role: 'about' },
               { type: 'separator' },
@@ -294,5 +294,5 @@ function buildMenu() {
     { role: 'windowMenu' },
   ]
   Menu.setApplicationMenu(Menu.buildFromTemplate(template))
-  app.setAboutPanelOptions({ applicationName: 'Compose Build', applicationVersion: app.getVersion() })
+  app.setAboutPanelOptions({ applicationName: 'Stedra', applicationVersion: app.getVersion() })
 }

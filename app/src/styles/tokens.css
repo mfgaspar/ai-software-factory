@@ -1,5 +1,5 @@
 /*
- * Compose Build's canonical UI tokens.
+ * Stedra's canonical UI tokens.
  * Components use these through the Tailwind theme (globals.css) or var(--…).
  */
 :root {
@@ -22,7 +22,7 @@
   --attention-tint: #d4920a29; /* not in DESIGN.md: needs-attention tint */
   --neutral-tint: #0e0e140f;        /* ink at 6%: neutral badge fill */
   --brand-mark: #0e0e14;             /* stable black logo tile */
-  --brand-accent: #c13a17;           /* Automate wordmark badge */
+  --brand-accent: #c13a17;           /* Stedra brand accent */
   --brand-inverse: #ffffff;          /* foreground on brand colors */
 
   /* Heatmap shades derived from the paper, positive, attention, and critical colors. */

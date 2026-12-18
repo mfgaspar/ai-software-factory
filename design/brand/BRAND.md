@@ -1,7 +1,7 @@
 # Stedra brand and messaging system
 
 Brand identity for the product in this repository: the compose engine, its skills and
-workflows, and the Compose Build desktop/web app.
+workflows, and the Stedra desktop/web app.
 
 Colors here are the shipped product tokens from `app/src/styles/tokens.css`, not an
 invented palette. Claims here are limited to capabilities documented in
@@ -222,8 +222,8 @@ reds circulating with no rule about which is which.
   before this gets used in a top bar or a favicon.
 - Keep `stedra-logo.af` as the source of truth and re-export rather than hand-editing the SVG.
 
-**Relationship to the shipped assets.** `docs/assets/logo.svg` is still the CB AUTO tile, and
-the shipped in-app lockup is still the text-and-tag treatment described in `design/DESIGN.md`:
-the bold product name with the warm-red **Automate** badge, where the badge stays decorative
-so the link's accessible name remains "Compose Build". Adopting Stedra means replacing both.
-Until that happens, everything in this directory is brand material, not shipped UI.
+**Relationship to the shipped assets.** The product is now named Stedra throughout the app,
+docs and engine messages. The browser, desktop and README icons (`app/public/icon.svg`,
+`app/build/icon.*`, `docs/assets/logo.svg`) are the mark-only tile, and the in-app wordmark
+pairs that tile with the outlined STEDRA letters and AI SOFTWARE FACTORY pill from the logo, never typeset text; its accessible name is "Stedra". The `compose`
+CLI command and Python package keep their names.

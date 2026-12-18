@@ -1,9 +1,9 @@
-<p align="center"><img src="docs/assets/logo.svg" alt="CB AUTO" width="128" height="128"></p>
+<p align="center"><img src="docs/assets/logo.svg" alt="Stedra" width="128" height="128"></p>
 
 # compose
 
 A spec-driven software factory for coding engines: Claude Code and GitHub Copilot. Use the
-Intention Foundation in the Compose Build app to create project guidance in `.intention/`,
+Intention Foundation in the Stedra app to create project guidance in `.intention/`,
 then use `compose build` to deliver work. The session is a shared SDK conversation; it creates
 and updates relevant documents incrementally rather than requiring a fixed document set.
 
@@ -40,9 +40,9 @@ API for Foundation conversations, and the CLI or API for feature workflows. See
 - **One worktree and branch per feature**; runs on different features run in parallel.
 - **One store, many repos**: register local clones or clone from a git URL.
 
-## Compose Build app
+## Stedra app
 
-Compose Build is the web and desktop app for driving compose through a server, without using the
+Stedra is the web and desktop app for driving compose through a server, without using the
 CLI. It brings together project and work-item queues, live run progress, plan and gate review,
 Foundation conversations, change inspection and audit history. Teams can also manage project
 settings and view shared workflows. The responsive web app supports monitoring work and reviewing

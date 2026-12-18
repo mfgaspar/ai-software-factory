@@ -1,6 +1,6 @@
 """Desktop notifications: when a run needs a person, or ends.
 
-macOS notifications go through the Compose Build desktop app so they use its app identity;
+macOS notifications go through the Stedra desktop app so they use its app identity;
 Linux uses ``notify-send`` and Windows a PowerShell toast. A notification is a courtesy: it
 never raises, never blocks a run for more than a few seconds, and is skipped when
 ``COMPOSE_NOTIFY`` is off.
@@ -91,7 +91,7 @@ def setup_hint(platform: str | None = None) -> str:
     platform = platform or sys.platform
     if platform == "darwin":
         return (
-            "Install and launch Compose Build once, then allow it in"
+            "Install and launch Stedra once, then allow it in"
             " System Settings > Notifications"
             " (and turn off Focus / Do Not Disturb) to see desktop notifications."
         )

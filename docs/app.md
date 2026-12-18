@@ -1,6 +1,6 @@
 # Desktop and web app
 
-Compose Build is the app for teams who drive compose without the CLI. It talks to one or more
+Stedra is the app for teams who drive compose without the CLI. It talks to one or more
 compose servers (`compose serve`, see [HTTP API](api.md)) and shows what needs attention and
 everything that was done: the work item queue, live runs, gates to approve, and the audit trail.
 
@@ -206,7 +206,7 @@ The packaged app loads its bundle over its own `app://compose` protocol. `COMPOS
 points Electron at another dev server, `COMPOSE_USE_DIST=1` makes an unpackaged run use
 `app/dist/`, and `COMPOSE_USER_DATA` moves its data folder. The window's minimum size is
 1024 px wide. On macOS, development runs use the Compose Dock icon but may still be named
-Electron by the Dock; packaged builds use the Compose Build name.
+Electron by the Dock; packaged builds use the Stedra name.
 The browser favicon and desktop Dock, notification, and installer icons use the mark from
 `design/brand/stedra-logo-vectorized.svg` (without its wordmark and tagline) on a rounded
 cream tile. On macOS, run `npm run icons:generate` from `app/` after changing the source

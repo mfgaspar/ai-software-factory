@@ -85,7 +85,7 @@ compose abort <run>
   nothing; the `engine_started` event carries `engine` and `model`.
 - **Notifications**: compose sends a desktop notification when a run waits for answers or a
   gate decision, completes or fails, in the foreground, detached or through the API. On macOS,
-  notifications are sent by the Compose Build desktop app; install and launch it once, then allow Compose Build
+  notifications are sent by the Stedra desktop app; install and launch it once, then allow Stedra
   under System Settings > Notifications. Linux uses `notify-send`, and Windows a PowerShell
   toast. `compose init` prints the system settings guidance the first time. Turn it off
   with `notifications: {enabled: false}` in the config, or `COMPOSE_NOTIFY=0`.
@@ -100,7 +100,7 @@ compose abort <run>
 - A run whose process died is marked failed the next time compose looks, and can be
   resumed. Only one run at a time per feature.
 - Feature runs use relevant committed `.intention/` documents as context when available.
-  Intention Foundation Grill conversations run in the Compose Build app or through the Grill API;
+  Intention Foundation Grill conversations run in the Stedra app or through the Grill API;
   they do not create workflow runs.
 
 ## Intention Foundation and build

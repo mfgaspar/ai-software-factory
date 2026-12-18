@@ -1,6 +1,6 @@
 ---
 name: compose-pr
-description: Prepare a concise, evidence-based pull request description for completed Compose Build feature and bug workflows.
+description: Prepare a concise, evidence-based pull request description for completed Stedra feature and bug workflows.
 argument-hint: "[optional emphasis for the pull request description]"
 ---
 

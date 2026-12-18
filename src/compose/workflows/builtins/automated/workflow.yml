@@ -1,7 +1,7 @@
 schema_version: "1.0"
 workflow:
   id: automated
-  name: Compose Build Automated Flow
+  name: Stedra Automated Flow
   version: 1.8.0
   author: gaspar
   description: >

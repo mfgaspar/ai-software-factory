@@ -89,7 +89,7 @@ export function DocumentationScreen() {
     <Page fill className="flex flex-col gap-4">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div className="flex min-w-0 flex-col gap-1">
-          <Eyebrow>Compose Build handbook</Eyebrow>
+          <Eyebrow>Stedra handbook</Eyebrow>
           <h1 className="text-heading font-semibold">Documentation</h1>
           <p className="text-sm text-muted">Guides for projects, work, runs, and administration.</p>
         </div>

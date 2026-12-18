@@ -1,8 +1,8 @@
-# Compose Build design system
+# Stedra design system
 
-This is the visual and interaction source of truth for Compose Build's shared UI. It describes
+This is the visual and interaction source of truth for Stedra's shared UI. It describes
 the current web and Electron application and its responsive mobile companion. The native
-mobile section is forward-looking guidance only: Compose Build does not currently ship a
+mobile section is forward-looking guidance only: Stedra does not currently ship a
 native mobile client.
 
 For implemented platform capabilities, see [the application guide](../docs/app.md). The live
@@ -35,7 +35,7 @@ one-off colors, radii, shadows, or type values when an existing role applies.
 | Structural edges | `--line`, `--line-strong` | Hairline separation and decorative stronger edges (tables, menus, panels) |
 | Control edge | `--control-edge` | Border of interactive controls (inputs, selects, checkboxes, radios, switches, secondary buttons); at least 3:1 against its surface (WCAG 1.4.11). Never use `--line-strong` for a control boundary |
 | Semantic feedback | `--critical`, `--critical-surface`, `--critical-ink`; `--info-tint`, `--info-ink`; `--positive-tint`, `--positive-ink`; `--attention-tint`, `--attention-ink`; `--neutral-tint` | Errors/destructive actions, information, success, attention, and neutral status |
-| Brand lockup | `--brand-mark`, `--brand-accent`, `--brand-inverse` | Stable black CB tile, warm-red Automate badge, and white foreground; these brand colors do not invert in dark mode |
+| Brand lockup | `--brand-mark`, `--brand-accent`, `--brand-inverse` | Stedra mark ink, warm-red mark accent, and white foreground; these brand colors do not invert in dark mode |
 | Activity visualization | `--activity-green-soft`, `--activity-green`, `--activity-yellow`, `--activity-red` | The activity heatmap only; preserve its semantic progression |
 | Terminal surfaces | `--canvas`, `--term-text`, `--term-tool`, `--term-result`, `--term-error`, `--term-system`, `--term-line` | Terminal and code surfaces; `--canvas` is not the page background |
 
@@ -49,12 +49,12 @@ and destructive actions, not routine emphasis. Keep informational, positive, and
 tints scoped to their status meaning. Add a token to the stylesheet and Tailwind theme before
 using a new recurring visual value; do not silently substitute raw values.
 
-The shared Compose Build wordmark links to the project list and pairs the bold product name
-with the warm-red **Automate** badge. Keep the badge decorative so the link's accessible name
-remains **Compose Build**. Use this text-and-tag lockup in the top bar and connection header.
+The shared Stedra wordmark links to the project list and pairs the mark-only app
+icon tile with the outlined STEDRA letters and the warm-red AI SOFTWARE FACTORY pill from `design/brand/stedra-logo.svg` (never live text in a standard font; the pill hides below `sm`). Keep both decorative so the link's accessible name
+remains **Stedra**. Use this mark-and-name lockup in the top bar and connection header.
 The browser and desktop app icons use the mark-only crop of
 `design/brand/stedra-logo-vectorized.svg` on a rounded cream tile; the in-app
-text-and-tag lockup is unchanged.
+lockup reuses that same tile.
 
 ### Typography
 
@@ -144,7 +144,7 @@ text-and-tag lockup is unchanged.
   filters: Projects and a project's dashboard), **Needs you**, Documentation, Audit, **Manage**
   (Workflows, Project settings, Server settings) and New Feature / Bug. Under 1200 px Documentation,
   Audit and Manage fold into **More**. The active destination is underlined in ink.
-- Every route sets `document.title` (`<page> · Compose Build`) and, after navigation, moves focus
+- Every route sets `document.title` (`<page> · Stedra`) and, after navigation, moves focus
   to `main` so keyboard and screen-reader users land on the new content (`shell/routeTitle.ts`).
 - Queues list what needs the person first (stable otherwise); an explicit sort overrides this.
   A row shows each fact once: priority has its own column, type sits beside the key. Rows keep one

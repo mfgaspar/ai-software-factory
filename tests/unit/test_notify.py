@@ -56,7 +56,7 @@ def test_windows_uses_a_powershell_toast_with_escaped_text() -> None:
 
 
 def test_setup_hint_names_what_to_allow_on_each_system() -> None:
-    assert "Compose Build" in notify.setup_hint("darwin")
+    assert "Stedra" in notify.setup_hint("darwin")
     assert "PowerShell" in notify.setup_hint("win32")
     assert "notify-send" in notify.setup_hint("linux")
 

@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { useLocation } from 'react-router-dom'
 
-const APP = 'Compose Build'
+const APP = 'Stedra'
 
 /** A readable page name for a pathname, so tabs, history and screen readers can tell routes apart. */
 export function routeTitle(pathname: string): string {

@@ -56,17 +56,17 @@ const escapeHtml = (s: string) =>
 export function callbackPage(ok: boolean, message?: string): string {
   const title = ok ? 'Signed in' : 'Sign-in failed'
   const body = ok
-    ? 'You can close this tab and go back to Compose Build.'
-    : `${escapeHtml(message ?? 'Something went wrong.')} Go back to Compose Build and try again.`
+    ? 'You can close this tab and go back to Stedra.'
+    : `${escapeHtml(message ?? 'Something went wrong.')} Go back to Stedra and try again.`
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${title} · Compose Build</title>
+<title>${title} · Stedra</title>
 <style>
 :root{--paper:#f7f6f1;--card:#fff;--ink:#0e0e14;--muted:#0e0e149e;--line:rgba(14,14,20,.12);--critical:#c63224}
 *{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:var(--paper);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif;padding:16px}
 main{background:var(--card);border:1px solid var(--line);border-radius:.75rem;padding:32px;max-width:440px;width:100%}
 .mark{font:500 12px/1 "JetBrains Mono",ui-monospace,monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0 0 16px}
 h1{font-size:22px;margin:0 0 8px;font-weight:600}p{margin:0;color:var(--muted)}h1.err{color:var(--critical)}
-</style></head><body><main><p class="mark">Compose Build</p><h1${ok ? '' : ' class="err"'}>${title}${ok ? ' — you can close this tab' : ''}</h1><p>${body}</p></main></body></html>`
+</style></head><body><main><p class="mark">Stedra</p><h1${ok ? '' : ' class="err"'}>${title}${ok ? ' — you can close this tab' : ''}</h1><p>${body}</p></main></body></html>`
 }
 
 export interface LoopbackServer {

@@ -122,9 +122,9 @@ export const DOC_TOPICS: DocumentationTopic[] = [
             </li>
           </Steps>
         </Section>
-        <Section title="What Compose Build does">
+        <Section title="What Stedra does">
           <p>
-            Compose Build is a desktop and web app for tracking software work on one or more
+            Stedra is a desktop and web app for tracking software work on one or more
             Compose servers. Use it to organize projects, create work items, follow their runs,
             review approval gates, and inspect the activity that was recorded.
           </p>
@@ -436,7 +436,7 @@ export const DOC_TOPICS: DocumentationTopic[] = [
         <Note title="Mobile review">
           On a phone, the run page uses a vertical timeline and keeps gate decisions in a sticky
           action area. The detailed step log and authoring controls are intended for a wider
-          screen. See <TopicLink id="mobile">Using Compose Build on mobile</TopicLink>.
+          screen. See <TopicLink id="mobile">Using Stedra on mobile</TopicLink>.
         </Note>
       </>
     ),
@@ -584,7 +584,7 @@ export const DOC_TOPICS: DocumentationTopic[] = [
   {
     id: 'mobile',
     category: 'Mobile and help',
-    title: 'Using Compose Build on mobile',
+    title: 'Using Stedra on mobile',
     summary: 'Review work on a phone and see when you need a wider screen.',
     content: (
       <>

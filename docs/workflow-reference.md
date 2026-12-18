@@ -5,7 +5,7 @@ repo. This page is the authoritative description of the format and its behavior.
 
 - [Where workflows live](#where-workflows-live)
 - [YAML specification at a glance](#yaml-specification-at-a-glance)
-- [Editing and publishing in Compose Build](#editing-and-publishing-in-compose-build)
+- [Editing and publishing in Stedra](#editing-and-publishing-in-stedra)
 - [File layout](#file-layout)
 - [Inputs](#inputs)
 - [Steps](#steps) and [step types](#step-types)
@@ -85,7 +85,7 @@ the YAML line/column or the affected field path (for example `steps.0.run`). Fix
 reported error before trying again. `compose workflow validate <file-or-folder>` uses
 the same server-side parser outside the app.
 
-## Editing and publishing in Compose Build
+## Editing and publishing in Stedra
 
 Open **Workflows** on desktop or a wide web browser. **Split View** shows the editable
 YAML beside a read-only graph preview and step inspector; **YAML Editor** gives the

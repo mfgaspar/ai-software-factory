@@ -1,8 +1,8 @@
 {
-  "name": "compose-build-app",
+  "name": "stedra-app",
   "private": true,
   "version": "0.1.0",
-  "description": "Compose Build desktop and web app",
+  "description": "Stedra desktop and web app",
   "main": "dist-electron/main.cjs",
   "type": "module",
   "scripts": {

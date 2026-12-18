@@ -2,7 +2,7 @@ import type { BacklogProvider, Engine, Priority, StartMode, WorkItemInputs, Work
 
 /** What the type toggle binds: the branch label and the workflow the server runs. */
 export const TYPE_META: Record<WorkItemType, { label: string; prefix: string; workflow: string; workflowName: string }> = {
-  feature: { label: 'Feature', prefix: 'feat/', workflow: 'automated', workflowName: 'Compose Build Automated Flow' },
+  feature: { label: 'Feature', prefix: 'feat/', workflow: 'automated', workflowName: 'Stedra Automated Flow' },
   bug: { label: 'Bug', prefix: 'fix/', workflow: 'bugfix', workflowName: 'Bug fix' },
 }
 

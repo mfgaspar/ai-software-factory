@@ -1,9 +1,9 @@
 ---
-name: compose-build-design
-description: Use when implementing, refactoring, or reviewing Compose Build UI for desktop, web, the responsive mobile companion, or future native mobile.
+name: stedra-design
+description: Use when implementing, refactoring, or reviewing Stedra UI for desktop, web, the responsive mobile companion, or future native mobile.
 ---
 
-# Compose Build design skill
+# Stedra design skill
 
 Follow [DESIGN.md](DESIGN.md) for shared visual and interaction rules. Use
 [the application guide](../docs/app.md) to verify shipped capabilities and platform behavior.

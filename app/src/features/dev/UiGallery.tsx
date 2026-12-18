@@ -78,7 +78,7 @@ export function UiGallery() {
     <div className="min-h-dvh">
       <header className="sticky top-0 z-30 flex h-header items-center justify-between border-b border-line bg-paper px-6">
         <Link to="/" className="font-sans text-base font-bold">
-          Compose Build
+          Stedra
         </Link>
         <span className="font-mono text-xs font-semibold text-muted">/dev/ui · UI kit gallery</span>
       </header>
